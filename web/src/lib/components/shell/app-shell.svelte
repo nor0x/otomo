@@ -1,0 +1,105 @@
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
+	import { Menu, PanelRight, Search } from '@lucide/svelte';
+	import Dialog from '#lib/components/ui/dialog.svelte';
+	import ConnectionIndicator from '#lib/components/common/connection-indicator.svelte';
+	import type { HubStatus } from '#lib/realtime/hub.svelte.ts';
+	import { shell } from '#lib/state/shell.svelte.ts';
+	import { t } from '#lib/i18n/t.ts';
+	import BottomTabs from './bottom-tabs.svelte';
+	import CommandPalette from './command-palette.svelte';
+	import RightPanel from './right-panel.svelte';
+	import ShortcutsDialog from './shortcuts-dialog.svelte';
+	import Sidebar from './sidebar.svelte';
+	import { handleShortcut } from './shortcuts.ts';
+
+	let {
+		status,
+		onsignout,
+		children
+	}: { status: HubStatus; onsignout: () => void; children: Snippet } = $props();
+
+	// Breakpoints (spec 19 §6.2): desktop ≥ 1024 px, tablet 640–1023 px, mobile < 640 px.
+	const desktop = new MediaQuery('min-width: 1024px');
+	const mobile = new MediaQuery('max-width: 639.98px');
+
+	const panelSheetOpen = $derived(shell.rightPanelOpen && !desktop.current);
+
+	function onkeydown(event: KeyboardEvent) {
+		handleShortcut(event, {
+			palette: () => (shell.paletteOpen = !shell.paletteOpen),
+			help: () => (shell.shortcutsOpen = true)
+		});
+	}
+</script>
+
+<svelte:window {onkeydown} />
+
+<div class="flex h-dvh overflow-hidden">
+	<aside class="hidden w-64 shrink-0 border-r bg-surface lg:block" data-testid="sidebar">
+		<Sidebar {status} {onsignout} />
+	</aside>
+
+	<div class="flex min-w-0 flex-1 flex-col">
+		<header
+			class="flex items-center gap-2 border-b bg-surface px-3 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] lg:hidden"
+			data-testid="top-bar"
+		>
+			<button
+				type="button"
+				class="hidden rounded-md p-1.5 hover:bg-muted sm:inline-flex"
+				aria-label={t('nav.menu')}
+				onclick={() => (shell.navOpen = true)}
+			>
+				<Menu class="size-5" />
+			</button>
+			<span class="font-semibold">{t('app.name')}</span>
+			<div class="flex-1"></div>
+			<ConnectionIndicator {status} compact />
+			<button
+				type="button"
+				class="rounded-md p-1.5 hover:bg-muted"
+				aria-label={t('shell.search')}
+				onclick={() => (shell.paletteOpen = true)}
+			>
+				<Search class="size-5" />
+			</button>
+		</header>
+
+		<main class="relative min-h-0 flex-1 overflow-y-auto">
+			<button
+				type="button"
+				class="absolute top-3 right-4 z-10 hidden rounded-md p-1.5 text-muted-foreground hover:bg-muted lg:inline-flex"
+				aria-label={t('shell.toggleRightPanel')}
+				aria-pressed={shell.rightPanelOpen}
+				onclick={() => (shell.rightPanelOpen = !shell.rightPanelOpen)}
+			>
+				<PanelRight class="size-4" />
+			</button>
+			{@render children()}
+		</main>
+
+		<BottomTabs />
+	</div>
+
+	{#if shell.rightPanelOpen && desktop.current}
+		<RightPanel />
+	{/if}
+</div>
+
+<Dialog bind:open={shell.navOpen} side="left" title={t('nav.main')}>
+	<Sidebar {status} {onsignout} onnavigate={() => (shell.navOpen = false)} />
+</Dialog>
+
+<Dialog
+	bind:open={() => panelSheetOpen, (v) => (shell.rightPanelOpen = v)}
+	side={mobile.current ? 'bottom' : 'right'}
+	title={t('shell.rightPanel')}
+	class="p-4"
+>
+	<p class="text-sm text-muted-foreground">{t('shell.rightPanelEmpty')}</p>
+</Dialog>
+
+<CommandPalette />
+<ShortcutsDialog />

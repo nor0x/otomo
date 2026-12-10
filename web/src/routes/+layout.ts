@@ -1,3 +1,69 @@
-// The app is a single-page app: no server rendering, no prerendering (D9).
+import { error, redirect } from '@sveltejs/kit';
+import { goto } from '$app/navigation';
+import { ApiError } from '#lib/api/errors.ts';
+import { api, configureApi, unwrap } from '#lib/api/client.ts';
+import { getBridge } from '#lib/native/index.ts';
+import { guardRedirect } from '#lib/session-guard.ts';
+import { session } from '#lib/state/session.svelte.ts';
+import type { LayoutLoad } from './$types';
+
 export const ssr = false;
 export const prerender = false;
+
+let configured = false;
+
+async function configure(): Promise<boolean> {
+	if (configured) return true;
+	const bridge = getBridge();
+	const connection = await bridge.getConnection();
+	if (bridge.isNative && !connection.baseUrl) return false;
+	configureApi(
+		{ baseUrl: connection.baseUrl, token: connection.token, client: bridge.platform },
+		{
+			onUnauthorized: () => {
+				const next = location.pathname + location.search;
+				void goto(`/login?next=${encodeURIComponent(next)}`, { invalidateAll: true });
+			}
+		}
+	);
+	configured = true;
+	return true;
+}
+
+/**
+ * Loads `/api/meta` and `/api/me` and applies the session guard (spec 19 §5.2).
+ * The path is read untracked: navigation does not reload the session; login, logout
+ * and setup navigate with `invalidateAll`.
+ */
+export const load: LayoutLoad = async ({ url, untrack }) => {
+	const pathname = untrack(() => url.pathname);
+	const search = untrack(() => url.search);
+
+	if (!(await configure())) {
+		if (pathname !== '/connect') redirect(307, '/connect');
+		return { meta: null, me: null };
+	}
+
+	let meta;
+	try {
+		meta = await unwrap(api.GET('/api/meta'));
+	} catch (e) {
+		if (getBridge().isNative && pathname !== '/connect') redirect(307, '/connect');
+		error(503, e instanceof ApiError ? e.message : 'The server cannot be reached.');
+	}
+
+	let me = null;
+	if (!meta.needsSetup) {
+		const { data, response } = await api.GET('/api/me');
+		if (response.ok && data) me = data;
+		else if (response.status !== 401 && response.status !== 403)
+			error(response.status, 'Could not load the session.');
+	}
+
+	session.meta = meta;
+	session.me = me;
+
+	const target = guardRedirect(pathname, search, meta, me);
+	if (target && target !== pathname + search) redirect(307, target);
+	return { meta, me };
+};

@@ -1,1 +1,117 @@
 @import 'tailwindcss';
+
+/* Dark mode follows the `.dark` class set by mode-watcher (light / dark / system). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Design tokens (spec 19 §6.1). Colors are CSS variables so the accent hue and the theme
+ * can change at runtime; Tailwind utilities map onto them through @theme inline.
+ */
+:root {
+	--accent-hue: 265;
+	--radius: 0.625rem;
+	--density: 1;
+
+	--background: oklch(0.99 0 0);
+	--foreground: oklch(0.2 0.01 var(--accent-hue));
+	--muted: oklch(0.96 0.005 var(--accent-hue));
+	--muted-foreground: oklch(0.5 0.015 var(--accent-hue));
+	--surface: oklch(1 0 0);
+	--surface-foreground: var(--foreground);
+	--border: oklch(0.91 0.008 var(--accent-hue));
+	--input: oklch(0.88 0.01 var(--accent-hue));
+	--ring: oklch(0.6 0.17 var(--accent-hue));
+	--primary: oklch(0.55 0.2 var(--accent-hue));
+	--primary-foreground: oklch(0.99 0 0);
+	--accent: oklch(0.95 0.03 var(--accent-hue));
+	--accent-foreground: oklch(0.35 0.12 var(--accent-hue));
+	--destructive: oklch(0.58 0.22 27);
+	--destructive-foreground: oklch(0.99 0 0);
+
+	/* Agent status colors (spec 17 AgentStatus). */
+	--status-idle: oklch(0.7 0.01 260);
+	--status-running: oklch(0.62 0.17 250);
+	--status-waiting: oklch(0.75 0.16 75);
+	--status-error: oklch(0.6 0.22 27);
+	--status-offline: oklch(0.55 0.01 260);
+	--status-ok: oklch(0.65 0.16 150);
+
+	/* Approval risk colors (spec 15). */
+	--risk-low: oklch(0.65 0.16 150);
+	--risk-medium: oklch(0.75 0.16 75);
+	--risk-high: oklch(0.6 0.22 27);
+}
+
+.dark {
+	--background: oklch(0.17 0.008 var(--accent-hue));
+	--foreground: oklch(0.95 0.005 var(--accent-hue));
+	--muted: oklch(0.23 0.01 var(--accent-hue));
+	--muted-foreground: oklch(0.7 0.015 var(--accent-hue));
+	--surface: oklch(0.2 0.01 var(--accent-hue));
+	--border: oklch(0.3 0.012 var(--accent-hue));
+	--input: oklch(0.34 0.014 var(--accent-hue));
+	--ring: oklch(0.68 0.16 var(--accent-hue));
+	--primary: oklch(0.68 0.17 var(--accent-hue));
+	--primary-foreground: oklch(0.16 0.01 var(--accent-hue));
+	--accent: oklch(0.28 0.05 var(--accent-hue));
+	--accent-foreground: oklch(0.9 0.06 var(--accent-hue));
+}
+
+[data-density='compact'] {
+	--density: 0.75;
+}
+
+@theme inline {
+	--color-background: var(--background);
+	--color-foreground: var(--foreground);
+	--color-muted: var(--muted);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-surface: var(--surface);
+	--color-surface-foreground: var(--surface-foreground);
+	--color-border: var(--border);
+	--color-input: var(--input);
+	--color-ring: var(--ring);
+	--color-primary: var(--primary);
+	--color-primary-foreground: var(--primary-foreground);
+	--color-accent: var(--accent);
+	--color-accent-foreground: var(--accent-foreground);
+	--color-destructive: var(--destructive);
+	--color-destructive-foreground: var(--destructive-foreground);
+	--color-status-idle: var(--status-idle);
+	--color-status-running: var(--status-running);
+	--color-status-waiting: var(--status-waiting);
+	--color-status-error: var(--status-error);
+	--color-status-offline: var(--status-offline);
+	--color-status-ok: var(--status-ok);
+	--radius-sm: calc(var(--radius) - 4px);
+	--radius-md: calc(var(--radius) - 2px);
+	--radius-lg: var(--radius);
+	--radius-xl: calc(var(--radius) + 4px);
+	--spacing-density: calc(0.25rem * var(--density));
+	--font-sans:
+		ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+	--font-mono:
+		ui-monospace, 'SF Mono', 'Cascadia Code', 'JetBrains Mono', Menlo, Consolas, monospace;
+}
+
+@layer base {
+	* {
+		@apply border-border;
+	}
+	html {
+		@apply bg-background text-foreground antialiased;
+		font-family: var(--font-sans);
+		-webkit-tap-highlight-color: transparent;
+	}
+	:focus-visible {
+		@apply outline-2 outline-offset-2 outline-ring;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		*,
+		*::before,
+		*::after {
+			animation-duration: 0.01ms !important;
+			transition-duration: 0.01ms !important;
+		}
+	}
+}

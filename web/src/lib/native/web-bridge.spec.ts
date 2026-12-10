@@ -1,0 +1,136 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createWebBridge, type WebEnvironment } from './web-bridge.ts';
+import type { FileDto } from './bridge.ts';
+
+function environment(overrides: Partial<WebEnvironment> = {}) {
+	const input = Object.assign(new EventTarget(), {
+		type: '',
+		multiple: false,
+		accept: '',
+		files: null as File[] | null,
+		click: vi.fn()
+	});
+	const open = vi.fn();
+	const navigate = vi.fn();
+	const env: WebEnvironment = {
+		window: { open, location: { origin: 'https://otomo.test' } as Location },
+		document: { createElement: vi.fn(() => input) } as unknown as Document,
+		navigator: {},
+		upload: vi.fn((file: File) => Promise.resolve({ id: file.name } as FileDto)),
+		navigate,
+		...overrides
+	};
+	return { env, input, open, navigate };
+}
+
+function notificationMock(permission: NotificationPermission, afterRequest = permission) {
+	const created: Array<{
+		title: string;
+		options?: NotificationOptions;
+		onclick: (() => void) | null;
+	}> = [];
+	const Mock = vi.fn(function (
+		this: { onclick: null },
+		title: string,
+		options?: NotificationOptions
+	) {
+		this.onclick = null;
+		created.push(Object.assign(this, { title, options }));
+	}) as unknown as WebEnvironment['Notification'] & { permission: NotificationPermission };
+	Object.assign(Mock, {
+		permission,
+		requestPermission: vi.fn(() => Promise.resolve(afterRequest))
+	});
+	return { Mock, created };
+}
+
+describe('web bridge', () => {
+	it('uses the same origin and cookies', async () => {
+		const bridge = createWebBridge(environment().env);
+		expect(bridge.isNative).toBe(false);
+		expect(bridge.platform).toBe('web');
+		await expect(bridge.getConnection()).resolves.toEqual({
+			baseUrl: '',
+			token: null,
+			profileId: null
+		});
+		await expect(bridge.scanQrCode()).resolves.toBeNull();
+		await expect(bridge.switchProfile('x')).rejects.toThrow('not available');
+	});
+
+	it('shows a notification after asking for permission and navigates on click', async () => {
+		const { Mock, created } = notificationMock('default', 'granted');
+		const { env, navigate } = environment({ Notification: Mock });
+		await createWebBridge(env).notify({ title: 'Approval needed', body: 'shell', route: '/inbox' });
+		expect(created).toHaveLength(1);
+		expect(created[0].options?.body).toBe('shell');
+		created[0].onclick?.();
+		expect(navigate).toHaveBeenCalledWith('/inbox');
+	});
+
+	it('shows nothing when notifications are denied or unsupported', async () => {
+		const { Mock, created } = notificationMock('denied');
+		await createWebBridge(environment({ Notification: Mock }).env).notify({
+			title: 't',
+			body: 'b'
+		});
+		await createWebBridge(environment().env).notify({ title: 't', body: 'b' });
+		expect(created).toHaveLength(0);
+	});
+
+	it('sets and clears the app badge when supported', async () => {
+		const setAppBadge = vi.fn(() => Promise.resolve());
+		const clearAppBadge = vi.fn(() => Promise.resolve());
+		const bridge = createWebBridge(environment({ navigator: { setAppBadge, clearAppBadge } }).env);
+		await bridge.setBadgeCount(3);
+		await bridge.setBadgeCount(0);
+		expect(setAppBadge).toHaveBeenCalledWith(3);
+		expect(clearAppBadge).toHaveBeenCalledOnce();
+	});
+
+	it('picks files with an input element and uploads each', async () => {
+		const { env, input } = environment();
+		const promise = createWebBridge(env).pickAndUploadFiles({
+			multiple: true,
+			accept: ['image/*', '.pdf']
+		});
+		expect(input.type).toBe('file');
+		expect(input.multiple).toBe(true);
+		expect(input.accept).toBe('image/*,.pdf');
+		expect(input.click).toHaveBeenCalled();
+
+		input.files = [new File(['a'], 'a.png'), new File(['b'], 'b.pdf')];
+		input.dispatchEvent(new Event('change'));
+		await expect(promise).resolves.toEqual([{ id: 'a.png' }, { id: 'b.pdf' }]);
+	});
+
+	it('resolves an empty list when the picker is cancelled', async () => {
+		const { env, input } = environment();
+		const promise = createWebBridge(env).pickAndUploadFiles({ multiple: false });
+		input.dispatchEvent(new Event('cancel'));
+		await expect(promise).resolves.toEqual([]);
+	});
+
+	it('shares with Web Share, or copies the link without it', async () => {
+		const share = vi.fn(() => Promise.resolve());
+		await createWebBridge(environment({ navigator: { share } }).env).share({ fileId: 'f1' });
+		expect(share).toHaveBeenCalledWith({
+			title: undefined,
+			text: undefined,
+			url: 'https://otomo.test/api/files/f1'
+		});
+
+		const writeText = vi.fn(() => Promise.resolve());
+		const clipboard = { writeText } as unknown as Clipboard;
+		await createWebBridge(environment({ navigator: { clipboard } }).env).share({
+			url: 'https://x.test'
+		});
+		expect(writeText).toHaveBeenCalledWith('https://x.test');
+	});
+
+	it('opens external links without an opener', async () => {
+		const { env, open } = environment();
+		await createWebBridge(env).openExternal('https://example.com');
+		expect(open).toHaveBeenCalledWith('https://example.com', '_blank', 'noopener,noreferrer');
+	});
+});

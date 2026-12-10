@@ -1,9 +1,104 @@
-import createClient from 'openapi-fetch';
-import type { paths } from './schema';
+import createClient, { type Client, type Middleware } from 'openapi-fetch';
+import { ApiError, readApiError, toApiError } from './errors.ts';
+import type { components, paths } from './schema.d.ts';
 
-/** Typed client for the otomo REST API. Same-origin in the browser; the dev server proxies /api. */
-export const api = createClient<paths>({
-	baseUrl: '',
-	credentials: 'include',
-	headers: { 'X-Otomo-Client': 'web' }
-});
+export type Schemas = components['schemas'];
+
+export interface ApiConnection {
+	/** Empty string means same origin (browser). */
+	baseUrl: string;
+	/** Bearer token (native apps); null uses the session cookie. */
+	token: string | null;
+	/** Sent as `X-Otomo-Client` (CSRF check, spec 03 §5.5). */
+	client: string;
+}
+
+export interface ApiHandlers {
+	/** Called when a request fails with 401 outside the auth endpoints. */
+	onUnauthorized?: () => void;
+}
+
+/** Paths whose 401 is an expected answer, not an expired session. */
+const authPaths = ['/api/auth/login', '/api/auth/token', '/api/setup', '/api/me'];
+
+/** Adds the auth and client headers and reports expired sessions (spec 19 §5.3). */
+export function createApiMiddleware(
+	connection: ApiConnection,
+	handlers: ApiHandlers = {}
+): Middleware {
+	return {
+		onRequest({ request }) {
+			request.headers.set('X-Otomo-Client', connection.client);
+			if (connection.token) request.headers.set('Authorization', `Bearer ${connection.token}`);
+			return request;
+		},
+		onResponse({ request, response }) {
+			if (response.status === 401) {
+				const path = new URL(request.url).pathname;
+				if (!authPaths.includes(path)) handlers.onUnauthorized?.();
+			}
+			return response;
+		}
+	};
+}
+
+export function createApi(connection: ApiConnection, handlers: ApiHandlers = {}): Client<paths> {
+	const client = createClient<paths>({
+		baseUrl: connection.baseUrl,
+		credentials: connection.token ? 'omit' : 'include'
+	});
+	client.use(createApiMiddleware(connection, handlers));
+	return client;
+}
+
+let connection: ApiConnection = { baseUrl: '', token: null, client: 'web' };
+
+/** The typed client for the active server. Reassigned by {@link configureApi}. */
+export let api: Client<paths> = createApi(connection);
+
+/** Points the client at a server; called once at startup with the bridge's connection. */
+export function configureApi(next: ApiConnection, handlers: ApiHandlers = {}): void {
+	connection = next;
+	api = createApi(next, handlers);
+}
+
+export function getConnection(): ApiConnection {
+	return connection;
+}
+
+/**
+ * Returns the data of an openapi-fetch result, or throws an {@link ApiError}.
+ * Network failures become `ApiError` with status 0 and `network_error`.
+ */
+export async function unwrap<T>(
+	result: Promise<{ data?: T; error?: unknown; response: Response }>
+): Promise<T> {
+	let settled: { data?: T; error?: unknown; response: Response };
+	try {
+		settled = await result;
+	} catch (error) {
+		if (error instanceof ApiError) throw error;
+		throw toApiError(0, error instanceof Error ? error.message : undefined);
+	}
+	if (!settled.response.ok) {
+		throw toApiError(settled.response.status, settled.error, settled.response.statusText);
+	}
+	return settled.data as T;
+}
+
+/** Uploads one file as multipart form data (`POST /api/files`). */
+export async function uploadFile(file: File, origin = 'ChatUpload'): Promise<Schemas['FileDto']> {
+	const form = new FormData();
+	form.append('file', file);
+	form.append('origin', origin);
+	const headers = new Headers({ 'X-Otomo-Client': connection.client });
+	if (connection.token) headers.set('Authorization', `Bearer ${connection.token}`);
+	const response = await fetch(`${connection.baseUrl}/api/files`, {
+		method: 'POST',
+		body: form,
+		headers,
+		credentials: connection.token ? 'omit' : 'include'
+	});
+	if (!response.ok) throw await readApiError(response);
+	return (await response.json()) as Schemas['FileDto'];
+}

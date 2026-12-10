@@ -257,7 +257,7 @@ export interface components {
             fileName: string;
             mimeType: string;
             /** Format: int64 */
-            sizeBytes: number | string;
+            sizeBytes: number;
             origin: components["schemas"]["FileOrigin"];
             /** Format: date-time */
             createdAt: string;
@@ -268,7 +268,7 @@ export interface components {
             type?: null | string;
             title?: null | string;
             /** Format: int32 */
-            status?: null | number | string;
+            status?: null | number;
             detail?: null | string;
             instance?: null | string;
             errors?: {
@@ -295,9 +295,9 @@ export interface components {
         MetaDto: {
             serverVersion: string;
             /** Format: int32 */
-            apiVersion: number | string;
+            apiVersion: number;
             /** Format: int32 */
-            minClientApiVersion: number | string;
+            minClientApiVersion: number;
             mode: string;
             needsSetup: boolean;
             setupTokenRequired: boolean;
@@ -319,7 +319,7 @@ export interface components {
             type?: null | string;
             title?: null | string;
             /** Format: int32 */
-            status?: null | number | string;
+            status?: null | number;
             detail?: null | string;
             instance?: null | string;
         };
@@ -630,7 +630,7 @@ export interface operations {
     Devices_List: {
         parameters: {
             query?: {
-                limit?: number | string;
+                limit?: number;
                 cursor?: string;
             };
             header?: never;
