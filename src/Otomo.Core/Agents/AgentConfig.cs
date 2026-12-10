@@ -1,0 +1,142 @@
+namespace Otomo.Core.Agents;
+
+// The full agent definition, stored as JSON in AgentVersion.Config (spec 05 §4).
+
+public sealed record AgentConfig
+{
+    /// <summary>Markdown; supports <c>{{variables}}</c>.</summary>
+    public string Instructions { get; init; } = "";
+    public Dictionary<string, string> Variables { get; init; } = [];
+    public ModelSelection Model { get; init; } = new();
+    public HarnessConfig Harness { get; init; } = new();
+    public ToolSettings Tools { get; init; } = new();
+    public Guid[] SkillIds { get; init; } = [];
+    public McpBinding[] McpServers { get; init; } = [];
+    public KnowledgeSettings Knowledge { get; init; } = new();
+    public Guid? OutputTypeId { get; init; }
+    public SandboxSettings Sandbox { get; init; } = new();
+    public BrowserSettings Browser { get; init; } = new();
+    public ApprovalPolicy Approval { get; init; } = new();
+    public ContextSettings Context { get; init; } = new();
+    public RunLimits Limits { get; init; } = new();
+    public DelegationSettings Delegation { get; init; } = new();
+    public WorkspaceControlSettings WorkspaceControl { get; init; } = new();
+}
+
+public sealed record ModelSelection
+{
+    /// <summary>Null means the workspace default model.</summary>
+    public ModelRef? Primary { get; init; }
+
+    /// <summary>Tried in order when the primary is rate limited or unavailable.</summary>
+    public ModelRef[] Fallbacks { get; init; } = [];
+    public double? Temperature { get; init; }
+    public int? MaxOutputTokens { get; init; }
+    public ReasoningEffort ReasoningEffort { get; init; } = ReasoningEffort.Default;
+}
+
+public sealed record HarnessConfig
+{
+    public HarnessKind Kind { get; init; } = HarnessKind.Native;
+
+    /// <summary>Required when <see cref="Kind"/> is <see cref="HarnessKind.ExternalCli"/> (spec 08 §4).</summary>
+    public ExternalCliConfig? ExternalCli { get; init; }
+}
+
+/// <summary>Spec 08 §4.</summary>
+public sealed record ExternalCliConfig
+{
+    public ExternalCliKind Cli { get; init; }
+    public string? Model { get; init; }
+    public string? CliVersion { get; init; }
+    public ExternalCliAuth Auth { get; init; } = ExternalCliAuth.Subscription;
+    public Guid? ApiKeySecretId { get; init; }
+    public ExternalPermissionMode PermissionMode { get; init; } = ExternalPermissionMode.AskOtomo;
+    public string[] ExtraArgs { get; init; } = [];
+}
+
+public sealed record ToolSettings
+{
+    public string[] EnabledBuiltins { get; init; } = BuiltinToolNames.DefaultSet;
+    public Dictionary<string, ToolApprovalOverride> Overrides { get; init; } = [];
+}
+
+/// <summary>An MCP server attached to an agent; <paramref name="AllowedTools"/> null means all tools.</summary>
+public sealed record McpBinding(Guid McpServerId, string[]? AllowedTools = null);
+
+public sealed record KnowledgeSettings
+{
+    public Guid[] KnowledgeBaseIds { get; init; } = [];
+    public bool AutoRetrieve { get; init; }
+    public int AutoRetrieveTopK { get; init; } = 5;
+    public bool AllowWrite { get; init; }
+}
+
+public sealed record SandboxSettings
+{
+    public bool Enabled { get; init; }
+
+    /// <summary>Null means the workspace default template.</summary>
+    public Guid? TemplateId { get; init; }
+    public SandboxResources Resources { get; init; } = new();
+    public int IdleSuspendMinutes { get; init; } = 30;
+}
+
+public sealed record BrowserSettings
+{
+    public BrowserMode Mode { get; init; } = BrowserMode.Off;
+}
+
+/// <summary>Spec 15 §4.</summary>
+public sealed record ApprovalPolicy
+{
+    public ApprovalMode Mode { get; init; } = ApprovalMode.Ask;
+    public string[] Allow { get; init; } = [];
+    public string[] Block { get; init; } = [];
+
+    /// <summary>Auto mode; null means the agent's own model.</summary>
+    public ModelRef? AutoApproverModel { get; init; }
+
+    /// <summary>0 waits forever; on timeout the request is rejected.</summary>
+    public int TimeoutMinutes { get; init; }
+}
+
+public sealed record ContextSettings
+{
+    public int CompactAtPercent { get; init; } = 80;
+    public int KeepRecentTurns { get; init; } = 6;
+    public int MaxToolResultChars { get; init; } = 30_000;
+}
+
+public sealed record RunLimits
+{
+    public int MaxSteps { get; init; } = 50;
+    public int MaxDurationMinutes { get; init; } = 120;
+    public decimal? MaxCostUsd { get; init; }
+}
+
+public sealed record DelegationSettings
+{
+    public bool Enabled { get; init; }
+
+    /// <summary>Empty with <see cref="Enabled"/> means any agent.</summary>
+    public Guid[] AllowedAgentIds { get; init; } = [];
+    public int MaxDepth { get; init; } = 2;
+}
+
+public sealed record WorkspaceControlSettings
+{
+    /// <summary>Gives the workspace-control tools (spec 17); always approval-gated.</summary>
+    public bool Enabled { get; init; }
+}
+
+/// <summary>
+/// Names of the built-in tool sets (spec 06 §5.4). The tools themselves live in <c>Otomo.Runtime</c>;
+/// the names are here so <see cref="AgentConfig"/> defaults do not depend on the runtime.
+/// </summary>
+public static class BuiltinToolNames
+{
+    public static string[] DefaultSet => ["ask_user", "update_plan", "wait", "web_fetch", "publish_artifact"];
+
+    public static string[] SandboxSet => ["shell", "read_file", "write_file", "edit_file", "list_files", "search_files"];
+}

@@ -57,3 +57,8 @@ indent_size = 2
 # web/ is formatted by Prettier (tabs)
 [web/**.{ts,js,svelte,css,html,json}]
 indent_style = tab
+
+# EF Core migrations are generated: no analyzers
+[src/Otomo.Persistence.{Sqlite,Postgres}/Migrations/**.cs]
+generated_code = true
+dotnet_analyzer_diagnostic.severity = none
