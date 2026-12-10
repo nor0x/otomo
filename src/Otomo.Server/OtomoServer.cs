@@ -1,35 +1,198 @@
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Connections;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+using Otomo.Core.Abstractions;
+using Otomo.Core.Entities;
+using Otomo.Persistence;
+using Otomo.Server.Api;
+using Otomo.Server.Auth;
+using Otomo.Server.Endpoints;
+using Otomo.Server.Hosting;
+using Otomo.Server.Realtime;
+using Scalar.AspNetCore;
 
 namespace Otomo.Server;
 
-/// <summary>Composes the otomo server: registers all services and maps all endpoints.</summary>
+/// <summary>
+/// Composes the otomo server (spec 03 §5.1). <c>otomo-server</c> and the desktop app's embedded host both use it.
+/// </summary>
 public static class OtomoServer
 {
-    public static WebApplicationBuilder CreateBuilder(string[] args)
+    /// <summary>True while the build-time OpenAPI generator runs the app (spec 01 §5.4).</summary>
+    public static bool IsGeneratingOpenApiDocument { get; } =
+        System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name == "GetDocument.Insider";
+
+    /// <summary>Origins of the native apps' web views (spec 21).</summary>
+    private static readonly string[] NativeOrigins = ["https://0.0.0.1", "app://0.0.0.1"];
+
+    public static WebApplicationBuilder CreateBuilder(string[] args, Action<OtomoHostOptions>? configure = null)
     {
+        OtomoHostOptions? host = null;
+        if (configure is not null)
+        {
+            host = new OtomoHostOptions();
+            configure(host);
+        }
+
         var builder = WebApplication.CreateBuilder(args);
-        builder.Services.AddOpenApi();
+        CommandLine.Apply(builder.Configuration, args, host);
+        builder.WebHost.UseUrls((builder.Configuration["Otomo:Urls"] ?? new OtomoServerOptions().Urls).Split(';'));
+        AddServices(builder);
         return builder;
+    }
+
+    private static void AddServices(WebApplicationBuilder builder)
+    {
+        var services = builder.Services;
+        services.AddOptions<OtomoServerOptions>().Bind(builder.Configuration.GetSection(OtomoServerOptions.Section)).ValidateOnStart();
+        services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(30));
+        services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+
+        // Storage
+        services.AddHttpContextAccessor();
+        services.AddScoped<IWorkspaceContext, HttpWorkspaceContext>();
+        services.AddSingleton(sp => new OtomoDataPaths(IsGeneratingOpenApiDocument
+            ? Path.Combine(Path.GetTempPath(), "otomo-openapi")
+            : sp.GetRequiredService<IOptions<OtomoServerOptions>>().Value.ResolveDataDir()));
+        services.AddOtomoPersistence(builder.Configuration);
+
+        // API conventions
+        services.AddProblemDetails(o => o.CustomizeProblemDetails = Problems.Customize);
+        services.AddExceptionHandler<OtomoExceptionHandler>();
+        services.AddOpenApi();
+        services.AddOtomoRateLimits();
+        services.AddCors(o => o.AddDefaultPolicy(policy => policy
+            .SetIsOriginAllowed(origin => IsAllowedOrigin(origin, builder.Configuration.GetSection("Otomo:Cors:AllowedOrigins").Get<string[]>()))
+            .AllowAnyHeader()
+            .AllowAnyMethod()));
+        services.Configure<ForwardedHeadersOptions>(o =>
+        {
+            o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
+            o.KnownIPNetworks.Clear();
+            o.KnownProxies.Clear();
+        });
+
+        // Auth
+        services.AddIdentityCore<User>(o =>
+            {
+                o.Password.RequiredLength = 8;
+                o.Password.RequireDigit = false;
+                o.Password.RequireLowercase = false;
+                o.Password.RequireUppercase = false;
+                o.Password.RequireNonAlphanumeric = false;
+                o.Lockout.AllowedForNewUsers = true;
+                o.Lockout.MaxFailedAccessAttempts = 10;
+                o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
+                o.User.RequireUniqueEmail = false; // the embedded owner has no email
+            })
+            .AddEntityFrameworkStores<OtomoDbContext>()
+            .AddSignInManager();
+        services.AddAuthentication(o =>
+            {
+                o.DefaultScheme = OtomoAuth.PolicyScheme;
+                o.DefaultChallengeScheme = OtomoAuth.PolicyScheme;
+            })
+            .AddPolicyScheme(OtomoAuth.PolicyScheme, "otomo", o => o.ForwardDefaultSelector = SelectScheme)
+            .AddScheme<AuthenticationSchemeOptions, DeviceTokenHandler>(OtomoAuth.DeviceScheme, null)
+            .AddScheme<AuthenticationSchemeOptions, EmbeddedTokenHandler>(OtomoAuth.EmbeddedScheme, null)
+            .AddIdentityCookies();
+        services.ConfigureApplicationCookie(o =>
+        {
+            o.Cookie.Name = "otomo.auth";
+            o.Cookie.HttpOnly = true;
+            o.Cookie.SameSite = SameSiteMode.Lax;
+            o.Cookie.SecurePolicy = Microsoft.AspNetCore.Http.CookieSecurePolicy.SameAsRequest;
+            o.ExpireTimeSpan = TimeSpan.FromDays(14);
+            o.SlidingExpiration = true;
+            // An API answers with status codes, never with redirects to a login page.
+            o.Events.OnRedirectToLogin = context => { context.Response.StatusCode = StatusCodes.Status401Unauthorized; return Task.CompletedTask; };
+            o.Events.OnRedirectToAccessDenied = context => { context.Response.StatusCode = StatusCodes.Status403Forbidden; return Task.CompletedTask; };
+        });
+        services.AddAuthorizationBuilder()
+            .SetFallbackPolicy(new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+        services.AddSingleton<SetupState>();
+        services.AddSingleton<PairingService>();
+
+        // Realtime
+        services.AddSignalR().AddJsonProtocol(o => o.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+        services.AddScoped<TopicAuthorizer>();
+        services.AddScoped<IEventPublisher, HubEventPublisher>();
+
+        // Health and background work. StartupService is registered first so it finishes before the others start.
+        services.AddHealthChecks().AddCheck<DatabaseReadyCheck>("database", tags: ["ready"]);
+        if (IsGeneratingOpenApiDocument)
+        {
+            return; // `dotnet build` runs the app to write openapi.json; it must not touch a database.
+        }
+        services.AddHostedService<StartupService>();
+        services.AddHostedService<ParentProcessWatcher>();
+        services.AddHostedService<BlobGarbageCollectionService>();
     }
 
     public static WebApplication Build(WebApplicationBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
         var app = builder.Build();
-        app.MapOpenApi();
-        app.MapGet("/api/meta", () => TypedResults.Ok(new MetaDto(ServerInfo.Version)))
-            .WithName("Meta_Get")
-            .WithTags("Meta");
+        var options = app.Services.GetRequiredService<IOptions<OtomoServerOptions>>().Value;
+
+        if (options.Proxy.Trusted)
+        {
+            app.UseForwardedHeaders();
+        }
+        app.UseExceptionHandler();
+        app.UseStatusCodePages();
+        if (!string.IsNullOrWhiteSpace(options.SpaRoot))
+        {
+            app.UseOtomoSpa(options.SpaRoot);
+        }
+        app.UseRouting();
+        app.UseCors();
+        app.UseWebSockets();
+        app.UseAuthentication();
+        app.UseMiddleware<CsrfHeaderMiddleware>();
+        app.UseMiddleware<SetupGateMiddleware>();
+        app.UseRateLimiter();
+        app.UseAuthorization();
+
+        app.MapOpenApi("/openapi/{documentName}.json").AllowAnonymous();
+        if (app.Environment.IsDevelopment() || options.Api.ExposeDocs)
+        {
+            app.MapScalarApiReference("/api/docs", o => o.WithOpenApiRoutePattern("/openapi/{documentName}.json").WithTitle("otomo API"))
+                .AllowAnonymous();
+        }
+        app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
+        app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") }).AllowAnonymous();
+
+        app.MapMetaEndpoints();
+        app.MapAuthEndpoints();
+        app.MapDeviceEndpoints();
+        app.MapFileEndpoints();
+        app.MapInternalEndpoints();
+        app.MapHub<EventsHub>(EventsHub.Path, o => o.Transports = HttpTransportType.WebSockets);
         return app;
     }
-}
 
-public sealed record MetaDto(string ServerVersion);
+    /// <summary>Cookies by default; bearer tokens pick the device or embedded handler by prefix (spec 03 §5.5).</summary>
+    private static string SelectScheme(HttpContext context)
+    {
+        var token = AuthTokens.GetBearerToken(context);
+        if (token is null)
+        {
+            return IdentityConstants.ApplicationScheme;
+        }
+        return token.StartsWith(OtomoAuth.EmbeddedTokenPrefix, StringComparison.Ordinal) ? OtomoAuth.EmbeddedScheme : OtomoAuth.DeviceScheme;
+    }
 
-public static class ServerInfo
-{
-    public static string Version { get; } =
-        typeof(ServerInfo).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
+    private static bool IsAllowedOrigin(string origin, string[]? configured) =>
+        NativeOrigins.Concat(configured ?? []).Contains(origin.TrimEnd('/'), StringComparer.OrdinalIgnoreCase);
 }

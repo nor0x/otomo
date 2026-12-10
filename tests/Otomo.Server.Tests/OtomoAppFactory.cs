@@ -1,0 +1,114 @@
+using System.Net.Http.Headers;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Time.Testing;
+using Otomo.Core.Abstractions;
+using Otomo.Persistence;
+using Shouldly;
+
+namespace Otomo.Server.Tests;
+
+/// <summary>An otomo server with a temp data folder and SQLite. One per test.</summary>
+public sealed class OtomoAppFactory : WebApplicationFactory<Program>
+{
+    public const string OwnerEmail = "owner@example.com";
+    public const string OwnerPassword = "correct horse battery";
+
+    private readonly string _dataDir = Directory.CreateTempSubdirectory("otomo-server-").FullName;
+
+    public OtomoAppFactory(Dictionary<string, string?>? settings = null)
+    {
+        Settings = settings ?? [];
+    }
+
+    public Dictionary<string, string?> Settings { get; }
+
+    /// <summary>Starts at the real current time so cookie lifetimes behave normally.</summary>
+    public FakeTimeProvider Clock { get; } = new(DateTimeOffset.UtcNow);
+
+    public string DataDir => _dataDir;
+
+    /// <summary>Extra service registrations, set before the first client is created.</summary>
+    public Action<IServiceCollection>? ExtraServices { get; set; }
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Development");
+        builder.UseSetting("Otomo:DataDir", _dataDir);
+        builder.UseSetting("Otomo:Sandbox:Provider", "None");
+        builder.UseSetting("Logging:LogLevel:Default", "Warning");
+        builder.UseSetting("Logging:LogLevel:Otomo", "Warning");
+        foreach (var (key, value) in Settings)
+        {
+            builder.UseSetting(key, value);
+        }
+        builder.ConfigureServices(services =>
+        {
+            services.RemoveAll<TimeProvider>();
+            services.AddSingleton<TimeProvider>(Clock);
+            ExtraServices?.Invoke(services);
+        });
+    }
+
+    /// <summary>A client that sends the CSRF header, like the SPA and the native apps.</summary>
+    public HttpClient CreateWebClient()
+    {
+        var client = CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
+        client.DefaultRequestHeaders.Add("X-Otomo-Client", "test");
+        return client;
+    }
+
+    /// <summary>Runs setup and returns a client signed in with the owner's cookie.</summary>
+    public async Task<HttpClient> AuthenticatedClientAsync()
+    {
+        var client = CreateWebClient();
+        var response = await client.PostAsJsonAsync("/api/setup", new { displayName = "Owner", email = OwnerEmail, password = OwnerPassword });
+        response.StatusCode.ShouldBe(System.Net.HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+        return client;
+    }
+
+    /// <summary>Runs setup (if needed) and returns a client that authenticates with a new device token.</summary>
+    public async Task<(HttpClient Client, string Token, Guid DeviceId)> DeviceClientAsync(bool setUp = true)
+    {
+        if (setUp)
+        {
+            using var owner = await AuthenticatedClientAsync();
+        }
+        using var anonymous = CreateWebClient();
+        var response = await anonymous.PostAsJsonAsync("/api/auth/token",
+            new { email = OwnerEmail, password = OwnerPassword, deviceName = "Test phone", platform = "Android" });
+        response.EnsureSuccessStatusCode();
+        var body = (await response.Content.ReadFromJsonAsync<DeviceTokenResponse>())!;
+        var client = CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", body.Token);
+        return (client, body.Token, body.DeviceId);
+    }
+
+    /// <summary>A database context for arranging data directly.</summary>
+    public OtomoDbContext CreateDbContext(IWorkspaceContext? workspace = null)
+    {
+        var scope = Services.CreateScope();
+        var options = scope.ServiceProvider.GetRequiredService<Microsoft.EntityFrameworkCore.DbContextOptions<OtomoDbContext>>();
+        return new OtomoDbContext(options, workspace ?? FixedWorkspaceContext.System);
+    }
+
+    public override async ValueTask DisposeAsync()
+    {
+        await base.DisposeAsync();
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        try
+        {
+            Directory.Delete(_dataDir, recursive: true);
+        }
+        catch (IOException)
+        {
+            // Harmless leftover in the temp folder.
+        }
+    }
+}
+
+public sealed record DeviceTokenResponse(Guid DeviceId, string Token);
+
+public sealed record ProblemResponse(int Status, string Title, string? Detail, string ErrorCode, Dictionary<string, string[]>? Errors);
