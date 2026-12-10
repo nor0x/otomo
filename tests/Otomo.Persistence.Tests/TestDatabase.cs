@@ -104,6 +104,11 @@ internal static class PostgresServer
     public static async Task<string> GetAsync()
     {
         var connectionString = await Server.Value;
+        // CI sets this on Linux so a broken Docker setup fails the run instead of skipping silently.
+        if (connectionString is null && Environment.GetEnvironmentVariable("OTOMO_TESTS_REQUIRE_DOCKER") == "true")
+        {
+            throw new InvalidOperationException("OTOMO_TESTS_REQUIRE_DOCKER is set, but the PostgreSQL container could not start.");
+        }
         Assert.SkipWhen(connectionString is null, "PostgreSQL tests need Docker, which is not available.");
         return connectionString!;
     }
