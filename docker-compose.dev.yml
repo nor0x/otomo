@@ -1,0 +1,20 @@
+# Optional PostgreSQL for local development: ./scripts/dev.sh --postgres
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: otomo
+      POSTGRES_PASSWORD: otomo-dev
+      POSTGRES_DB: otomo
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - otomo-dev-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U otomo -d otomo"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  otomo-dev-postgres:
