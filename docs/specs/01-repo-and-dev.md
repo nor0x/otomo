@@ -102,8 +102,7 @@ MAUI projects override `TargetFramework(s)`.
 ```
 web/
   package.json            # npm, "type": "module"
-  svelte.config.js        # adapter-static, fallback: 'index.html'
-  vite.config.ts          # dev proxy, vitest config
+  vite.config.ts          # SvelteKit 3: kit options (adapter-static, fallback 'index.html'), dev proxy, vitest config
   tsconfig.json           # strict
   src/
     app.html
@@ -116,6 +115,8 @@ web/
     lib/api/client.ts     # openapi-fetch client with base URL + auth
   tests/e2e/              # Playwright
 ```
+
+SvelteKit 3 notes: there is no `svelte.config.js`; kit options go into `sveltekit({...})` in `vite.config.ts`. The library alias is `#lib` (Node subpath imports in `package.json`) and imports must include the file extension (`import { api } from '#lib/api/client.ts'`). Prettier formats the web project (tabs, single quotes). `openapi-typescript` needs `"overrides": { "openapi-typescript": { "typescript": "$typescript" } }` because it declares a TypeScript 5 peer.
 
 Scripts in `package.json`: `dev`, `build`, `preview`, `check` (`svelte-check`), `lint` (`eslint`), `format` (`prettier`), `test` (`vitest run`), `test:e2e` (`playwright test`), `gen:api` (`openapi-typescript src/lib/api/openapi.json -o src/lib/api/schema.d.ts`).
 
@@ -188,7 +189,7 @@ Only a placeholder page that calls `GET /api/meta` and shows the server version 
 | ✅ RD-02 | `global.json`, `Directory.Build.props`, `Directory.Packages.props` with packages from §5.2 | `dotnet restore` succeeds |
 | ✅ RD-03 | Create all `src/` and `tests/` projects from spec 00 §3 (except MAUI) with the allowed references only; `otomo.slnx` | `dotnet build otomo.slnx` passes with zero warnings; a test asserts the reference rules (e.g. via `NetArchTest` or by reading project files) |
 | ✅ RD-04 | `Otomo.Server.Host` minimal `Program.cs` with `GET /api/meta` returning `{ serverVersion }`, OpenAPI build-time generation into `web/src/lib/api` | `dotnet build` writes `openapi.json`; `curl :5280/api/meta` returns JSON |
-| RD-05 | Scaffold `web/` (SvelteKit SPA, Tailwind v4, bits-ui, eslint, prettier, vitest, Playwright), `gen:api`, `client.ts`, placeholder page calling `/api/meta` | `pnpm check`, `pnpm lint`, `pnpm test`, `pnpm build` all pass; dev page shows the version through the proxy |
+| ✅ RD-05 | Scaffold `web/` (SvelteKit SPA, Tailwind v4, bits-ui, eslint, prettier, vitest, Playwright), `gen:api`, `client.ts`, placeholder page calling `/api/meta` | `npm run check`, `npm run lint`, `npm test`, `npm run build` all pass; dev page shows the version through the proxy |
 | RD-06 | `scripts/dev.sh` and `scripts/dev.ps1` per §5.5, `docker-compose.dev.yml` with `pgvector/pgvector:pg17` | One command starts both; Ctrl+C stops both; missing Docker only warns; `--postgres` works |
 | RD-07 | `scripts/ef.sh`, `scripts/gen-api.sh` | Commands work as described in §5.4 and §5.6 |
 | ✅ RD-08 | `Otomo.TestKit` project with `FakeTimeProvider` helpers and empty placeholders for `FakeChatClient` / `FakeSandboxProvider` (filled by later specs) | Referenced by all test projects |

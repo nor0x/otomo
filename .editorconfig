@@ -53,3 +53,7 @@ dotnet_diagnostic.IDE0005.severity = warning
 
 [*.{md,yml,yaml,json}]
 indent_size = 2
+
+# web/ is formatted by Prettier (tabs)
+[web/**.{ts,js,svelte,css,html,json}]
+indent_style = tab
