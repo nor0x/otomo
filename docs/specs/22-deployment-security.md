@@ -1,0 +1,139 @@
+# 22 — Deployment, CI/CD & security
+
+## 1. Goal & scope
+
+Make otomo easy to run anywhere (VPS, home server, cloud VM, desktop) and safe by default; automate building, testing, staging and releasing with GitHub Actions; and write down the threat model every other spec relies on.
+
+**In scope:** the server container image and compose files, bare-metal install (systemd), reverse proxy and Tailscale guidance, versioning, CI workflows (CI, images, staging, release), release artifacts, the threat model with mitigations, a release security checklist.
+
+**Out of scope:** Kubernetes manifests and managed multi-node hosting (later).
+
+## 2. Depends on
+
+- 01 (`RD-09` CI skeleton), 03, 09 (images), 21 (packaging).
+
+## 3. Concepts
+
+Server mode (glossary). Channels: `edge` (every push to `main`, deployed to staging) and releases (`vX.Y.Z` tags).
+
+## 4. Data model
+
+None.
+
+## 5. Contracts
+
+### 5.1 Server image `ghcr.io/<owner>/otomo-server`
+Multi-stage `Dockerfile` at the repo root:
+1. `node:22` stage: `npm ci && npm run build` in `web/`.
+2. `mcr.microsoft.com/dotnet/sdk:11.0` stage: `dotnet publish src/Otomo.Server.Host -c Release -r linux-<arch> --self-contained false`.
+3. Runtime `mcr.microsoft.com/dotnet/aspnet:11.0` (Debian): copy the app and SPA (`/app/wwwroot`); install the native dependencies xberg needs (and OCR backend if enabled); create user `otomo` (uid 10001); `ENV OTOMO__DATADIR=/var/lib/otomo OTOMO__URLS=http://0.0.0.0:8080 OTOMO__SPAROOT=/app/wwwroot`; `VOLUME /var/lib/otomo`; `EXPOSE 8080`; `HEALTHCHECK` on `/health/ready`; `USER otomo`.
+Multi-arch: `linux/amd64`, `linux/arm64`. Tags: `edge`, `<version>`, `<major>.<minor>`, `latest` (releases only).
+
+### 5.2 `deploy/docker-compose.yml`
+
+```yaml
+services:
+  otomo:
+    image: ghcr.io/<owner>/otomo-server:latest
+    restart: unless-stopped
+    ports: ["127.0.0.1:8080:8080"]          # expose via reverse proxy or Tailscale, not directly
+    volumes:
+      - otomo-data:/var/lib/otomo
+      - /var/run/docker.sock:/var/run/docker.sock   # sandboxes (see security notes)
+    group_add: ["${DOCKER_GID}"]            # docker socket group
+    environment:
+      OTOMO__PUBLICBASEURL: https://otomo.example.ts.net
+      OTOMO__AUTH__SETUPTOKEN: ${OTOMO_SETUP_TOKEN}
+      # OTOMO__DATABASE__PROVIDER: Postgres
+      # OTOMO__DATABASE__CONNECTIONSTRING: Host=postgres;Database=otomo;Username=otomo;Password=${PG_PASSWORD}
+  postgres:                                  # optional: docker compose --profile postgres up
+    profiles: ["postgres"]
+    image: pgvector/pgvector:pg17
+    volumes: [pg-data:/var/lib/postgresql/data]
+    environment: { POSTGRES_DB: otomo, POSTGRES_USER: otomo, POSTGRES_PASSWORD: "${PG_PASSWORD}" }
+volumes: { otomo-data: {}, pg-data: {} }
+```
+
+The server detects it runs in a container and uses `ContainerNetwork` mode for sandboxes (spec 09 §6.4). Sandbox images are pulled on first use.
+
+### 5.3 Other install paths (docs in `docs/guides/`)
+- **Bare metal / VM**: download the self-contained `otomo-server` binary (linux-x64/arm64) from the release; `otomo-server install-service` writes a systemd unit (`User=otomo`, member of `docker`, `ReadWritePaths=/var/lib/otomo`) — or the guide shows the unit file.
+- **Tailscale (recommended for mobile access)**: run otomo bound to loopback; `tailscale serve --bg 8080` gives `https://<machine>.<tailnet>.ts.net`; set `PublicBaseUrl` to it; pair phones with the QR code.
+- **Reverse proxy**: Caddy example with automatic HTTPS and WebSocket support; set `Otomo:Proxy:Trusted=true`.
+- **Desktop**: install the app (spec 21); Docker Desktop / OrbStack / Podman for sandboxes.
+
+### 5.4 Versioning
+SemVer. `Version` in `Directory.Build.props` and `web/package.json` are set by the release workflow from the tag; `apiVersion` (spec 03) changes only on breaking API changes; sandbox image tags follow the server version (`Otomo:Sandbox:BaseImage` default uses the server's own version so server and sandboxd match). sandboxd reports its version; the server warns if a sandbox runs an older sandboxd and offers a rebuild.
+
+### 5.5 GitHub Actions workflows (`.github/workflows/`)
+
+| Workflow | Trigger | Jobs |
+|---|---|---|
+| `ci.yml` | pull requests, pushes | **dotnet** (ubuntu): restore, `dotnet format --verify-no-changes`, build (warnings as errors), unit + integration tests incl. Docker and PostgreSQL categories (Testcontainers), coverage report; **dotnet-os** (windows, macos): build + unit tests; **web**: install, check, lint, unit tests, build; **contract**: OpenAPI drift check, `ef.sh check`; **e2e**: start server with fake provider + built SPA, run Playwright, upload traces on failure; **native** (path-filtered to `src/Otomo.App*`): build Android, Windows, Linux heads (macOS/iOS heads on macos runner) |
+| `images.yml` | changes under `sandbox/`, `src/Otomo.Sandboxd/`, pushes to `main`, release tags | build `otomo-sandbox-base` and `-full` (multi-arch, buildx cache), smoke test `/v1/health` in each, push `edge` / version tags |
+| `staging.yml` | push to `main` (after `ci` succeeds, `workflow_run`) | build/push `otomo-server:edge`; deploy to the `staging` environment over SSH (`docker compose pull && docker compose up -d`); smoke test `/health/ready` + `/api/meta` version check + login with staging credentials; post status |
+| `release.yml` | tag `v*` | verify CI passed for the commit; build/push server + sandbox images with version tags; publish self-contained server binaries (linux-x64, linux-arm64, osx-arm64, win-x64) with SHA-256 sums; build native packages (spec 21 §6.7; signing steps run only when their secrets exist); generate SBOMs (`syft`) and release notes (`git-cliff` from Conventional Commits); create the GitHub Release with all artifacts; optional `production` deploy job gated by environment approval |
+
+Secrets/variables per environment: `STAGING_SSH_HOST`, `STAGING_SSH_KEY`, `STAGING_LOGIN_EMAIL`/`PASSWORD`; optional signing: `WINDOWS_CERT`, `APPLE_*`, `ANDROID_KEYSTORE*`. Dependabot for NuGet, npm, Docker and Actions; actions pinned by commit SHA.
+
+## 6. Behavior — threat model
+
+### 6.1 Assets
+Model API keys and other secrets; the user's data (threads, knowledge, artifacts); credentials inside sandboxes (CLI logins, browser profiles); the host machine; the user's accounts reachable through MCP servers and browser sessions.
+
+### 6.2 Actors
+The owner (trusted); agents (semi-trusted: they follow instructions but can be manipulated); authors of untrusted content (web pages, documents, emails, MCP servers, skills, packages installed in sandboxes); network attackers.
+
+### 6.3 Threats and mitigations
+
+| # | Threat | Mitigations (spec) |
+|---|---|---|
+| T1 | Prompt injection from untrusted content makes an agent misuse tools | Untrusted-content delimiting and preamble (06), "memory is context, not permission" (D16), approval policies and block lists in every mode (15), workspace-control always gated (17), no secrets in model context (05/06), sandbox isolation (09) |
+| T2 | Agent exfiltrates data via network | v1: approvals for `External` tools, per-agent sandboxes, `web_fetch` SSRF guard (06); later: egress allowlists (09 §11) |
+| T3 | Sandbox escape to the host | Dropped capabilities, no privileged mode, no Docker socket in sandboxes, default seccomp, non-root `agent`, per-sandbox networks/ICC off (09); option to configure a hardened runtime (gVisor `runsc`) via `Otomo:Sandbox:Runtime` (documented, later default) |
+| T4 | The server's Docker access is root-equivalent on the host | Documented prominently; recommend a dedicated VM/host; rootless Docker or Podman supported (09 §6.1) |
+| T5 | Unauthorized access to the server | Loopback bind by default, setup token for fresh installs, rate limits and lockout, HTTPS via proxy/Tailscale, device tokens hashed and revocable (03) |
+| T6 | CSRF / XSS in the UI | CSRF header check (03), DOMPurify markdown (19), CSP-sandboxed artifacts and port previews (09, 14), strict CSP for the SPA (`default-src 'self'`; `connect-src` self + configured origins) |
+| T7 | Secret leakage | Data Protection encryption, write-only secret APIs, log redaction (02, 18), secrets not exported or backed up without passphrase (05, 20) |
+| T8 | Malicious skills, MCP servers or templates | Run only in sandboxes (12, 13), review screens before import, source badges |
+| T9 | Supply chain | Pinned dependencies, Dependabot, SHA-pinned actions, SBOMs, image digests in release notes |
+| T10 | Data loss | Pre-migration DB backups (02), scheduled encrypted backups (20), volumes persist across rebuilds (09) |
+| T11 | Subscription terms violations | Official CLIs only, credentials never touched, ToS notice (08, D4) |
+| T12 | Runaway cost | Per-run limits (05/06), usage dashboard (18); budgets later |
+
+### 6.4 Release security checklist (in `docs/guides/release-checklist.md`)
+No high/critical vulnerabilities in `dotnet list package --vulnerable` and `npm audit` (or documented exceptions); sandbox image scan (`trivy`) without critical findings; threat-model review for changed areas; secrets scan (`gitleaks`) clean.
+
+## 7. UI
+
+None (docs only). `/api/meta` exposes the version shown in Settings → About.
+
+## 8. Configuration & security
+
+Covered in §5 and §6. Default bind is loopback; the Docker image binds `0.0.0.0:8080` inside the container but the compose file publishes it on `127.0.0.1` only.
+
+## 9. Tasks
+
+| ID | Task | Acceptance criteria |
+|---|---|---|
+| DP-01 | Server `Dockerfile` (multi-arch), `.dockerignore` | Image runs; `/health/ready` OK; SPA served; runs as non-root |
+| DP-02 | `deploy/docker-compose.yml` + `.env.example`; container-network sandbox mode verified | Fresh VPS: `docker compose up -d` → setup → agent with sandbox works |
+| DP-03 | `ci.yml` complete per §5.5 | Green on main; e2e traces uploaded on failure |
+| DP-04 | `images.yml` for sandbox images | Images pushed with correct tags; health smoke test passes |
+| DP-05 | `staging.yml` with SSH deploy and smoke tests | Push to main updates staging within 15 minutes |
+| DP-06 | `release.yml`: images, binaries with checksums, native packages, SBOMs, notes | Tagging `v0.1.0` produces a complete GitHub Release |
+| DP-07 | Guides: VPS with compose, bare metal + systemd, Tailscale, Caddy, desktop, Postgres, backups/restore | Each guide followed once on a clean machine |
+| DP-08 | `docs/security.md` (threat model from §6) + release checklist | Linked from readme |
+| DP-09 | SPA CSP header and security headers middleware (`X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`) | Headers present; app works under CSP |
+| DP-10 | Dependabot config, actions pinned by SHA, gitleaks in CI | Config merged; CI job passes |
+
+## 10. Tests
+
+- The workflows are tested by running them (staging deploy on a test VM first).
+- A compose-based smoke test in CI (`docker compose -f deploy/docker-compose.yml up` with the just-built image, then `/health/ready`).
+
+## 11. Open questions / later
+
+- Helm chart / Kubernetes deployment (requires a remote sandbox provider or Docker-in-Kubernetes alternative).
+- Hosted "otomo cloud" offering.
+- gVisor as the default sandbox runtime on Linux servers.

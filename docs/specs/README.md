@@ -1,0 +1,155 @@
+# otomo specs
+
+Implementation specs for otomo, one per part of the app. Each spec is a self-contained work package for a coding agent: scope, dependencies, data model, contracts, behavior, UI, security, **ordered tasks with acceptance criteria**, and tests.
+
+Read first, in this order:
+1. [Glossary](../glossary.md) — the vocabulary all specs use.
+2. [Decision log](../decisions.md) — binding architecture decisions (D1–D17).
+3. [00 — Architecture overview](00-architecture.md) — components, layout, flows, conventions.
+4. [`AGENTS.md`](../../AGENTS.md) — how to work on a spec.
+
+## Spec index
+
+| # | Spec | Milestone | Depends on | Task prefix | Status |
+|---|---|---|---|---|---|
+| 00 | [Architecture overview](00-architecture.md) | — | — | — | Reference |
+| 01 | [Repository, solution & dev tooling](01-repo-and-dev.md) | M0 | — | `RD` | Not started |
+| 02 | [Domain model & persistence](02-domain-model.md) | M0 | 01 | `DM` | Not started |
+| 03 | [Server API, realtime & auth](03-api-realtime-auth.md) | M0 | 01, 02 | `API` | Not started |
+| 04 | [Model providers](04-model-providers.md) | M1 | 02, 03 | `MP` | Not started |
+| 05 | [Agent definition & configuration](05-agent-definition.md) | M1 | 02, 03, 04 | `AG` | Not started |
+| 06 | [Native agent runtime](06-agent-runtime.md) | M1 | 02–05, 07 | `RT` | Not started |
+| 07 | [Durable harness](07-durable-harness.md) | M1 | 01, 02 | `DH` | Not started |
+| 08 | [External CLI agents (subscriptions)](08-external-harness.md) | M8 | 05, 06, 07, 09, 13, 15 | `EH` | Not started |
+| 09 | [Sandboxes](09-sandboxes.md) | M2 | 02, 03, 05, 07 | `SB` | Not started |
+| 10 | [Browser](10-browser.md) | M6 | 06, 09, 15 | `BR` | Not started |
+| 11 | [Knowledge (RAG + GraphRAG)](11-knowledge.md) | M4 | 02, 04, 06, 07 | `KN` | Not started |
+| 12 | [Skills](12-skills.md) | M3 | 02, 05, 06, 09 | `SK` | Not started |
+| 13 | [MCP](13-mcp.md) | M3 | 02, 05, 06, 09, 15 | `MC` | Not started |
+| 14 | [Output types & artifacts](14-outputs-artifacts.md) | M5 | 02, 05, 06, 09, 12 | `OT` | Not started |
+| 15 | [Human in the loop](15-human-in-the-loop.md) | M3 | 02, 03, 05, 06, 07 | `HL` | Not started |
+| 16 | [Jobs & automations](16-jobs-automations.md) | M7 | 02, 05, 06, 07, 15 | `JB` | Not started |
+| 17 | [Orchestration & workspace status](17-orchestration.md) | M7 | 05, 06, 07, 09, 13, 15 | `OR` | Not started |
+| 18 | [Observability & logs](18-observability.md) | M1 (basic), M7 | 02, 03, 04, 06, 07 | `OB` | Not started |
+| 19 | [Web UI](19-web-ui.md) | M0 (shell), M1+ | 01, 03 | `UI` | Not started |
+| 20 | [Settings & customization](20-settings-customization.md) | M7 | 02, 03, 19 | `ST` | Not started |
+| 21 | [Native apps (.NET MAUI)](21-native-apps.md) | M9 | 03, 19 | `NA` | Not started |
+| 22 | [Deployment, CI/CD & security](22-deployment-security.md) | M0 (CI), M9 | 01, 03, 09, 21 | `DP` | Not started |
+
+Status values: `Not started` → `In progress` → `Done`. Update the row as work lands, and mark finished tasks in the spec's task table by prefixing their ID with ✅.
+
+## Milestones
+
+Each milestone ends with something usable.
+
+| Milestone | Specs / tasks | Result |
+|---|---|---|
+| **M0 Foundation** | 01; 02; 03 (`API-01`–`API-10`, `API-12`); 19 (`UI-01`–`UI-06`); 22 (`DP-03` CI, `DP-10`) | `./scripts/dev.sh` runs server + SPA; setup, login, empty app shell, live connection indicator; CI green |
+| **M1 First agent chat** | 04; 05; 07; 06 (`RT-01`–`RT-11`, `RT-13`, `RT-14`); 18 (`OB-01`–`OB-03`); 19 (`UI-07`–`UI-13`) | Create an agent from a template, chat with streaming answers, `web_fetch`, plan, cancel, crash-safe runs |
+| **M2 Sandbox & terminal** | 09; 06 `RT-12` | Agents get a container: shell and file tools, terminal fallback, file browser, templates with setup scripts |
+| **M3 Tooling** | 15; 12; 13 | Approvals and questions in chat and inbox, notifications, skills, MCP servers, otomo's own MCP endpoint |
+| **M4 Knowledge** | 11 | Knowledge bases with GraphRAG, search tool, auto-retrieval, graph explorer |
+| **M5 Outputs** | 14 | Output types incl. Word/Excel/PowerPoint/PDF/charts, artifact panel and gallery |
+| **M6 Browser** | 10 | Headless/headful browser tools, live view with takeover |
+| **M7 Automation & orchestration** | 16; 17; 20; 18 (rest) | Jobs, delegation, workspace control, dashboard customization, backups, usage and traces |
+| **M8 Subscriptions** | 08 | Claude Code / Codex agents running in sandboxes |
+| **M9 Native & release** | 21; 22 (`DP-01`, `DP-02`, `DP-04`–`DP-09`) | Desktop and mobile apps, Docker deployment, staging and release pipelines |
+
+Within a milestone, implement specs in the order listed, and tasks within a spec in ID order unless a task says otherwise.
+
+## Dependency graph
+
+```mermaid
+flowchart LR
+  S01[01 Repo] --> S02[02 Domain]
+  S01 --> S07[07 Durable]
+  S02 --> S07
+  S02 --> S03[03 API]
+  S01 --> S03
+  S03 --> S04[04 Providers]
+  S02 --> S04
+  S04 --> S05[05 Agents]
+  S03 --> S05
+  S05 --> S06[06 Runtime]
+  S07 --> S06
+  S04 --> S06
+  S05 --> S09[09 Sandboxes]
+  S07 --> S09
+  S06 --> S15[15 HITL]
+  S07 --> S15
+  S06 --> S12[12 Skills]
+  S09 --> S12
+  S06 --> S13[13 MCP]
+  S09 --> S13
+  S15 --> S13
+  S06 --> S11[11 Knowledge]
+  S04 --> S11
+  S12 --> S14[14 Outputs]
+  S09 --> S14
+  S09 --> S10[10 Browser]
+  S15 --> S10
+  S15 --> S16[16 Jobs]
+  S13 --> S17[17 Orchestration]
+  S15 --> S17
+  S09 --> S17
+  S13 --> S08[08 External CLI]
+  S15 --> S08
+  S09 --> S08
+  S06 --> S18[18 Observability]
+  S03 --> S19[19 Web UI]
+  S19 --> S20[20 Settings]
+  S19 --> S21[21 Native]
+  S21 --> S22[22 Deploy]
+  S09 --> S22
+```
+
+## Traceability: original ideas → specs
+
+Every bullet of the original idea list ([`docs/notes/original-ideas.md`](../notes/original-ideas.md)) and where it is covered.
+
+| Original idea | Covered in |
+|---|---|
+| Multi AI agent workspace (similar to Rakazo) | 00, 17, 19 |
+| **Each agent has…** | |
+| Sandbox (AgentsInTheCloud-style architecture) | 09, D5, D6, D10 |
+| Sandboxes configurable with reusable scripts (pwsh preinstalled, env vars, …) | 09 (templates: Dockerfile fragment, setup/startup scripts, env vars, secrets, presets) |
+| Own knowledge (RAG via LiteGraph, vector + GraphRAG, xberg extraction) | 11 |
+| Skills | 12, D11 |
+| MCPs | 13, D12 |
+| Instructions | 05 §4, 06 §5.5 |
+| Predefined output format/type (code artifact with template, markdown, chart, pdf, word/excel/powerpoint, user-defined) | 14, 12 (built-in office skills), D14 |
+| Browser (headful / headless) | 10, D17 |
+| Human-in-the-loop channel (request input, present options) | 15 |
+| Jobs / automations | 16 |
+| Conversation history (multiple threads) | 06, 02 |
+| Durable harness for long-running tasks | 07, D3 |
+| Logs | 18 |
+| Model provider connection (OpenAI, Anthropic, OpenRouter, local) | 04 |
+| Use an existing subscription (e.g. Claude Pro) | 08, D4 |
+| **Agent workspace…** | |
+| Collects status about available / running agents | 17 §6.1 |
+| Can request agent status for subagents / orchestration | 17 (`get_agent_status`, `delegate_to_agent`) |
+| Can execute stuff in agents' sandboxes | 17 (`exec_in_agent_sandbox`), 09 (terminal, file browser) |
+| Fully customizable to the user, also via agents | 20 (layout, widgets, slash commands, appearance), 17 (workspace-control tools) |
+| Shows a list of agents and their status | 17 §7, 19 |
+| Chat interface with terminal fallback, markdown, attachments, slash commands | 19 §6.3, 09 §5.3, 08 §6.6 |
+| Shows artifacts created by agents | 14, 19 |
+| Settings for configuration | 20 |
+| **Architecture** | |
+| Cloud / VPS / native app (MAUI + HybridWebView) | 00, 21, 22, D2 |
+| Desktop and mobile; mobile connects to a running server (e.g. via Tailscale) | 21, 03 §5.6 (pairing), 22 §5.3 (Tailscale) |
+| **Stack** | |
+| Svelte (TypeScript + Vite) | 19, D9 |
+| ASP.NET Core Web API, .NET | 03, D7 |
+| .NET MAUI with maui-labs AppKit and Linux backends | 21 |
+| Microsoft.Extensions.AI | 04, 06, D3 |
+| LiteGraph | 11 |
+| **Dev** | |
+| One start script for local dev | 01 §5.5 |
+| CI/CD via GitHub Actions for staging and release | 22 §5.5, D15 |
+
+## Handing a spec to a coding agent
+
+Use this prompt (replace the placeholders):
+
+> You are implementing otomo. Read `AGENTS.md`, `docs/glossary.md`, `docs/decisions.md`, `docs/specs/00-architecture.md`, and then `docs/specs/<NN>-<name>.md`. Implement tasks `<FIRST-ID>` to `<LAST-ID>` in order. For each task: write the code and the tests named in its acceptance criteria, run the full test suite, and mark the task done in the spec's task table (prefix its ID with ✅). Do not change decisions in `docs/decisions.md`; if a spec is wrong or incomplete, stop and describe the problem and your proposed change instead of guessing. When done, update the spec's status in `docs/specs/README.md`.

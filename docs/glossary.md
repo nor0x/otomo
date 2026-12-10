@@ -1,0 +1,104 @@
+# Glossary
+
+The canonical vocabulary for otomo. Every spec, class name, table name and UI label uses these terms with these spellings. If a spec needs a new term, add it here first.
+
+C# type names are given in `code`. Entity fields are defined in [02-domain-model](specs/02-domain-model.md).
+
+## Workspace & identity
+
+| Term | Type | Meaning |
+|---|---|---|
+| **Workspace** | `Workspace` | The top-level data and access boundary. Every entity belongs to exactly one workspace. v1 has one default workspace per server (D1), but the schema allows more. |
+| **User** | `User` | A person who can sign in. v1 has exactly one, the **Owner**, created during first-run setup. |
+| **Device** | `Device` | A paired client (mobile app, another desktop) that holds a long-lived device token. Can be revoked. |
+| **Server mode** | | otomo runs as a standalone ASP.NET Core process (VPS, cloud, Docker). |
+| **Embedded mode** | | The desktop MAUI app runs its bundled otomo server as a managed sidecar process on `127.0.0.1` (D2). |
+| **Server profile** | | A saved connection in a native app: name, base URL, device token. The embedded server is the profile `local`. |
+
+## Agents & conversations
+
+| Term | Type | Meaning |
+|---|---|---|
+| **Agent** | `Agent` | A configured AI worker with its own instructions, model, tools, skills, MCPs, knowledge, sandbox, output type and policies. |
+| **Agent version** | `AgentVersion` | An immutable snapshot of an agent's configuration (`AgentConfig`). Editing an agent creates a new version. Runs record which version they used. |
+| **Harness kind** | `HarnessKind` | How an agent thinks: `Native` (otomo's own loop on `IChatClient`, spec 06) or `ExternalCli` (an official vendor CLI such as Claude Code or Codex running in the sandbox, spec 08). |
+| **Thread** | `Thread` | One conversation with one agent. An agent has many threads. Backed 1:1 by a durable **Conversation**. (In C#, `AgentThread` avoids a clash with `System.Threading.Thread`.) |
+| **Entry** | `Entry` | One immutable item in a thread's transcript: user message, assistant message, tool call, tool result, input request, notice, error, and so on. Entries are append-only. |
+| **Submission** | `Submission` | Queued input for a thread (user message, job prompt, delegation). Carries a client-generated `RequestId`, so resubmitting is idempotent. |
+| **Run** | `Run` | Everything an agent does in response to one Submission, until it yields back (completed, failed, cancelled). A run consists of steps. |
+| **Step** | `RunStep` | One model call (generation) plus the tool calls it requested. |
+| **Tool** | `ToolDescriptor` | A function an agent can call. Sources: `Builtin`, `Mcp`, `Workspace` (workspace-control tools). |
+| **Tool call** | `ToolCall` | One invocation of a tool inside a step, with arguments, status and result. |
+| **Tool risk** | `ToolRisk` | How dangerous a tool is, used by the approval gate: `ReadOnly`, `Write`, `External`, `Destructive` (spec 06 §5.3, spec 15 §6.1). |
+| **Approval key** | | The part of a tool call that approval patterns match against: the shell command, the URL host, the file path (spec 15 §6.2). |
+| **Steering** | | Sending a message while a run is active; it is added to the run before its next model call. The alternative is **queueing** (runs after the active run). |
+| **Approval policy** | `ApprovalPolicy` | Per-agent rule that decides whether a tool call needs human approval: mode `Ask`, `Auto` or `Never`, plus allow and block lists. |
+| **Input request** | `InputRequest` | A durable request for human input. Kind `Question` (from the `ask_user` tool) or `Approval` (from the approval gate). Answered through a Signal. |
+| **Inbox** | | The UI list of pending input requests across all agents. |
+| **Delegation** | | One agent starting a **child run** on another agent (spec 17). |
+| **Agent status** | `AgentStatus` | Live state of an agent: `Idle`, `Running`, `WaitingForInput`, `Error`, `Disabled`. |
+
+## Durable execution (spec 07)
+
+| Term | Type | Meaning |
+|---|---|---|
+| **Harness** | `DurableHarness` | The durable execution engine: one storage plus a scheduler. All state changes go through atomic commits. |
+| **Conversation** | `Conversation` | The durable transcript behind a thread: an ordered log of entries plus state docs. |
+| **Commit** | `CommitBuilder` | One atomic transaction that can append entries, change state docs, create or update tasks, and enqueue events. |
+| **State doc** | `StateDoc` | A named, typed JSON document attached to a conversation (for example `agent`, `live`, `usage`). Changed only inside commits. Called "documents" in pi-durable; renamed here to avoid confusion with knowledge documents. |
+| **Durable task** | `DurableTask` | A persisted state machine with named **phases**. Each phase ends with a **checkpoint**. After a crash, the current phase reruns from its start. |
+| **Task definition** | `TaskDefinition<TState>` | Code that defines a task kind: name, version, initial state, phases. |
+| **Signal** | `SignalDefinition<T>` | A typed external event (answer, approval, cancel, child finished) delivered to a sleeping task by key. |
+| **Sleep** | | A task phase can end asleep until a time or a signal. A sleeping task holds no thread or process. |
+| **Lease** | | A time-limited claim a scheduler holds on a runnable task, so only one worker runs it. |
+| **Replay** | `ToolReplay` | What happens to a tool call interrupted by a crash: `Safe` (rerun it) or `Interrupted` (report an `interrupted` error to the model). |
+
+## Computer (sandbox, browser)
+
+| Term | Type | Meaning |
+|---|---|---|
+| **Sandbox** | `Sandbox` | An agent's isolated computer: a container plus a persistent volume, managed by a sandbox provider. |
+| **Sandbox template** | `SandboxTemplate` | A reusable recipe: base image, Dockerfile fragment, setup scripts, env vars, secret references, repos to clone. |
+| **Sandbox provider** | `ISandboxProvider` | The swappable backend that runs sandboxes (`Docker` in v1). |
+| **sandboxd** | `otomo-sandboxd` | The daemon inside each sandbox. Exposes exec, files, PTY, ports and browser control to the server over HTTP and WebSocket, with token auth. |
+| **Host bridge** | | A WebSocket the server keeps open to sandboxd so processes in the sandbox can call otomo at `OTOMO_BRIDGE_URL` (otomo MCP server, `otomo` helper), authenticated as the agent, never as the user (spec 09 §5.4). |
+| **Sandbox status** | `SandboxStatus` | `None`, `Provisioning`, `Running`, `Suspended`, `Stopped`, `Failed`, `Deleting`. |
+| **Terminal** | | An interactive PTY session in a sandbox, shown in the UI with xterm.js. The chat's "fallback to terminal". |
+| **Browser** | | Chromium inside the sandbox, driven by Playwright. Mode `Off`, `Headless` or `Headful`. |
+| **Live view** | | The streamed screen of a headful sandbox desktop in the UI. |
+| **Driver lease** | | The rule that only one actor (agent or human) controls a browser at a time. Human takeover blocks agent actions. |
+
+## Capabilities
+
+| Term | Type | Meaning |
+|---|---|---|
+| **Provider connection** | `ProviderConnection` | A configured model provider account: kind (`OpenAI`, `Anthropic`, `OpenRouter`, `OpenAICompatible`, `Ollama`), endpoint, secret reference. |
+| **Model ref** | `ModelRef` | `{ connectionId, modelId }`. Identifies one model on one connection. |
+| **Secret** | `Secret` | An encrypted value (API key, token, password). Referenced by ID, never shown in full after creation. |
+| **Skill** | `Skill` | A folder in the Agent Skills format: `SKILL.md` (frontmatter `name`, `description`) plus optional scripts and resources (D11). |
+| **MCP server** | `McpServer` | A Model Context Protocol server definition: transport `Stdio` (runs in the sandbox) or `Http` (remote). |
+| **Knowledge base** | `KnowledgeBase` | A collection of documents indexed for retrieval. Maps to one LiteGraph graph. Attachable to many agents. |
+| **Knowledge document** | `KnowledgeDocument` | One uploaded or fetched source file in a knowledge base. |
+| **Chunk** | | A retrievable text span of a knowledge document, stored as a LiteGraph node with a vector. |
+| **Entity** | | A named thing (person, organization, concept) extracted from chunks, stored as a LiteGraph node. Entities are linked by relation edges (GraphRAG). |
+| **Output type** | `OutputType` | A definition of what an agent must produce: kind, prompt contract, optional template, validator, renderer. |
+| **Output delivery** | `OutputDelivery` | How the result is handed over: `Message` (in the final answer) or `Artifact` (published files) (spec 14 §4). |
+| **Agent package** | | A zip/folder (`agent.yaml`, `instructions.md`, optional skills/output type/template) that exports or imports an agent without secrets (spec 05 §5.2). |
+| **Agent template** | | A built-in agent package offered in the "New agent" gallery (spec 05 §6.6). |
+| **Artifact** | `Artifact` | A produced deliverable (markdown, code, chart, PDF, docx, ...) with versions (`ArtifactVersion`) and stored files. |
+| **Job** | `Job` | An automation: an agent, a prompt template, one or more **triggers**, and a target thread policy. |
+| **Trigger** | `JobTrigger` | What starts a job: `Cron`, `Webhook`, `Manual`. |
+| **Job run** | `JobRun` | One execution of a job. Links to the run it started. |
+| **Workspace-control tools** | | Tools (and an MCP server) that let agents manage otomo itself: create agents, edit jobs, change layout. Always gated by approval. |
+| **Layout** | `LayoutConfig` | The user's customizable UI arrangement (pinned panels, dashboard widgets), stored as JSON. |
+| **Slash command** | `SlashCommand` | A chat shortcut. Built-in (`/new`, `/terminal`, ...) or user-defined (a prompt template). |
+
+## Observability
+
+| Term | Type | Meaning |
+|---|---|---|
+| **Trace** | | The OpenTelemetry trace of a run: spans for each step, model call and tool call. |
+| **Usage record** | `UsageRecord` | Tokens and cost of one model call. Aggregated per run, agent and day. |
+| **Log event** | `LogEvent` | A structured log line linked to a workspace, and optionally an agent, run or sandbox. |
+| **Event** | `OtomoEvent` | A realtime notification pushed to clients over SignalR (spec 03). |
+| **Fake provider** | `ProviderKind.Fake` | Test-only model provider with scripted responses, enabled by `Otomo:Testing:EnableFakeProvider` (spec 04 §10). |

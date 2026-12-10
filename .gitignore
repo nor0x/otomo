@@ -1,0 +1,28 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+TestResults/
+*.trx
+appsettings.*.local.json
+
+# Node / web
+node_modules/
+web/build/
+web/.svelte-kit/
+web/test-results/
+web/playwright-report/
+
+# Local data and env
+.data/
+.env
+.env.*
+!.env.example
+
+# Editors / OS
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store

@@ -1,0 +1,186 @@
+# 19 — Web UI
+
+## 1. Goal & scope
+
+Build the SvelteKit SPA (D9) that is the whole user interface in the browser and inside the native apps: app shell and navigation, workspace overview, agent list with live status, the chat (markdown, attachments, slash commands, streaming, tool/approval/question cards, artifacts, terminal fallback), and the pages other specs describe. This spec owns the **frameworks, structure and shared components**; feature pages are specified in their own specs' UI sections and built on what is defined here.
+
+**In scope:** project structure, routing, API client, realtime client, state management, design system and theming, layout (desktop and mobile), the chat experience, command palette, onboarding, PWA basics, the `NativeBridge` abstraction, i18n scaffolding, accessibility, testing setup.
+
+**Out of scope:** page content owned by other specs (agent editor 05, knowledge 11, jobs 16, ...).
+
+## 2. Depends on
+
+- 01 (`RD-05` scaffold), 03 (auth, events, OpenAPI client). Chat features depend on 06; cards on 14/15.
+
+## 3. Concepts
+
+- **Server connection**: base URL + auth mode (same-origin cookie in the browser; bearer token in native apps), provided by the `NativeBridge` or by the page origin.
+- **Live data**: REST for loading, SignalR events for updates, refetch on reconnect (spec 03 §5.7).
+
+## 4. Data model
+
+Client-side only. Persistent UI state lives on the server as `UserPreference` (spec 20) — not in `localStorage` — except the native server-profile selection (owned by the native app).
+
+## 5. Contracts
+
+### 5.1 Project structure (`web/src`)
+
+```
+lib/
+  api/            client.ts (openapi-fetch + middleware), schema.d.ts (generated), errors.ts
+  realtime/       hub.svelte.ts (SignalR connection, topics, event dispatch)
+  state/          session.svelte.ts, agents.svelte.ts, inbox.svelte.ts, notifications.svelte.ts,
+                  thread.svelte.ts (ThreadStore), preferences.svelte.ts
+  native/         bridge.ts (NativeBridge interface), web-bridge.ts, maui-bridge.ts
+  components/
+    ui/           shadcn-svelte components (button, dialog, sheet, tabs, dropdown, toast, ...)
+    chat/         MessageList, EntryView, AssistantMessage, ToolCallCard, ApprovalCard, QuestionCard,
+                  ArtifactCard, DelegationCard, NoticeView, Composer, SlashMenu, AttachmentChip, PlanChecklist
+    markdown/     Markdown.svelte (streaming-safe), CodeBlock (Shiki), Mermaid (lazy), Math (KaTeX, lazy)
+    artifacts/    renderers (spec 14)
+    terminal/     Terminal.svelte (xterm.js)
+    common/       ModelPicker, AgentAvatar, StatusDot, JsonView, JsonSchemaForm, EmptyState, ...
+  i18n/           en.json, t.ts
+routes/           (see §5.2)
+```
+
+### 5.2 Routes
+
+| Route | Page | Spec |
+|---|---|---|
+| `/setup`, `/login`, `/connect` | first-run setup, login, native server profiles | 03, 21 |
+| `/` | workspace overview (dashboard widgets) | 17, 20 |
+| `/inbox` | pending input requests | 15 |
+| `/agents` · `/agents/new` | agent list · template gallery | 05 |
+| `/agents/[agentId]` | redirects to the latest thread or an empty new chat | 06 |
+| `/agents/[agentId]/threads/[threadId]` | chat | 06, this spec |
+| `/agents/[agentId]/settings/[[section]]` | agent editor | 05 |
+| `/agents/[agentId]/computer/[[tab]]` | terminal · files · ports · browser live view | 09, 10 |
+| `/agents/[agentId]/runs` · `/agents/[agentId]/logs` | run history · logs | 06, 18 |
+| `/runs/[runId]` | run trace | 18 |
+| `/artifacts` · `/artifacts/[artifactId]` | gallery · viewer | 14 |
+| `/jobs` · `/jobs/[jobId]` | jobs | 16 |
+| `/knowledge` · `/knowledge/[kbId]/[[tab]]` | knowledge | 11 |
+| `/skills` · `/skills/[skillId]` | skills | 12 |
+| `/usage` · `/logs` | usage · global logs | 18 |
+| `/settings/[[section]]` | settings | 20 |
+
+All routes except `/setup`, `/login`, `/connect` require a session; a root `+layout.ts` loads `/api/meta` and `/api/me` and redirects.
+
+### 5.3 API client
+- `openapi-fetch` typed by the generated `schema.d.ts`.
+- Middleware: base URL from the active server connection; `Authorization: Bearer` (native) or cookies (`credentials: 'include'` same-origin); `X-Otomo-Client: web`; parses Problem Details into `ApiError { status, errorCode, title, detail, errors }`; 401 → redirect to `/login` (or `/connect` in native).
+- **TanStack Query** (`@tanstack/svelte-query`) for REST data: query keys per resource (`['agents']`, `['agent', id]`, ...). Realtime events patch or invalidate queries (e.g. `agent.status` patches the agent in `['agents']`).
+
+### 5.4 Realtime client
+`hub.svelte.ts` wraps `@microsoft/signalr`: connects with the token factory (native) or cookies, automatic reconnect with backoff, exposes `$state` `status: 'connected' | 'reconnecting' | 'offline'`, `subscribe(topics)` returning an unsubscribe function (ref-counted per topic), and `on(type, handler)`. On reconnect it resubscribes and emits a `resynced` signal that stores use to refetch.
+
+### 5.5 `ThreadStore`
+One instance per open thread:
+- Loads the last 100 entries; `loadOlder()` pages with `beforeSeq`.
+- Applies `entry.appended`, `entry.delta` (append text/reasoning/tool-call deltas to the streaming entry by `seq`, creating a placeholder if the delta arrives first), `entry.updated` (replace), `run.status`, `toolCall.status`.
+- Ignores events with `seq` ≤ the last sealed seq it has; on `resynced`, fetches `afterSeq = lastSeq`.
+- Exposes `entries`, `activeRun`, `plan`, `pendingInputs` as runes.
+- Streaming text is rendered at most every 50 ms (requestAnimationFrame batching).
+
+### 5.6 `NativeBridge`
+
+```ts
+export interface NativeBridge {
+  readonly platform: 'web' | 'windows' | 'macos' | 'linux' | 'ios' | 'android';
+  readonly isNative: boolean;
+  getConnection(): Promise<{ baseUrl: string; token: string | null; profileId: string | null }>;
+  listProfiles(): Promise<ServerProfile[]>;
+  addProfileByPairing(url: string, code: string, name: string): Promise<ServerProfile>;
+  switchProfile(profileId: string): Promise<void>;     // reloads the app
+  removeProfile(profileId: string): Promise<void>;
+  scanQrCode(): Promise<string | null>;                 // mobile only; null if unsupported
+  notify(n: { title: string; body: string; route?: string }): Promise<void>;
+  setBadgeCount(count: number): Promise<void>;
+  pickAndUploadFiles(opts: { multiple: boolean; accept?: string[] }): Promise<FileDto[]>; // native uploads directly
+  share(data: { title?: string; text?: string; url?: string; fileId?: string }): Promise<void>;
+  openExternal(url: string): Promise<void>;
+  onDeepLink(handler: (route: string) => void): () => void;
+}
+```
+
+`web-bridge.ts` implements it with browser APIs (same-origin connection, `Notification` API, `<input type=file>` + upload, Web Share where available). `maui-bridge.ts` calls the native side (spec 21). The bridge is chosen at startup by `window.__OTOMO_NATIVE__`.
+
+## 6. Behavior
+
+### 6.1 Design system
+- Tailwind CSS v4 + shadcn-svelte (bits-ui) components, `lucide-svelte` icons, `svelte-sonner` toasts.
+- Theme tokens as CSS variables (background, foreground, muted, accent, border, status colors for each `AgentStatus`, risk colors for approvals). Light, dark, system. Accent color and density (comfortable/compact) from the `appearance` preference (spec 20).
+- Typography: system UI font stack; monospace for code/terminal; base size adjustable.
+- Motion: short transitions only; respect `prefers-reduced-motion`.
+
+### 6.2 Layout
+- **Desktop (≥ 1024 px)**: left sidebar (collapsible) with nav (Overview, Inbox with badge, Agents with pinned agents and status dots, Artifacts, Jobs, Knowledge, Skills, Usage, Settings) and connection indicator; main area; optional **right panel** (resizable, remembers width) for artifacts, plan, live view, files, terminal, trace.
+- **Tablet (640–1023 px)**: sidebar as an overlay; right panel as a sheet.
+- **Mobile (< 640 px)**: bottom tab bar (Overview, Inbox, Agents, More); chat full-screen; panels as full-height sheets; composer sticks above the keyboard (`visualViewport` handling); safe-area insets.
+- **Command palette** (`Ctrl/Cmd+K`): jump to agents, threads (title search), pages, and run actions (new thread, open terminal, toggle theme).
+- Keyboard shortcuts: `Ctrl/Cmd+K` palette, `Ctrl/Cmd+N` new thread, `Esc` stop generating (while focused in chat), `Ctrl/Cmd+/` shortcut help.
+
+### 6.3 Chat
+- **Header**: agent avatar, name, status, thread title (inline edit), model badge, buttons: Computer (terminal/files/live view), Artifacts, Trace, Agent settings, thread menu (pin, archive, delete, export markdown).
+- **Thread list** (left column within the agent on desktop, a sheet on mobile): pinned, recent, search, "New thread".
+- **Message list**: renders entries by type —
+  - user messages with attachment chips and images;
+  - assistant messages: streaming markdown (GFM, tables, task lists, Shiki code blocks with copy, mermaid and KaTeX lazy-loaded), collapsible reasoning ("Thought for 12 s");
+  - tool calls: compact cards (icon, tool name, one-line summary of arguments, status spinner/check/error, duration); expand for full arguments and result; consecutive read-only calls group ("Read 5 files");
+  - approval and question cards (spec 15), artifact cards (spec 14), delegation cards (spec 17), notices (subtle), errors (with retry button);
+  - plan checklist pinned at the top of the list while a run is active.
+- **Composer**: auto-growing textarea; attachments by button, drag-and-drop, and paste (images); upload progress chips; **slash menu** on `/` with built-in commands (`/new`, `/stop`, `/terminal`, `/files`, `/artifacts`, `/plan`, `/settings`, `/trace`) and user-defined commands (spec 20) that expand their prompt template (with `{{input}}` for the rest of the line); `@` opens an agent picker that inserts `@slug` (useful with delegation). Enter sends, Shift+Enter newline. While a run is active: the send button becomes **Steer** (default) with a dropdown "Queue instead", and a **Stop** button appears.
+- **Run status line** under the last message: "Thinking…", "Running shell: npm test", "Waiting for your approval", elapsed time; tokens/cost on hover.
+- **Terminal fallback**: "Open terminal" in the header or `/terminal` opens the terminal panel (spec 09) for the agent's sandbox; for external-CLI agents, "Open in terminal" runs the CLI interactively (spec 08).
+- Scroll behavior: stick to bottom while streaming unless the user scrolled up ("Jump to latest" button).
+
+### 6.4 Onboarding
+After setup (or on first embedded launch): a 3-step wizard — (1) add a model provider and test it (spec 04), (2) check the sandbox engine with guidance if missing (spec 09), (3) create the first agent from a template (spec 05) → open its chat. Skippable; reachable later from Settings.
+
+### 6.5 PWA
+Web manifest (name, icons, theme color) and a service worker used only for Web Push (spec 15) and app-shell caching of hashed assets. No offline data.
+
+### 6.6 Accessibility & i18n
+- All interactive elements reachable by keyboard; bits-ui ARIA patterns; visible focus rings; live region announcing new assistant messages (polite) and approval requests (assertive).
+- Strings through `t('key')` with `en.json` only in v1, so translations can be added later.
+
+## 7. UI
+
+This whole spec is UI: the routes are in §5.2 and the layout, chat, onboarding and PWA behavior in §6. Page content owned by other specs is described in their UI sections.
+
+## 8. Configuration & security
+
+- Markdown rendering sanitizes HTML (DOMPurify) — no raw HTML from model output executes; links open with `rel="noopener noreferrer"` and external links show the target host on hover.
+- No tokens in `localStorage` in the browser (cookie auth); in native apps the token comes from the bridge (secure storage) and stays in memory.
+
+## 9. Tasks
+
+| ID | Task | Acceptance criteria |
+|---|---|---|
+| UI-01 | Design system setup: Tailwind v4 tokens, shadcn-svelte components, themes, appearance preference wiring | Light/dark/system switch; accent color applies everywhere |
+| UI-02 | API client middleware, `ApiError`, TanStack Query setup | Unit tests for error parsing and auth header logic |
+| UI-03 | Realtime hub client with topics, reconnect, `resynced` | Test against a mock hub; status indicator updates |
+| UI-04 | App shell: sidebar, bottom tabs, right panel, responsive breakpoints, command palette, shortcuts | Playwright at 1280, 800, 390 widths |
+| UI-05 | Auth pages: setup, login; session guard in root layout | Playwright: setup → login → overview |
+| UI-06 | `NativeBridge` interface + web implementation | Unit tests with mocked browser APIs |
+| UI-07 | Markdown renderer (streaming-safe, Shiki, mermaid, KaTeX lazy, DOMPurify) | XSS test strings render inert; streaming partial code fences render without flicker |
+| UI-08 | `ThreadStore` with delta merge and resync | Unit tests with event sequences incl. out-of-order delta/appended |
+| UI-09 | Chat: message list, entry renderers, tool cards with grouping, reasoning, plan, status line, scroll behavior | Playwright against the fake provider: streamed answer and two tool calls render correctly |
+| UI-10 | Composer: attachments (button, drop, paste), slash menu (built-in + user commands), `@` agent picker, steer/queue, stop | Playwright |
+| UI-11 | Thread list, header actions, export markdown | Playwright |
+| UI-12 | Workspace overview page using layout widgets (spec 20) and live agent status | Playwright with two agents changing status |
+| UI-13 | Onboarding wizard | Playwright on a fresh server |
+| UI-14 | PWA manifest + service worker (push only), i18n scaffolding, accessibility pass (axe) | Lighthouse PWA installable; axe shows no serious violations on main pages |
+
+## 10. Tests
+
+- Vitest + `@testing-library/svelte` for components and stores.
+- Playwright e2e runs against a real `otomo-server` started with `Otomo:Testing:EnableFakeProvider=true`, which registers the test-only provider kind `Fake` (scripted responses defined in `tests/e2e/scripts/*.json`; never available in production builds).
+- Visual smoke screenshots at three widths for the main pages (stored as CI artifacts, not compared pixel by pixel in v1).
+
+## 11. Open questions / later
+
+- Translations beyond English.
+- Multi-window/pop-out panels on desktop.
+- Voice input.
