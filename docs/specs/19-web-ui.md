@@ -19,7 +19,7 @@ Build the SvelteKit SPA (D9) that is the whole user interface in the browser and
 
 ## 4. Data model
 
-Client-side only. Persistent UI state lives on the server as `UserPreference` (spec 20) — not in `localStorage` — except the native server-profile selection (owned by the native app).
+Client-side only. Persistent UI state lives on the server as `UserPreference` (spec 20) — not in `localStorage` — except the native server-profile selection (owned by the native app). Until spec 20 adds `UserPreference` (M7), the appearance preference (theme, accent, density, right-panel width) is kept in `localStorage` (`otomo.appearance`, theme by mode-watcher) and moves to the server then.
 
 ## 5. Contracts
 
@@ -65,7 +65,7 @@ routes/           (see §5.2)
 | `/usage` · `/logs` | usage · global logs | 18 |
 | `/settings/[[section]]` | settings | 20 |
 
-All routes except `/setup`, `/login`, `/connect` require a session; a root `+layout.ts` loads `/api/meta` and `/api/me` and redirects.
+All routes except `/setup`, `/login`, `/connect` require a session; a root `+layout.ts` loads `/api/meta` and `/api/me` and redirects (`/login?next=<path>`; `next` must be a same-app path). The load reads the URL untracked, so it runs on startup and when login, logout or setup navigate with `invalidateAll`, not on every navigation. Pages are grouped as `routes/(auth)/` (setup, login, connect) and `routes/(app)/` (everything inside the app shell).
 
 ### 5.3 API client
 - `openapi-fetch` typed by the generated `schema.d.ts`.
@@ -158,12 +158,12 @@ This whole spec is UI: the routes are in §5.2 and the layout, chat, onboarding 
 
 | ID | Task | Acceptance criteria |
 |---|---|---|
-| UI-01 | Design system setup: Tailwind v4 tokens, shadcn-svelte components, themes, appearance preference wiring | Light/dark/system switch; accent color applies everywhere |
-| UI-02 | API client middleware, `ApiError`, TanStack Query setup | Unit tests for error parsing and auth header logic |
-| UI-03 | Realtime hub client with topics, reconnect, `resynced` | Test against a mock hub; status indicator updates |
-| UI-04 | App shell: sidebar, bottom tabs, right panel, responsive breakpoints, command palette, shortcuts | Playwright at 1280, 800, 390 widths |
-| UI-05 | Auth pages: setup, login; session guard in root layout | Playwright: setup → login → overview |
-| UI-06 | `NativeBridge` interface + web implementation | Unit tests with mocked browser APIs |
+| UI-01 ✅ | Design system setup: Tailwind v4 tokens, shadcn-svelte components, themes, appearance preference wiring | Light/dark/system switch; accent color applies everywhere |
+| UI-02 ✅ | API client middleware, `ApiError`, TanStack Query setup | Unit tests for error parsing and auth header logic |
+| UI-03 ✅ | Realtime hub client with topics, reconnect, `resynced` | Test against a mock hub; status indicator updates |
+| UI-04 ✅ | App shell: sidebar, bottom tabs, right panel, responsive breakpoints, command palette, shortcuts | Playwright at 1280, 800, 390 widths |
+| UI-05 ✅ | Auth pages: setup, login; session guard in root layout | Playwright: setup → login → overview |
+| UI-06 ✅ | `NativeBridge` interface + web implementation | Unit tests with mocked browser APIs |
 | UI-07 | Markdown renderer (streaming-safe, Shiki, mermaid, KaTeX lazy, DOMPurify) | XSS test strings render inert; streaming partial code fences render without flicker |
 | UI-08 | `ThreadStore` with delta merge and resync | Unit tests with event sequences incl. out-of-order delta/appended |
 | UI-09 | Chat: message list, entry renderers, tool cards with grouping, reasoning, plan, status line, scroll behavior | Playwright against the fake provider: streamed answer and two tool calls render correctly |

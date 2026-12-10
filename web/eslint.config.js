@@ -38,8 +38,10 @@ export default defineConfig(
 		}
 	},
 	{
-		// Override or add rule settings here, such as:
-		// 'svelte/button-has-type': 'error'
-		rules: {}
+		rules: {
+			// The SPA is always served from the root (server and native web views), so there is no base
+			// path to resolve; dynamic paths such as `?next=` cannot be typed route IDs anyway.
+			'svelte/no-navigation-without-resolve': 'off'
+		}
 	}
 );

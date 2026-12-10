@@ -56,7 +56,12 @@ public static class OtomoServer
         var services = builder.Services;
         services.AddOptions<OtomoServerOptions>().Bind(builder.Configuration.GetSection(OtomoServerOptions.Section)).ValidateOnStart();
         services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(30));
-        services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+        services.ConfigureHttpJsonOptions(o =>
+        {
+            o.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
+            // Numbers are numbers: no "123" strings on input, and integer (not integer|string) in OpenAPI.
+            o.SerializerOptions.NumberHandling = JsonNumberHandling.Strict;
+        });
 
         // Storage
         services.AddHttpContextAccessor();
