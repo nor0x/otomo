@@ -74,7 +74,7 @@ SemVer. `Version` in `Directory.Build.props` and `web/package.json` are set by t
 | `staging.yml` | push to `main` (after `ci` succeeds, `workflow_run`) | build/push `otomo-server:edge`; deploy to the `staging` environment over SSH (`docker compose pull && docker compose up -d`); smoke test `/health/ready` + `/api/meta` version check + login with staging credentials; post status |
 | `release.yml` | tag `v*` | verify CI passed for the commit; build/push server + sandbox images with version tags; publish self-contained server binaries (linux-x64, linux-arm64, osx-arm64, win-x64) with SHA-256 sums; build native packages (spec 21 §6.7; signing steps run only when their secrets exist); generate SBOMs (`syft`) and release notes (`git-cliff` from Conventional Commits); create the GitHub Release with all artifacts; optional `production` deploy job gated by environment approval |
 
-Secrets/variables per environment: `STAGING_SSH_HOST`, `STAGING_SSH_KEY`, `STAGING_LOGIN_EMAIL`/`PASSWORD`; optional signing: `WINDOWS_CERT`, `APPLE_*`, `ANDROID_KEYSTORE*`. Dependabot for NuGet, npm, Docker and Actions; actions pinned by commit SHA.
+Secrets/variables per environment: `STAGING_SSH_HOST`, `STAGING_SSH_KEY`, `STAGING_LOGIN_EMAIL`/`PASSWORD`; optional signing: `WINDOWS_CERT`, `APPLE_*`, `ANDROID_KEYSTORE*`. Dependabot for NuGet, npm, Docker (compose files) and Actions; actions pinned by commit SHA with the version tag in a comment. The **native** job of `ci.yml` is added with spec 21's first head project (NA tasks); until then there is nothing to build. On Linux, CI sets `OTOMO_TESTS_REQUIRE_DOCKER=true` so the PostgreSQL tests fail instead of skipping when the container cannot start; on Windows and macOS runners they skip. `gitleaks-action` needs a `GITLEAKS_LICENSE` secret only when the repository belongs to an organization.
 
 ## 6. Behavior — threat model
 
@@ -118,14 +118,14 @@ Covered in §5 and §6. Default bind is loopback; the Docker image binds `0.0.0.
 |---|---|---|
 | DP-01 | Server `Dockerfile` (multi-arch), `.dockerignore` | Image runs; `/health/ready` OK; SPA served; runs as non-root |
 | DP-02 | `deploy/docker-compose.yml` + `.env.example`; container-network sandbox mode verified | Fresh VPS: `docker compose up -d` → setup → agent with sandbox works |
-| DP-03 | `ci.yml` complete per §5.5 | Green on main; e2e traces uploaded on failure |
+| DP-03 ✅ (without the native job) | `ci.yml` complete per §5.5 | Green on main; e2e traces uploaded on failure |
 | DP-04 | `images.yml` for sandbox images | Images pushed with correct tags; health smoke test passes |
 | DP-05 | `staging.yml` with SSH deploy and smoke tests | Push to main updates staging within 15 minutes |
 | DP-06 | `release.yml`: images, binaries with checksums, native packages, SBOMs, notes | Tagging `v0.1.0` produces a complete GitHub Release |
 | DP-07 | Guides: VPS with compose, bare metal + systemd, Tailscale, Caddy, desktop, Postgres, backups/restore | Each guide followed once on a clean machine |
 | DP-08 | `docs/security.md` (threat model from §6) + release checklist | Linked from readme |
 | DP-09 | SPA CSP header and security headers middleware (`X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`) | Headers present; app works under CSP |
-| DP-10 | Dependabot config, actions pinned by SHA, gitleaks in CI | Config merged; CI job passes |
+| DP-10 ✅ | Dependabot config, actions pinned by SHA, gitleaks in CI | Config merged; CI job passes |
 
 ## 10. Tests
 

@@ -193,7 +193,7 @@ Only a placeholder page that calls `GET /api/meta` and shows the server version 
 | RD-06 | `scripts/dev.sh` and `scripts/dev.ps1` per §5.5, `docker-compose.dev.yml` with `pgvector/pgvector:pg17` | One command starts both; Ctrl+C stops both; missing Docker only warns; `--postgres` works |
 | ✅ RD-07 | `scripts/ef.sh`, `scripts/gen-api.sh` | Commands work as described in §5.4 and §5.6 |
 | ✅ RD-08 | `Otomo.TestKit` project with `FakeTimeProvider` helpers and empty placeholders for `FakeChatClient` / `FakeSandboxProvider` (filled by later specs) | Referenced by all test projects |
-| RD-09 | `.github/workflows/ci.yml`: on PR and push — .NET restore/build/test, web install/check/lint/test/build, OpenAPI drift check, migration check (once spec 02 adds migrations) | Workflow passes on a clean checkout |
+| RD-09 ✅ | `.github/workflows/ci.yml`: on PR and push — .NET restore/build/test, web install/check/lint/test/build, OpenAPI drift check, migration check (once spec 02 adds migrations) | Workflow passes on a clean checkout |
 
 ## 10. Tests
 

@@ -4,8 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Otomo.Core;
 using Otomo.Core.Abstractions;
-using Secret = Otomo.Core.Entities.Secret;
 using Otomo.Persistence.References;
+using Secret = Otomo.Core.Entities.Secret;
 
 namespace Otomo.Persistence.Secrets;
 
