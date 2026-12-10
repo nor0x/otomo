@@ -1,0 +1,55 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+[*.{cs,csx}]
+indent_size = 4
+csharp_style_namespace_declarations = file_scoped:warning
+csharp_style_var_when_type_is_apparent = true:suggestion
+csharp_style_var_for_built_in_types = true:suggestion
+csharp_prefer_braces = when_multiline:suggestion
+dotnet_sort_system_directives_first = true
+dotnet_style_qualification_for_field = false:suggestion
+# Naming: private fields _camelCase
+dotnet_naming_rule.private_fields.symbols = private_fields
+dotnet_naming_rule.private_fields.style = underscore_camel
+dotnet_naming_rule.private_fields.severity = suggestion
+dotnet_naming_symbols.private_fields.applicable_kinds = field
+dotnet_naming_symbols.private_fields.applicable_accessibilities = private
+dotnet_naming_style.underscore_camel.required_prefix = _
+dotnet_naming_style.underscore_camel.capitalization = camel_case
+# Analyzer noise we accept project-wide
+dotnet_diagnostic.CA1848.severity = none   # LoggerMessage delegates: not required
+dotnet_diagnostic.CA1873.severity = none
+dotnet_diagnostic.CA2007.severity = none   # ConfigureAwait: ASP.NET has no sync context
+dotnet_diagnostic.CA1716.severity = none   # identifiers matching keywords
+dotnet_diagnostic.CA1724.severity = none   # type names matching namespaces
+dotnet_diagnostic.CA1515.severity = none   # make types internal (app, not library)
+dotnet_diagnostic.CA1062.severity = none   # nullable reference types cover this
+dotnet_diagnostic.CA1031.severity = suggestion
+dotnet_diagnostic.CA1819.severity = none   # arrays in DTOs/records are fine
+dotnet_diagnostic.CA2227.severity = none   # settable collections on entities
+dotnet_diagnostic.CA1002.severity = none
+dotnet_diagnostic.CA1305.severity = suggestion
+dotnet_diagnostic.CA1307.severity = suggestion
+dotnet_diagnostic.CA1308.severity = none
+dotnet_diagnostic.CA1309.severity = suggestion
+dotnet_diagnostic.CA1310.severity = suggestion
+dotnet_diagnostic.CA1311.severity = suggestion
+dotnet_diagnostic.CA1056.severity = none
+dotnet_diagnostic.CA1054.severity = none
+dotnet_diagnostic.CA1055.severity = none
+dotnet_diagnostic.CA2234.severity = none
+dotnet_diagnostic.CA1711.severity = none
+dotnet_diagnostic.CA1720.severity = none
+dotnet_diagnostic.CA1707.severity = none   # underscores in test method names
+dotnet_diagnostic.IDE0005.severity = warning
+
+[*.{md,yml,yaml,json}]
+indent_size = 2
