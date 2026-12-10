@@ -515,6 +515,19 @@ Uses `IDataProtectionProvider.CreateProtector("Otomo.Secrets.v1")`. The key ring
   - built-in skills (spec 12).
   Built-in rows are matched by a stable well-known ID (`Guid` constants in `Otomo.Core/WellKnownIds.cs`) and updated in place when their content changes between versions.
 
+### 6.1 Implementation notes (M0)
+
+Clarifications made while implementing; they do not change behavior:
+- **SQLite timestamps.** SQLite cannot compare or order `DateTimeOffset`, so on SQLite every `DateTimeOffset` column is stored as UTC ticks (`INTEGER`). PostgreSQL uses `timestamp with time zone`. All values are UTC anyway (D13).
+- **Raw JSON columns** (`UserPreference.Value`, `ToolCall.ArgumentsJson`, `InputRequest.Payload`/`Response`, `ArtifactVersion.Metadata`, `JobRun.Input`, `LogEvent.Properties`) are `System.Text.Json.JsonElement`. `InputRequest.Payload` gets typed records in spec 15.
+- **`ToolCall`** is a child of its run (no `WorkspaceId`), like `RunStep`.
+- **Foreign keys** exist for parent → child relations and `WorkspaceId`. `Agent.CurrentVersionId`, `Agent.SandboxId` and `Artifact.CurrentVersionId` are plain columns, because agent and version would otherwise depend on each other.
+- **`IBlobStore.ListAsync`** enumerates blobs for the garbage collector. The collector's logic is `BlobGarbageCollector.CollectAsync`; the daily schedule is a hosted service in `Otomo.Server`.
+- **Secret hint**: only values of 12 or more characters get a hint (their last 4 characters); a hint would give away most of a shorter value.
+- **Seeding** goes through `ISeedContributor` (ordered; the default workspace has order 0) and `SeedHelpers.UpsertBuiltInAsync`. The default workspace uses `WellKnownIds.DefaultWorkspace`. Specs 09, 12 and 14 add contributors for their built-ins.
+- **Reference guard kinds**: `Skill`, `McpServer`, `KnowledgeBase`, `OutputType`, `ProviderConnection` (primary, fallback and auto-approver models), `SandboxTemplate`, `Secret` (external CLI API key; the secret store also checks connections, MCP servers and templates and answers `secret_in_use`), `Agent` (delegation allow list).
+- **Design-time factories**: each migrations project has a `DesignTimeFactory` that delegates to `Otomo.Persistence.DesignTimeDbContextFactory` with its own `--provider`.
+
 ## 7. UI
 
 None directly. Settings → Storage (spec 20) shows data directory, database provider, sizes and backup actions.
@@ -530,15 +543,15 @@ None directly. Settings → Storage (spec 20) shows data directory, database pro
 
 | ID | Task | Acceptance criteria |
 |---|---|---|
-| DM-01 | Create `Otomo.Core` base types: `WorkspaceEntity`, all enums from §4, `ModelRef`, `FileRef`, entry payload records (§4.4), `WellKnownIds`, `OtomoException` | Builds with no warnings; every enum and record in §4 exists with the listed members; payload records round-trip through `System.Text.Json` (test) |
-| DM-02 | Add entity classes for §4.2–§4.11 in `Otomo.Core/Entities` | One class per table; fields and types match the tables above |
-| DM-03 | `Otomo.Persistence`: `OtomoDbContext`, one `IEntityTypeConfiguration<T>` per entity, snake_case naming, string enums, `JsonValueConverter<T>`, indexes and unique constraints from §4 | `dotnet build` passes; the model builds for both providers (test creates the model for each) |
-| DM-04 | Provider switch + migrations assemblies `Otomo.Persistence.Sqlite` and `.Postgres`, design-time factory that takes `--provider`; initial migration `Initial` for both | `dotnet ef migrations has-pending-model-changes` reports none for both; `scripts/ef.sh add <Name>` adds a migration to both assemblies |
-| DM-05 | `IWorkspaceContext`, global query filters on all `WorkspaceEntity` types, `SaveChanges` interceptor for `WorkspaceId`, timestamps, `CreatedByUserId`, `ConcurrencyStamp` | Test: an entity saved without setting those fields gets them; a query under workspace A cannot see workspace B rows; a stale `ConcurrencyStamp` update throws `DbUpdateConcurrencyException` |
-| DM-06 | `LocalDiskBlobStore`, `IFileService`, `BlobGarbageCollector` | Test: same content twice → one file; concurrent puts of the same content are safe; GC removes only unreferenced blobs older than 24 h |
-| DM-07 | `DataProtectionSecretStore` with key ring in `DataDir/keys` | Test: create → reveal returns the value; ciphertext in the DB does not contain the plaintext; delete of a referenced secret → `409` error code `secret_in_use` |
-| DM-08 | Startup: SQLite pragmas, pre-migration backup, auto-migrate, idempotent seeding with `WellKnownIds` | Fresh start creates the DB and seed rows; second start changes nothing; changing a built-in's content updates it in place |
-| DM-09 | Reference-guard service: `IReferenceGuard.EnsureUnreferencedAsync(kind, id)` scanning current agent versions | Deleting a skill used by an agent's current version returns `409` with `errorCode = in_use` and the agent names |
+| ✅ DM-01 | Create `Otomo.Core` base types: `WorkspaceEntity`, all enums from §4, `ModelRef`, `FileRef`, entry payload records (§4.4), `WellKnownIds`, `OtomoException` | Builds with no warnings; every enum and record in §4 exists with the listed members; payload records round-trip through `System.Text.Json` (test) |
+| ✅ DM-02 | Add entity classes for §4.2–§4.11 in `Otomo.Core/Entities` | One class per table; fields and types match the tables above |
+| ✅ DM-03 | `Otomo.Persistence`: `OtomoDbContext`, one `IEntityTypeConfiguration<T>` per entity, snake_case naming, string enums, `JsonValueConverter<T>`, indexes and unique constraints from §4 | `dotnet build` passes; the model builds for both providers (test creates the model for each) |
+| ✅ DM-04 | Provider switch + migrations assemblies `Otomo.Persistence.Sqlite` and `.Postgres`, design-time factory that takes `--provider`; initial migration `Initial` for both | `dotnet ef migrations has-pending-model-changes` reports none for both; `scripts/ef.sh add <Name>` adds a migration to both assemblies |
+| ✅ DM-05 | `IWorkspaceContext`, global query filters on all `WorkspaceEntity` types, `SaveChanges` interceptor for `WorkspaceId`, timestamps, `CreatedByUserId`, `ConcurrencyStamp` | Test: an entity saved without setting those fields gets them; a query under workspace A cannot see workspace B rows; a stale `ConcurrencyStamp` update throws `DbUpdateConcurrencyException` |
+| ✅ DM-06 | `LocalDiskBlobStore`, `IFileService`, `BlobGarbageCollector` | Test: same content twice → one file; concurrent puts of the same content are safe; GC removes only unreferenced blobs older than 24 h |
+| ✅ DM-07 | `DataProtectionSecretStore` with key ring in `DataDir/keys` | Test: create → reveal returns the value; ciphertext in the DB does not contain the plaintext; delete of a referenced secret → `409` error code `secret_in_use` |
+| ✅ DM-08 | Startup: SQLite pragmas, pre-migration backup, auto-migrate, idempotent seeding with `WellKnownIds` | Fresh start creates the DB and seed rows; second start changes nothing; changing a built-in's content updates it in place |
+| ✅ DM-09 | Reference-guard service: `IReferenceGuard.EnsureUnreferencedAsync(kind, id)` scanning current agent versions | Deleting a skill used by an agent's current version returns `409` with `errorCode = in_use` and the agent names |
 
 ## 10. Tests
 
