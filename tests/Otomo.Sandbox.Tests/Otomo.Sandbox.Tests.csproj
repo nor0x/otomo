@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="NSubstitute" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Otomo.Sandbox/Otomo.Sandbox.csproj" />
+    <ProjectReference Include="../Otomo.TestKit/Otomo.TestKit.csproj" />
+  </ItemGroup>
+</Project>

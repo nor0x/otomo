@@ -73,7 +73,7 @@ tests/
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
-    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>     <!-- needed for IDE0005 on build; CS1591 suppressed -->
     <InvariantGlobalization>false</InvariantGlobalization>
     <Version>0.1.0</Version>
   </PropertyGroup>
@@ -95,7 +95,7 @@ MAUI projects override `TargetFramework(s)`.
 | Jobs | `Cronos` |
 | Runtime | `JsonSchema.Net` (tool argument validation), `Microsoft.ML.Tokenizers` (token estimates) |
 | Observability | `Serilog.AspNetCore`, `OpenTelemetry.Extensions.Hosting`, `OpenTelemetry.Exporter.OpenTelemetryProtocol`, `OpenTelemetry.Instrumentation.AspNetCore`, `OpenTelemetry.Instrumentation.Http` |
-| Tests | `xunit.v3`, `Shouldly`, `NSubstitute`, `Testcontainers.PostgreSql`, `Microsoft.AspNetCore.Mvc.Testing`, `Microsoft.Extensions.TimeProvider.Testing` |
+| Tests | `xunit.v3` (on Microsoft.Testing.Platform: `global.json` sets `"test": { "runner": "Microsoft.Testing.Platform" }`, so no VSTest packages), `Shouldly`, `NSubstitute`, `Testcontainers.PostgreSql`, `Microsoft.AspNetCore.Mvc.Testing`, `Microsoft.Extensions.TimeProvider.Testing` |
 
 ### 5.3 Web project
 
@@ -184,14 +184,14 @@ Only a placeholder page that calls `GET /api/meta` and shows the server version 
 
 | ID | Task | Acceptance criteria |
 |---|---|---|
-| RD-01 | `git init`, `.gitignore`, `.gitattributes` (LF for `*.sh`), `.editorconfig` (C# conventions: file-scoped namespaces, `var` when obvious, 4 spaces; web: 2 spaces) | `git status` clean after commit; shell scripts have LF endings |
-| RD-02 | `global.json`, `Directory.Build.props`, `Directory.Packages.props` with packages from §5.2 | `dotnet restore` succeeds |
-| RD-03 | Create all `src/` and `tests/` projects from spec 00 §3 (except MAUI) with the allowed references only; `otomo.slnx` | `dotnet build otomo.slnx` passes with zero warnings; a test asserts the reference rules (e.g. via `NetArchTest` or by reading project files) |
-| RD-04 | `Otomo.Server.Host` minimal `Program.cs` with `GET /api/meta` returning `{ serverVersion }`, OpenAPI build-time generation into `web/src/lib/api` | `dotnet build` writes `openapi.json`; `curl :5280/api/meta` returns JSON |
+| ✅ RD-01 | `git init`, `.gitignore`, `.gitattributes` (LF for `*.sh`), `.editorconfig` (C# conventions: file-scoped namespaces, `var` when obvious, 4 spaces; web: 2 spaces) | `git status` clean after commit; shell scripts have LF endings |
+| ✅ RD-02 | `global.json`, `Directory.Build.props`, `Directory.Packages.props` with packages from §5.2 | `dotnet restore` succeeds |
+| ✅ RD-03 | Create all `src/` and `tests/` projects from spec 00 §3 (except MAUI) with the allowed references only; `otomo.slnx` | `dotnet build otomo.slnx` passes with zero warnings; a test asserts the reference rules (e.g. via `NetArchTest` or by reading project files) |
+| ✅ RD-04 | `Otomo.Server.Host` minimal `Program.cs` with `GET /api/meta` returning `{ serverVersion }`, OpenAPI build-time generation into `web/src/lib/api` | `dotnet build` writes `openapi.json`; `curl :5280/api/meta` returns JSON |
 | RD-05 | Scaffold `web/` (SvelteKit SPA, Tailwind v4, bits-ui, eslint, prettier, vitest, Playwright), `gen:api`, `client.ts`, placeholder page calling `/api/meta` | `pnpm check`, `pnpm lint`, `pnpm test`, `pnpm build` all pass; dev page shows the version through the proxy |
 | RD-06 | `scripts/dev.sh` and `scripts/dev.ps1` per §5.5, `docker-compose.dev.yml` with `pgvector/pgvector:pg17` | One command starts both; Ctrl+C stops both; missing Docker only warns; `--postgres` works |
 | RD-07 | `scripts/ef.sh`, `scripts/gen-api.sh` | Commands work as described in §5.4 and §5.6 |
-| RD-08 | `Otomo.TestKit` project with `FakeTimeProvider` helpers and empty placeholders for `FakeChatClient` / `FakeSandboxProvider` (filled by later specs) | Referenced by all test projects |
+| ✅ RD-08 | `Otomo.TestKit` project with `FakeTimeProvider` helpers and empty placeholders for `FakeChatClient` / `FakeSandboxProvider` (filled by later specs) | Referenced by all test projects |
 | RD-09 | `.github/workflows/ci.yml`: on PR and push — .NET restore/build/test, web install/check/lint/test/build, OpenAPI drift check, migration check (once spec 02 adds migrations) | Workflow passes on a clean checkout |
 
 ## 10. Tests

@@ -13,7 +13,7 @@ Read first, in this order:
 | # | Spec | Milestone | Depends on | Task prefix | Status |
 |---|---|---|---|---|---|
 | 00 | [Architecture overview](00-architecture.md) | — | — | — | Reference |
-| 01 | [Repository, solution & dev tooling](01-repo-and-dev.md) | M0 | — | `RD` | Not started |
+| 01 | [Repository, solution & dev tooling](01-repo-and-dev.md) | M0 | — | `RD` | In progress |
 | 02 | [Domain model & persistence](02-domain-model.md) | M0 | 01 | `DM` | Not started |
 | 03 | [Server API, realtime & auth](03-api-realtime-auth.md) | M0 | 01, 02 | `API` | Not started |
 | 04 | [Model providers](04-model-providers.md) | M1 | 02, 03 | `MP` | Not started |

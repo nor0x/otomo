@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="EFCore.NamingConventions" />
+    <PackageReference Include="Microsoft.AspNetCore.DataProtection" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Otomo.Core/Otomo.Core.csproj" />
+    <ProjectReference Include="../Otomo.Durable.EntityFrameworkCore/Otomo.Durable.EntityFrameworkCore.csproj" />
+  </ItemGroup>
+</Project>
