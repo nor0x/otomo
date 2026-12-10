@@ -13,7 +13,7 @@ Read first, in this order:
 | # | Spec | Milestone | Depends on | Task prefix | Status |
 |---|---|---|---|---|---|
 | 00 | [Architecture overview](00-architecture.md) | — | — | — | Reference |
-| 01 | [Repository, solution & dev tooling](01-repo-and-dev.md) | M0 | — | `RD` | In progress |
+| 01 | [Repository, solution & dev tooling](01-repo-and-dev.md) | M0 | — | `RD` | Done |
 | 02 | [Domain model & persistence](02-domain-model.md) | M0 | 01 | `DM` | Done |
 | 03 | [Server API, realtime & auth](03-api-realtime-auth.md) | M0 | 01, 02 | `API` | In progress (M0 tasks done) |
 | 04 | [Model providers](04-model-providers.md) | M1 | 02, 03 | `MP` | Not started |
@@ -44,7 +44,7 @@ Each milestone ends with something usable.
 
 | Milestone | Specs / tasks | Result |
 |---|---|---|
-| **M0 Foundation** | 01; 02; 03 (`API-01`–`API-10`, `API-12`); 19 (`UI-01`–`UI-06`); 22 (`DP-03` CI, `DP-10`) | `./scripts/dev.sh` runs server + SPA; setup, login, empty app shell, live connection indicator; CI green |
+| **M0 Foundation** ✅ | 01; 02; 03 (`API-01`–`API-10`, `API-12`); 19 (`UI-01`–`UI-06`); 22 (`DP-03` CI, `DP-10`) | `./scripts/dev.sh` runs server + SPA; setup, login, empty app shell, live connection indicator; CI green |
 | **M1 First agent chat** | 04; 05; 07; 06 (`RT-01`–`RT-11`, `RT-13`, `RT-14`); 18 (`OB-01`–`OB-03`); 19 (`UI-07`–`UI-13`) | Create an agent from a template, chat with streaming answers, `web_fetch`, plan, cancel, crash-safe runs |
 | **M2 Sandbox & terminal** | 09; 06 `RT-12` | Agents get a container: shell and file tools, terminal fallback, file browser, templates with setup scripts |
 | **M3 Tooling** | 15; 12; 13 | Approvals and questions in chat and inbox, notifications, skills, MCP servers, otomo's own MCP endpoint |
