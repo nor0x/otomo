@@ -1,0 +1,59 @@
+using System.ComponentModel.DataAnnotations;
+using Otomo.Core;
+
+namespace Otomo.Server.Endpoints;
+
+public sealed record MetaDto(
+    string ServerVersion,
+    int ApiVersion,
+    int MinClientApiVersion,
+    string Mode,
+    bool NeedsSetup,
+    bool SetupTokenRequired,
+    FeaturesDto Features,
+    string? PublicBaseUrl);
+
+/// <summary>Each value is <c>available</c>, <c>disabled</c> or <c>unavailable</c>.</summary>
+public sealed record FeaturesDto(string Sandbox, string Browser, string Knowledge);
+
+public sealed record SetupRequest(
+    [property: Required, StringLength(100, MinimumLength = 1)] string DisplayName,
+    [property: Required, EmailAddress, StringLength(256)] string Email,
+    [property: Required, StringLength(200, MinimumLength = 8)] string Password);
+
+public sealed record LoginRequest(
+    [property: Required] string Email,
+    [property: Required] string Password,
+    bool RememberMe);
+
+public sealed record TokenRequest(
+    [property: Required] string Email,
+    [property: Required] string Password,
+    [property: Required, StringLength(100, MinimumLength = 1)] string DeviceName,
+    DevicePlatform Platform);
+
+public sealed record DeviceTokenDto(Guid DeviceId, string Token);
+
+public sealed record MeDto(Guid UserId, string DisplayName, string? Email, Guid WorkspaceId, string AuthKind, bool HasPassword);
+
+public sealed record ChangePasswordRequest(
+    string? CurrentPassword,
+    [property: Required, StringLength(200, MinimumLength = 8)] string NewPassword);
+
+public sealed record PairingDto(string Code, DateTimeOffset ExpiresAt, string QrPayload);
+
+public sealed record PairRequest(
+    [property: Required] string Code,
+    [property: Required, StringLength(100, MinimumLength = 1)] string DeviceName,
+    DevicePlatform Platform);
+
+public sealed record DeviceDto(
+    Guid Id,
+    string Name,
+    DevicePlatform Platform,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? LastSeenAt,
+    DateTimeOffset? RevokedAt,
+    bool IsCurrent);
+
+public sealed record FileDto(Guid Id, string FileName, string MimeType, long SizeBytes, FileOrigin Origin, DateTimeOffset CreatedAt);

@@ -87,7 +87,7 @@ Each area owns its routes. All are under `/api` unless noted.
 
 | Method & path | Auth | Request | Response |
 |---|---|---|---|
-| `GET /api/meta` | none | | `{ serverVersion, apiVersion, minClientApiVersion, mode, needsSetup, features: { sandbox: "available" \| "disabled" \| "unavailable", browser, knowledge }, publicBaseUrl }` |
+| `GET /api/meta` | none | | `{ serverVersion, apiVersion, minClientApiVersion, mode, needsSetup, setupTokenRequired, features: { sandbox: "available" \| "disabled" \| "unavailable", browser, knowledge }, publicBaseUrl }` |
 | `POST /api/setup` | none, only while no user exists | `{ displayName, email, password }` | `201` + sign-in cookie; `409 already_set_up` otherwise |
 | `POST /api/auth/login` | none | `{ email, password, rememberMe }` | `204` + cookie; `401 invalid_credentials`; rate limited |
 | `POST /api/auth/logout` | any | | `204` |
@@ -120,7 +120,7 @@ Token formats: device tokens `otd_` + 32 random bytes base64url; embedded tokens
 
 **Passkeys.** Use ASP.NET Core Identity's built-in passkey support (.NET 10+) for optional passwordless login in the browser: `POST /api/auth/passkey/register/options`, `.../register`, `.../login/options`, `.../login`. Optional task `API-11`.
 
-**CSRF.** Cookie-authenticated requests with unsafe methods must carry the header `X-Otomo-Client` (any value). Browsers cannot add custom headers cross-site without a CORS preflight, which is denied for unknown origins. Bearer-authenticated requests are exempt.
+**CSRF.** Requests to `/api` with unsafe methods that carry no bearer token (cookie-authenticated or anonymous, such as login, setup, token and pair) must carry the header `X-Otomo-Client` (any value; the SPA sends `web`, native apps their platform). `/api/hooks/*` is exempt (webhooks authenticate with their own secret). Browsers cannot add custom headers cross-site without a CORS preflight, which is denied for unknown origins. Bearer-authenticated requests are exempt.
 
 **CORS.** Allowed origins: `Otomo:Cors:AllowedOrigins` (config list) plus the web view origins of the native apps (`https://0.0.0.1`, `app://0.0.0.1`, and any origin the spec 21 spike finds for the AppKit and GTK backends). Credentials are not allowed for CORS (native apps use bearer tokens).
 
@@ -233,18 +233,18 @@ Threats handled here: credential stuffing (rate limits, Identity lockout after 1
 
 | ID | Task | Acceptance criteria |
 |---|---|---|
-| API-01 | `OtomoServer` builder/host split, `OtomoHostOptions`, CLI flags, startup order, parent-pid watch | `otomo-server --data-dir /tmp/x --urls http://127.0.0.1:5999` starts; killing the parent with `--parent-pid` stops the server within 3 s |
-| API-02 | Conventions: Problem Details mapping, `OtomoException`, pagination helper (`CursorPage<T>`), ETag/If-Match helpers, validation endpoint filter | Integration tests for 400/404/409/412 shapes |
-| API-03 | Identity setup (`User`, roles off), cookie scheme, `/api/setup`, `/api/auth/login|logout`, `/api/me`, `setup_required` gate | Tests: setup once only; login sets cookie; routes blocked before setup |
-| API-04 | Device token handler, `/api/auth/token`, devices endpoints, revocation | Test: revoked token → 401; `LastSeenAt` updates |
-| API-05 | Embedded mode: auto-owner, embedded token handler, rejection in server mode | Test: embedded token works only when `Mode=Embedded` |
-| API-06 | Pairing (`/devices/pairing`, `/devices/pair`), rate limiting | Test: code is single-use and expires after 5 minutes (FakeTimeProvider) |
-| API-07 | CSRF header check, CORS policy, forwarded headers option | Test: cookie POST without `X-Otomo-Client` → 400 `csrf_header_missing` |
-| API-08 | SignalR hub, topics, authorization of `Subscribe`, `IEventPublisher` (ephemeral), `EventBroadcaster` reading the durable outbox (after 07 `DH-06`) | Test client receives an event published to its topic and not one for another workspace's resource |
-| API-09 | Files endpoints with Range support and size limit | Upload → download round trip; 413 when too large |
-| API-10 | OpenAPI document + Scalar, operation naming convention, SPA static hosting with fallback | Generated TS client compiles; deep link `/agents/x` returns `index.html` |
+| API-01 ✅ | `OtomoServer` builder/host split, `OtomoHostOptions`, CLI flags, startup order, parent-pid watch | `otomo-server --data-dir /tmp/x --urls http://127.0.0.1:5999` starts; killing the parent with `--parent-pid` stops the server within 3 s |
+| API-02 ✅ | Conventions: Problem Details mapping, `OtomoException`, pagination helper (`CursorPage<T>`), ETag/If-Match helpers, validation endpoint filter | Integration tests for 400/404/409/412 shapes |
+| API-03 ✅ | Identity setup (`User`, roles off), cookie scheme, `/api/setup`, `/api/auth/login|logout`, `/api/me`, `setup_required` gate | Tests: setup once only; login sets cookie; routes blocked before setup |
+| API-04 ✅ | Device token handler, `/api/auth/token`, devices endpoints, revocation | Test: revoked token → 401; `LastSeenAt` updates |
+| API-05 ✅ | Embedded mode: auto-owner, embedded token handler, rejection in server mode | Test: embedded token works only when `Mode=Embedded` |
+| API-06 ✅ | Pairing (`/devices/pairing`, `/devices/pair`), rate limiting | Test: code is single-use and expires after 5 minutes (FakeTimeProvider) |
+| API-07 ✅ | CSRF header check, CORS policy, forwarded headers option | Test: cookie POST without `X-Otomo-Client` → 400 `csrf_header_missing` |
+| API-08 ✅ (outbox part with 07 `DH-06`) | SignalR hub, topics, authorization of `Subscribe`, `IEventPublisher` (ephemeral), `EventBroadcaster` reading the durable outbox (after 07 `DH-06`) | Test client receives an event published to its topic and not one for another workspace's resource |
+| API-09 ✅ | Files endpoints with Range support and size limit | Upload → download round trip; 413 when too large |
+| API-10 ✅ | OpenAPI document + Scalar, operation naming convention, SPA static hosting with fallback | Generated TS client compiles; deep link `/agents/x` returns `index.html` |
 | API-11 | (optional) Passkey registration and login | Passkey login works in Chromium via Playwright virtual authenticator |
-| API-12 | Health checks, graceful shutdown, bind-safety warning | `/health/ready` is 503 until migrations and scheduler are up |
+| API-12 ✅ | Health checks, graceful shutdown, bind-safety warning | `/health/ready` is 503 until migrations and scheduler are up |
 
 ## 10. Tests
 

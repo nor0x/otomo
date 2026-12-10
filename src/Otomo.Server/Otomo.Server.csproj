@@ -15,5 +15,6 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Otomo.Server.Tests" />
+    <InternalsVisibleTo Include="otomo-server" />
   </ItemGroup>
 </Project>

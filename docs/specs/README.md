@@ -15,7 +15,7 @@ Read first, in this order:
 | 00 | [Architecture overview](00-architecture.md) | — | — | — | Reference |
 | 01 | [Repository, solution & dev tooling](01-repo-and-dev.md) | M0 | — | `RD` | In progress |
 | 02 | [Domain model & persistence](02-domain-model.md) | M0 | 01 | `DM` | Done |
-| 03 | [Server API, realtime & auth](03-api-realtime-auth.md) | M0 | 01, 02 | `API` | Not started |
+| 03 | [Server API, realtime & auth](03-api-realtime-auth.md) | M0 | 01, 02 | `API` | In progress (M0 tasks done) |
 | 04 | [Model providers](04-model-providers.md) | M1 | 02, 03 | `MP` | Not started |
 | 05 | [Agent definition & configuration](05-agent-definition.md) | M1 | 02, 03, 04 | `AG` | Not started |
 | 06 | [Native agent runtime](06-agent-runtime.md) | M1 | 02–05, 07 | `RT` | Not started |
