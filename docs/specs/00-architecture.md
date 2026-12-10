@@ -111,6 +111,8 @@ flowchart BT
   DurEF[Otomo.Durable.EntityFrameworkCore] --> Durable
   Persist[Otomo.Persistence] --> Core
   Persist --> DurEF
+  PSqlite[Otomo.Persistence.Sqlite] --> Persist
+  PPg[Otomo.Persistence.Postgres] --> Persist
   Providers[Otomo.Providers] --> Core
   Sandbox[Otomo.Sandbox] --> Core
   Knowledge[Otomo.Knowledge] --> Core
@@ -125,6 +127,8 @@ flowchart BT
   Runtime --> Mcp
   ExtH[Otomo.ExternalHarness] --> Runtime
   Server[Otomo.Server] --> Persist
+  Server --> PSqlite
+  Server --> PPg
   Server --> Runtime
   Server --> ExtH
   Host[Otomo.Server.Host] --> Server
@@ -133,7 +137,8 @@ flowchart BT
   classDef standalone stroke-dasharray: 4 4
 ```
 
-- `Otomo.Core` depends only on `Microsoft.Extensions.AI.Abstractions` and the BCL. It holds the entities from spec 02 and cross-cutting interfaces (`IBlobStore`, `ISecretStore`, `IWorkspaceContext`, `IEventPublisher`). Area-specific contracts (`ISandboxProvider`, `IKnowledgeService`, ...) live in their area's project.
+- `Otomo.Core` depends only on `Microsoft.Extensions.AI.Abstractions`, `Microsoft.Extensions.Identity.Stores` (for `User : IdentityUser<Guid>`, spec 02) and the BCL. It holds the entities from spec 02 and cross-cutting interfaces (`IBlobStore`, `ISecretStore`, `IWorkspaceContext`, `IEventPublisher`). Area-specific contracts (`ISandboxProvider`, `IKnowledgeService`, ...) live in their area's project.
+- The rules are enforced by `ProjectReferenceRulesTests` in `Otomo.Core.Tests`.
 - `Otomo.Durable` is a generic library: it must not reference `Otomo.Core`. Otomo-specific task definitions live in `Otomo.Runtime`.
 - `Otomo.Sandboxd` shares no code with the server except a small contracts file linked as source (`src/Otomo.Sandbox/Contracts/SandboxdContracts.cs`), so it stays AOT-friendly and tiny.
 

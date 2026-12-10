@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Otomo.Core/Otomo.Core.csproj" />
+    <ProjectReference Include="../Otomo.Providers/Otomo.Providers.csproj" />
+  </ItemGroup>
+</Project>

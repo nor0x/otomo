@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Shouldly" />
+    <PackageReference Include="NSubstitute" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Otomo.Persistence/Otomo.Persistence.csproj" />
+    <ProjectReference Include="../../src/Otomo.Persistence.Sqlite/Otomo.Persistence.Sqlite.csproj" />
+    <ProjectReference Include="../../src/Otomo.Persistence.Postgres/Otomo.Persistence.Postgres.csproj" />
+    <ProjectReference Include="../Otomo.TestKit/Otomo.TestKit.csproj" />
+  </ItemGroup>
+</Project>

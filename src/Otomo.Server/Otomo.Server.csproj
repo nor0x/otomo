@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Scalar.AspNetCore" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Otomo.Persistence/Otomo.Persistence.csproj" />
+    <ProjectReference Include="../Otomo.Persistence.Sqlite/Otomo.Persistence.Sqlite.csproj" />
+    <ProjectReference Include="../Otomo.Persistence.Postgres/Otomo.Persistence.Postgres.csproj" />
+    <ProjectReference Include="../Otomo.Runtime/Otomo.Runtime.csproj" />
+    <ProjectReference Include="../Otomo.ExternalHarness/Otomo.ExternalHarness.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Otomo.Server.Tests" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,28 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Otomo.Core/Otomo.Core.csproj" />
+    <Project Path="src/Otomo.Durable/Otomo.Durable.csproj" />
+    <Project Path="src/Otomo.Durable.EntityFrameworkCore/Otomo.Durable.EntityFrameworkCore.csproj" />
+    <Project Path="src/Otomo.Persistence/Otomo.Persistence.csproj" />
+    <Project Path="src/Otomo.Persistence.Sqlite/Otomo.Persistence.Sqlite.csproj" />
+    <Project Path="src/Otomo.Persistence.Postgres/Otomo.Persistence.Postgres.csproj" />
+    <Project Path="src/Otomo.Providers/Otomo.Providers.csproj" />
+    <Project Path="src/Otomo.Runtime/Otomo.Runtime.csproj" />
+    <Project Path="src/Otomo.ExternalHarness/Otomo.ExternalHarness.csproj" />
+    <Project Path="src/Otomo.Sandbox/Otomo.Sandbox.csproj" />
+    <Project Path="src/Otomo.Sandboxd/Otomo.Sandboxd.csproj" />
+    <Project Path="src/Otomo.Knowledge/Otomo.Knowledge.csproj" />
+    <Project Path="src/Otomo.Mcp/Otomo.Mcp.csproj" />
+    <Project Path="src/Otomo.Server/Otomo.Server.csproj" />
+    <Project Path="src/Otomo.Server.Host/Otomo.Server.Host.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Otomo.TestKit/Otomo.TestKit.csproj" />
+    <Project Path="tests/Otomo.Core.Tests/Otomo.Core.Tests.csproj" />
+    <Project Path="tests/Otomo.Durable.Tests/Otomo.Durable.Tests.csproj" />
+    <Project Path="tests/Otomo.Persistence.Tests/Otomo.Persistence.Tests.csproj" />
+    <Project Path="tests/Otomo.Runtime.Tests/Otomo.Runtime.Tests.csproj" />
+    <Project Path="tests/Otomo.Sandbox.Tests/Otomo.Sandbox.Tests.csproj" />
+    <Project Path="tests/Otomo.Server.Tests/Otomo.Server.Tests.csproj" />
+  </Folder>
+</Solution>
