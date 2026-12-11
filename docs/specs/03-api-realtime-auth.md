@@ -155,7 +155,7 @@ interface OtomoEvent<T = unknown> {
 
 | Type | Topic | Data | Emitted by |
 |---|---|---|---|
-| `agent.status` | workspace | `{ agentId, status, activeRunCount, pendingInputCount, currentActivity }` | 17 |
+| `agent.status` | workspace | `{ agentId, status, activeRunCount, pendingInputCount, currentActivity }` | 06, 17 |
 | `agent.updated` | workspace | `{ agentId, currentVersionId }` | 05 |
 | `thread.updated` | workspace, `agent:<id>` | `{ threadId, agentId, title, lastEntryAt, archived }` | 06 |
 | `entry.appended` | `thread:<id>` | `{ threadId, seq, entry: EntryDto }` | 06/07 |
@@ -163,6 +163,7 @@ interface OtomoEvent<T = unknown> {
 | `entry.updated` | `thread:<id>` | `{ threadId, seq, entry: EntryDto }` (replaces a streaming entry) | 06/07 |
 | `run.status` | `thread:<id>`, `run:<id>`, workspace | `{ runId, threadId, agentId, status, errorCode?, errorMessage? }` | 06 |
 | `toolCall.status` | `thread:<id>` | `{ toolCallId, runId, status }` | 06 |
+| `toolCall.progress` | `thread:<id>` | `{ toolCallId, runId, message }` (ephemeral, not from the outbox) | 06 |
 | `inputRequest.created` | workspace, `thread:<id>` | `InputRequestDto` | 15 |
 | `inputRequest.resolved` | workspace, `thread:<id>` | `{ inputRequestId, status }` | 15 |
 | `artifact.published` | workspace, `thread:<id>` | `{ artifactId, versionId, title, kind, agentId }` | 14 |
@@ -170,10 +171,10 @@ interface OtomoEvent<T = unknown> {
 | `browser.lease` | `agent:<id>` | `{ agentId, holder: "agent" \| "user" \| null }` | 10 |
 | `job.run` | workspace | `{ jobId, jobRunId, status }` | 16 |
 | `knowledge.document` | `knowledge:<id>` | `{ knowledgeBaseId, documentId, status, errorMessage? }` | 11 |
-| `notification.created` | workspace | `NotificationDto` | 15 |
+| `notification.created` | workspace | `NotificationDto` | 06, 15 |
 | `preferences.updated` | workspace | `{ key }` | 20 |
 
-**Delivery semantics.** Events are best-effort and can be missed (disconnects). They are hints for the UI, not the source of truth. On (re)connect the client refetches what it shows: e.g. `GET /api/threads/{id}/entries?afterSeq=<last seen>`. `entry.delta` events are ephemeral (never persisted). All others are produced from the durable outbox (spec 07 §5.7) and are therefore emitted after the state they describe is committed.
+**Delivery semantics.** Events are best-effort and can be missed (disconnects). They are hints for the UI, not the source of truth. On (re)connect the client refetches what it shows: e.g. `GET /api/threads/{id}/entries?afterSeq=<last seen>`. `entry.delta` and `toolCall.progress` events are ephemeral (never persisted). All others are produced from the durable outbox (spec 07 §5.7) and are therefore emitted after the state they describe is committed.
 
 ```csharp
 public interface IEventPublisher   // Otomo.Core

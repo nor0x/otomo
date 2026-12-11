@@ -94,7 +94,7 @@ public sealed class RealtimeTests
         await Should.ThrowAsync<Exception>(() => hub.StartAsync(Ct));
     }
 
-    private static HubConnection Connect(OtomoAppFactory app, string token) =>
+    internal static HubConnection Connect(OtomoAppFactory app, string token) =>
         new HubConnectionBuilder()
             .WithUrl(new Uri(app.Server.BaseAddress, EventsHub.Path), o =>
             {

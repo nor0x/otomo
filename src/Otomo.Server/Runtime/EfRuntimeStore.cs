@@ -1,0 +1,46 @@
+using Microsoft.EntityFrameworkCore;
+using Otomo.Core.Entities;
+using Otomo.Persistence;
+using Otomo.Runtime;
+
+namespace Otomo.Server.Runtime;
+
+/// <summary>The runtime's reads on top of <see cref="OtomoDbContext"/> (workspace-filtered, no tracking).</summary>
+internal sealed class EfRuntimeStore(OtomoDbContext db) : IRuntimeStore
+{
+    public Task<Agent?> GetAgentAsync(Guid agentId, CancellationToken ct) =>
+        db.Agents.AsNoTracking().FirstOrDefaultAsync(a => a.Id == agentId, ct);
+
+    public Task<AgentVersion?> GetAgentVersionAsync(Guid versionId, CancellationToken ct) =>
+        db.AgentVersions.AsNoTracking().FirstOrDefaultAsync(v => v.Id == versionId, ct);
+
+    public Task<AgentThread?> GetThreadAsync(Guid threadId, CancellationToken ct) =>
+        db.Threads.AsNoTracking().FirstOrDefaultAsync(t => t.Id == threadId, ct);
+
+    public Task<Workspace?> GetWorkspaceAsync(CancellationToken ct) =>
+        db.Workspaces.AsNoTracking().FirstOrDefaultAsync(w => w.Id == db.CurrentWorkspaceId, ct);
+
+    public async Task<string?> GetUserNameAsync(Guid? userId, CancellationToken ct)
+    {
+        if (userId is not { } id)
+        {
+            return null;
+        }
+        return await db.Users.AsNoTracking().Where(u => u.Id == id).Select(u => u.DisplayName).FirstOrDefaultAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<KnowledgeBase>> GetKnowledgeBasesAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
+        await db.KnowledgeBases.AsNoTracking().Where(k => ids.Contains(k.Id)).OrderBy(k => k.Name).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<Skill>> GetSkillsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
+        await db.Skills.AsNoTracking().Where(s => ids.Contains(s.Id)).OrderBy(s => s.Name).ToListAsync(ct);
+
+    public Task<OutputType?> GetOutputTypeAsync(Guid id, CancellationToken ct) =>
+        db.OutputTypes.AsNoTracking().FirstOrDefaultAsync(o => o.Id == id, ct);
+}
+
+/// <summary>Sandbox availability from the server's features (spec 09 switches it on).</summary>
+internal sealed class ServerRuntimeEnvironment(Microsoft.Extensions.Options.IOptions<Hosting.OtomoServerOptions> options) : IRuntimeEnvironment
+{
+    public bool SandboxAvailable => Hosting.ServerFeatures.SandboxAvailable(options.Value);
+}

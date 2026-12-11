@@ -292,20 +292,75 @@ Untrusted content (tool results, fetched pages, files) is wrapped in delimiters 
 
 | ID | Task | Acceptance criteria |
 |---|---|---|
-| RT-01 | Thread endpoints + `ThreadDto`/`EntryDto`, entries read API with paging | Integration tests |
-| RT-02 | Projection handler for `Run`, `RunStep`, `ToolCall`, `AgentRuntimeState`, `AgentThread.LastEntryAt` | Projected rows match durable state after a scripted run |
-| RT-03 | `ThreadSubmissionRouter` (steer / queue / start), submissions endpoints, idempotency | Test: same `requestId` twice → one entry, one run; steer during a run reaches the next model call |
-| RT-04 | `IAgentTool`, `ToolDescriptor`, `IToolProvider`, `IToolRegistry` with filtering by config and environment | Test: sandbox tools are absent when the sandbox provider is `None` |
-| RT-05 | `ContextBuilder` with all sections, variables, attachment handling, token estimate | Golden-file tests of rendered context for fixture threads |
-| RT-06 | `RunTask` phases `start`, `generate`, `tools`, `finish` with streaming writer and `FakeChatClient` | Test: text-only run; run with two tool calls; tool calls run in order |
-| RT-07 | `ToolTask` phases `gate` (with an always-allow gate stub until spec 15), `execute`, replay rules, argument validation, sleeping-tool support | Crash test: an `Interrupted` tool killed mid-execution yields an interrupted result; a `Safe` one reruns |
-| RT-08 | Model errors: fallback chain, compaction on context-too-long, auth failure | Tests with `FakeChatClient` error scripts |
-| RT-09 | Cancellation and limits | Test: cancel during streaming seals the entry as aborted and cancels tools |
-| RT-10 | `compact` phase + `compaction` entry handling in context | Test: long fixture thread triggers compaction and the next context starts with the summary |
-| RT-11 | Built-in tools: `update_plan`, `wait`, `web_fetch` (SSRF guard) | Tests incl. blocked `http://127.0.0.1` and DNS-rebinding style hostname resolving to a private IP |
-| RT-12 | File and shell tools on top of the sandbox client (after 09 `SB-05`) | Tests with `FakeSandboxProvider` |
-| RT-13 | `TitleTask`, notifications on completion/failure | Thread gets a title after the first run |
-| RT-14 | Run endpoints: get, cancel, retry, list by agent | Integration tests |
+| RT-01 ✅ | Thread endpoints + `ThreadDto`/`EntryDto`, entries read API with paging | Integration tests |
+| RT-02 ✅ | Projection handler for `Run`, `RunStep`, `ToolCall`, `AgentRuntimeState`, `AgentThread.LastEntryAt` | Projected rows match durable state after a scripted run |
+| RT-03 ✅ | `ThreadSubmissionRouter` (steer / queue / start), submissions endpoints, idempotency | Test: same `requestId` twice → one entry, one run; steer during a run reaches the next model call |
+| RT-04 ✅ | `IAgentTool`, `ToolDescriptor`, `IToolProvider`, `IToolRegistry` with filtering by config and environment | Test: sandbox tools are absent when the sandbox provider is `None` |
+| RT-05 ✅ | `ContextBuilder` with all sections, variables, attachment handling, token estimate | Golden-file tests of rendered context for fixture threads |
+| RT-06 ✅ | `RunTask` phases `start`, `generate`, `tools`, `finish` with streaming writer and `FakeChatClient` | Test: text-only run; run with two tool calls; tool calls run in order |
+| RT-07 ✅ | `ToolTask` phases `gate` (with an always-allow gate stub until spec 15), `execute`, replay rules, argument validation, sleeping-tool support | Crash test: an `Interrupted` tool killed mid-execution yields an interrupted result; a `Safe` one reruns |
+| RT-08 ✅ | Model errors: fallback chain, compaction on context-too-long, auth failure | Tests with `FakeChatClient` error scripts |
+| RT-09 ✅ | Cancellation and limits | Test: cancel during streaming seals the entry as aborted and cancels tools |
+| RT-10 ✅ | `compact` phase + `compaction` entry handling in context | Test: long fixture thread triggers compaction and the next context starts with the summary |
+| RT-11 ✅ | Built-in tools: `update_plan`, `wait`, `web_fetch` (SSRF guard) | Tests incl. blocked `http://127.0.0.1` and DNS-rebinding style hostname resolving to a private IP |
+| RT-12 | File and shell tools on top of the sandbox client (after 09 `SB-05`) — **blocked on spec 09 `SB-05`** (no sandbox client yet; nothing was built for it) | Tests with `FakeSandboxProvider` |
+| RT-13 ✅ | `TitleTask`, notifications on completion/failure | Thread gets a title after the first run |
+| RT-14 ✅ | Run endpoints: get, cancel, retry, list by agent | Integration tests |
+
+### 9.1 Implementation notes
+
+Clarifications made while implementing; they do not change the behavior above.
+
+- **IDs:** a run's ID is also its `otomo.run` task ID and its `Run.DurableTaskId`. The API generates it and sends it in the submission payload, so `POST …/submissions` can return it. A thread's conversation ID is the thread ID (spec 02).
+- **Submission payload** (all four types): `{ text, attachments: FileRef[], mode?: Steer | Queue, runId, userId?, parentRunId? }`. Without `mode`, user messages steer and the other types queue. The type sets the run's origin and the message's `SubmittedBy`.
+- **Routing:**
+  - With an active run, `Steer` appends the `user.message` with the active run's ID and adds the entry ID to the `thread.inbox` doc; the result is `Attached`.
+  - `Queue` (with an active run) appends the message with a new run ID, projects that `Run` as `Queued` and adds it to the `thread.queue` doc (`{ items: [{ runId, submissionId, entryId, origin, userId?, parentRunId? }] }`). `finish` starts the next queued run with that same ID.
+  - Without an active run, the router starts the run task; the `thread.activeRun` doc names the running run.
+  - Inbox and queue changes are guarded by the doc's version. A conflicting submission is rejected by the storage and retried by the API (up to 3 times).
+  - Agents whose harness is not `Native` are rejected with `harness_not_supported` until spec 08.
+- **Rejections:** `thread_not_found` (404), `agent_disabled` (409, also for archived agents), `unknown_submission_type`, `harness_not_supported`.
+- **New thread with a message** (`POST /api/agents/{id}/submissions`): idempotent through a `thread.request:<requestId>` state doc in the agent's scope, created with "must not exist".
+- **Context:**
+  - Entries of runs queued behind the current run are left out. So is the `user.message` of a run that was cancelled before it started: another run's message that produced no entry.
+  - A run's `user.message` is placed right before that run's first other entry. A steering message that arrived between a tool call and its result is moved after the results.
+  - A tool call without a result gets the placeholder result `[no result: the call did not finish]`. A result whose call is not in the context is dropped.
+  - `notice` entries are sent as `[otomo] <text>` user messages. `error`, `input.*`, `delegation` and `artifact.published` entries are not sent.
+  - Tool output is wrapped as `<tool_output tool="name">…</tool_output>`. A result that is not `Ok` starts with `[status]`.
+  - Tool call IDs sent to the model are otomo `ToolCall` IDs; the provider's ID is stored in `ProviderCallId`.
+- **Steps:**
+  - `generate` first appends the streaming `assistant.message` (and clears the inbox) in one commit, then commits the step state with `RunStepStarted`.
+  - On a rerun, streaming entries of this task are sealed `Aborted` and the step is completed with finish reason `interrupted`.
+  - Every step that got a `RunStep` row advances `StepIndex`, failed and interrupted ones too, so `(RunId, Index)` stays unique.
+  - Finish reasons other than the model's: `error`, `interrupted`, `cancelled`.
+- **Failed runs:** a run that fails (limits, model errors, `agent_not_found`) appends an `error` entry, ends its `Run` as `Failed` and *completes* its durable task. Only cancellation ends the task as `Cancelled`.
+- **Model errors:**
+  - `RateLimited` and `Unavailable` move to the next model in `[primary ?? workspace default, …fallbacks]` and append a `model_fallback` notice. When no model is left, the run fails with `provider_unavailable` (retryable).
+  - `ContextTooLong` compacts once per step, then fails with `context_too_long`.
+  - `AuthFailed` fails with `provider_auth_failed`; other errors fail with `model_error`.
+- **Compaction:** the `thread.compaction` doc (`{ entryId, replacesThroughSeq }`) points at the latest `compaction` entry. Context loading starts after `replacesThroughSeq`. The summary call is memoized by its cut seq.
+- **Tools:**
+  - The gate's `Ask` decision results in `approval_unavailable` until spec 15 (HL-04).
+  - Output contracts are not validated yet (spec 14), and knowledge is not retrieved automatically yet (spec 11).
+  - Attachments are not copied into the sandbox until SB-05; the context names their sandbox path.
+  - `toolCall.progress` (`{ toolCallId, runId, message }`, `thread:<id>`) is published directly, not through the outbox (see spec 03 §5.7).
+  - Tool timeouts and active time use the injected `TimeProvider`.
+- **`web_fetch`:**
+  - Resolves names itself and blocks the host if *any* resolved address is private, loopback, link-local, CGNAT, benchmark, multicast or reserved (IPv4-mapped included). It connects only to the checked addresses, with no proxy, and follows at most 5 redirects, each checked again.
+  - Error codes: `invalid_url`, `blocked_destination`, `fetch_timeout`, `fetch_failed`, `response_too_large`, `unsupported_content_type`, `html_conversion_unavailable`.
+  - HTML is converted with xberg.
+- **Notifications:** a failed run always notifies the workspace's members. A completed run notifies them when it was not started by a user, or when it was active for at least 1 minute.
+- **Agent status:** the projection recomputes `AgentRuntimeState` and marks the agent. `AgentStatusBroadcaster` publishes `agent.status` after commits; each marked agent is published on two consecutive commit notifications, so the event always reflects the committed state.
+- **Thread endpoints:**
+  - `PATCH /api/threads/{id}` has no ETag (`AgentThread` has no concurrency stamp; title and pin are last-writer-wins).
+  - Extra endpoint: `POST /api/threads/{id}/unarchive`.
+  - `DELETE` returns `409 thread_busy` while a run or other task of the thread is open.
+- **Thread list:** sorted by `lastEntryAt ?? createdAt`, newest first. `activeRunId` is the earliest run that has not ended.
+- **Entries API:** `GET /api/threads/{id}/entries?afterSeq=&beforeSeq=&limit=` (default 100, max 500) returns `{ items, hasMore }`. Without `afterSeq` or `beforeSeq` it returns the latest page.
+- **Run endpoints:**
+  - Cancelling a queued run removes it from `thread.queue` and ends it `Cancelled`.
+  - `POST /api/runs/{id}/retry` (`{ requestId }`) resubmits the run's `user.message` in `Queue` mode → `202 { runId }`.
+- **UI (§7)** is built by spec 19; the endpoints and events it needs exist.
 
 ## 10. Tests
 

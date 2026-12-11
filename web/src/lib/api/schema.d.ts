@@ -52,6 +52,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agents/{agentId}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Runs_List"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/login": {
         parameters: {
             query?: never;
@@ -532,6 +548,166 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agents/{agentId}/threads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Threads_List"];
+        put?: never;
+        post: operations["Threads_Create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/{agentId}/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Threads_CreateAndSubmit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/threads/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Threads_Get"];
+        put?: never;
+        post?: never;
+        delete: operations["Threads_Delete"];
+        options?: never;
+        head?: never;
+        patch: operations["Threads_Update"];
+        trace?: never;
+    };
+    "/api/threads/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Threads_Archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/threads/{id}/unarchive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Threads_Unarchive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/threads/{id}/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Threads_Entries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/threads/{id}/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Threads_Submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Runs_Get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Runs_Cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Runs_Retry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/diagnostics/tasks": {
         parameters: {
             query?: never;
@@ -717,6 +893,9 @@ export interface components {
         BrowserSettings: {
             mode?: components["schemas"]["BrowserMode"];
         };
+        CancelRunRequest: {
+            reason?: null | string;
+        };
         CancelTaskRequest: {
             reason: null | string;
         };
@@ -741,6 +920,16 @@ export interface components {
             config?: null | components["schemas"]["AgentConfig"];
             templateKey?: null | string;
         };
+        CreateThreadRequest: {
+            title?: null | string;
+        };
+        /** @description A message for a new thread; `requestId` makes the request idempotent. */
+        CreateThreadSubmissionRequest: {
+            requestId: string;
+            text?: null | string;
+            attachments?: null | string[];
+            title?: null | string;
+        };
         /** @description A page of a list (spec 03 §5.2): `{ items, nextCursor }`. */
         CursorPageOfAgentSummaryDto: {
             items: components["schemas"]["AgentSummaryDto"][];
@@ -754,6 +943,16 @@ export interface components {
         /** @description A page of a list (spec 03 §5.2): `{ items, nextCursor }`. */
         CursorPageOfDurableTaskDto: {
             items: components["schemas"]["DurableTaskDto"][];
+            nextCursor: null | string;
+        };
+        /** @description A page of a list (spec 03 §5.2): `{ items, nextCursor }`. */
+        CursorPageOfRunDto: {
+            items: components["schemas"]["RunDto"][];
+            nextCursor: null | string;
+        };
+        /** @description A page of a list (spec 03 §5.2): `{ items, nextCursor }`. */
+        CursorPageOfThreadDto: {
+            items: components["schemas"]["ThreadDto"][];
             nextCursor: null | string;
         };
         DelegationSettings: {
@@ -815,6 +1014,26 @@ export interface components {
         };
         /** @enum {unknown} */
         DurableTaskStatus: "Pending" | "Running" | "Sleeping" | "Completed" | "Failed" | "Cancelled";
+        EntriesPageDto: {
+            items: components["schemas"]["EntryDto"][];
+            hasMore: boolean;
+        };
+        /** @description A transcript entry as the API and events show it (spec 06 §5.1). */
+        EntryDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            seq: number;
+            type: string;
+            state: components["schemas"]["EntryState"];
+            /** Format: uuid */
+            runId: null | string;
+            /** Format: date-time */
+            createdAt: string;
+            payload: components["schemas"]["JsonElement"];
+        };
+        /** @enum {unknown} */
+        EntryState: "Sealed" | "Streaming";
         /** @enum {unknown} */
         ExternalCliAuth: "Subscription" | "ApiKey";
         /** @description Spec 08 §4. */
@@ -881,6 +1100,7 @@ export interface components {
             agentId: string;
             warnings: string[];
         };
+        JsonElement: unknown;
         KnowledgeSettings: {
             knowledgeBaseIds?: string[];
             autoRetrieve?: boolean;
@@ -986,6 +1206,14 @@ export interface components {
             maxOutputTokens?: null | number;
             reasoningEffort?: components["schemas"]["ReasoningEffort"];
         };
+        NewThreadSubmissionDto: {
+            /** Format: uuid */
+            threadId: string;
+            /** Format: uuid */
+            submissionId: string;
+            /** Format: uuid */
+            runId: string;
+        };
         PairingDto: {
             code: string;
             /** Format: date-time */
@@ -997,6 +1225,17 @@ export interface components {
             deviceName: string;
             platform: components["schemas"]["DevicePlatform"];
         };
+        PlanDto: {
+            items: components["schemas"]["PlanItemDto"][];
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        PlanItemDto: {
+            text: string;
+            status: components["schemas"]["PlanItemStatus"];
+        };
+        /** @enum {unknown} */
+        PlanItemStatus: "Pending" | "InProgress" | "Done";
         ProblemDetails: {
             type?: null | string;
             title?: null | string;
@@ -1058,6 +1297,48 @@ export interface components {
             /** Format: int32 */
             removed: number;
         };
+        RetryRunDto: {
+            /** Format: uuid */
+            runId: string;
+        };
+        RetryRunRequest: {
+            requestId: string;
+        };
+        /** @description A run; `steps` and `toolCalls` only on `GET /api/runs/{id}` (spec 06 §5.1). */
+        RunDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            agentId: string;
+            /** Format: uuid */
+            agentVersionId: string;
+            /** Format: uuid */
+            threadId: string;
+            origin: components["schemas"]["RunOrigin"];
+            /** Format: uuid */
+            parentRunId: null | string;
+            status: components["schemas"]["RunStatus"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            startedAt: null | string;
+            /** Format: date-time */
+            completedAt: null | string;
+            errorCode: null | string;
+            errorMessage: null | string;
+            /** Format: int32 */
+            stepCount: number;
+            /** Format: int64 */
+            inputTokens: number;
+            /** Format: int64 */
+            outputTokens: number;
+            /** Format: int64 */
+            cachedInputTokens: number;
+            /** Format: int64 */
+            costMicroUsd: number;
+            steps: null | components["schemas"]["RunStepDto"][];
+            toolCalls: null | components["schemas"]["ToolCallDto"][];
+        };
         RunLimits: {
             /** Format: int32 */
             maxSteps?: number;
@@ -1065,6 +1346,34 @@ export interface components {
             maxDurationMinutes?: number;
             /** Format: double */
             maxCostUsd?: null | number;
+        };
+        /** @enum {unknown} */
+        RunOrigin: "User" | "Job" | "Delegation" | "Webhook";
+        /** @enum {unknown} */
+        RunStatus: "Queued" | "Running" | "WaitingForInput" | "Completed" | "Failed" | "Cancelled" | "Interrupted";
+        RunStepDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            index: number;
+            /** Format: uuid */
+            connectionId: string;
+            modelId: string;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            completedAt: null | string;
+            /** Format: int64 */
+            inputTokens: number;
+            /** Format: int64 */
+            outputTokens: number;
+            /** Format: int64 */
+            cachedInputTokens: number;
+            /** Format: int64 */
+            costMicroUsd: number;
+            finishReason: null | string;
+            /** Format: int64 */
+            assistantEntrySeq: null | number;
         };
         SandboxResources: {
             /** Format: double */
@@ -1101,6 +1410,59 @@ export interface components {
             email: string;
             password: string;
         };
+        SubmissionDto: {
+            /** Format: uuid */
+            submissionId: string;
+            /** Format: uuid */
+            runId: string;
+            attachedToActiveRun: boolean;
+        };
+        /** @enum {unknown} */
+        SubmissionMode: "Steer" | "Queue" | null;
+        /** @description A thread with its active run and plan (spec 06 §5.1). */
+        ThreadDetailDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            agentId: string;
+            title: string;
+            origin: components["schemas"]["ThreadOrigin"];
+            pinned: boolean;
+            /** Format: date-time */
+            lastEntryAt: null | string;
+            /** Format: uuid */
+            activeRunId: null | string;
+            archived: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            activeRun: null | components["schemas"]["RunDto"];
+            plan: null | components["schemas"]["PlanDto"];
+        };
+        ThreadDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            agentId: string;
+            title: string;
+            origin: components["schemas"]["ThreadOrigin"];
+            pinned: boolean;
+            /** Format: date-time */
+            lastEntryAt: null | string;
+            /** Format: uuid */
+            activeRunId: null | string;
+            archived: boolean;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        /** @enum {unknown} */
+        ThreadOrigin: "User" | "Job" | "Delegation" | "Webhook";
+        /** @description A message for a thread: `steer` reaches the active run before its next model call, `queue` waits for it to end. */
+        ThreadSubmissionRequest: {
+            requestId: string;
+            text?: null | string;
+            attachments?: null | string[];
+            mode?: null | components["schemas"]["SubmissionMode"];
+        };
         TokenRequest: {
             email: string;
             password: string;
@@ -1109,17 +1471,42 @@ export interface components {
         };
         /** @enum {unknown} */
         ToolApprovalOverride: "Inherit" | "AlwaysAsk" | "NeverAsk";
+        ToolCallDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            stepId: string;
+            toolName: string;
+            source: components["schemas"]["ToolSource"];
+            arguments: components["schemas"]["JsonElement"];
+            status: components["schemas"]["ToolCallStatus"];
+            /** Format: date-time */
+            startedAt: null | string;
+            /** Format: date-time */
+            completedAt: null | string;
+            resultPreview: null | string;
+            /** Format: int64 */
+            resultEntrySeq: null | number;
+        };
+        /** @enum {unknown} */
+        ToolCallStatus: "Pending" | "AwaitingApproval" | "Running" | "Succeeded" | "Failed" | "Denied" | "Interrupted" | "Cancelled";
         ToolSettings: {
             enabledBuiltins?: string[];
             overrides?: {
                 [key: string]: components["schemas"]["ToolApprovalOverride"];
             };
         };
+        /** @enum {unknown} */
+        ToolSource: "Builtin" | "Mcp" | "Workspace";
         UpdateAgentRequest: {
             name: string;
             slug: string;
             description?: null | string;
             appearance?: null | components["schemas"]["AgentAppearance"];
+        };
+        UpdateThreadRequest: {
+            title?: null | string;
+            pinned?: null | boolean;
         };
         WorkspaceControlSettings: {
             /** @description Gives the workspace-control tools (spec 17); always approval-gated. */
@@ -1221,6 +1608,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentTemplateDto"][];
+                };
+            };
+        };
+    };
+    Runs_List: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["RunStatus"];
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPageOfRunDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
@@ -2532,6 +2963,550 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Threads_List: {
+        parameters: {
+            query?: {
+                archived?: boolean;
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPageOfThreadDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Threads_Create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateThreadRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Threads_CreateAndSubmit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateThreadSubmissionRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewThreadSubmissionDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Threads_Get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadDetailDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Threads_Delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Threads_Update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateThreadRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Threads_Archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Threads_Unarchive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Threads_Entries: {
+        parameters: {
+            query?: {
+                afterSeq?: number;
+                beforeSeq?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntriesPageDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Threads_Submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThreadSubmissionRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Runs_Get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Runs_Cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": null | components["schemas"]["CancelRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Runs_Retry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetryRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetryRunDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

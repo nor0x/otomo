@@ -1,0 +1,253 @@
+using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using Otomo.Core;
+using Otomo.Core.Entities;
+using Otomo.Durable;
+using Otomo.Persistence;
+using Otomo.Runtime;
+using Otomo.Runtime.Projections;
+using Otomo.Server.Api;
+using Otomo.Server.Runtime;
+
+namespace Otomo.Server.Endpoints;
+
+public sealed record ThreadDto(
+    Guid Id,
+    Guid AgentId,
+    string Title,
+    ThreadOrigin Origin,
+    bool Pinned,
+    DateTimeOffset? LastEntryAt,
+    Guid? ActiveRunId,
+    bool Archived,
+    DateTimeOffset CreatedAt);
+
+public sealed record PlanItemDto(string Text, PlanItemStatus Status);
+
+public sealed record PlanDto(IReadOnlyList<PlanItemDto> Items, DateTimeOffset UpdatedAt);
+
+/// <summary>A thread with its active run and plan (spec 06 §5.1).</summary>
+public sealed record ThreadDetailDto(
+    Guid Id,
+    Guid AgentId,
+    string Title,
+    ThreadOrigin Origin,
+    bool Pinned,
+    DateTimeOffset? LastEntryAt,
+    Guid? ActiveRunId,
+    bool Archived,
+    DateTimeOffset CreatedAt,
+    RunDto? ActiveRun,
+    PlanDto? Plan);
+
+public sealed record CreateThreadRequest([property: StringLength(ThreadService.MaxTitleLength)] string? Title = null);
+
+public sealed record UpdateThreadRequest([property: StringLength(ThreadService.MaxTitleLength)] string? Title = null, bool? Pinned = null);
+
+/// <summary>A message for a new thread; <c>requestId</c> makes the request idempotent.</summary>
+public sealed record CreateThreadSubmissionRequest(
+    [property: Required, StringLength(128, MinimumLength = 1)] string RequestId,
+    [property: StringLength(ThreadService.MaxTextLength)] string? Text = null,
+    Guid[]? Attachments = null,
+    [property: StringLength(ThreadService.MaxTitleLength)] string? Title = null);
+
+/// <summary>A message for a thread: <c>steer</c> reaches the active run before its next model call, <c>queue</c> waits for it to end.</summary>
+public sealed record ThreadSubmissionRequest(
+    [property: Required, StringLength(128, MinimumLength = 1)] string RequestId,
+    [property: StringLength(ThreadService.MaxTextLength)] string? Text = null,
+    Guid[]? Attachments = null,
+    SubmissionMode? Mode = null);
+
+public sealed record NewThreadSubmissionDto(Guid ThreadId, Guid SubmissionId, Guid RunId);
+
+public sealed record SubmissionDto(Guid SubmissionId, Guid RunId, bool AttachedToActiveRun);
+
+public sealed record EntriesPageDto(IReadOnlyList<EntryDto> Items, bool HasMore);
+
+/// <summary>Threads, their entries and submissions (spec 06 §5.1).</summary>
+internal static class ThreadEndpoints
+{
+    public const int DefaultEntryLimit = 100;
+    public const int MaxEntryLimit = 500;
+
+    public static void MapThreadEndpoints(this IEndpointRouteBuilder app)
+    {
+        var agents = app.MapGroup("/api/agents/{agentId:guid}").WithTags("Threads");
+        agents.MapGet("/threads", ListAsync).WithName("Threads_List")
+            .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound);
+        agents.MapPost("/threads", CreateAsync).WithValidation().WithName("Threads_Create").ProducesProblem(StatusCodes.Status404NotFound);
+        agents.MapPost("/submissions", CreateAndSubmitAsync).WithValidation().WithName("Threads_CreateAndSubmit")
+            .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
+
+        var threads = app.MapGroup("/api/threads").WithTags("Threads");
+        threads.MapGet("/{id:guid}", GetAsync).WithName("Threads_Get").ProducesProblem(StatusCodes.Status404NotFound);
+        threads.MapPatch("/{id:guid}", UpdateAsync).WithValidation().WithName("Threads_Update").ProducesProblem(StatusCodes.Status404NotFound);
+        threads.MapPost("/{id:guid}/archive", ArchiveAsync).WithName("Threads_Archive").ProducesProblem(StatusCodes.Status404NotFound);
+        threads.MapPost("/{id:guid}/unarchive", UnarchiveAsync).WithName("Threads_Unarchive").ProducesProblem(StatusCodes.Status404NotFound);
+        threads.MapDelete("/{id:guid}", DeleteAsync).WithName("Threads_Delete")
+            .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
+        threads.MapGet("/{id:guid}/entries", EntriesAsync).WithName("Threads_Entries")
+            .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound);
+        threads.MapPost("/{id:guid}/submissions", SubmitAsync).WithValidation().WithName("Threads_Submit")
+            .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
+    }
+
+    private static async Task<Ok<CursorPage<ThreadDto>>> ListAsync(
+        Guid agentId, bool? archived, int? limit, string? cursor, OtomoDbContext db, ThreadService threads, CancellationToken ct)
+    {
+        var page = PageRequest.From(limit, cursor);
+        await threads.RequireAgentAsync(agentId, ct);
+        var query = db.Threads.AsNoTracking().Where(t => t.AgentId == agentId)
+            .Where(t => archived == true ? t.ArchivedAt != null : t.ArchivedAt == null);
+        if (page.After is { } after)
+        {
+            var afterTime = new DateTimeOffset(after.SortKey, TimeSpan.Zero);
+            query = query.Where(t => (t.LastEntryAt ?? t.CreatedAt) < afterTime
+                || ((t.LastEntryAt ?? t.CreatedAt) == afterTime && t.Id.CompareTo(after.Id) < 0));
+        }
+        var rows = await query.OrderByDescending(t => t.LastEntryAt ?? t.CreatedAt).ThenByDescending(t => t.Id).Take(page.Limit + 1).ToListAsync(ct);
+        var active = await ActiveRunsAsync(db, [.. rows.Select(t => t.Id)], ct);
+        return TypedResults.Ok(page.ToPage(rows, t => Cursor.From(t.LastEntryAt ?? t.CreatedAt, t.Id), t => ToDto(t, active.GetValueOrDefault(t.Id))));
+    }
+
+    private static async Task<Created<ThreadDto>> CreateAsync(Guid agentId, CreateThreadRequest request, ThreadService threads, CancellationToken ct)
+    {
+        var thread = await threads.CreateAsync(agentId, request.Title, ct);
+        return TypedResults.Created($"/api/threads/{thread.Id}", ToDto(thread, null));
+    }
+
+    private static async Task<Accepted<NewThreadSubmissionDto>> CreateAndSubmitAsync(
+        Guid agentId, CreateThreadSubmissionRequest request, ThreadService threads, CancellationToken ct)
+    {
+        var outcome = await threads.CreateAndSubmitAsync(agentId, request.RequestId, request.Text, request.Attachments, request.Title, ct);
+        return TypedResults.Accepted($"/api/runs/{outcome.RunId}", new NewThreadSubmissionDto(outcome.ThreadId, outcome.SubmissionId, outcome.RunId));
+    }
+
+    private static async Task<Ok<ThreadDetailDto>> GetAsync(Guid id, OtomoDbContext db, ThreadService threads, DurableHarness harness, CancellationToken ct)
+    {
+        var thread = await threads.RequireThreadAsync(id, ct);
+        var activeRunId = (await ActiveRunsAsync(db, [id], ct)).GetValueOrDefault(id);
+        var activeRun = activeRunId is { } runId ? await db.Runs.AsNoTracking().SingleAsync(r => r.Id == runId, ct) : null;
+        var plan = await harness.ReadStateDocAsync<PlanDoc>(id, ThreadDocs.Plan, ct);
+        return TypedResults.Ok(new ThreadDetailDto(
+            thread.Id, thread.AgentId, thread.Title, thread.Origin, thread.Pinned, thread.LastEntryAt, activeRunId, thread.ArchivedAt is not null,
+            thread.CreatedAt,
+            activeRun is null ? null : RunEndpoints.ToDto(activeRun, null, null),
+            plan is null ? null : new PlanDto([.. plan.Items.Select(i => new PlanItemDto(i.Text, i.Status))], plan.UpdatedAt)));
+    }
+
+    private static async Task<Ok<ThreadDto>> UpdateAsync(
+        Guid id, UpdateThreadRequest request, OtomoDbContext db, ThreadService threads, DurableHarness harness, CancellationToken ct)
+    {
+        var thread = await threads.RequireThreadAsync(id, ct);
+        var title = request.Title is null ? null : ThreadService.NormalizeTitle(request.Title);
+        thread.Title = title ?? thread.Title;
+        thread.Pinned = request.Pinned ?? thread.Pinned;
+        await harness.CommitAsync(tx =>
+        {
+            tx.Project(new ThreadChanged(id, Title: title, Pinned: request.Pinned));
+            ThreadEvents.EmitThreadUpdated(tx, thread);
+        }, ct);
+        return TypedResults.Ok(await ReloadAsync(db, id, ct));
+    }
+
+    private static Task<NoContent> ArchiveAsync(Guid id, ThreadService threads, DurableHarness harness, TimeProvider time, CancellationToken ct) =>
+        SetArchivedAsync(id, true, threads, harness, time, ct);
+
+    private static Task<NoContent> UnarchiveAsync(Guid id, ThreadService threads, DurableHarness harness, TimeProvider time, CancellationToken ct) =>
+        SetArchivedAsync(id, false, threads, harness, time, ct);
+
+    private static async Task<NoContent> SetArchivedAsync(Guid id, bool archived, ThreadService threads, DurableHarness harness, TimeProvider time, CancellationToken ct)
+    {
+        var thread = await threads.RequireThreadAsync(id, ct);
+        var now = time.GetUtcNow();
+        thread.ArchivedAt = archived ? thread.ArchivedAt ?? now : null;
+        await harness.CommitAsync(tx =>
+        {
+            tx.Project(new ThreadChanged(id, Archived: archived, At: now));
+            ThreadEvents.EmitThreadUpdated(tx, thread);
+        }, ct);
+        return TypedResults.NoContent();
+    }
+
+    /// <summary>Deletes the thread with its transcript and runs; refused while a run (or another task) of it is active.</summary>
+    private static async Task<NoContent> DeleteAsync(Guid id, OtomoDbContext db, ThreadService threads, DurableHarness harness, CancellationToken ct)
+    {
+        await threads.RequireThreadAsync(id, ct);
+        if ((await ActiveRunsAsync(db, [id], ct)).ContainsKey(id))
+        {
+            throw OtomoException.Conflict("thread_busy", "The thread has an active run. Stop it before deleting the thread.");
+        }
+        try
+        {
+            await harness.DeleteConversationAsync(id, ct);
+        }
+        catch (InvalidOperationException)
+        {
+            throw OtomoException.Conflict("thread_busy", "The thread still has work in progress. Try again in a moment.");
+        }
+        await db.Threads.Where(t => t.Id == id).ExecuteDeleteAsync(ct);
+        return TypedResults.NoContent();
+    }
+
+    /// <summary>
+    /// Entries in sequence order. <c>afterSeq</c> pages forward (reconnects), <c>beforeSeq</c> pages backward (scrolling up);
+    /// without either, the latest entries. Sequence numbers have no gaps.
+    /// </summary>
+    private static async Task<Ok<EntriesPageDto>> EntriesAsync(
+        Guid id, long? afterSeq, long? beforeSeq, int? limit, ThreadService threads, IDurableStorage storage, CancellationToken ct)
+    {
+        var size = limit ?? DefaultEntryLimit;
+        if (size is < 1 or > MaxEntryLimit)
+        {
+            throw OtomoException.Validation("invalid_limit", $"limit must be between 1 and {MaxEntryLimit}.");
+        }
+        if (afterSeq is < 0 || beforeSeq is < 1 || (afterSeq is not null && beforeSeq is not null))
+        {
+            throw OtomoException.Validation("invalid_range", "Give afterSeq (≥ 0) or beforeSeq (≥ 1), not both.");
+        }
+        await threads.RequireThreadAsync(id, ct);
+        if (afterSeq is { } after)
+        {
+            var forward = await storage.ReadEntriesAsync(id, after, size + 1, ct);
+            return TypedResults.Ok(new EntriesPageDto([.. forward.Take(size).Select(EntryDto.From)], forward.Count > size));
+        }
+        var before = beforeSeq ?? (await storage.GetConversationAsync(id, ct))?.NextSeq ?? 1;
+        var start = Math.Max(0, before - 1 - size);
+        var count = (int)(before - 1 - start);
+        var items = count <= 0 ? [] : await storage.ReadEntriesAsync(id, start, count, ct);
+        return TypedResults.Ok(new EntriesPageDto([.. items.Select(EntryDto.From)], start > 0));
+    }
+
+    private static async Task<Accepted<SubmissionDto>> SubmitAsync(Guid id, ThreadSubmissionRequest request, ThreadService threads, CancellationToken ct)
+    {
+        var outcome = await threads.SubmitAsync(id, request.RequestId, request.Text, request.Attachments, request.Mode ?? SubmissionMode.Steer, ct);
+        return TypedResults.Accepted($"/api/runs/{outcome.RunId}", new SubmissionDto(outcome.SubmissionId, outcome.RunId, outcome.AttachedToActiveRun));
+    }
+
+    /// <summary>
+    /// The active run per thread: the earliest run that has not ended (runs queued behind it were created later).
+    /// </summary>
+    internal static async Task<Dictionary<Guid, Guid?>> ActiveRunsAsync(OtomoDbContext db, Guid[] threadIds, CancellationToken ct)
+    {
+        var open = await db.Runs.AsNoTracking()
+            .Where(r => threadIds.Contains(r.ThreadId)
+                && (r.Status == RunStatus.Queued || r.Status == RunStatus.Running || r.Status == RunStatus.WaitingForInput))
+            .Select(r => new { r.ThreadId, r.Id, r.CreatedAt })
+            .ToListAsync(ct);
+        return open.GroupBy(r => r.ThreadId).ToDictionary(g => g.Key, g => (Guid?)g.OrderBy(r => r.CreatedAt).ThenBy(r => r.Id).First().Id);
+    }
+
+    private static async Task<ThreadDto> ReloadAsync(OtomoDbContext db, Guid id, CancellationToken ct)
+    {
+        var thread = await db.Threads.AsNoTracking().SingleAsync(t => t.Id == id, ct);
+        return ToDto(thread, (await ActiveRunsAsync(db, [id], ct)).GetValueOrDefault(id));
+    }
+
+    internal static ThreadDto ToDto(AgentThread t, Guid? activeRunId) =>
+        new(t.Id, t.AgentId, t.Title, t.Origin, t.Pinned, t.LastEntryAt, activeRunId, t.ArchivedAt is not null, t.CreatedAt);
+}
