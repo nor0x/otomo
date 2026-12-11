@@ -66,3 +66,23 @@ public sealed record DeviceDto(
     bool IsCurrent);
 
 public sealed record FileDto(Guid Id, string FileName, string MimeType, long SizeBytes, FileOrigin Origin, DateTimeOffset CreatedAt);
+
+/// <summary>A durable task as shown on the diagnostics page (spec 07 §7). Task state is not exposed.</summary>
+public sealed record DurableTaskDto(
+    Guid Id,
+    string Kind,
+    int KindVersion,
+    Otomo.Durable.DurableTaskStatus Status,
+    string Phase,
+    Guid? ConversationId,
+    Guid? ParentTaskId,
+    int RestartCount,
+    DateTimeOffset? WakeAt,
+    bool CancelRequested,
+    int Priority,
+    string? ErrorCode,
+    string? ErrorMessage,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt);
+
+public sealed record CancelTaskRequest([property: StringLength(500)] string? Reason);

@@ -15,7 +15,7 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261210213855_Initial";
+    public override string LastMigrationId => "20261211095511_DurableHarness";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2725,6 +2725,425 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_workspace_members_user_id");
 
                 b.ToTable("workspace_members");
+            });
+
+        modelBuilder.Entity("Otomo.Durable.EntityFrameworkCore.DurableConversationRow", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT")
+                    .HasColumnName("id");
+
+                b.Property<long?>("ClosedAt")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("closed_at");
+
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("Metadata")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("metadata");
+
+                b.Property<long>("NextSeq")
+                    .IsConcurrencyToken()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER")
+                    .HasDefaultValue(1L)
+                    .HasColumnName("next_seq");
+
+                b.HasKey("Id")
+                    .HasName("pk_durable_conversations");
+
+                b.ToTable("durable_conversations");
+            });
+
+        modelBuilder.Entity("Otomo.Durable.EntityFrameworkCore.DurableEntryRow", b =>
+            {
+                b.Property<Guid>("ConversationId")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("conversation_id");
+
+                b.Property<long>("Seq")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("seq");
+
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("created_at");
+
+                b.Property<Guid>("Id")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("id");
+
+                b.Property<string>("Payload")
+                    .IsRequired()
+                    .HasColumnType("TEXT")
+                    .HasColumnName("payload");
+
+                b.Property<Guid?>("RunId")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("run_id");
+
+                b.Property<string>("State")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT")
+                    .HasColumnName("state");
+
+                b.Property<Guid?>("TaskId")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("task_id");
+
+                b.Property<string>("Type")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT")
+                    .HasColumnName("type");
+
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("updated_at");
+
+                b.HasKey("ConversationId", "Seq")
+                    .HasName("pk_durable_entries");
+
+                b.HasIndex("Id")
+                    .IsUnique()
+                    .HasDatabaseName("ix_durable_entries_id");
+
+                b.ToTable("durable_entries");
+            });
+
+        modelBuilder.Entity("Otomo.Durable.EntityFrameworkCore.DurableMemoRow", b =>
+            {
+                b.Property<Guid>("TaskId")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("task_id");
+
+                b.Property<string>("Key")
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT")
+                    .HasColumnName("key");
+
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("Value")
+                    .IsRequired()
+                    .HasColumnType("TEXT")
+                    .HasColumnName("value");
+
+                b.HasKey("TaskId", "Key")
+                    .HasName("pk_durable_memos");
+
+                b.ToTable("durable_memos");
+            });
+
+        modelBuilder.Entity("Otomo.Durable.EntityFrameworkCore.DurableOutboxRow", b =>
+            {
+                b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("id");
+
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("Data")
+                    .IsRequired()
+                    .HasColumnType("TEXT")
+                    .HasColumnName("data");
+
+                b.Property<long?>("PublishedAt")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("published_at");
+
+                b.Property<string>("Topic")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT")
+                    .HasColumnName("topic");
+
+                b.Property<string>("Type")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT")
+                    .HasColumnName("type");
+
+                b.HasKey("Id")
+                    .HasName("pk_durable_outbox");
+
+                b.HasIndex("PublishedAt")
+                    .HasDatabaseName("ix_durable_outbox_published_at");
+
+                b.ToTable("durable_outbox");
+            });
+
+        modelBuilder.Entity("Otomo.Durable.EntityFrameworkCore.DurableSignalRow", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT")
+                    .HasColumnName("id");
+
+                b.Property<long?>("ConsumedAt")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("consumed_at");
+
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("Key")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("TEXT")
+                    .HasColumnName("key");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT")
+                    .HasColumnName("name");
+
+                b.Property<Guid>("TaskId")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("task_id");
+
+                b.Property<string>("Value")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("value");
+
+                b.HasKey("Id")
+                    .HasName("pk_durable_signals");
+
+                b.HasIndex("ConsumedAt")
+                    .HasDatabaseName("ix_durable_signals_consumed_at");
+
+                b.HasIndex("TaskId", "Name", "Key")
+                    .IsUnique()
+                    .HasDatabaseName("ix_durable_signals_task_id_name_key");
+
+                b.ToTable("durable_signals");
+            });
+
+        modelBuilder.Entity("Otomo.Durable.EntityFrameworkCore.DurableStateDocRow", b =>
+            {
+                b.Property<Guid>("ScopeId")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("scope_id");
+
+                b.Property<string>("Name")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT")
+                    .HasColumnName("name");
+
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("updated_at");
+
+                b.Property<string>("Value")
+                    .IsRequired()
+                    .HasColumnType("TEXT")
+                    .HasColumnName("value");
+
+                b.Property<long>("Version")
+                    .IsConcurrencyToken()
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("version");
+
+                b.HasKey("ScopeId", "Name")
+                    .HasName("pk_durable_state_docs");
+
+                b.ToTable("durable_state_docs");
+            });
+
+        modelBuilder.Entity("Otomo.Durable.EntityFrameworkCore.DurableSubmissionRow", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("ConversationId")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("conversation_id");
+
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("Payload")
+                    .IsRequired()
+                    .HasColumnType("TEXT")
+                    .HasColumnName("payload");
+
+                b.Property<string>("RequestId")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT")
+                    .HasColumnName("request_id");
+
+                b.Property<string>("Result")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("result");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT")
+                    .HasColumnName("status");
+
+                b.Property<Guid?>("TaskId")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("task_id");
+
+                b.Property<string>("Type")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT")
+                    .HasColumnName("type");
+
+                b.HasKey("Id")
+                    .HasName("pk_durable_submissions");
+
+                b.HasIndex("TaskId")
+                    .HasDatabaseName("ix_durable_submissions_task_id");
+
+                b.HasIndex("ConversationId", "RequestId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_durable_submissions_conversation_id_request_id");
+
+                b.ToTable("durable_submissions");
+            });
+
+        modelBuilder.Entity("Otomo.Durable.EntityFrameworkCore.DurableTaskRow", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT")
+                    .HasColumnName("id");
+
+                b.Property<string>("CancelReason")
+                    .HasMaxLength(512)
+                    .HasColumnType("TEXT")
+                    .HasColumnName("cancel_reason");
+
+                b.Property<bool>("CancelRequested")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("cancel_requested");
+
+                b.Property<long?>("CompletedAt")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("completed_at");
+
+                b.Property<Guid?>("ConversationId")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("conversation_id");
+
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("Error")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("error");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT")
+                    .HasColumnName("kind");
+
+                b.Property<int>("KindVersion")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("kind_version");
+
+                b.Property<long?>("LeaseExpiresAt")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("lease_expires_at");
+
+                b.Property<string>("LeaseOwner")
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT")
+                    .HasColumnName("lease_owner");
+
+                b.Property<Guid?>("ParentTaskId")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("parent_task_id");
+
+                b.Property<string>("Phase")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("TEXT")
+                    .HasColumnName("phase");
+
+                b.Property<int>("PhaseAttempt")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("phase_attempt");
+
+                b.Property<int>("Priority")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("INTEGER")
+                    .HasDefaultValue(100)
+                    .HasColumnName("priority");
+
+                b.Property<int>("RestartCount")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("restart_count");
+
+                b.Property<string>("Result")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("result");
+
+                b.Property<long>("RowVersion")
+                    .IsConcurrencyToken()
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("row_version");
+
+                b.Property<string>("State")
+                    .IsRequired()
+                    .HasColumnType("TEXT")
+                    .HasColumnName("state");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT")
+                    .HasColumnName("status");
+
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("updated_at");
+
+                b.Property<string>("Waits")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("waits");
+
+                b.Property<long?>("WakeAt")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("wake_at");
+
+                b.HasKey("Id")
+                    .HasName("pk_durable_tasks");
+
+                b.HasIndex("ConversationId")
+                    .HasDatabaseName("ix_durable_tasks_conversation_id");
+
+                b.HasIndex("ParentTaskId")
+                    .HasDatabaseName("ix_durable_tasks_parent_task_id");
+
+                b.HasIndex("Status", "LeaseExpiresAt")
+                    .HasDatabaseName("ix_durable_tasks_status_lease_expires_at");
+
+                b.HasIndex("Status", "WakeAt")
+                    .HasDatabaseName("ix_durable_tasks_status_wake_at");
+
+                b.ToTable("durable_tasks");
             });
 
         modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>

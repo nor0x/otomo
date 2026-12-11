@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Otomo.Core.Abstractions;
 using Otomo.Core.Agents;
 using Otomo.Core.Entities;
+using Otomo.Durable;
 using Otomo.Server.Realtime;
 using Shouldly;
 
@@ -50,6 +51,38 @@ public sealed class RealtimeTests
         var second = await ReadAsync(received);
         second.GetProperty("topic").GetString().ShouldBe(Topics.Workspace);
         received.Reader.TryRead(out _).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Durable_outbox_events_and_streaming_deltas_reach_subscribers()
+    {
+        await using var app = new OtomoAppFactory();
+        var (http, token, _) = await app.DeviceClientAsync();
+        http.Dispose();
+        var thread = await AddThreadAsync(app, Otomo.Core.WellKnownIds.DefaultWorkspace);
+        await using var hub = Connect(app, token);
+        var received = Channel.CreateUnbounded<JsonElement>();
+        hub.On<JsonElement>(EventsHub.ClientMethod, e => received.Writer.TryWrite(e));
+        await hub.StartAsync(Ct);
+        await hub.InvokeAsync<SubscribeResult>("Subscribe", new[] { Topics.Thread(thread) }, Ct);
+
+        var harness = app.Services.GetRequiredService<DurableHarness>();
+        await harness.CommitAsync(tx =>
+        {
+            tx.Emit(Topics.Thread(thread), "entry.appended", new { threadId = thread, seq = 1 });
+            tx.Emit(Topics.Workspace, "thread.updated", new { threadId = thread });
+        }, Ct);
+
+        var first = await ReadAsync(received);
+        (first.GetProperty("type").GetString(), first.GetProperty("data").GetProperty("seq").GetInt32()).ShouldBe(("entry.appended", 1));
+        (await ReadAsync(received)).GetProperty("type").GetString().ShouldBe("thread.updated");
+        await TestWait.UntilAsync(async () => (await app.Services.GetRequiredService<IDurableStorage>().ReadOutboxAsync(0, 10, Ct)).Count == 0);
+
+        await app.Services.GetRequiredService<IEphemeralSink>().PublishDeltaAsync(thread, 7, new { text = "Hel" }, Ct);
+        var delta = await ReadAsync(received);
+        delta.GetProperty("type").GetString().ShouldBe("entry.delta");
+        var data = delta.GetProperty("data");
+        (data.GetProperty("threadId").GetGuid(), data.GetProperty("seq").GetInt64(), data.GetProperty("text").GetString()).ShouldBe((thread, 7L, "Hel"));
     }
 
     [Fact]
