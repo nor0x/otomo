@@ -532,6 +532,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/diagnostics/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Diagnostics_ListTasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/diagnostics/tasks/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Diagnostics_CancelTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -685,6 +717,9 @@ export interface components {
         BrowserSettings: {
             mode?: components["schemas"]["BrowserMode"];
         };
+        CancelTaskRequest: {
+            reason: null | string;
+        };
         ChangePasswordRequest: {
             currentPassword: null | string;
             newPassword: string;
@@ -714,6 +749,11 @@ export interface components {
         /** @description A page of a list (spec 03 §5.2): `{ items, nextCursor }`. */
         CursorPageOfDeviceDto: {
             items: components["schemas"]["DeviceDto"][];
+            nextCursor: null | string;
+        };
+        /** @description A page of a list (spec 03 §5.2): `{ items, nextCursor }`. */
+        CursorPageOfDurableTaskDto: {
+            items: components["schemas"]["DurableTaskDto"][];
             nextCursor: null | string;
         };
         DelegationSettings: {
@@ -746,6 +786,35 @@ export interface components {
         DuplicateAgentRequest: {
             name: string;
         };
+        /** @description A durable task as shown on the diagnostics page (spec 07 §7). Task state is not exposed. */
+        DurableTaskDto: {
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            /** Format: int32 */
+            kindVersion: number;
+            status: components["schemas"]["DurableTaskStatus"];
+            phase: string;
+            /** Format: uuid */
+            conversationId: null | string;
+            /** Format: uuid */
+            parentTaskId: null | string;
+            /** Format: int32 */
+            restartCount: number;
+            /** Format: date-time */
+            wakeAt: null | string;
+            cancelRequested: boolean;
+            /** Format: int32 */
+            priority: number;
+            errorCode: null | string;
+            errorMessage: null | string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        /** @enum {unknown} */
+        DurableTaskStatus: "Pending" | "Running" | "Sleeping" | "Completed" | "Failed" | "Cancelled";
         /** @enum {unknown} */
         ExternalCliAuth: "Subscription" | "ApiKey";
         /** @description Spec 08 §4. */
@@ -2463,6 +2532,89 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Diagnostics_ListTasks: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPageOfDurableTaskDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Diagnostics_CancelTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": null | components["schemas"]["CancelTaskRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

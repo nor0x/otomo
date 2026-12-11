@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Otomo.Core;
 using Otomo.Core.Abstractions;
 using Otomo.Core.Entities;
+using Otomo.Durable.EntityFrameworkCore;
 using Otomo.Persistence.Conventions;
 
 namespace Otomo.Persistence;
@@ -70,7 +71,7 @@ public sealed class OtomoDbContext(DbContextOptions<OtomoDbContext> options, IWo
         base.OnModelCreating(builder);
         IdentityTables.Configure(builder);
         builder.ApplyConfigurationsFromAssembly(typeof(OtomoDbContext).Assembly);
-        // The durable_* tables (spec 07) are added here by ApplyDurableModel() once the harness exists.
+        builder.ApplyDurableModel(Database.IsNpgsql() ? "jsonb" : null); // the durable_* tables (spec 07 §4)
         ModelConventions.ApplyEnumsAsStrings(builder);
         ModelConventions.ApplyJsonColumnTypes(builder, Database.IsNpgsql());
         ModelConventions.ApplyWorkspaceFilters(builder, this);

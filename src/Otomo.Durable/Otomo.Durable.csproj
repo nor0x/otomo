@@ -1,2 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <InternalsVisibleTo Include="Otomo.Durable.EntityFrameworkCore" />
+    <InternalsVisibleTo Include="Otomo.Durable.Tests" />
+  </ItemGroup>
 </Project>

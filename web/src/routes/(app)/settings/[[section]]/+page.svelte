@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import PageHeader from '#lib/components/common/page-header.svelte';
+	import DiagnosticsTasks from '#lib/components/settings/diagnostics-tasks.svelte';
 	import AppearanceSettings from '#lib/components/settings/appearance-settings.svelte';
 	import ProvidersSettings from '#lib/components/providers/providers-settings.svelte';
 	import { t, type MessageKey } from '#lib/i18n/t.ts';
@@ -9,7 +10,8 @@
 	// Sections live at /settings/<section>; /settings shows appearance.
 	const sections: { id: string; href: string; label: MessageKey }[] = [
 		{ id: 'appearance', href: '/settings', label: 'settings.appearance' },
-		{ id: 'providers', href: '/settings/providers', label: 'settings.providers' }
+		{ id: 'providers', href: '/settings/providers', label: 'settings.providers' },
+		{ id: 'diagnostics', href: '/settings/diagnostics', label: 'settings.diagnostics' }
 	];
 
 	const current = $derived(sections.find((s) => s.id === page.params.section)?.id ?? 'appearance');
@@ -40,6 +42,8 @@
 	<div class="flex min-w-0 flex-1 flex-col gap-4">
 		{#if current === 'providers'}
 			<ProvidersSettings />
+		{:else if current === 'diagnostics'}
+			<DiagnosticsTasks />
 		{:else}
 			<AppearanceSettings />
 		{/if}

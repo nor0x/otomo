@@ -327,18 +327,48 @@ Task state may contain user content; it is stored in the same database with the 
 
 | ID | Task | Acceptance criteria |
 |---|---|---|
-| DH-01 | Records and public API skeleton (§5), `TaskRegistry`, options | Compiles; API reviewed against §5 |
-| DH-02 | `InMemoryDurableStorage` with full semantics | Passes the conformance suite (DH-03) |
-| DH-03 | `DurableStorageConformanceTests` (abstract xUnit class): atomic commit, gapless seq under concurrent commits, submission idempotency, signal duplicate/closed/not-found, early signal kept, lease exclusivity with two owners, expired lease reclaim + restart count, timers, child completion signal, cancellation, outbox ordering, streaming entry update rules | Suite exists; in-memory passes |
-| DH-04 | Scheduler: claim loop, worker pool, lease renewal, in-process notifications, stop/resume | Test: 100 tasks with random phase durations all complete exactly once with concurrency 8 |
-| DH-05 | Commits from phases, `CommitNowAsync`, `MemoAsync`, `IsRerun` marker | Test: a phase that commits an intent and then crashes reruns with `IsRerun = true` and sees the intent |
-| DH-06 | Outbox + `IOutboxListener` notifications | Test: emitted events are delivered in commit order, never for rolled-back commits |
-| DH-07 | Signals, sleep, timers, children, cancellation (recursive), `OnAbortAsync` | Conformance + behavior tests with `FakeTimeProvider` |
-| DH-08 | `StreamingEntryWriter` with throttled flush and ephemeral sink | Test: 1,000 updates within 1 s produce ≤ 11 commits and one seal |
-| DH-09 | `Otomo.Durable.EntityFrameworkCore`: model configuration, `EfDurableStorage<TContext>`, projection handler hook; SQLite and PostgreSQL | Passes the conformance suite on both providers |
-| DH-10 | Crash-injection harness: `IDurableFaultInjector` hooks (before commit, after commit, mid-phase) used by tests to kill and reopen the harness on the same storage | Tests: for each hook point, a two-phase task with an external side-effect counter ends with the documented outcome (side effect once for `Safe`-style memo, interrupted otherwise) |
-| DH-11 | Failure handling, phase retries, restart limit, definition versioning | Tests for each rule in §6.5–§6.6 |
-| DH-12 | Telemetry, retention cleanup, diagnostics endpoint `GET /api/diagnostics/tasks` + cancel | Spans visible in tests with an in-memory exporter |
+| DH-01 ✅ | Records and public API skeleton (§5), `TaskRegistry`, options | Compiles; API reviewed against §5 |
+| DH-02 ✅ | `InMemoryDurableStorage` with full semantics | Passes the conformance suite (DH-03) |
+| DH-03 ✅ | `DurableStorageConformanceTests` (abstract xUnit class): atomic commit, gapless seq under concurrent commits, submission idempotency, signal duplicate/closed/not-found, early signal kept, lease exclusivity with two owners, expired lease reclaim + restart count, timers, child completion signal, cancellation, outbox ordering, streaming entry update rules | Suite exists; in-memory passes |
+| DH-04 ✅ | Scheduler: claim loop, worker pool, lease renewal, in-process notifications, stop/resume | Test: 100 tasks with random phase durations all complete exactly once with concurrency 8 |
+| DH-05 ✅ | Commits from phases, `CommitNowAsync`, `MemoAsync`, `IsRerun` marker | Test: a phase that commits an intent and then crashes reruns with `IsRerun = true` and sees the intent |
+| DH-06 ✅ | Outbox + `IOutboxListener` notifications | Test: emitted events are delivered in commit order, never for rolled-back commits |
+| DH-07 ✅ | Signals, sleep, timers, children, cancellation (recursive), `OnAbortAsync` | Conformance + behavior tests with `FakeTimeProvider` |
+| DH-08 ✅ | `StreamingEntryWriter` with throttled flush and ephemeral sink | Test: 1,000 updates within 1 s produce ≤ 11 commits and one seal |
+| DH-09 ✅ | `Otomo.Durable.EntityFrameworkCore`: model configuration, `EfDurableStorage<TContext>`, projection handler hook; SQLite and PostgreSQL | Passes the conformance suite on both providers |
+| DH-10 ✅ | Crash-injection harness: `IDurableFaultInjector` hooks (before commit, after commit, mid-phase) used by tests to kill and reopen the harness on the same storage | Tests: for each hook point, a two-phase task with an external side-effect counter ends with the documented outcome (side effect once for `Safe`-style memo, interrupted otherwise) |
+| DH-11 ✅ | Failure handling, phase retries, restart limit, definition versioning | Tests for each rule in §6.5–§6.6 |
+| DH-12 ✅ | Telemetry, retention cleanup, diagnostics endpoint `GET /api/diagnostics/tasks` + cancel | Spans visible in tests with an in-memory exporter |
+
+### 9.1 Implementation notes
+
+Clarifications made while implementing; they do not change the behavior above.
+
+- **Extra columns:**
+  - `durable_tasks.phase_attempt` int: the phase-started marker. A claim increments it, and a phase is a rerun when it is above 1. A sleep resets it to 0; an inline continuation to the next phase sets it to 1.
+  - `durable_tasks.cancel_reason` string(512)?: the first reason given, reported as the `cancelled` error message.
+  - `durable_entries.task_id` Guid?: the task that appended the entry. It enforces "only the task that created a streaming entry may update it".
+- **`waits` JSON** is `{ "signals": [{ "signalName", "key" }], "all": bool }`. A children wait is a list of `durable.child` signals (key = child ID) with `all = true`: a child that reaches a terminal status inserts that signal for its parent in the same commit.
+- **Built-in signals:** `durable.child` (child finished), `durable.cancel` (cancel requested) and `durable.submission` (key = submission ID). A submission routed as `Attached` commits a strict `durable.submission` signal. If the task ended before that commit, the commit is rejected and the submission is routed again, so it can never wait on a task that is gone. The property test found this race.
+- **Commit guard:** a phase's commits carry `(task, lease owner, row_version)`. A claim and every task update bump `row_version`; lease renewals and cancel requests do not.
+- **Leases:** a claim takes a 30 s lease. The worker renews it every `LeaseDuration / 3` with its definition's lease. `Next` outcomes continue in the same worker without a new claim.
+- **Phase failures:** the retry backoff is a `Sleeping` status with `wake_at` and an `error` (`phase_exception`, attempts). A sleeping task with an error wakes only on its timer or a cancel, not on its waits, which are kept so the rerun sees the same wake signals.
+- **Stop:** `StopAsync` gives running tasks back as `Pending`, keeping the phase attempt, so the next run is a rerun.
+- **Submissions:** when a task reaches a terminal status, its `Processing` submissions become `Done` with `result = { status, result, error }`. A rejection is stored as `{ code, message }`.
+- **Memos** are stored wrapped as `{ "v": value }`, so `null` results are memoized too.
+- **Outbox:** `ReadOutboxAsync` returns unpublished rows only, so a row committed after a higher ID is never skipped. `OutboxDispatcher` drains in ID order. On the server, `EventBroadcaster` publishes on every commit notification, every 5 s, and once on start for rows left over.
+- **Extra storage methods:**
+  - `ListTasksAsync`, `CountTasksAsync`, `GetConversationAsync`, `GetSignalsAsync`.
+  - `CleanupAsync` (§6.7): runs daily, configured by `TaskRetention`, `OutboxRetention` and `CleanupInterval`.
+  - `DeleteConversationAsync`: returns false while a task of the conversation is open.
+  - `MarkPublishedAsync` also takes the publish time.
+- **`EfDurableStorage`:** it serializes this process's writes and runs each commit in one transaction, saving operation by operation. Writers in other processes are caught by the concurrency tokens (`next_seq`, `row_version`, `version`) and the unique indexes; the commit then retries up to 5 times. JSON columns are `jsonb` on PostgreSQL and `TEXT` on SQLite.
+- **Crash simulation (DH-10):** a `DurableCrashException` from a fault hook marks the harness crashed: it cancels its workers and writes nothing more. A storage exception during a commit stops the harness and is reported by `/health/ready` (`DurableHarnessReadyCheck`).
+- **Diagnostics:**
+  - `GET /api/diagnostics/tasks` (cursor page of non-terminal tasks, oldest first; task state is not returned).
+  - `POST /api/diagnostics/tasks/{id}/cancel` (optional `{ reason }`; `202`, or `404 task_not_found`, `409 task_finished`).
+  - The UI is `Settings → Diagnostics`.
+- **Ephemeral deltas:** `HubEphemeralSink` sends `entry.delta` to `thread:<conversationId>` with `threadId` and `seq` added to the delta.
 
 ## 10. Tests
 

@@ -13,6 +13,8 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Otomo.Core.Abstractions;
 using Otomo.Core.Entities;
+using Otomo.Durable;
+using Otomo.Durable.EntityFrameworkCore;
 using Otomo.Persistence;
 using Otomo.Providers;
 using Otomo.Server.Agents;
@@ -144,12 +146,30 @@ public static class OtomoServer
         services.AddScoped<IEventPublisher, HubEventPublisher>();
 
         // Health and background work. StartupService is registered first so it finishes before the others start.
-        services.AddHealthChecks().AddCheck<DatabaseReadyCheck>("database", tags: ["ready"]);
+        services.AddHealthChecks()
+            .AddCheck<DatabaseReadyCheck>("database", tags: ["ready"])
+            .AddCheck<DurableHarnessReadyCheck>("durable", tags: ["ready"]);
+        if (!IsGeneratingOpenApiDocument)
+        {
+            services.AddHostedService<StartupService>();
+        }
+
+        // Durable harness (spec 07), after StartupService so the database is migrated before the scheduler starts.
+        // `dotnet build` runs the app to write openapi.json; then the scheduler must not start or touch a database.
+        services.AddEfDurableStorage<OtomoDbContext>();
+        services.AddSingleton<EventBroadcaster>();
+        services.AddSingleton<IOutboxListener>(sp => sp.GetRequiredService<EventBroadcaster>());
+        services.AddSingleton<IEphemeralSink, HubEphemeralSink>();
+        services.AddOtomoDurable(o =>
+        {
+            builder.Configuration.GetSection(DurableHarnessOptions.Section).Bind(o);
+            o.AutoStart = !IsGeneratingOpenApiDocument;
+        });
         if (IsGeneratingOpenApiDocument)
         {
-            return; // `dotnet build` runs the app to write openapi.json; it must not touch a database.
+            return;
         }
-        services.AddHostedService<StartupService>();
+        services.AddHostedService(sp => sp.GetRequiredService<EventBroadcaster>());
         services.AddHostedService<ParentProcessWatcher>();
         services.AddHostedService<BlobGarbageCollectionService>();
         services.AddHostedService<ModelCatalogRefreshService>();
@@ -195,6 +215,7 @@ public static class OtomoServer
         app.MapFileEndpoints();
         app.MapProviderEndpoints();
         app.MapAgentEndpoints();
+        app.MapDiagnosticsEndpoints();
         app.MapInternalEndpoints();
         app.MapHub<EventsHub>(EventsHub.Path, o => o.Transports = HttpTransportType.WebSockets);
         return app;
