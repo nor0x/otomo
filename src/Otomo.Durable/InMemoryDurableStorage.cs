@@ -291,6 +291,8 @@ public sealed class InMemoryDurableStorage(TimeProvider? time = null, Action<IRe
         private readonly Dictionary<(Guid, string), MemoRecord> _memos = [];
         private readonly List<OutboxRecord> _outbox = [];
 
+        private readonly Dictionary<Guid, long> _appended = [];
+
         public List<object> Projections { get; } = [];
 
         public CommitResult Apply(CommitBatch batch, DateTimeOffset now)
@@ -406,6 +408,7 @@ public sealed class InMemoryDurableStorage(TimeProvider? time = null, Action<IRe
                 op.ConversationId, seq, op.EntryId, op.Type, op.Payload.DeepClone(), op.RunId,
                 op.Streaming ? EntryState.Streaming : EntryState.Sealed, guard?.TaskId, now, now);
             seqs.Add(seq);
+            _appended[op.EntryId] = seq;
             return CommitFailure.None;
         }
 
@@ -536,13 +539,13 @@ public sealed class InMemoryDurableStorage(TimeProvider? time = null, Action<IRe
 
         private CommitFailure Emit(EmitOp op, DateTimeOffset now)
         {
-            _outbox.Add(new OutboxRecord(0, op.Topic, op.Type, op.Data.DeepClone(), now, null));
+            _outbox.Add(new OutboxRecord(0, op.Topic, op.Type, op.DataFor(new EntrySeqs(_appended)).DeepClone(), now, null));
             return CommitFailure.None;
         }
 
         private CommitFailure Project(ProjectOp op)
         {
-            Projections.Add(op.Change);
+            Projections.Add(op.ChangeFor(new EntrySeqs(_appended)));
             return CommitFailure.None;
         }
     }

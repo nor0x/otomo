@@ -94,10 +94,32 @@ public sealed record InsertSubmissionOp(SubmissionRecord Submission) : CommitOp;
 /// <summary>Stores a memo; an existing value for the key is kept.</summary>
 public sealed record SetMemoOp(Guid TaskId, string Key, JsonNode Value) : CommitOp;
 
-public sealed record EmitOp(string Topic, string Type, JsonNode Data) : CommitOp;
+/// <summary>
+/// An outbox row. With <see cref="Bind"/> the storage builds the data while it applies the commit, so it can contain the
+/// sequence numbers of entries appended earlier in the same commit.
+/// </summary>
+public sealed record EmitOp(string Topic, string Type, JsonNode Data, Func<EntrySeqs, JsonNode>? Bind = null) : CommitOp
+{
+    public JsonNode DataFor(EntrySeqs seqs) => Bind is null ? Data : Bind(seqs);
+}
 
-/// <summary>A domain projection change, passed to the projection handler in the commit's transaction (spec 07 §5.6).</summary>
-public sealed record ProjectOp(object Change) : CommitOp;
+/// <summary>
+/// A domain projection change, passed to the projection handler in the commit's transaction (spec 07 §5.6). With
+/// <see cref="Bind"/> the change is built while the commit is applied (see <see cref="EmitOp"/>).
+/// </summary>
+public sealed record ProjectOp(object Change, Func<EntrySeqs, object>? Bind = null) : CommitOp
+{
+    public object ChangeFor(EntrySeqs seqs) => Bind is null ? Change : Bind(seqs);
+}
+
+/// <summary>The sequence numbers given to the entries appended so far in the commit being applied, by entry ID.</summary>
+public sealed class EntrySeqs(IReadOnlyDictionary<Guid, long> seqs)
+{
+    public long Of(EntryHandle entry) => Of(entry.EntryId);
+
+    public long Of(Guid entryId) =>
+        seqs.TryGetValue(entryId, out var seq) ? seq : throw new InvalidOperationException($"Entry {entryId} was not appended earlier in this commit.");
+}
 
 /// <summary>
 /// The new values of the guard's task. A terminal status sets <c>completed_at</c>, signals the parent

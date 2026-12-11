@@ -123,11 +123,20 @@ public sealed class TaskContext<TState> where TState : class
     private T Unwrap<T>(JsonNode memo) => DurableJson.FromNode<T>(memo["v"], Json);
 
     /// <summary>Appends a streaming entry to the task's conversation now and returns its writer (spec 07 §5.5).</summary>
-    public async Task<StreamingEntryWriter> BeginStreamingEntryAsync(string type, JsonNode initialPayload, Guid? runId, CancellationToken ct)
+    public Task<StreamingEntryWriter> BeginStreamingEntryAsync(string type, JsonNode initialPayload, Guid? runId, CancellationToken ct) =>
+        BeginStreamingEntryAsync(type, initialPayload, runId, also: null, ct);
+
+    /// <summary>
+    /// Appends a streaming entry now, together with the changes <paramref name="also"/> adds to the same commit (e.g. an
+    /// event announcing the entry), and returns its writer.
+    /// </summary>
+    public async Task<StreamingEntryWriter> BeginStreamingEntryAsync(
+        string type, JsonNode initialPayload, Guid? runId, Action<CommitBuilder, EntryHandle>? also, CancellationToken ct)
     {
         var conversationId = ConversationId ?? throw new InvalidOperationException("The task has no conversation.");
         var builder = _exec.NewBuilder();
         var handle = builder.AppendEntry(conversationId, type, initialPayload, runId, streaming: true);
+        also?.Invoke(builder, handle);
         await _exec.CommitAsync(builder, ct);
         return new StreamingEntryWriter(_exec, conversationId, handle.Seq());
     }

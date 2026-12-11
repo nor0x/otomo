@@ -17,6 +17,37 @@ public sealed class HarnessTests
     private static TestTask<Counter> Task(string name, Phases phases, Func<TaskContext<Counter>, AbortReason, ValueTask>? onAbort = null, int restartLimit = 5) =>
         new(name, phases.Keys.First(), phases, restartLimit: restartLimit, onAbort: onAbort);
 
+    // ---------- entry sequence numbers in emits and projections (spec 06 §9.1) ----------
+
+    [Fact]
+    public async Task A_phase_can_announce_entries_it_appends_with_their_sequence_numbers()
+    {
+        var projected = new ConcurrentQueue<object>();
+        var clock = TestClock.Create();
+        var storage = new InMemoryDurableStorage(clock, changes => { foreach (var c in changes) { projected.Enqueue(c); } });
+        var conversation = Guid.CreateVersion7();
+        var def = Task("announce", new Phases
+        {
+            ["stream"] = async (ctx, ct) =>
+            {
+                await using var writer = await ctx.BeginStreamingEntryAsync("live", new JsonObject(), null,
+                    (tx, entry) => tx.Emit("thread:x", "entry.appended", seqs => new { seq = seqs.Of(entry) }), ct);
+                var handle = ctx.Tx.AppendEntry(conversation, "done", new JsonObject());
+                ctx.Tx.Project(seqs => $"projected {seqs.Of(handle)}");
+                ctx.Tx.Emit("thread:x", "entry.appended", seqs => new { seq = seqs.Of(handle) });
+                return PhaseOutcome<Counter>.Complete(ctx.State);
+            },
+        });
+        await using var h = new TestHarness(new TaskRegistry().Register(def), storage, clock);
+        await h.Harness.CreateConversationAsync(conversation, null, Ct);
+        var id = await h.Harness.StartTaskAsync(def, new Counter(), new StartTaskOptions(ConversationId: conversation), Ct);
+        await h.StartAsync();
+        await h.WaitForAsync(id, DurableTaskStatus.Completed);
+
+        (await storage.ReadOutboxAsync(0, 10, Ct)).Select(r => r.Data["seq"]!.GetValue<long>()).ShouldBe([1L, 2L]);
+        projected.ShouldBe(["projected 2"]);
+    }
+
     // ---------- DH-04 scheduler ----------
 
     [Fact]
