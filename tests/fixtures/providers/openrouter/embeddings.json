@@ -1,0 +1,17 @@
+{
+  "exchanges": [
+    {
+      "request": { "method": "POST", "path": "/api/v1/embeddings" },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "gen-emb-1",
+          "object": "list",
+          "data": [ { "object": "embedding", "index": 0, "embedding": [0.25, 0.5] } ],
+          "model": "openai/text-embedding-3-small",
+          "usage": { "prompt_tokens": 3, "total_tokens": 3 }
+        }
+      }
+    }
+  ]
+}

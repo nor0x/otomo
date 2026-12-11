@@ -1,0 +1,12 @@
+{
+  "description": "vLLM rejecting an over-long prompt.",
+  "exchanges": [
+    {
+      "request": { "method": "POST", "path": "/v1/chat/completions" },
+      "response": {
+        "status": 400,
+        "body": { "object": "error", "message": "This model's maximum context length is 32768 tokens. However, you requested 40000 tokens in the messages, Please reduce the length of the messages.", "type": "BadRequestError", "param": null, "code": 400 }
+      }
+    }
+  ]
+}

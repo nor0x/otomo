@@ -1,0 +1,50 @@
+{
+  "description": "Responses API, non-streaming text answer with cached input tokens.",
+  "exchanges": [
+    {
+      "request": { "method": "POST", "path": "/v1/responses" },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "resp_67ccd2bed1ec8190b14f964abc0542670bb6a6b452d3795b",
+          "object": "response",
+          "created_at": 1765400000,
+          "status": "completed",
+          "error": null,
+          "incomplete_details": null,
+          "instructions": null,
+          "max_output_tokens": null,
+          "model": "gpt-5-mini-2025-08-07",
+          "output": [
+            {
+              "type": "message",
+              "id": "msg_67ccd2bf17f0819081ff3bb2cf6508e60bb6a6b452d3795b",
+              "status": "completed",
+              "role": "assistant",
+              "content": [ { "type": "output_text", "text": "Hello from OpenAI.", "annotations": [] } ]
+            }
+          ],
+          "parallel_tool_calls": true,
+          "previous_response_id": null,
+          "reasoning": { "effort": "low", "summary": null },
+          "store": false,
+          "temperature": 1.0,
+          "text": { "format": { "type": "text" } },
+          "tool_choice": "auto",
+          "tools": [],
+          "top_p": 1.0,
+          "truncation": "disabled",
+          "usage": {
+            "input_tokens": 1200,
+            "input_tokens_details": { "cached_tokens": 1000 },
+            "output_tokens": 50,
+            "output_tokens_details": { "reasoning_tokens": 32 },
+            "total_tokens": 1250
+          },
+          "user": null,
+          "metadata": {}
+        }
+      }
+    }
+  ]
+}

@@ -4,13 +4,26 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 PORT="${OTOMO_E2E_PORT:-5290}"
+MOCK_PORT="${OTOMO_E2E_MOCK_PORT:-5291}"
 DATA="$(mktemp -d -t otomo-e2e-XXXXXX)"
-trap 'rm -rf "$DATA"' EXIT
+PIDS=()
+cleanup() {
+  for pid in "${PIDS[@]}"; do kill "$pid" 2>/dev/null || true; done
+  wait 2>/dev/null || true
+  rm -rf "$DATA"
+}
+trap cleanup EXIT
+trap 'exit 143' TERM INT
 
 if [[ "${OTOMO_E2E_SKIP_BUILD:-0}" != "1" ]]; then
   npm --prefix web run build >/dev/null
   dotnet build src/Otomo.Server.Host --nologo -v quiet
+  dotnet build tests/Otomo.MockProvider --nologo -v quiet
 fi
+
+# An OpenAI-compatible mock provider the tests connect to (spec 04 MP-10).
+dotnet run --project tests/Otomo.MockProvider --no-build --no-launch-profile -- "http://127.0.0.1:$MOCK_PORT" &
+PIDS+=($!)
 
 export ASPNETCORE_ENVIRONMENT=Development
 export OTOMO__DATADIR="$DATA"
@@ -18,4 +31,6 @@ export OTOMO__URLS="http://127.0.0.1:$PORT"
 export OTOMO__SPAROOT="$ROOT/web/build"
 export OTOMO__SANDBOX__PROVIDER=None
 export OTOMO__TESTING__ENABLEFAKEPROVIDER=true
-exec dotnet run --project src/Otomo.Server.Host --no-build --no-launch-profile
+dotnet run --project src/Otomo.Server.Host --no-build --no-launch-profile &
+PIDS+=($!)
+wait "${PIDS[-1]}"

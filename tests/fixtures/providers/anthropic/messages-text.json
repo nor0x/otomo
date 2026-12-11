@@ -1,0 +1,28 @@
+{
+  "description": "Messages API, non-streaming text answer that read the prompt cache.",
+  "exchanges": [
+    {
+      "request": { "method": "POST", "path": "/v1/messages" },
+      "response": {
+        "status": 200,
+        "headers": { "request-id": "req_011CSHoEeqs5C35K2UUqR7Fy" },
+        "body": {
+          "id": "msg_013Zva2CMHLNnXjNJJKqJ2EF",
+          "type": "message",
+          "role": "assistant",
+          "model": "claude-sonnet-4-5-20250929",
+          "content": [ { "type": "text", "text": "Hello from Claude." } ],
+          "stop_reason": "end_turn",
+          "stop_sequence": null,
+          "usage": {
+            "input_tokens": 20,
+            "cache_creation_input_tokens": 100,
+            "cache_read_input_tokens": 1500,
+            "output_tokens": 7,
+            "service_tier": "standard"
+          }
+        }
+      }
+    }
+  ]
+}

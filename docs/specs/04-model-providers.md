@@ -100,6 +100,21 @@ Notes for the implementer:
 | `PUT /api/models/{connectionId}/{modelId}` | override fields, `hidden` | DTO (`Source = Manual`) |
 | `GET /api/usage` | `?from=&to=&groupBy=day|agent|model` | aggregated usage (owned by spec 18, uses `UsageRecord`) |
 
+### 5.4 Implementation notes
+
+Clarifications made while implementing; they do not change the behavior above.
+
+- `IProviderAdapter` also has `ModelCallException Classify(Exception)` (§6.3) and `int EmbeddingBatchSize` (default 96). `IModelClientFactory` also has `Evict(Guid connectionId)`; the endpoints and the daily refresh call it. Storage goes through `IProviderStore` (in `Otomo.Providers`, implemented by `EfProviderStore` in `Otomo.Server`), so `Otomo.Providers` depends only on `Otomo.Core`.
+- The per-call `ModelCallContext` travels in `ChatOptions.AdditionalProperties["otomo.modelCallContext"]`; the metering layer removes it before the request reaches the adapter. Cached clients are rebuilt when the connection's `ConcurrencyStamp` changes, so a new key is used on the next call even without `Evict`.
+- `Otomo:Providers:MaxRetries` counts retries after the first attempt (3 → up to 4 calls). `Retry-After` is honored up to 5 minutes; an HTTP-date is measured from the response's `Date` header.
+- Anthropic: breakpoints go on the end of the system prompt (which caches the tool definitions before it, since Anthropic orders tools → system → messages) and on the last message. Models before Claude 4.6 use extended thinking with a budget; newer ones use adaptive thinking. The SDK sends the key as `Authorization: Bearer`.
+- Catalog refresh hides discovered rows that vanished and unhides them when they come back. `Manual` rows (any override, including the hide toggle) are never hidden or changed by a refresh.
+- Endpoints: `GET /api/providers/{id}` returns one connection with its ETag (for If-Match). The DTO lists `extraHeaderNames` only, never values. On `PUT`, `apiKey` omitted/null keeps the key and `""` removes it; `extraHeaders` null keeps the headers; `kind` cannot change (`409 kind_immutable`). Recording a test result does not change the ETag. Lists are plain arrays (a workspace has few connections; models are bounded per connection). `PUT /api/models/{connectionId}/{modelId}` creates the row if discovery cannot list the model. Error codes: `provider_not_found`, `provider_disabled`, `provider_kind_unavailable`, `kind_immutable`, `in_use`, `base_url_required`, `invalid_base_url`, `invalid_header`, `invalid_capability`, `invalid_model_id`, `embeddings_not_supported`, and `model_*` for `ModelCallException` kinds.
+- `GET /api/usage` is implemented with spec 18 (`OB-05`).
+- The `Fake` provider offers `echo`, `embed` and one model per script file in `Otomo:Testing:FakeScriptsDir`. A script's turn is chosen by the number of assistant messages already in the conversation.
+- E2E: `scripts/e2e-server.sh` also starts `tests/Otomo.MockProvider` (the TestKit mock OpenAI-compatible server) on port `OTOMO_E2E_MOCK_PORT` (default 5291).
+- The model picker (`web/src/lib/components/providers/model-picker.svelte`) is built and tested here. Its first settings use, workspace defaults (§6.5), arrives with onboarding (spec 19).
+
 ## 6. Behavior
 
 ### 6.1 Secrets
@@ -146,16 +161,16 @@ API keys never leave the server process (D5) and are never logged. `OpenAICompat
 
 | ID | Task | Acceptance criteria |
 |---|---|---|
-| MP-01 | `IProviderAdapter` + adapters for all five kinds (chat) | Each adapter passes a contract test against a recorded HTTP fixture (no live keys in CI); optional live tests run when env vars like `OTOMO_TEST_OPENAI_KEY` are set |
-| MP-02 | Embedding generators for OpenAI, OpenAICompatible, Ollama (OpenRouter if supported) with batching | Contract tests with fixtures |
-| MP-03 | `known-models.json` + merge logic + manual overrides | Unit tests for pattern matching and precedence (manual > discovered > catalog) |
-| MP-04 | `IModelCatalog` with discovery per kind and daily refresh | Refresh adds/updates/hides models correctly (fixture-based test) |
-| MP-05 | `IModelClientFactory`, client cache with eviction on connection change | Updating a connection's key makes the next call use the new key |
-| MP-06 | `RetryingChatClient` and error classification (`ModelCallException`) | Tests: 429 with `Retry-After` is honored; streaming retry only before first chunk; context-too-long detection per provider fixture |
-| MP-07 | `UsageMeteringChatClient` + `UsageRecord` writes, cost computation in micro-USD | Test with `FakeChatClient` returning usage → correct record and cost |
-| MP-08 | Anthropic prompt-caching breakpoints and reasoning-effort mapping | Fixture test shows `cache_control` in the request and cached tokens in usage |
-| MP-09 | Endpoints §5.3 + provider test call | Integration tests; deleting a referenced connection → 409 |
-| MP-10 | Settings UI: providers list, add/edit dialog, model table, reusable model picker | Playwright: add an OpenAI-compatible connection pointing at a mock server, test it, see models |
+| MP-01 ✅ | `IProviderAdapter` + adapters for all five kinds (chat) | Each adapter passes a contract test against a recorded HTTP fixture (no live keys in CI); optional live tests run when env vars like `OTOMO_TEST_OPENAI_KEY` are set |
+| MP-02 ✅ | Embedding generators for OpenAI, OpenAICompatible, Ollama (OpenRouter if supported) with batching | Contract tests with fixtures |
+| MP-03 ✅ | `known-models.json` + merge logic + manual overrides | Unit tests for pattern matching and precedence (manual > discovered > catalog) |
+| MP-04 ✅ | `IModelCatalog` with discovery per kind and daily refresh | Refresh adds/updates/hides models correctly (fixture-based test) |
+| MP-05 ✅ | `IModelClientFactory`, client cache with eviction on connection change | Updating a connection's key makes the next call use the new key |
+| MP-06 ✅ | `RetryingChatClient` and error classification (`ModelCallException`) | Tests: 429 with `Retry-After` is honored; streaming retry only before first chunk; context-too-long detection per provider fixture |
+| MP-07 ✅ | `UsageMeteringChatClient` + `UsageRecord` writes, cost computation in micro-USD | Test with `FakeChatClient` returning usage → correct record and cost |
+| MP-08 ✅ | Anthropic prompt-caching breakpoints and reasoning-effort mapping | Fixture test shows `cache_control` in the request and cached tokens in usage |
+| MP-09 ✅ | Endpoints §5.3 + provider test call | Integration tests; deleting a referenced connection → 409 |
+| MP-10 ✅ | Settings UI: providers list, add/edit dialog, model table, reusable model picker | Playwright: add an OpenAI-compatible connection pointing at a mock server, test it, see models |
 
 ## 10. Tests
 

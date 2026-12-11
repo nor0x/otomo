@@ -4,6 +4,10 @@
     <PackageReference Include="Microsoft.Extensions.AI.Abstractions" />
   </ItemGroup>
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/Otomo.Core/Otomo.Core.csproj" />
+    <ProjectReference Include="../../src/Otomo.Providers/Otomo.Providers.csproj" />
   </ItemGroup>
 </Project>

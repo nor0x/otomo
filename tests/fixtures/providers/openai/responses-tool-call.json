@@ -1,0 +1,36 @@
+{
+  "description": "Responses API, non-streaming function call.",
+  "exchanges": [
+    {
+      "request": { "method": "POST", "path": "/v1/responses" },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "resp_tool_1",
+          "object": "response",
+          "created_at": 1765400000,
+          "status": "completed",
+          "error": null,
+          "incomplete_details": null,
+          "model": "gpt-5-mini-2025-08-07",
+          "output": [
+            {
+              "type": "function_call",
+              "id": "fc_1",
+              "call_id": "call_abc",
+              "name": "web_fetch",
+              "arguments": "{\"url\":\"https://example.com\"}",
+              "status": "completed"
+            }
+          ],
+          "parallel_tool_calls": true,
+          "tools": [],
+          "tool_choice": "auto",
+          "text": { "format": { "type": "text" } },
+          "usage": { "input_tokens": 80, "input_tokens_details": { "cached_tokens": 0 }, "output_tokens": 20, "output_tokens_details": { "reasoning_tokens": 0 }, "total_tokens": 100 },
+          "metadata": {}
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "exchanges": [
+    {
+      "request": { "method": "POST", "path": "/v1/chat/completions" },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "chatcmpl-123",
+          "object": "chat.completion",
+          "created": 1765400004,
+          "model": "llama3.2:3b",
+          "system_fingerprint": "fp_ollama",
+          "choices": [ { "index": 0, "message": { "role": "assistant", "content": "Hello from Ollama." }, "finish_reason": "stop" } ],
+          "usage": { "prompt_tokens": 26, "completion_tokens": 5, "total_tokens": 31 }
+        }
+      }
+    }
+  ]
+}

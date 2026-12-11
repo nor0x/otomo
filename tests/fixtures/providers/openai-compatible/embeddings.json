@@ -1,0 +1,11 @@
+{
+  "exchanges": [
+    {
+      "request": { "method": "POST", "path": "/v1/embeddings" },
+      "response": {
+        "status": 200,
+        "body": { "object": "list", "data": [ { "object": "embedding", "index": 0, "embedding": [1.0, 0.0] } ], "model": "nomic-embed-text-v1.5", "usage": { "prompt_tokens": 2, "total_tokens": 2 } }
+      }
+    }
+  ]
+}

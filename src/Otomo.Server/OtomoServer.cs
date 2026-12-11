@@ -14,10 +14,12 @@ using Microsoft.Extensions.Options;
 using Otomo.Core.Abstractions;
 using Otomo.Core.Entities;
 using Otomo.Persistence;
+using Otomo.Providers;
 using Otomo.Server.Api;
 using Otomo.Server.Auth;
 using Otomo.Server.Endpoints;
 using Otomo.Server.Hosting;
+using Otomo.Server.Providers;
 using Otomo.Server.Realtime;
 using Scalar.AspNetCore;
 
@@ -70,6 +72,10 @@ public static class OtomoServer
             ? Path.Combine(Path.GetTempPath(), "otomo-openapi")
             : sp.GetRequiredService<IOptions<OtomoServerOptions>>().Value.ResolveDataDir()));
         services.AddOtomoPersistence(builder.Configuration);
+
+        // Model providers (spec 04)
+        services.AddOtomoProviders(builder.Configuration);
+        services.AddScoped<IProviderStore, EfProviderStore>();
 
         // API conventions
         services.AddProblemDetails(o => o.CustomizeProblemDetails = Problems.Customize);
@@ -142,6 +148,7 @@ public static class OtomoServer
         services.AddHostedService<StartupService>();
         services.AddHostedService<ParentProcessWatcher>();
         services.AddHostedService<BlobGarbageCollectionService>();
+        services.AddHostedService<ModelCatalogRefreshService>();
     }
 
     public static WebApplication Build(WebApplicationBuilder builder)
@@ -182,6 +189,7 @@ public static class OtomoServer
         app.MapAuthEndpoints();
         app.MapDeviceEndpoints();
         app.MapFileEndpoints();
+        app.MapProviderEndpoints();
         app.MapInternalEndpoints();
         app.MapHub<EventsHub>(EventsHub.Path, o => o.Transports = HttpTransportType.WebSockets);
         return app;
