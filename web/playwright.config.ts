@@ -1,7 +1,10 @@
 import { defineConfig } from '@playwright/test';
 
-// End-to-end tests run against the real server, which serves the built SPA (see scripts/e2e.sh).
+// End-to-end tests run against the real server, which serves the built SPA (see scripts/e2e-server.sh).
+// Files run in name order on one server: 01-shell creates the owner account the later files sign in with.
 const port = Number(process.env.OTOMO_E2E_PORT ?? 5290);
+// The OpenAI-compatible mock provider started next to the server (tests/Otomo.MockProvider).
+export const mockProviderPort = Number(process.env.OTOMO_E2E_MOCK_PORT ?? 5291);
 
 export default defineConfig({
 	testDir: 'tests/e2e',
@@ -16,6 +19,6 @@ export default defineConfig({
 		url: `http://127.0.0.1:${port}/health/live`,
 		reuseExistingServer: false,
 		timeout: 180_000,
-		env: { OTOMO_E2E_PORT: String(port) }
+		env: { OTOMO_E2E_PORT: String(port), OTOMO_E2E_MOCK_PORT: String(mockProviderPort) }
 	}
 });

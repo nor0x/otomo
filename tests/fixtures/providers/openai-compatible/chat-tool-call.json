@@ -1,0 +1,29 @@
+{
+  "description": "Chat Completions from a local server (llama.cpp style) with a tool call.",
+  "exchanges": [
+    {
+      "request": { "method": "POST", "path": "/v1/chat/completions" },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "chatcmpl-local-1",
+          "object": "chat.completion",
+          "created": 1765400002,
+          "model": "qwen2.5-7b-instruct",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": null,
+                "tool_calls": [ { "id": "call_local_1", "type": "function", "function": { "name": "web_fetch", "arguments": "{\"url\":\"https://example.com\"}" } } ]
+              },
+              "finish_reason": "tool_calls"
+            }
+          ],
+          "usage": { "prompt_tokens": 55, "completion_tokens": 18, "total_tokens": 73 }
+        }
+      }
+    }
+  ]
+}

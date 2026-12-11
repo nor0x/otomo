@@ -1,0 +1,23 @@
+{
+  "description": "Chat Completions streamed through OpenRouter, with usage in the last chunk.",
+  "exchanges": [
+    {
+      "request": { "method": "POST", "path": "/api/v1/chat/completions" },
+      "response": {
+        "status": 200,
+        "bodyLines": [
+          ": OPENROUTER PROCESSING",
+          "",
+          "data: {\"id\":\"gen-1765400000-abc\",\"provider\":\"Google\",\"model\":\"google/gemini-2.5-flash\",\"object\":\"chat.completion.chunk\",\"created\":1765400000,\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Hello \"},\"finish_reason\":null,\"native_finish_reason\":null,\"logprobs\":null}]}",
+          "",
+          "data: {\"id\":\"gen-1765400000-abc\",\"provider\":\"Google\",\"model\":\"google/gemini-2.5-flash\",\"object\":\"chat.completion.chunk\",\"created\":1765400000,\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"from OpenRouter.\"},\"finish_reason\":\"stop\",\"native_finish_reason\":\"STOP\",\"logprobs\":null}]}",
+          "",
+          "data: {\"id\":\"gen-1765400000-abc\",\"provider\":\"Google\",\"model\":\"google/gemini-2.5-flash\",\"object\":\"chat.completion.chunk\",\"created\":1765400000,\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\"},\"finish_reason\":null,\"native_finish_reason\":null,\"logprobs\":null}],\"usage\":{\"prompt_tokens\":14,\"completion_tokens\":6,\"total_tokens\":20,\"prompt_tokens_details\":{\"cached_tokens\":0}}}",
+          "",
+          "data: [DONE]",
+          ""
+        ]
+      }
+    }
+  ]
+}

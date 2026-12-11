@@ -1,0 +1,17 @@
+{
+  "exchanges": [
+    {
+      "request": { "method": "GET", "path": "/v1/models" },
+      "response": {
+        "status": 200,
+        "body": {
+          "object": "list",
+          "data": [
+            { "id": "qwen2.5-7b-instruct", "object": "model", "created": 1765400000, "owned_by": "organization_owner" },
+            { "id": "nomic-embed-text-v1.5", "object": "model", "created": 1765400000, "owned_by": "organization_owner" }
+          ]
+        }
+      }
+    }
+  ]
+}

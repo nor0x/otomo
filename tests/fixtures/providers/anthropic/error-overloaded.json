@@ -1,0 +1,11 @@
+{
+  "exchanges": [
+    {
+      "request": { "method": "POST", "path": "/v1/messages" },
+      "response": {
+        "status": 529,
+        "body": { "type": "error", "error": { "type": "overloaded_error", "message": "Overloaded" } }
+      }
+    }
+  ]
+}

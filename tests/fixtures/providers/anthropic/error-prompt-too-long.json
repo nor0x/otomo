@@ -1,0 +1,11 @@
+{
+  "exchanges": [
+    {
+      "request": { "method": "POST", "path": "/v1/messages" },
+      "response": {
+        "status": 400,
+        "body": { "type": "error", "error": { "type": "invalid_request_error", "message": "prompt is too long: 215443 tokens > 200000 maximum" }, "request_id": "req_011CSHoE" }
+      }
+    }
+  ]
+}

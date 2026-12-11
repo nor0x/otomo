@@ -1,0 +1,38 @@
+{
+  "exchanges": [
+    {
+      "request": { "method": "GET", "path": "/api/tags" },
+      "response": {
+        "status": 200,
+        "body": {
+          "models": [
+            { "name": "llama3.2:3b", "model": "llama3.2:3b", "modified_at": "2025-11-01T10:00:00Z", "size": 2019393189, "digest": "a80c4f17acd5", "details": { "format": "gguf", "family": "llama", "parameter_size": "3.2B", "quantization_level": "Q4_K_M" } },
+            { "name": "nomic-embed-text:latest", "model": "nomic-embed-text:latest", "modified_at": "2025-11-01T10:00:00Z", "size": 274302450, "digest": "0a109f422b47", "details": { "format": "gguf", "family": "nomic-bert", "parameter_size": "137M", "quantization_level": "F16" } }
+          ]
+        }
+      }
+    },
+    {
+      "request": { "method": "POST", "path": "/api/show" },
+      "response": {
+        "status": 200,
+        "body": {
+          "details": { "family": "llama", "parameter_size": "3.2B" },
+          "model_info": { "general.architecture": "llama", "llama.context_length": 131072, "llama.embedding_length": 3072 },
+          "capabilities": ["completion", "tools"]
+        }
+      }
+    },
+    {
+      "request": { "method": "POST", "path": "/api/show" },
+      "response": {
+        "status": 200,
+        "body": {
+          "details": { "family": "nomic-bert", "parameter_size": "137M" },
+          "model_info": { "general.architecture": "nomic-bert", "nomic-bert.context_length": 2048, "nomic-bert.embedding_length": 768 },
+          "capabilities": ["embedding"]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "description": "429 with Retry-After, then success.",
+  "exchanges": [
+    {
+      "request": { "method": "POST", "path": "/v1/responses" },
+      "response": {
+        "status": 429,
+        "headers": { "retry-after": "7" },
+        "body": { "error": { "message": "Rate limit reached for gpt-5-mini on tokens per min (TPM).", "type": "tokens", "param": null, "code": "rate_limit_exceeded" } }
+      }
+    }
+  ]
+}
