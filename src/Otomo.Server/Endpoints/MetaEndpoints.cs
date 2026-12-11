@@ -19,8 +19,6 @@ internal static class MetaEndpoints
         app.MapGet("/api/meta", async (OtomoDbContext db, SetupState setup, IOptions<OtomoServerOptions> options, CancellationToken ct) =>
             {
                 var o = options.Value;
-                // Sandbox, browser and knowledge report "available" once specs 09-11 implement them.
-                var sandbox = string.Equals(o.Sandbox.Provider, "None", StringComparison.OrdinalIgnoreCase) ? "disabled" : "unavailable";
                 return TypedResults.Ok(new MetaDto(
                     ServerInfo.Version,
                     ApiVersion,
@@ -28,7 +26,7 @@ internal static class MetaEndpoints
                     o.Mode == OtomoHostMode.Embedded ? "embedded" : "server",
                     await setup.NeedsSetupAsync(db, ct),
                     o.Auth.SetupToken is not null || setup.GeneratedSetupToken is not null,
-                    new FeaturesDto(sandbox, sandbox, "unavailable"),
+                    ServerFeatures.For(o),
                     string.IsNullOrWhiteSpace(o.PublicBaseUrl) ? null : o.PublicBaseUrl));
             })
             .AllowAnonymous()

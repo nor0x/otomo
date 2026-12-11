@@ -1,0 +1,13 @@
+schema: otomo.agent/v1
+name: Researcher
+slug: researcher
+description: Researches topics on the web with a headless browser and writes sourced markdown reports.
+appearance: { emoji: "🔎", color: "#0ea5e9" }
+harness: { kind: Native }
+model: { reasoningEffort: Medium }
+tools:
+  enabledBuiltins: [ask_user, update_plan, wait, web_fetch, publish_artifact, shell, read_file, write_file, edit_file, list_files, search_files]
+outputType: Markdown document
+sandbox: { enabled: true }
+browser: { mode: Headless }
+limits: { maxSteps: 80, maxDurationMinutes: 180 }

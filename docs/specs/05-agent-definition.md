@@ -268,13 +268,40 @@ Shipped as agent packages under `src/Otomo.Server/AgentTemplates/<key>/` (embedd
 
 | ID | Task | Acceptance criteria |
 |---|---|---|
-| AG-01 | `AgentConfig` records, defaults, JSON round-trip, `BuiltinTools.DefaultSet` constant | Round-trip test; defaults match §4 |
-| AG-02 | `AgentRequirements` + `AgentConfigValidator` (errors vs warnings) | Unit tests for each rule in §6.1 |
-| AG-03 | Agent CRUD endpoints, versioning transaction, sandbox row creation, `agent.updated` event | Integration tests: config save creates version N+1; stale If-Match → 412 |
-| AG-04 | Versions list/get/restore, duplicate, enable/disable, archive/unarchive/delete | Integration tests incl. delete of a non-archived agent → 409 |
-| AG-05 | Agent package export (zip) and import with name resolution and warnings | Export → import on a fresh server reproduces the config; missing MCP → warning, not failure; zip-slip test |
-| AG-06 | Built-in agent templates + `GET /api/agent-templates` | All six templates import cleanly on a fresh server (with a fake provider) |
-| AG-07 | Agent list + agent editor UI sections 1–13 (sections whose backing spec is not done yet are hidden behind a feature flag from `/api/meta`) | Playwright: create agent from template, change instructions, save, see version 2 in History, restore version 1 |
+| AG-01 ✅ | `AgentConfig` records, defaults, JSON round-trip, `BuiltinTools.DefaultSet` constant | Round-trip test; defaults match §4 |
+| AG-02 ✅ | `AgentRequirements` + `AgentConfigValidator` (errors vs warnings) | Unit tests for each rule in §6.1 |
+| AG-03 ✅ | Agent CRUD endpoints, versioning transaction, sandbox row creation, `agent.updated` event | Integration tests: config save creates version N+1; stale If-Match → 412 |
+| AG-04 ✅ | Versions list/get/restore, duplicate, enable/disable, archive/unarchive/delete | Integration tests incl. delete of a non-archived agent → 409 |
+| AG-05 ✅ | Agent package export (zip) and import with name resolution and warnings | Export → import on a fresh server reproduces the config; missing MCP → warning, not failure; zip-slip test |
+| AG-06 ✅ | Built-in agent templates + `GET /api/agent-templates` | All six templates import cleanly on a fresh server (with a fake provider) |
+| AG-07 ✅ | Agent list + agent editor UI sections 1–13 (sections whose backing spec is not done yet are hidden behind a feature flag from `/api/meta`) | Playwright: create agent from template, change instructions, save, see version 2 in History, restore version 1 |
+
+### 9.1 Implementation notes
+
+Clarifications made while implementing; they do not change the behavior above.
+
+- The constant class is `BuiltinToolNames` (`DefaultSet`, `SandboxSet`, `Configurable`, `NeedsSandbox(name)`). `ask_user` is always on and is not part of the stored list.
+- `AgentConfig.Normalize()` fills null sections and arrays with defaults before validation and storage, so a partial config from a client or package is accepted.
+- Validation (§6.1):
+  - **Errors (422 `invalid_config`, `errors` keyed by camelCase field path such as `model.fallbacks[0]`):**
+    - a model whose connection does not exist;
+    - out-of-range numbers (temperature 0–2, resources, top-K 1–50, compact 10–95 %, keep-recent turns 0–100, tool result 1,000–1,000,000 chars, max steps 1–1000, max duration ≤ 7 days, delegation depth 1–5);
+    - instructions over 50,000 characters;
+    - invalid variable names.
+  - **Warnings:** a model missing from the catalog or hidden, and an unknown built-in tool name.
+  - `AgentDto.validation` re-validates the stored config on every read, so it can show errors that appeared later (a deleted connection, for example).
+- Extra endpoint `POST /api/agents/validate-config` (body: `AgentConfig`, returns errors, warnings and requirements). The editor uses it for inline validation.
+- `GET /api/agents` is a cursor page in creation order. `?archived=true` lists archived agents instead.
+- `POST /api/agents` with `templateKey` ignores `config`. The slug comes from the given name, not the template's slug.
+- `POST …/versions/{n}/restore` needs no `If-Match`, because it always appends a version. It writes the change note "Restored version N".
+- Import:
+  - A package's slug is kept (suffixed if taken) unless a name is given.
+  - An `ExternalCli` harness with `ApiKey` auth is switched to `Subscription` with a warning, because API key secrets are never exported.
+  - Embedded skills, output types and sandbox templates are reported as warnings ("cannot import … yet") until specs 12, 14 and 09 add their stores. The same goes for templates that name an output type.
+- Deleting an agent removes its rows (DB cascades, artifacts explicitly). Sandbox volume cleanup is left to spec 09.
+- `GET /api/meta` `features` gained `skills`, `mcp`, `outputTypes`, `externalCli`, `approvals` and `delegation` (spec 03 §5.1). Until their specs are done they report `unavailable`, and the editor hides the matching sections: harness, skills, MCP, knowledge, output, sandbox & browser, delegation, and the approval part of Tools.
+- The instructions preview shows plain text with variables filled in. Markdown rendering comes with the shared renderer (UI-07).
+- Golden fixture: `tests/fixtures/agent-packages/research/`. Its `futureSetting` key checks that unknown keys are ignored.
 
 ## 10. Tests
 

@@ -136,7 +136,19 @@ public sealed record WorkspaceControlSettings
 /// </summary>
 public static class BuiltinToolNames
 {
-    public static string[] DefaultSet => ["ask_user", "update_plan", "wait", "web_fetch", "publish_artifact"];
+    public const string AskUser = "ask_user";
+
+    public static string[] DefaultSet => [AskUser, "update_plan", "wait", "web_fetch", "publish_artifact"];
 
     public static string[] SandboxSet => ["shell", "read_file", "write_file", "edit_file", "list_files", "search_files"];
+
+    /// <summary>
+    /// Tools switched on through <see cref="ToolSettings.EnabledBuiltins"/>. Knowledge, skill, browser and delegation
+    /// tools follow their own config sections instead (spec 06 §5.4).
+    /// </summary>
+    public static string[] Configurable => [.. DefaultSet, .. SandboxSet];
+
+    public static bool IsConfigurable(string name) => Configurable.Contains(name, StringComparer.Ordinal);
+
+    public static bool NeedsSandbox(string name) => SandboxSet.Contains(name, StringComparer.Ordinal);
 }

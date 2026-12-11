@@ -1,0 +1,24 @@
+schema: otomo.agent/v1
+name: Research Assistant
+slug: research
+description: Researches topics on the web and writes reports.
+appearance: { emoji: "🔎", color: "#4f46e5" }
+model:
+  primary: { providerKind: OpenAICompatible, modelId: mock-chat }   # resolved to a connection of that kind on import
+  fallbacks: [{ providerKind: Anthropic, modelId: claude-sonnet-5-5 }]
+  reasoningEffort: Medium
+harness: { kind: Native }
+tools:
+  enabledBuiltins: [shell, read_file, write_file, web_fetch, publish_artifact]
+  overrides: { shell: AlwaysAsk }
+skills: [pdf-report]
+mcpServers: [{ name: github, allowedTools: null }]
+knowledge: { autoRetrieve: false, autoRetrieveTopK: 5, allowWrite: false }
+outputType: research-report
+sandbox: { enabled: true, template: research-tools, resources: { cpuLimit: 2, memoryMb: 4096 } }
+browser: { mode: Headless }
+approval: { mode: Ask, allow: ["read_file", "web_fetch"], block: [] }
+context: { compactAtPercent: 80, keepRecentTurns: 6 }
+limits: { maxSteps: 50, maxDurationMinutes: 120 }
+variables: { company: "ACME" }
+futureSetting: ignored by older servers
