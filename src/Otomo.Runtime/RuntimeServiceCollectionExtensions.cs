@@ -1,0 +1,48 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Otomo.Core.Abstractions;
+using Otomo.Durable;
+using Otomo.Runtime.Approvals;
+using Otomo.Runtime.Context;
+using Otomo.Runtime.Tasks;
+using Otomo.Runtime.Threads;
+using Otomo.Runtime.Tools;
+using Otomo.Runtime.Tools.Builtin;
+
+namespace Otomo.Runtime;
+
+public static class RuntimeServiceCollectionExtensions
+{
+    /// <summary>
+    /// Registers the native agent runtime (spec 06): the thread submission router, the run, tool and title task definitions,
+    /// the tool registry with the built-in tools, and the context builder. The host registers <see cref="IRuntimeStore"/>,
+    /// the projection handler and, when it has one, its <see cref="IRuntimeEnvironment"/>.
+    /// </summary>
+    public static IServiceCollection AddOtomoRuntime(this IServiceCollection services, Action<RuntimeOptions>? configure = null)
+    {
+        var options = services.AddOptions<RuntimeOptions>();
+        if (configure is not null)
+        {
+            options.Configure(configure);
+        }
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<IRuntimeEnvironment, NoSandboxEnvironment>();
+        services.TryAddSingleton<IApprovalGate, AllowAllApprovalGate>();
+        services.TryAddSingleton<IHostResolver, DnsHostResolver>();
+
+        services.TryAddSingleton<UpdatePlanTool>();
+        services.TryAddSingleton<WaitTool>();
+        services.TryAddSingleton<WebFetchTool>();
+        services.AddSingleton<IToolProvider, BuiltinToolProvider>();
+        services.TryAddScoped<IToolRegistry, ToolRegistry>();
+
+        services.TryAddScoped<IContextBuilder>(sp => new ContextBuilder(sp.GetRequiredService<TimeProvider>(), sp.GetService<IFileService>()));
+        services.TryAddScoped<RunContextLoader>();
+
+        services.AddSubmissionRouter<ThreadSubmissionRouter>();
+        services.AddDurableTask<RunTaskDefinition, RunState>();
+        services.AddDurableTask<ToolTaskDefinition, ToolTaskState>();
+        services.AddDurableTask<TitleTaskDefinition, TitleState>();
+        return services;
+    }
+}

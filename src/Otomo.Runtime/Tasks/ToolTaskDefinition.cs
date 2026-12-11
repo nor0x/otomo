@@ -1,0 +1,304 @@
+using System.Text.Json;
+using Json.Schema;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Otomo.Core;
+using Otomo.Core.Abstractions;
+using Otomo.Core.Agents;
+using Otomo.Core.Entries;
+using Otomo.Durable;
+using Otomo.Runtime.Approvals;
+using Otomo.Runtime.Projections;
+using Otomo.Runtime.Tools;
+
+namespace Otomo.Runtime.Tasks;
+
+/// <summary>Durable state of a <see cref="ToolTaskDefinition"/> (spec 06 §4).</summary>
+public sealed class ToolTaskState
+{
+    public Guid ToolCallId { get; set; }
+    public Guid RunId { get; set; }
+    public string ToolName { get; set; } = "";
+    public string ArgumentsJson { get; set; } = "{}";
+
+    /// <summary>The execution intent is committed: a rerun follows the tool's replay rule.</summary>
+    public bool ExecutionStarted { get; set; }
+
+    public Guid? ApprovalRequestId { get; set; }
+
+    // ---- beyond spec 06 §4 (see §9.1) ----
+
+    public Guid ThreadId { get; set; }
+    public Guid AgentId { get; set; }
+    public Guid AgentVersionId { get; set; }
+
+    /// <summary>What a sleeping tool asked to keep until it wakes.</summary>
+    public JsonElement? SleepData { get; set; }
+
+    public long ActiveMs { get; set; }
+
+    /// <summary>The result is committed; <c>OnAbortAsync</c> has nothing left to do.</summary>
+    public bool Done { get; set; }
+}
+
+/// <summary>
+/// <c>otomo.tool</c> (spec 06 §6.2): one tool call. <c>gate</c> asks the approval gate, <c>execute</c> runs the tool with
+/// replay rules, argument validation and a timeout, <c>resume</c> finishes a sleeping tool. The result becomes a
+/// <c>tool.result</c> entry.
+/// </summary>
+public sealed class ToolTaskDefinition(IOptions<RuntimeOptions> options, ILogger<ToolTaskDefinition> log) : TaskDefinition<ToolTaskState>
+{
+    public const string KindName = "otomo.tool";
+    public const int PreviewChars = 500;
+
+    public const string InterruptedMessage =
+        "The tool call was interrupted by a server restart; its effects are unknown. Check the state before retrying.";
+
+    public override string Name => KindName;
+
+    public override string InitialPhase => "gate";
+
+    public override IReadOnlyDictionary<string, PhaseHandler<ToolTaskState>> Phases => field ??= new Dictionary<string, PhaseHandler<ToolTaskState>>
+    {
+        ["gate"] = GateAsync,
+        ["execute"] = ExecuteAsync,
+        ["resume"] = ResumeAsync,
+    };
+
+    // ---------- gate ----------
+
+    private async Task<PhaseOutcome<ToolTaskState>> GateAsync(TaskContext<ToolTaskState> ctx, CancellationToken ct)
+    {
+        var s = ctx.State;
+        var (config, tool) = await ResolveAsync(ctx, ct);
+        if (tool is null || config is null)
+        {
+            return PhaseOutcome<ToolTaskState>.Next("execute", s); // execute reports tool_not_available
+        }
+        var gate = ctx.Services.GetRequiredService<IApprovalGate>();
+        var decision = await gate.EvaluateAsync(new ApprovalRequest(Invocation(ctx, config, ParseArguments(s.ArgumentsJson)), tool.Descriptor), ct);
+        switch (decision)
+        {
+            case ApprovalDecision.Allow:
+                return PhaseOutcome<ToolTaskState>.Next("execute", s);
+            case ApprovalDecision.Deny deny:
+                return Finish(ctx, new ToolResult(ToolResultStatus.Denied, [ToolContent.FromText("The call was denied: " + deny.Reason)]));
+            default:
+                // Asking the user needs input requests (spec 15 HL-04); until then the call cannot be approved.
+                return Finish(ctx, ToolResult.Error("approval_unavailable", "This call needs the user's approval, which is not available yet."));
+        }
+    }
+
+    // ---------- execute ----------
+
+    private async Task<PhaseOutcome<ToolTaskState>> ExecuteAsync(TaskContext<ToolTaskState> ctx, CancellationToken ct)
+    {
+        var s = ctx.State;
+        var (config, tool) = await ResolveAsync(ctx, ct);
+        if (s.ExecutionStarted && tool?.Descriptor.Replay != ToolReplay.Safe)
+        {
+            return Finish(ctx, new ToolResult(ToolResultStatus.Interrupted, [ToolContent.FromText(InterruptedMessage)]));
+        }
+        if (!s.ExecutionStarted)
+        {
+            s.ExecutionStarted = true;
+            await ctx.CommitNowAsync(tx =>
+            {
+                tx.Project(new ToolCallChanged(s.ToolCallId, ToolCallStatus.Running, ctx.Time.GetUtcNow()));
+                ThreadEvents.EmitToolCallStatus(tx, s.ThreadId, new ToolCallStatusEventData(s.ToolCallId, s.RunId, ToolCallStatus.Running));
+            }, s, ct);
+        }
+        if (tool is null || config is null)
+        {
+            return Finish(ctx, ToolResult.Error("tool_not_available", $"The tool {s.ToolName} is not available to this agent."));
+        }
+        var arguments = ParseArguments(s.ArgumentsJson);
+        if (Validate(tool.Descriptor.InputSchema, arguments) is { } problems)
+        {
+            return Finish(ctx, ToolResult.Error("invalid_arguments", problems));
+        }
+        var invocation = Invocation(ctx, config, arguments);
+        var started = ctx.Time.GetTimestamp();
+        if (tool is ISleepingTool sleeping)
+        {
+            var sleep = await sleeping.BeginAsync(invocation, ct);
+            s.SleepData = sleep.Data;
+            s.ActiveMs += (long)ctx.Time.GetElapsedTime(started).TotalMilliseconds;
+            return PhaseOutcome<ToolTaskState>.Sleep("resume", s, sleep.Until, [.. sleep.Waits]);
+        }
+
+        var timeout = tool.Descriptor.Timeout ?? options.Value.DefaultToolTimeout;
+        using var timer = new CancellationTokenSource(timeout, ctx.Time);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timer.Token);
+        ToolResult result;
+        try
+        {
+            result = await tool.ExecuteAsync(invocation, linked.Token);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            result = ToolResult.Error("tool_timeout", $"The tool did not finish within {timeout.TotalMinutes:0.#} minutes.");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException and not DurableCrashException)
+        {
+            log.LogWarning(ex, "Tool {Tool} failed in tool call {ToolCallId}", s.ToolName, s.ToolCallId);
+            result = ToolResult.Error("tool_failed", ex.Message);
+        }
+        s.ActiveMs += (long)ctx.Time.GetElapsedTime(started).TotalMilliseconds;
+        return Finish(ctx, result);
+    }
+
+    // ---------- resume ----------
+
+    private async Task<PhaseOutcome<ToolTaskState>> ResumeAsync(TaskContext<ToolTaskState> ctx, CancellationToken ct)
+    {
+        var s = ctx.State;
+        var (config, tool) = await ResolveAsync(ctx, ct);
+        if (tool is not ISleepingTool sleeping || config is null)
+        {
+            return Finish(ctx, ToolResult.Error("tool_not_available", $"The tool {s.ToolName} is not available to this agent."));
+        }
+        var result = await sleeping.ResumeAsync(Invocation(ctx, config, ParseArguments(s.ArgumentsJson)), new ToolWake(s.SleepData, ctx.WakeSignals), ct);
+        return Finish(ctx, result);
+    }
+
+    // ---------- abort ----------
+
+    public override ValueTask OnAbortAsync(TaskContext<ToolTaskState> ctx, AbortReason reason, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        if (!ctx.State.Done)
+        {
+            var result = reason == AbortReason.Cancelled
+                ? new ToolResult(ToolResultStatus.Cancelled, [ToolContent.FromText("The tool call was cancelled.")])
+                : ToolResult.Error("tool_failed", "The tool call failed inside otomo.");
+            AppendResult(ctx, result);
+        }
+        return default;
+    }
+
+    // ---------- helpers ----------
+
+    private static PhaseOutcome<ToolTaskState> Finish(TaskContext<ToolTaskState> ctx, ToolResult result)
+    {
+        AppendResult(ctx, result);
+        var s = ctx.State;
+        return PhaseOutcome<ToolTaskState>.Complete(s, JsonSerializer.SerializeToNode(new ToolTaskResult(result.Status, s.ActiveMs), ctx.Json));
+    }
+
+    /// <summary>Appends the <c>tool.result</c> entry and projects the call's final status, in the phase's commit.</summary>
+    private static void AppendResult(TaskContext<ToolTaskState> ctx, ToolResult result)
+    {
+        var s = ctx.State;
+        var now = ctx.Time.GetUtcNow();
+        var payload = new ToolResultPayload(s.ToolCallId.ToString(), result.Status, [.. result.Content], IsTruncated: false);
+        var entry = ThreadEvents.AppendEntry(ctx.Tx, s.ThreadId, EntryTypes.ToolResult, payload, s.RunId, now);
+        var status = StatusOf(result.Status);
+        var preview = Preview(payload);
+        ctx.Tx.Project(seqs => new ToolCallChanged(s.ToolCallId, status, now, preview, seqs.Of(entry)));
+        ThreadEvents.EmitToolCallStatus(ctx.Tx, s.ThreadId, new ToolCallStatusEventData(s.ToolCallId, s.RunId, status));
+        s.Done = true;
+    }
+
+    public static ToolCallStatus StatusOf(ToolResultStatus status) => status switch
+    {
+        ToolResultStatus.Ok => ToolCallStatus.Succeeded,
+        ToolResultStatus.Denied => ToolCallStatus.Denied,
+        ToolResultStatus.Interrupted => ToolCallStatus.Interrupted,
+        ToolResultStatus.Cancelled => ToolCallStatus.Cancelled,
+        _ => ToolCallStatus.Failed,
+    };
+
+    private static string Preview(ToolResultPayload payload)
+    {
+        var text = Context.ContextBuilder.RenderToolResult(payload, PreviewChars);
+        return text.Length <= PreviewChars ? text : text[..PreviewChars];
+    }
+
+    private static async Task<(AgentConfig? Config, IAgentTool? Tool)> ResolveAsync(TaskContext<ToolTaskState> ctx, CancellationToken ct)
+    {
+        var s = ctx.State;
+        var version = await ctx.Services.GetRequiredService<IRuntimeStore>().GetAgentVersionAsync(s.AgentVersionId, ct);
+        if (version is null)
+        {
+            return (null, null);
+        }
+        var tools = await ctx.Services.GetRequiredService<IToolRegistry>().ResolveAsync(s.AgentId, version.Config, ct);
+        return (version.Config, tools.Find(s.ToolName));
+    }
+
+    private static ToolInvocation Invocation(TaskContext<ToolTaskState> ctx, AgentConfig config, JsonElement arguments)
+    {
+        var s = ctx.State;
+        return new ToolInvocation(s.ToolCallId, s.RunId, s.ThreadId, s.AgentId, config, arguments, new ToolHost(ctx));
+    }
+
+    private static JsonElement ParseArguments(string json)
+    {
+        try
+        {
+            return JsonElement.Parse(string.IsNullOrWhiteSpace(json) ? "{}" : json);
+        }
+        catch (JsonException)
+        {
+            return JsonElement.Parse("null");
+        }
+    }
+
+    /// <summary>Null when the arguments match the schema, otherwise a description of the problems for the model.</summary>
+    public static string? Validate(JsonElement schema, JsonElement arguments)
+    {
+        if (arguments.ValueKind != JsonValueKind.Object)
+        {
+            return "The arguments must be a JSON object.";
+        }
+        var result = JsonSchema.FromText(schema.GetRawText()).Evaluate(arguments, new EvaluationOptions { OutputFormat = OutputFormat.List });
+        if (result.IsValid)
+        {
+            return null;
+        }
+        var problems = (result.Details ?? [])
+            .Where(d => d.Errors is { Count: > 0 })
+            .SelectMany(d => d.Errors!.Select(e => $"{(d.InstanceLocation.ToString() is { Length: > 0 } at ? at : "/")}: {e.Value}"))
+            .Distinct()
+            .Take(20)
+            .ToList();
+        return "The arguments do not match the tool's schema:\n" + (problems.Count > 0 ? string.Join('\n', problems) : "- invalid");
+    }
+
+    private sealed class ToolHost(TaskContext<ToolTaskState> ctx) : IToolHost
+    {
+        public IServiceProvider Services => ctx.Services;
+
+        public TimeProvider Time => ctx.Time;
+
+        public CommitBuilder Tx => ctx.Tx;
+
+        public Task<T> MemoAsync<T>(string key, Func<CancellationToken, Task<T>> compute, CancellationToken ct) =>
+            ctx.MemoAsync("tool:" + key, compute, ct);
+
+        public void ReportProgress(string message)
+        {
+            if (ctx.Services.GetService<IEventPublisher>() is not { } publisher)
+            {
+                return;
+            }
+            var s = ctx.State;
+            var data = new ToolCallProgressEventData(s.ToolCallId, s.RunId, message);
+            _ = PublishAsync(publisher, RuntimeTopics.Thread(s.ThreadId), data);
+        }
+
+        private static async Task PublishAsync(IEventPublisher publisher, string topic, ToolCallProgressEventData data)
+        {
+            try
+            {
+                await publisher.PublishAsync(topic, RuntimeEvents.ToolCallProgress, data, CancellationToken.None);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                // Progress is a hint for the UI; losing one is fine.
+            }
+        }
+    }
+}

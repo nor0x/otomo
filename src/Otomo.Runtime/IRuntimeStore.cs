@@ -1,0 +1,40 @@
+using Otomo.Core.Entities;
+
+namespace Otomo.Runtime;
+
+/// <summary>
+/// Reads of domain data the runtime needs. Implemented by the server on top of <c>OtomoDbContext</c> (this project may not
+/// reference the persistence layer, spec 00 §3). Scoped; workspace-filtered.
+/// </summary>
+public interface IRuntimeStore
+{
+    Task<Agent?> GetAgentAsync(Guid agentId, CancellationToken ct);
+
+    Task<AgentVersion?> GetAgentVersionAsync(Guid versionId, CancellationToken ct);
+
+    Task<AgentThread?> GetThreadAsync(Guid threadId, CancellationToken ct);
+
+    Task<Workspace?> GetWorkspaceAsync(CancellationToken ct);
+
+    /// <summary>The user's display name; null means the workspace owner.</summary>
+    Task<string?> GetUserNameAsync(Guid? userId, CancellationToken ct);
+
+    Task<IReadOnlyList<KnowledgeBase>> GetKnowledgeBasesAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct);
+
+    Task<IReadOnlyList<Skill>> GetSkillsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct);
+
+    Task<OutputType?> GetOutputTypeAsync(Guid id, CancellationToken ct);
+}
+
+/// <summary>What the host offers agents (spec 06 §5.3: tools are filtered by environment).</summary>
+public interface IRuntimeEnvironment
+{
+    /// <summary>A sandbox provider is configured and reachable (spec 09).</summary>
+    bool SandboxAvailable { get; }
+}
+
+/// <summary>An environment without a sandbox provider (the default until spec 09).</summary>
+public sealed class NoSandboxEnvironment : IRuntimeEnvironment
+{
+    public bool SandboxAvailable => false;
+}

@@ -31,6 +31,9 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **Tool call** | `ToolCall` | One invocation of a tool inside a step, with arguments, status and result. |
 | **Tool risk** | `ToolRisk` | How dangerous a tool is, used by the approval gate: `ReadOnly`, `Write`, `External`, `Destructive` (spec 06 §5.3, spec 15 §6.1). |
 | **Approval key** | | The part of a tool call that approval patterns match against: the shell command, the URL host, the file path (spec 15 §6.2). |
+| **Run task** / **Tool task** | `RunTaskDefinition` / `ToolTaskDefinition` | The durable tasks behind a run (`otomo.run`: generate, tools, compact, finish) and behind each tool call (`otomo.tool`: gate, execute, resume) (spec 06 §6). |
+| **Compaction** | `CompactionPayload` | Replacing the older part of a thread's history in the model context with a model-written summary, recorded as a `compaction` entry. The transcript itself keeps every entry. |
+| **Plan** | `PlanDoc` | The checklist an agent keeps with `update_plan`, stored in the thread's `thread.plan` state doc and shown in the chat. |
 | **Steering** | | Sending a message while a run is active; it is added to the run before its next model call. The alternative is **queueing** (runs after the active run). |
 | **Approval policy** | `ApprovalPolicy` | Per-agent rule that decides whether a tool call needs human approval: mode `Ask`, `Auto` or `Never`, plus allow and block lists. |
 | **Input request** | `InputRequest` | A durable request for human input. Kind `Question` (from the `ask_user` tool) or `Approval` (from the approval gate). Answered through a Signal. |

@@ -24,6 +24,8 @@ using Otomo.Server.Endpoints;
 using Otomo.Server.Hosting;
 using Otomo.Server.Providers;
 using Otomo.Server.Realtime;
+using Otomo.Server.Runtime;
+using Otomo.Runtime;
 using Scalar.AspNetCore;
 
 namespace Otomo.Server;
@@ -165,11 +167,22 @@ public static class OtomoServer
             builder.Configuration.GetSection(DurableHarnessOptions.Section).Bind(o);
             o.AutoStart = !IsGeneratingOpenApiDocument;
         });
+
+        // Native agent runtime (spec 06): router, run/tool/title tasks, projections and agent status events.
+        services.AddSingleton<IRuntimeEnvironment, ServerRuntimeEnvironment>();
+        services.AddOtomoRuntime(o => builder.Configuration.GetSection(RuntimeOptions.Section).Bind(o));
+        services.AddScoped<IRuntimeStore, EfRuntimeStore>();
+        services.AddScoped<IProjectionHandler<OtomoDbContext>, RuntimeProjectionHandler>();
+        services.AddScoped<ThreadService>();
+        services.AddSingleton<AgentStatusChanges>();
+        services.AddSingleton<AgentStatusBroadcaster>();
+        services.AddSingleton<IOutboxListener>(sp => sp.GetRequiredService<AgentStatusBroadcaster>());
         if (IsGeneratingOpenApiDocument)
         {
             return;
         }
         services.AddHostedService(sp => sp.GetRequiredService<EventBroadcaster>());
+        services.AddHostedService(sp => sp.GetRequiredService<AgentStatusBroadcaster>());
         services.AddHostedService<ParentProcessWatcher>();
         services.AddHostedService<BlobGarbageCollectionService>();
         services.AddHostedService<ModelCatalogRefreshService>();
@@ -215,6 +228,8 @@ public static class OtomoServer
         app.MapFileEndpoints();
         app.MapProviderEndpoints();
         app.MapAgentEndpoints();
+        app.MapThreadEndpoints();
+        app.MapRunEndpoints();
         app.MapDiagnosticsEndpoints();
         app.MapInternalEndpoints();
         app.MapHub<EventsHub>(EventsHub.Path, o => o.Transports = HttpTransportType.WebSockets);

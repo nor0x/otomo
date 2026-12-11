@@ -18,7 +18,7 @@ Read first, in this order:
 | 03 | [Server API, realtime & auth](03-api-realtime-auth.md) | M0 | 01, 02 | `API` | In progress (M0 tasks done) |
 | 04 | [Model providers](04-model-providers.md) | M1 | 02, 03 | `MP` | Done |
 | 05 | [Agent definition & configuration](05-agent-definition.md) | M1 | 02, 03, 04 | `AG` | Done |
-| 06 | [Native agent runtime](06-agent-runtime.md) | M1 | 02–05, 07 | `RT` | Not started |
+| 06 | [Native agent runtime](06-agent-runtime.md) | M1 | 02–05, 07 | `RT` | In progress (all but RT-12, blocked on 09 `SB-05`) |
 | 07 | [Durable harness](07-durable-harness.md) | M1 | 01, 02 | `DH` | Done |
 | 08 | [External CLI agents (subscriptions)](08-external-harness.md) | M8 | 05, 06, 07, 09, 13, 15 | `EH` | Not started |
 | 09 | [Sandboxes](09-sandboxes.md) | M2 | 02, 03, 05, 07 | `SB` | Not started |

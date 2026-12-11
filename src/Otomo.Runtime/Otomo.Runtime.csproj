@@ -1,5 +1,32 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <PackageReference Include="JsonSchema.Net" />
+    <PackageReference Include="Microsoft.ML.Tokenizers" />
+    <PackageReference Include="Microsoft.ML.Tokenizers.Data.O200kBase" />
+    <PackageReference Include="XbergIo.Xberg" />
+  </ItemGroup>
+  <!--
+    xberg's native library comes with RID-specific restores (publish with -r). Builds without a RID (dev, tests) get the
+    native package of the build machine, so web_fetch can convert HTML there too.
+  -->
+  <PropertyGroup>
+    <_XbergHostArch>$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant())</_XbergHostArch>
+    <_XbergHostOs Condition="$([MSBuild]::IsOSPlatform('Linux'))">linux</_XbergHostOs>
+    <_XbergHostOs Condition="$([MSBuild]::IsOSPlatform('OSX'))">osx</_XbergHostOs>
+    <_XbergHostOs Condition="$([MSBuild]::IsOSPlatform('Windows'))">win</_XbergHostOs>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == '' And '$(_XbergHostOs)' != ''">
+    <PackageReference Include="XbergIo.Xberg.runtime.$(_XbergHostOs)-$(_XbergHostArch)" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Prompts/*.md" LogicalName="Otomo.Runtime.Prompts.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Otomo.Runtime.Tests" />
+    <InternalsVisibleTo Include="Otomo.Server" />
+    <InternalsVisibleTo Include="Otomo.Server.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../Otomo.Core/Otomo.Core.csproj" />
     <ProjectReference Include="../Otomo.Durable/Otomo.Durable.csproj" />
     <ProjectReference Include="../Otomo.Providers/Otomo.Providers.csproj" />
