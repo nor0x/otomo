@@ -87,7 +87,7 @@ Each area owns its routes. All are under `/api` unless noted.
 
 | Method & path | Auth | Request | Response |
 |---|---|---|---|
-| `GET /api/meta` | none | | `{ serverVersion, apiVersion, minClientApiVersion, mode, needsSetup, setupTokenRequired, features: { sandbox: "available" \| "disabled" \| "unavailable", browser, knowledge }, publicBaseUrl }` |
+| `GET /api/meta` | none | | `{ serverVersion, apiVersion, minClientApiVersion, mode, needsSetup, setupTokenRequired, features: { sandbox: "available" \| "disabled" \| "unavailable", browser, knowledge, skills, mcp, outputTypes, externalCli, approvals, delegation }, publicBaseUrl }` |
 | `POST /api/setup` | none, only while no user exists | `{ displayName, email, password }` | `201` + sign-in cookie; `409 already_set_up` otherwise |
 | `POST /api/auth/login` | none | `{ email, password, rememberMe }` | `204` + cookie; `401 invalid_credentials`; rate limited |
 | `POST /api/auth/logout` | any | | `204` |

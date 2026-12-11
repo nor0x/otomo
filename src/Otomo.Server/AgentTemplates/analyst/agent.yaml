@@ -1,0 +1,11 @@
+schema: otomo.agent/v1
+name: Data analyst
+slug: analyst
+description: Analyzes data with Python in its sandbox and answers with charts.
+appearance: { emoji: "📊", color: "#f59e0b" }
+harness: { kind: Native }
+tools:
+  enabledBuiltins: [ask_user, update_plan, wait, web_fetch, publish_artifact, shell, read_file, write_file, edit_file, list_files, search_files]
+outputType: Chart
+sandbox: { enabled: true }
+browser: { mode: Off }

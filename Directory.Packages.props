@@ -39,6 +39,7 @@
   </ItemGroup>
   <ItemGroup Label="Jobs">
     <PackageVersion Include="Cronos" Version="0.13.0" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.1" />
   </ItemGroup>
   <ItemGroup Label="Runtime">
     <PackageVersion Include="JsonSchema.Net" Version="9.7.1" />

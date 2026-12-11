@@ -36,6 +36,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agent-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AgentTemplates_List"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/login": {
         parameters: {
             query?: never;
@@ -308,18 +324,404 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Agents_List"];
+        put?: never;
+        post: operations["Agents_Create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Agents_Get"];
+        put: operations["Agents_Update"];
+        post?: never;
+        delete: operations["Agents_Delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/{id}/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["Agents_SaveConfig"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/validate-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Agents_ValidateConfig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/{id}/enabled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["Agents_SetEnabled"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Agents_ListVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/{id}/versions/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Agents_GetVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/{id}/versions/{number}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Agents_RestoreVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/{id}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Agents_Duplicate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Agents_Archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/{id}/unarchive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Agents_Unarchive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Agents_Export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Agents_Import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AgentAppearance: {
+            emoji?: string;
+            /** @description Hex color, e.g. `#6366f1`. */
+            color?: string;
+            avatarBlobHash?: null | string;
+        };
+        AgentConfig: {
+            /** @description Markdown; supports `{{variables}}`. */
+            instructions?: string;
+            variables?: {
+                [key: string]: string;
+            };
+            model?: components["schemas"]["ModelSelection"];
+            harness?: components["schemas"]["HarnessConfig"];
+            tools?: components["schemas"]["ToolSettings"];
+            skillIds?: string[];
+            mcpServers?: components["schemas"]["McpBinding"][];
+            knowledge?: components["schemas"]["KnowledgeSettings"];
+            /** Format: uuid */
+            outputTypeId?: null | string;
+            sandbox?: components["schemas"]["SandboxSettings"];
+            browser?: components["schemas"]["BrowserSettings"];
+            approval?: components["schemas"]["ApprovalPolicy"];
+            context?: components["schemas"]["ContextSettings"];
+            limits?: components["schemas"]["RunLimits"];
+            delegation?: components["schemas"]["DelegationSettings"];
+            workspaceControl?: components["schemas"]["WorkspaceControlSettings"];
+        };
+        /** @description One validation finding; Field is a camelCase path such as `model.fallbacks[0]`. */
+        AgentConfigIssue: {
+            field: string;
+            code: string;
+            message: string;
+        };
+        /** @description An agent with its current configuration; `validation` holds the config's warnings (spec 05 §5.1). */
+        AgentDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            slug: string;
+            description: string;
+            appearance: components["schemas"]["AgentAppearance"];
+            harnessKind: components["schemas"]["HarnessKind"];
+            enabled: boolean;
+            /** Format: date-time */
+            archivedAt: null | string;
+            status: components["schemas"]["AgentStatus"];
+            /** Format: int32 */
+            activeRunCount: number;
+            /** Format: int32 */
+            pendingInputCount: number;
+            sandboxStatus: null | components["schemas"]["SandboxStatus"];
+            /** Format: date-time */
+            lastActivityAt: null | string;
+            sourceTemplateKey: null | string;
+            /** Format: date-time */
+            createdAt: string;
+            currentVersion: components["schemas"]["AgentVersionDto"];
+            requirements: components["schemas"]["AgentRequirements"];
+            validation: components["schemas"]["AgentConfigIssue"][];
+        };
+        /** @description What an agent's configuration needs to work (spec 05 §4.1). */
+        AgentRequirements: {
+            needsSandbox: boolean;
+            sandboxReasons: string[];
+            needsToolModel: boolean;
+            needsVisionModel: boolean;
+        };
+        /** @enum {unknown} */
+        AgentStatus: "Idle" | "Running" | "WaitingForInput" | "Error" | "Disabled";
+        AgentSummaryDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            slug: string;
+            description: string;
+            appearance: components["schemas"]["AgentAppearance"];
+            harnessKind: components["schemas"]["HarnessKind"];
+            enabled: boolean;
+            /** Format: date-time */
+            archivedAt: null | string;
+            status: components["schemas"]["AgentStatus"];
+            /** Format: int32 */
+            activeRunCount: number;
+            /** Format: int32 */
+            pendingInputCount: number;
+            sandboxStatus: null | components["schemas"]["SandboxStatus"];
+            /** Format: date-time */
+            lastActivityAt: null | string;
+        };
+        AgentTemplateDto: {
+            key: string;
+            name: string;
+            description: string;
+            appearance: components["schemas"]["AgentAppearance"];
+            requirements: components["schemas"]["AgentRequirements"];
+        };
+        AgentValidationResult: {
+            errors: components["schemas"]["AgentConfigIssue"][];
+            warnings: components["schemas"]["AgentConfigIssue"][];
+            requirements: components["schemas"]["AgentRequirements"];
+            isValid?: boolean;
+        };
+        AgentVersionConfigDto: {
+            /** Format: int32 */
+            number: number;
+            config: components["schemas"]["AgentConfig"];
+        };
+        AgentVersionDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            number: number;
+            config: components["schemas"]["AgentConfig"];
+            changeNote: null | string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AgentVersionSummaryDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            number: number;
+            changeNote: null | string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            createdBy: null | string;
+            isCurrent: boolean;
+        };
+        /** @enum {unknown} */
+        ApprovalMode: "Ask" | "Auto" | "Never";
+        /** @description Spec 15 §4. */
+        ApprovalPolicy: {
+            mode?: components["schemas"]["ApprovalMode"];
+            allow?: string[];
+            block?: string[];
+            autoApproverModel?: null | components["schemas"]["ModelRef"];
+            /**
+             * Format: int32
+             * @description 0 waits forever; on timeout the request is rejected.
+             */
+            timeoutMinutes?: number;
+        };
+        /** @enum {unknown} */
+        BrowserMode: "Off" | "Headless" | "Headful";
+        BrowserSettings: {
+            mode?: components["schemas"]["BrowserMode"];
+        };
         ChangePasswordRequest: {
             currentPassword: null | string;
             newPassword: string;
+        };
+        ContextSettings: {
+            /** Format: int32 */
+            compactAtPercent?: number;
+            /** Format: int32 */
+            keepRecentTurns?: number;
+            /** Format: int32 */
+            maxToolResultChars?: number;
+        };
+        /** @description A new agent. With `templateKey` the config comes from that built-in template and `config` is ignored. */
+        CreateAgentRequest: {
+            name: string;
+            slug?: null | string;
+            description?: null | string;
+            appearance?: null | components["schemas"]["AgentAppearance"];
+            config?: null | components["schemas"]["AgentConfig"];
+            templateKey?: null | string;
+        };
+        /** @description A page of a list (spec 03 §5.2): `{ items, nextCursor }`. */
+        CursorPageOfAgentSummaryDto: {
+            items: components["schemas"]["AgentSummaryDto"][];
+            nextCursor: null | string;
         };
         /** @description A page of a list (spec 03 §5.2): `{ items, nextCursor }`. */
         CursorPageOfDeviceDto: {
             items: components["schemas"]["DeviceDto"][];
             nextCursor: null | string;
+        };
+        DelegationSettings: {
+            enabled?: boolean;
+            /** @description Empty with bool DelegationSettings.Enabled means any agent. */
+            allowedAgentIds?: string[];
+            /** Format: int32 */
+            maxDepth?: number;
         };
         DeviceDto: {
             /** Format: uuid */
@@ -341,11 +743,37 @@ export interface components {
             deviceId: string;
             token: string;
         };
-        /** @description Each value is `available`, `disabled` or `unavailable`. */
+        DuplicateAgentRequest: {
+            name: string;
+        };
+        /** @enum {unknown} */
+        ExternalCliAuth: "Subscription" | "ApiKey";
+        /** @description Spec 08 §4. */
+        ExternalCliConfig: {
+            cli?: components["schemas"]["ExternalCliKind"];
+            model?: null | string;
+            cliVersion?: null | string;
+            auth?: components["schemas"]["ExternalCliAuth"];
+            /** Format: uuid */
+            apiKeySecretId?: null | string;
+            permissionMode?: components["schemas"]["ExternalPermissionMode"];
+            extraArgs?: string[];
+        };
+        /** @enum {unknown} */
+        ExternalCliKind: "ClaudeCode" | "Codex";
+        /** @enum {unknown} */
+        ExternalPermissionMode: "AskOtomo" | "AcceptEdits" | "BypassAll";
+        /** @description Each value is `available`, `disabled` or `unavailable` (see `ServerFeatures`). */
         FeaturesDto: {
             sandbox: string;
             browser: string;
             knowledge: string;
+            skills: string;
+            mcp: string;
+            outputTypes: string;
+            externalCli: string;
+            approvals: string;
+            delegation: string;
         };
         FileDto: {
             /** Format: uuid */
@@ -360,6 +788,12 @@ export interface components {
         };
         /** @enum {unknown} */
         FileOrigin: "ChatUpload" | "ToolOutput" | "Artifact" | "Knowledge" | "Skill" | "Avatar";
+        HarnessConfig: {
+            kind?: components["schemas"]["HarnessKind"];
+            externalCli?: null | components["schemas"]["ExternalCliConfig"];
+        };
+        /** @enum {unknown} */
+        HarnessKind: "Native" | "ExternalCli";
         HttpValidationProblemDetails: {
             type?: null | string;
             title?: null | string;
@@ -373,10 +807,28 @@ export interface components {
         };
         /** Format: binary */
         IFormFile: string;
+        ImportAgentResultDto: {
+            /** Format: uuid */
+            agentId: string;
+            warnings: string[];
+        };
+        KnowledgeSettings: {
+            knowledgeBaseIds?: string[];
+            autoRetrieve?: boolean;
+            /** Format: int32 */
+            autoRetrieveTopK?: number;
+            allowWrite?: boolean;
+        };
         LoginRequest: {
             email: string;
             password: string;
             rememberMe: boolean;
+        };
+        /** @description An MCP server attached to an agent; AllowedTools null means all tools. */
+        McpBinding: {
+            /** Format: uuid */
+            mcpServerId: string;
+            allowedTools?: null | string[];
         };
         MeDto: {
             /** Format: uuid */
@@ -449,6 +901,22 @@ export interface components {
             cachedInputPricePerMTokUsd?: null | number;
             hidden?: null | boolean;
         };
+        /** @description A model on a provider connection. */
+        ModelRef: {
+            /** Format: uuid */
+            connectionId: string;
+            modelId: string;
+        };
+        ModelSelection: {
+            primary?: null | components["schemas"]["ModelRef"];
+            /** @description Tried in order when the primary is rate limited or unavailable. */
+            fallbacks?: components["schemas"]["ModelRef"][];
+            /** Format: double */
+            temperature?: null | number;
+            /** Format: int32 */
+            maxOutputTokens?: null | number;
+            reasoningEffort?: components["schemas"]["ReasoningEffort"];
+        };
         PairingDto: {
             code: string;
             /** Format: date-time */
@@ -511,6 +979,8 @@ export interface components {
             /** Format: int32 */
             modelsFound: number;
         };
+        /** @enum {unknown} */
+        ReasoningEffort: "Default" | "None" | "Low" | "Medium" | "High";
         RefreshResult: {
             /** Format: int32 */
             added: number;
@@ -518,6 +988,44 @@ export interface components {
             updated: number;
             /** Format: int32 */
             removed: number;
+        };
+        RunLimits: {
+            /** Format: int32 */
+            maxSteps?: number;
+            /** Format: int32 */
+            maxDurationMinutes?: number;
+            /** Format: double */
+            maxCostUsd?: null | number;
+        };
+        SandboxResources: {
+            /** Format: double */
+            cpuLimit?: number;
+            /** Format: int32 */
+            memoryMb?: number;
+            /** Format: int32 */
+            diskGb?: null | number;
+            /** Format: int32 */
+            pidsLimit?: number;
+        };
+        SandboxSettings: {
+            enabled?: boolean;
+            /**
+             * Format: uuid
+             * @description Null means the workspace default template.
+             */
+            templateId?: null | string;
+            resources?: components["schemas"]["SandboxResources"];
+            /** Format: int32 */
+            idleSuspendMinutes?: number;
+        };
+        /** @enum {unknown} */
+        SandboxStatus: "None" | "Provisioning" | "Running" | "Suspended" | "Stopped" | "Failed" | "Deleting" | null;
+        SaveAgentConfigRequest: {
+            config: components["schemas"]["AgentConfig"];
+            changeNote?: null | string;
+        };
+        SetAgentEnabledRequest: {
+            enabled: boolean;
         };
         SetupRequest: {
             displayName: string;
@@ -529,6 +1037,24 @@ export interface components {
             password: string;
             deviceName: string;
             platform: components["schemas"]["DevicePlatform"];
+        };
+        /** @enum {unknown} */
+        ToolApprovalOverride: "Inherit" | "AlwaysAsk" | "NeverAsk";
+        ToolSettings: {
+            enabledBuiltins?: string[];
+            overrides?: {
+                [key: string]: components["schemas"]["ToolApprovalOverride"];
+            };
+        };
+        UpdateAgentRequest: {
+            name: string;
+            slug: string;
+            description?: null | string;
+            appearance?: null | components["schemas"]["AgentAppearance"];
+        };
+        WorkspaceControlSettings: {
+            /** @description Gives the workspace-control tools (spec 17); always approval-gated. */
+            enabled?: boolean;
         };
     };
     responses: never;
@@ -606,6 +1132,26 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    AgentTemplates_List: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTemplateDto"][];
                 };
             };
         };
@@ -1276,6 +1822,647 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Agents_List: {
+        parameters: {
+            query?: {
+                archived?: boolean;
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPageOfAgentSummaryDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Agents_Create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAgentRequest"];
+            };
+        };
+        responses: {
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Agents_Get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Agents_Update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAgentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Agents_Delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Agents_SaveConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveAgentConfigRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Agents_ValidateConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentConfig"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentValidationResult"];
+                };
+            };
+        };
+    };
+    Agents_SetEnabled: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetAgentEnabledRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Agents_ListVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentVersionSummaryDto"][];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Agents_GetVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentVersionConfigDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Agents_RestoreVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Agents_Duplicate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuplicateAgentRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Agents_Archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Agents_Unarchive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Agents_Export: {
+        parameters: {
+            query?: {
+                includeSkills?: boolean;
+                includeTemplate?: boolean;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Agents_Import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["IFormFile"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportAgentResultDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,0 +1,10 @@
+schema: otomo.agent/v1
+name: Assistant
+slug: assistant
+description: A general chat assistant that answers questions, reads web pages and asks when something is unclear.
+appearance: { emoji: "💬", color: "#6366f1" }
+harness: { kind: Native }
+tools:
+  enabledBuiltins: [ask_user, update_plan, wait, web_fetch, publish_artifact]
+sandbox: { enabled: false }
+browser: { mode: Off }

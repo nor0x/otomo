@@ -13,8 +13,17 @@ public sealed record MetaDto(
     FeaturesDto Features,
     string? PublicBaseUrl);
 
-/// <summary>Each value is <c>available</c>, <c>disabled</c> or <c>unavailable</c>.</summary>
-public sealed record FeaturesDto(string Sandbox, string Browser, string Knowledge);
+/// <summary>Each value is <c>available</c>, <c>disabled</c> or <c>unavailable</c> (see <c>ServerFeatures</c>).</summary>
+public sealed record FeaturesDto(
+    string Sandbox,
+    string Browser,
+    string Knowledge,
+    string Skills,
+    string Mcp,
+    string OutputTypes,
+    string ExternalCli,
+    string Approvals,
+    string Delegation);
 
 public sealed record SetupRequest(
     [property: Required, StringLength(100, MinimumLength = 1)] string DisplayName,

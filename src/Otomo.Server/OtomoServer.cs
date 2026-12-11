@@ -15,6 +15,7 @@ using Otomo.Core.Abstractions;
 using Otomo.Core.Entities;
 using Otomo.Persistence;
 using Otomo.Providers;
+using Otomo.Server.Agents;
 using Otomo.Server.Api;
 using Otomo.Server.Auth;
 using Otomo.Server.Endpoints;
@@ -76,6 +77,9 @@ public static class OtomoServer
         // Model providers (spec 04)
         services.AddOtomoProviders(builder.Configuration);
         services.AddScoped<IProviderStore, EfProviderStore>();
+        services.AddScoped<AgentService>();
+        services.AddScoped<AgentPackageService>();
+        services.AddScoped<AgentTemplates>();
 
         // API conventions
         services.AddProblemDetails(o => o.CustomizeProblemDetails = Problems.Customize);
@@ -190,6 +194,7 @@ public static class OtomoServer
         app.MapDeviceEndpoints();
         app.MapFileEndpoints();
         app.MapProviderEndpoints();
+        app.MapAgentEndpoints();
         app.MapInternalEndpoints();
         app.MapHub<EventsHub>(EventsHub.Path, o => o.Transports = HttpTransportType.WebSockets);
         return app;

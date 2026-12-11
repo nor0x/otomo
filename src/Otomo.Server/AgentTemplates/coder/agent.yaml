@@ -1,0 +1,13 @@
+schema: otomo.agent/v1
+name: Coder
+slug: coder
+description: Works on code in its own sandbox with a shell and file tools, runs tests and publishes the project.
+appearance: { emoji: "🧑‍💻", color: "#22c55e" }
+harness: { kind: Native }
+model: { reasoningEffort: Medium }
+tools:
+  enabledBuiltins: [ask_user, update_plan, wait, web_fetch, publish_artifact, shell, read_file, write_file, edit_file, list_files, search_files]
+outputType: Code project
+sandbox: { enabled: true }
+browser: { mode: Off }
+limits: { maxSteps: 150, maxDurationMinutes: 240 }

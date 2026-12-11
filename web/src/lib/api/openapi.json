@@ -85,6 +85,29 @@
         }
       }
     },
+    "/api/agent-templates": {
+      "get": {
+        "tags": [
+          "Agents"
+        ],
+        "operationId": "AgentTemplates_List",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AgentTemplateDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/login": {
       "post": {
         "tags": [
@@ -946,10 +969,1378 @@
           }
         }
       }
+    },
+    "/api/agents": {
+      "get": {
+        "tags": [
+          "Agents"
+        ],
+        "operationId": "Agents_List",
+        "parameters": [
+          {
+            "name": "archived",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPageOfAgentSummaryDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Agents"
+        ],
+        "operationId": "Agents_Create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAgentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{id}": {
+      "get": {
+        "tags": [
+          "Agents"
+        ],
+        "operationId": "Agents_Get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Agents"
+        ],
+        "operationId": "Agents_Update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAgentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Agents"
+        ],
+        "operationId": "Agents_Delete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{id}/config": {
+      "put": {
+        "tags": [
+          "Agents"
+        ],
+        "operationId": "Agents_SaveConfig",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveAgentConfigRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/validate-config": {
+      "post": {
+        "tags": [
+          "Agents"
+        ],
+        "operationId": "Agents_ValidateConfig",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentConfig"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentValidationResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{id}/enabled": {
+      "put": {
+        "tags": [
+          "Agents"
+        ],
+        "operationId": "Agents_SetEnabled",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetAgentEnabledRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{id}/versions": {
+      "get": {
+        "tags": [
+          "Agents"
+        ],
+        "operationId": "Agents_ListVersions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AgentVersionSummaryDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{id}/versions/{number}": {
+      "get": {
+        "tags": [
+          "Agents"
+        ],
+        "operationId": "Agents_GetVersion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentVersionConfigDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{id}/versions/{number}/restore": {
+      "post": {
+        "tags": [
+          "Agents"
+        ],
+        "operationId": "Agents_RestoreVersion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{id}/duplicate": {
+      "post": {
+        "tags": [
+          "Agents"
+        ],
+        "operationId": "Agents_Duplicate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DuplicateAgentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{id}/archive": {
+      "post": {
+        "tags": [
+          "Agents"
+        ],
+        "operationId": "Agents_Archive",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{id}/unarchive": {
+      "post": {
+        "tags": [
+          "Agents"
+        ],
+        "operationId": "Agents_Unarchive",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{id}/export": {
+      "get": {
+        "tags": [
+          "Agents"
+        ],
+        "operationId": "Agents_Export",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "includeSkills",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "includeTemplate",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/import": {
+      "post": {
+        "tags": [
+          "Agents"
+        ],
+        "operationId": "Agents_Import",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/IFormFile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportAgentResultDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AgentAppearance": {
+        "type": "object",
+        "properties": {
+          "emoji": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string",
+            "description": "Hex color, e.g. `#6366f1`."
+          },
+          "avatarBlobHash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "AgentConfig": {
+        "type": "object",
+        "properties": {
+          "instructions": {
+            "type": "string",
+            "description": "Markdown; supports `{{variables}}`."
+          },
+          "variables": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "model": {
+            "$ref": "#/components/schemas/ModelSelection"
+          },
+          "harness": {
+            "$ref": "#/components/schemas/HarnessConfig"
+          },
+          "tools": {
+            "$ref": "#/components/schemas/ToolSettings"
+          },
+          "skillIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "mcpServers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/McpBinding"
+            }
+          },
+          "knowledge": {
+            "$ref": "#/components/schemas/KnowledgeSettings"
+          },
+          "outputTypeId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "sandbox": {
+            "$ref": "#/components/schemas/SandboxSettings"
+          },
+          "browser": {
+            "$ref": "#/components/schemas/BrowserSettings"
+          },
+          "approval": {
+            "$ref": "#/components/schemas/ApprovalPolicy"
+          },
+          "context": {
+            "$ref": "#/components/schemas/ContextSettings"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/RunLimits"
+          },
+          "delegation": {
+            "$ref": "#/components/schemas/DelegationSettings"
+          },
+          "workspaceControl": {
+            "$ref": "#/components/schemas/WorkspaceControlSettings"
+          }
+        }
+      },
+      "AgentConfigIssue": {
+        "required": [
+          "field",
+          "code",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "description": "One validation finding; Field is a camelCase path such as `model.fallbacks[0]`."
+      },
+      "AgentDto": {
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "description",
+          "appearance",
+          "harnessKind",
+          "enabled",
+          "archivedAt",
+          "status",
+          "activeRunCount",
+          "pendingInputCount",
+          "sandboxStatus",
+          "lastActivityAt",
+          "sourceTemplateKey",
+          "createdAt",
+          "currentVersion",
+          "requirements",
+          "validation"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "appearance": {
+            "$ref": "#/components/schemas/AgentAppearance"
+          },
+          "harnessKind": {
+            "$ref": "#/components/schemas/HarnessKind"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "archivedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AgentStatus"
+          },
+          "activeRunCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pendingInputCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sandboxStatus": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SandboxStatus"
+              }
+            ]
+          },
+          "lastActivityAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "sourceTemplateKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "currentVersion": {
+            "$ref": "#/components/schemas/AgentVersionDto"
+          },
+          "requirements": {
+            "$ref": "#/components/schemas/AgentRequirements"
+          },
+          "validation": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentConfigIssue"
+            }
+          }
+        },
+        "description": "An agent with its current configuration; `validation` holds the config's warnings (spec 05 §5.1)."
+      },
+      "AgentRequirements": {
+        "required": [
+          "needsSandbox",
+          "sandboxReasons",
+          "needsToolModel",
+          "needsVisionModel"
+        ],
+        "type": "object",
+        "properties": {
+          "needsSandbox": {
+            "type": "boolean"
+          },
+          "sandboxReasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "needsToolModel": {
+            "type": "boolean"
+          },
+          "needsVisionModel": {
+            "type": "boolean"
+          }
+        },
+        "description": "What an agent's configuration needs to work (spec 05 §4.1)."
+      },
+      "AgentStatus": {
+        "enum": [
+          "Idle",
+          "Running",
+          "WaitingForInput",
+          "Error",
+          "Disabled"
+        ]
+      },
+      "AgentSummaryDto": {
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "description",
+          "appearance",
+          "harnessKind",
+          "enabled",
+          "archivedAt",
+          "status",
+          "activeRunCount",
+          "pendingInputCount",
+          "sandboxStatus",
+          "lastActivityAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "appearance": {
+            "$ref": "#/components/schemas/AgentAppearance"
+          },
+          "harnessKind": {
+            "$ref": "#/components/schemas/HarnessKind"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "archivedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AgentStatus"
+          },
+          "activeRunCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pendingInputCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sandboxStatus": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SandboxStatus"
+              }
+            ]
+          },
+          "lastActivityAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "AgentTemplateDto": {
+        "required": [
+          "key",
+          "name",
+          "description",
+          "appearance",
+          "requirements"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "appearance": {
+            "$ref": "#/components/schemas/AgentAppearance"
+          },
+          "requirements": {
+            "$ref": "#/components/schemas/AgentRequirements"
+          }
+        }
+      },
+      "AgentValidationResult": {
+        "required": [
+          "errors",
+          "warnings",
+          "requirements"
+        ],
+        "type": "object",
+        "properties": {
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentConfigIssue"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentConfigIssue"
+            }
+          },
+          "requirements": {
+            "$ref": "#/components/schemas/AgentRequirements"
+          },
+          "isValid": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AgentVersionConfigDto": {
+        "required": [
+          "number",
+          "config"
+        ],
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "config": {
+            "$ref": "#/components/schemas/AgentConfig"
+          }
+        }
+      },
+      "AgentVersionDto": {
+        "required": [
+          "id",
+          "number",
+          "config",
+          "changeNote",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "config": {
+            "$ref": "#/components/schemas/AgentConfig"
+          },
+          "changeNote": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AgentVersionSummaryDto": {
+        "required": [
+          "id",
+          "number",
+          "changeNote",
+          "createdAt",
+          "createdBy",
+          "isCurrent"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "changeNote": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdBy": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "isCurrent": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ApprovalMode": {
+        "enum": [
+          "Ask",
+          "Auto",
+          "Never"
+        ]
+      },
+      "ApprovalPolicy": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/ApprovalMode"
+          },
+          "allow": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "block": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "autoApproverModel": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Auto mode; null means the agent's own model.",
+                "$ref": "#/components/schemas/ModelRef"
+              }
+            ]
+          },
+          "timeoutMinutes": {
+            "type": "integer",
+            "description": "0 waits forever; on timeout the request is rejected.",
+            "format": "int32"
+          }
+        },
+        "description": "Spec 15 §4."
+      },
+      "BrowserMode": {
+        "enum": [
+          "Off",
+          "Headless",
+          "Headful"
+        ]
+      },
+      "BrowserSettings": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/BrowserMode"
+          }
+        }
+      },
       "ChangePasswordRequest": {
         "required": [
           "currentPassword",
@@ -969,6 +2360,103 @@
             "type": "string"
           }
         }
+      },
+      "ContextSettings": {
+        "type": "object",
+        "properties": {
+          "compactAtPercent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "keepRecentTurns": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxToolResultChars": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CreateAgentRequest": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "slug": {
+            "maxLength": 64,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "description": {
+            "maxLength": 500,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "appearance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AgentAppearance"
+              }
+            ]
+          },
+          "config": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AgentConfig"
+              }
+            ]
+          },
+          "templateKey": {
+            "maxLength": 64,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "A new agent. With `templateKey` the config comes from that built-in template and `config` is ignored."
+      },
+      "CursorPageOfAgentSummaryDto": {
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentSummaryDto"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "A page of a list (spec 03 §5.2): `{ items, nextCursor }`."
       },
       "CursorPageOfDeviceDto": {
         "required": [
@@ -991,6 +2479,26 @@
           }
         },
         "description": "A page of a list (spec 03 §5.2): `{ items, nextCursor }`."
+      },
+      "DelegationSettings": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "allowedAgentIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Empty with bool DelegationSettings.Enabled means any agent."
+          },
+          "maxDepth": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       },
       "DeviceDto": {
         "required": [
@@ -1063,11 +2571,89 @@
           }
         }
       },
+      "DuplicateAgentRequest": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      },
+      "ExternalCliAuth": {
+        "enum": [
+          "Subscription",
+          "ApiKey"
+        ]
+      },
+      "ExternalCliConfig": {
+        "type": "object",
+        "properties": {
+          "cli": {
+            "$ref": "#/components/schemas/ExternalCliKind"
+          },
+          "model": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "cliVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "auth": {
+            "$ref": "#/components/schemas/ExternalCliAuth"
+          },
+          "apiKeySecretId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "permissionMode": {
+            "$ref": "#/components/schemas/ExternalPermissionMode"
+          },
+          "extraArgs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "description": "Spec 08 §4."
+      },
+      "ExternalCliKind": {
+        "enum": [
+          "ClaudeCode",
+          "Codex"
+        ]
+      },
+      "ExternalPermissionMode": {
+        "enum": [
+          "AskOtomo",
+          "AcceptEdits",
+          "BypassAll"
+        ]
+      },
       "FeaturesDto": {
         "required": [
           "sandbox",
           "browser",
-          "knowledge"
+          "knowledge",
+          "skills",
+          "mcp",
+          "outputTypes",
+          "externalCli",
+          "approvals",
+          "delegation"
         ],
         "type": "object",
         "properties": {
@@ -1079,9 +2665,27 @@
           },
           "knowledge": {
             "type": "string"
+          },
+          "skills": {
+            "type": "string"
+          },
+          "mcp": {
+            "type": "string"
+          },
+          "outputTypes": {
+            "type": "string"
+          },
+          "externalCli": {
+            "type": "string"
+          },
+          "approvals": {
+            "type": "string"
+          },
+          "delegation": {
+            "type": "string"
           }
         },
-        "description": "Each value is `available`, `disabled` or `unavailable`."
+        "description": "Each value is `available`, `disabled` or `unavailable` (see `ServerFeatures`)."
       },
       "FileDto": {
         "required": [
@@ -1125,6 +2729,31 @@
           "Knowledge",
           "Skill",
           "Avatar"
+        ]
+      },
+      "HarnessConfig": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/HarnessKind"
+          },
+          "externalCli": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Required when HarnessKind HarnessConfig.Kind is HarnessKind.ExternalCli (spec 08 §4).",
+                "$ref": "#/components/schemas/ExternalCliConfig"
+              }
+            ]
+          }
+        }
+      },
+      "HarnessKind": {
+        "enum": [
+          "Native",
+          "ExternalCli"
         ]
       },
       "HttpValidationProblemDetails": {
@@ -1176,6 +2805,47 @@
         "type": "string",
         "format": "binary"
       },
+      "ImportAgentResultDto": {
+        "required": [
+          "agentId",
+          "warnings"
+        ],
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "KnowledgeSettings": {
+        "type": "object",
+        "properties": {
+          "knowledgeBaseIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "autoRetrieve": {
+            "type": "boolean"
+          },
+          "autoRetrieveTopK": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "allowWrite": {
+            "type": "boolean"
+          }
+        }
+      },
       "LoginRequest": {
         "required": [
           "email",
@@ -1194,6 +2864,28 @@
             "type": "boolean"
           }
         }
+      },
+      "McpBinding": {
+        "required": [
+          "mcpServerId"
+        ],
+        "type": "object",
+        "properties": {
+          "mcpServerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "allowedTools": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "description": "An MCP server attached to an agent; AllowedTools null means all tools."
       },
       "MeDto": {
         "required": [
@@ -1476,6 +3168,63 @@
         },
         "description": "Manual overrides; null fields keep their value. Saving makes the model's source `Manual`."
       },
+      "ModelRef": {
+        "required": [
+          "connectionId",
+          "modelId"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "modelId": {
+            "type": "string"
+          }
+        },
+        "description": "A model on a provider connection."
+      },
+      "ModelSelection": {
+        "type": "object",
+        "properties": {
+          "primary": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Null means the workspace default model.",
+                "$ref": "#/components/schemas/ModelRef"
+              }
+            ]
+          },
+          "fallbacks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelRef"
+            },
+            "description": "Tried in order when the primary is rate limited or unavailable."
+          },
+          "temperature": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "maxOutputTokens": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "reasoningEffort": {
+            "$ref": "#/components/schemas/ReasoningEffort"
+          }
+        }
+      },
       "PairingDto": {
         "required": [
           "code",
@@ -1722,6 +3471,15 @@
           }
         }
       },
+      "ReasoningEffort": {
+        "enum": [
+          "Default",
+          "None",
+          "Low",
+          "Medium",
+          "High"
+        ]
+      },
       "RefreshResult": {
         "required": [
           "added",
@@ -1741,6 +3499,115 @@
           "removed": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "RunLimits": {
+        "type": "object",
+        "properties": {
+          "maxSteps": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxDurationMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxCostUsd": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "SandboxResources": {
+        "type": "object",
+        "properties": {
+          "cpuLimit": {
+            "type": "number",
+            "format": "double"
+          },
+          "memoryMb": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "diskGb": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "pidsLimit": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SandboxSettings": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "templateId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Null means the workspace default template.",
+            "format": "uuid"
+          },
+          "resources": {
+            "$ref": "#/components/schemas/SandboxResources"
+          },
+          "idleSuspendMinutes": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SandboxStatus": {
+        "enum": [
+          "None",
+          "Provisioning",
+          "Running",
+          "Suspended",
+          "Stopped",
+          "Failed",
+          "Deleting",
+          null
+        ]
+      },
+      "SaveAgentConfigRequest": {
+        "required": [
+          "config"
+        ],
+        "type": "object",
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/AgentConfig"
+          },
+          "changeNote": {
+            "maxLength": 500,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SetAgentEnabledRequest": {
+        "required": [
+          "enabled"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
           }
         }
       },
@@ -1793,10 +3660,83 @@
             "$ref": "#/components/schemas/DevicePlatform"
           }
         }
+      },
+      "ToolApprovalOverride": {
+        "enum": [
+          "Inherit",
+          "AlwaysAsk",
+          "NeverAsk"
+        ]
+      },
+      "ToolSettings": {
+        "type": "object",
+        "properties": {
+          "enabledBuiltins": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "overrides": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ToolApprovalOverride"
+            }
+          }
+        }
+      },
+      "UpdateAgentRequest": {
+        "required": [
+          "name",
+          "slug"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "slug": {
+            "maxLength": 64,
+            "minLength": 2,
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 500,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "appearance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AgentAppearance"
+              }
+            ]
+          }
+        }
+      },
+      "WorkspaceControlSettings": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Gives the workspace-control tools (spec 17); always approval-gated."
+          }
+        }
       }
     }
   },
   "tags": [
+    {
+      "name": "Agents"
+    },
     {
       "name": "Auth"
     },

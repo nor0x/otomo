@@ -1,0 +1,357 @@
+using System.Text;
+using Microsoft.EntityFrameworkCore;
+using Otomo.Core;
+using Otomo.Core.Agents;
+using Otomo.Core.Entities;
+using Otomo.Persistence;
+
+namespace Otomo.Server.Agents;
+
+/// <summary>Overrides for an import, used by templates and by "create from template" with a user-chosen name.</summary>
+public sealed record AgentImportOptions(
+    string? Name = null,
+    string? Slug = null,
+    string? Description = null,
+    AgentAppearance? Appearance = null,
+    string? SourceTemplateKey = null);
+
+public sealed record AgentImportResult(Agent Agent, IReadOnlyList<string> Warnings);
+
+/// <summary>
+/// Exports agents as packages and imports packages by resolving names (spec 05 §5.2). Embedded skills, output types and
+/// sandbox templates are matched by name to existing items; creating them from the package belongs to the specs that
+/// own those items (09, 12, 14) and is skipped with a warning until then.
+/// </summary>
+public sealed class AgentPackageService(OtomoDbContext db, AgentService agents)
+{
+    // Export
+
+    public async Task<AgentPackage> ExportAsync(Guid agentId, bool includeSkills, bool includeTemplate, CancellationToken ct)
+    {
+        var agent = await db.Agents.AsNoTracking().FirstOrDefaultAsync(a => a.Id == agentId, ct)
+            ?? throw OtomoException.NotFound("agent_not_found", "The agent does not exist.");
+        var config = (await db.AgentVersions.AsNoTracking().Where(v => v.Id == agent.CurrentVersionId).Select(v => v.Config).SingleAsync(ct)).Normalize();
+
+        var refs = config.Model.Fallbacks.Append(config.Model.Primary).Append(config.Approval.AutoApproverModel).OfType<ModelRef>().ToList();
+        var connectionIds = refs.Select(r => r.ConnectionId).Distinct().ToArray();
+        var kinds = await db.ProviderConnections.AsNoTracking().Where(c => connectionIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.Kind, ct);
+        ModelRefYaml? Model(ModelRef? r) => r is not null && kinds.TryGetValue(r.ConnectionId, out var kind) ? new ModelRefYaml { ProviderKind = kind, ModelId = r.ModelId } : null;
+
+        var skills = await db.Skills.AsNoTracking().Where(s => config.SkillIds.Contains(s.Id)).ToListAsync(ct);
+        var mcpIds = config.McpServers.Select(m => m.McpServerId).ToArray();
+        var mcpNames = await db.McpServers.AsNoTracking().Where(m => mcpIds.Contains(m.Id)).ToDictionaryAsync(m => m.Id, m => m.Name, ct);
+        var outputType = config.OutputTypeId is { } outputId ? await db.OutputTypes.AsNoTracking().FirstOrDefaultAsync(o => o.Id == outputId, ct) : null;
+        var template = config.Sandbox.TemplateId is { } templateId ? await db.SandboxTemplates.AsNoTracking().FirstOrDefaultAsync(t => t.Id == templateId, ct) : null;
+        var delegateSlugs = await db.Agents.AsNoTracking().Where(a => config.Delegation.AllowedAgentIds.Contains(a.Id)).Select(a => a.Slug).ToListAsync(ct);
+
+        var cli = config.Harness.ExternalCli;
+        var manifest = new AgentManifest
+        {
+            Name = agent.Name,
+            Slug = agent.Slug,
+            Description = agent.Description,
+            Appearance = new AppearanceYaml { Emoji = agent.Appearance.Emoji, Color = agent.Appearance.Color },
+            Model = new ModelYaml
+            {
+                Primary = Model(config.Model.Primary),
+                Fallbacks = [.. config.Model.Fallbacks.Select(Model).OfType<ModelRefYaml>()],
+                Temperature = config.Model.Temperature,
+                MaxOutputTokens = config.Model.MaxOutputTokens,
+                ReasoningEffort = config.Model.ReasoningEffort,
+            },
+            Harness = new HarnessYaml
+            {
+                Kind = config.Harness.Kind,
+                ExternalCli = cli is null ? null : new ExternalCliYaml
+                {
+                    Cli = cli.Cli, Model = cli.Model, CliVersion = cli.CliVersion, Auth = cli.Auth, PermissionMode = cli.PermissionMode, ExtraArgs = [.. cli.ExtraArgs],
+                },
+            },
+            Tools = new ToolsYaml { EnabledBuiltins = [.. config.Tools.EnabledBuiltins], Overrides = new(config.Tools.Overrides) },
+            Skills = [.. skills.Select(s => s.Name).Order(StringComparer.Ordinal)],
+            McpServers = [.. config.McpServers.Where(m => mcpNames.ContainsKey(m.McpServerId))
+                .Select(m => new McpYaml { Name = mcpNames[m.McpServerId], AllowedTools = m.AllowedTools?.ToList() })],
+            Knowledge = new KnowledgeYaml
+            {
+                AutoRetrieve = config.Knowledge.AutoRetrieve, AutoRetrieveTopK = config.Knowledge.AutoRetrieveTopK, AllowWrite = config.Knowledge.AllowWrite,
+            },
+            OutputType = outputType?.Name,
+            Sandbox = new SandboxYaml
+            {
+                Enabled = config.Sandbox.Enabled,
+                Template = template?.Name,
+                Resources = new ResourcesYaml
+                {
+                    CpuLimit = config.Sandbox.Resources.CpuLimit, MemoryMb = config.Sandbox.Resources.MemoryMb,
+                    DiskGb = config.Sandbox.Resources.DiskGb, PidsLimit = config.Sandbox.Resources.PidsLimit,
+                },
+                IdleSuspendMinutes = config.Sandbox.IdleSuspendMinutes,
+            },
+            Browser = new BrowserYaml { Mode = config.Browser.Mode },
+            Approval = new ApprovalYaml
+            {
+                Mode = config.Approval.Mode, Allow = [.. config.Approval.Allow], Block = [.. config.Approval.Block],
+                AutoApproverModel = Model(config.Approval.AutoApproverModel), TimeoutMinutes = config.Approval.TimeoutMinutes,
+            },
+            Context = new ContextYaml
+            {
+                CompactAtPercent = config.Context.CompactAtPercent, KeepRecentTurns = config.Context.KeepRecentTurns, MaxToolResultChars = config.Context.MaxToolResultChars,
+            },
+            Limits = new LimitsYaml { MaxSteps = config.Limits.MaxSteps, MaxDurationMinutes = config.Limits.MaxDurationMinutes, MaxCostUsd = config.Limits.MaxCostUsd },
+            Delegation = new DelegationYaml { Enabled = config.Delegation.Enabled, AllowedAgents = [.. delegateSlugs.Order(StringComparer.Ordinal)], MaxDepth = config.Delegation.MaxDepth },
+            WorkspaceControl = new WorkspaceControlYaml { Enabled = config.WorkspaceControl.Enabled },
+            Variables = new(config.Variables),
+        };
+
+        var embeddedSkills = new Dictionary<string, Dictionary<string, byte[]>>(StringComparer.Ordinal);
+        if (includeSkills)
+        {
+            // Skill packages arrive with spec 12; SKILL.md carries the skill's name, description and instructions.
+            foreach (var skill in skills.Where(s => s.Source != SkillSource.BuiltIn))
+            {
+                embeddedSkills[skill.Name] = new(StringComparer.Ordinal) { ["SKILL.md"] = Encoding.UTF8.GetBytes(skill.SkillMd) };
+            }
+        }
+        return new AgentPackage
+        {
+            Manifest = manifest,
+            Instructions = config.Instructions,
+            Skills = embeddedSkills,
+            OutputType = outputType is { IsBuiltIn: false }
+                ? new OutputTypeYaml { Name = outputType.Name, Kind = outputType.Kind, Description = outputType.Description, Contract = outputType.Contract, JsonSchema = outputType.JsonSchema }
+                : null,
+            SandboxTemplate = includeTemplate && template is { IsBuiltIn: false }
+                ? new SandboxTemplateYaml
+                {
+                    Name = template.Name, Description = template.Description, BaseImage = template.BaseImage, DockerfileFragment = template.DockerfileFragment,
+                    SetupScript = template.SetupScript, StartupScript = template.StartupScript, EnvVars = new(template.EnvVars),
+                    Repos = [.. template.Repos.Select(r => new RepoYaml { Url = r.Url, Branch = r.Branch, Path = r.Path })],
+                }
+                : null,
+        };
+    }
+
+    // Import
+
+    public async Task<AgentImportResult> ImportAsync(AgentPackage package, AgentImportOptions options, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(package);
+        ArgumentNullException.ThrowIfNull(options);
+        var m = package.Manifest;
+        var warnings = new List<string>();
+        var defaults = new AgentConfig();
+
+        var primary = await ResolveModelAsync(m.Model?.Primary, "primary model", warnings, ct);
+        var fallbacks = new List<ModelRef>();
+        foreach (var fallback in m.Model?.Fallbacks ?? [])
+        {
+            if (await ResolveModelAsync(fallback, "fallback model", warnings, ct) is { } resolved)
+            {
+                fallbacks.Add(resolved);
+            }
+        }
+        var approver = await ResolveModelAsync(m.Approval?.AutoApproverModel, "auto-approver model", warnings, ct);
+
+        var skillIds = new List<Guid>();
+        foreach (var skillName in (m.Skills ?? []).Distinct(StringComparer.Ordinal))
+        {
+            var existing = await db.Skills.AsNoTracking().Where(s => s.Name == skillName).Select(s => (Guid?)s.Id).FirstOrDefaultAsync(ct);
+            if (existing is { } id)
+            {
+                skillIds.Add(id);
+                if (package.Skills.ContainsKey(skillName))
+                {
+                    warnings.Add($"Skill '{skillName}' already exists here; the existing skill is used instead of the embedded one.");
+                }
+            }
+            else
+            {
+                warnings.Add(package.Skills.ContainsKey(skillName)
+                    ? $"Skill '{skillName}' is embedded in the package, but this server cannot import skills yet; it was left out."
+                    : $"Skill '{skillName}' does not exist here; it was left out.");
+            }
+        }
+
+        var bindings = new List<McpBinding>();
+        foreach (var mcp in m.McpServers ?? [])
+        {
+            var id = await db.McpServers.AsNoTracking().Where(s => s.Name == mcp.Name).Select(s => (Guid?)s.Id).FirstOrDefaultAsync(ct);
+            if (id is null)
+            {
+                warnings.Add($"MCP server '{mcp.Name}' does not exist here; add it and attach it in the agent's settings.");
+            }
+            else
+            {
+                bindings.Add(new McpBinding(id.Value, mcp.AllowedTools?.ToArray()));
+            }
+        }
+
+        Guid? outputTypeId = null;
+        if (!string.IsNullOrWhiteSpace(m.OutputType))
+        {
+            outputTypeId = await db.OutputTypes.AsNoTracking().Where(o => o.Name == m.OutputType).Select(o => (Guid?)o.Id).FirstOrDefaultAsync(ct);
+            if (outputTypeId is null)
+            {
+                warnings.Add(package.OutputType?.Name == m.OutputType
+                    ? $"Output type '{m.OutputType}' is embedded in the package, but this server cannot import output types yet; none is set."
+                    : $"Output type '{m.OutputType}' does not exist here; none is set.");
+            }
+            else if (package.OutputType?.Name == m.OutputType)
+            {
+                warnings.Add($"Output type '{m.OutputType}' already exists here; the existing one is used.");
+            }
+        }
+
+        Guid? templateId = null;
+        if (!string.IsNullOrWhiteSpace(m.Sandbox?.Template))
+        {
+            var templateName = m.Sandbox.Template;
+            templateId = await db.SandboxTemplates.AsNoTracking().Where(t => t.Name == templateName).Select(t => (Guid?)t.Id).FirstOrDefaultAsync(ct);
+            if (templateId is null)
+            {
+                warnings.Add($"Sandbox template '{templateName}' does not exist here; the workspace default template is used.");
+            }
+        }
+
+        var delegates = new List<Guid>();
+        foreach (var delegateSlug in m.Delegation?.AllowedAgents ?? [])
+        {
+            var id = await db.Agents.AsNoTracking().Where(a => a.Slug == delegateSlug).Select(a => (Guid?)a.Id).FirstOrDefaultAsync(ct);
+            if (id is null)
+            {
+                warnings.Add($"Delegation target '{delegateSlug}' does not exist here; it was removed from the allow list.");
+            }
+            else
+            {
+                delegates.Add(id.Value);
+            }
+        }
+
+        ExternalCliConfig? cli = null;
+        if (m.Harness?.ExternalCli is { } c)
+        {
+            var auth = c.Auth;
+            if (auth == ExternalCliAuth.ApiKey)
+            {
+                // Secrets are never exported; the user picks the key again.
+                warnings.Add("The external CLI used an API key, which is not part of the package; it now uses the subscription. Set the API key in the agent's settings to switch back.");
+                auth = ExternalCliAuth.Subscription;
+            }
+            cli = new ExternalCliConfig
+            {
+                Cli = c.Cli, Model = c.Model, CliVersion = c.CliVersion, Auth = auth, PermissionMode = c.PermissionMode, ExtraArgs = [.. c.ExtraArgs ?? []],
+            };
+        }
+
+        var resources = m.Sandbox?.Resources;
+        var config = new AgentConfig
+        {
+            Instructions = package.Instructions,
+            Variables = m.Variables ?? [],
+            Model = new ModelSelection
+            {
+                Primary = primary,
+                Fallbacks = [.. fallbacks],
+                Temperature = m.Model?.Temperature,
+                MaxOutputTokens = m.Model?.MaxOutputTokens,
+                ReasoningEffort = m.Model?.ReasoningEffort ?? defaults.Model.ReasoningEffort,
+            },
+            Harness = new HarnessConfig { Kind = m.Harness?.Kind ?? HarnessKind.Native, ExternalCli = cli },
+            Tools = new ToolSettings
+            {
+                EnabledBuiltins = m.Tools?.EnabledBuiltins?.ToArray() ?? defaults.Tools.EnabledBuiltins,
+                Overrides = m.Tools?.Overrides ?? [],
+            },
+            SkillIds = [.. skillIds],
+            McpServers = [.. bindings],
+            Knowledge = new KnowledgeSettings
+            {
+                AutoRetrieve = m.Knowledge?.AutoRetrieve ?? defaults.Knowledge.AutoRetrieve,
+                AutoRetrieveTopK = m.Knowledge?.AutoRetrieveTopK ?? defaults.Knowledge.AutoRetrieveTopK,
+                AllowWrite = m.Knowledge?.AllowWrite ?? defaults.Knowledge.AllowWrite,
+            },
+            OutputTypeId = outputTypeId,
+            Sandbox = new SandboxSettings
+            {
+                Enabled = m.Sandbox?.Enabled ?? defaults.Sandbox.Enabled,
+                TemplateId = templateId,
+                Resources = new SandboxResources
+                {
+                    CpuLimit = resources?.CpuLimit ?? defaults.Sandbox.Resources.CpuLimit,
+                    MemoryMb = resources?.MemoryMb ?? defaults.Sandbox.Resources.MemoryMb,
+                    DiskGb = resources?.DiskGb,
+                    PidsLimit = resources?.PidsLimit ?? defaults.Sandbox.Resources.PidsLimit,
+                },
+                IdleSuspendMinutes = m.Sandbox?.IdleSuspendMinutes ?? defaults.Sandbox.IdleSuspendMinutes,
+            },
+            Browser = new BrowserSettings { Mode = m.Browser?.Mode ?? defaults.Browser.Mode },
+            Approval = new ApprovalPolicy
+            {
+                Mode = m.Approval?.Mode ?? defaults.Approval.Mode,
+                Allow = m.Approval?.Allow?.ToArray() ?? [],
+                Block = m.Approval?.Block?.ToArray() ?? [],
+                AutoApproverModel = approver,
+                TimeoutMinutes = m.Approval?.TimeoutMinutes ?? defaults.Approval.TimeoutMinutes,
+            },
+            Context = new ContextSettings
+            {
+                CompactAtPercent = m.Context?.CompactAtPercent ?? defaults.Context.CompactAtPercent,
+                KeepRecentTurns = m.Context?.KeepRecentTurns ?? defaults.Context.KeepRecentTurns,
+                MaxToolResultChars = m.Context?.MaxToolResultChars ?? defaults.Context.MaxToolResultChars,
+            },
+            Limits = new RunLimits
+            {
+                MaxSteps = m.Limits?.MaxSteps ?? defaults.Limits.MaxSteps,
+                MaxDurationMinutes = m.Limits?.MaxDurationMinutes ?? defaults.Limits.MaxDurationMinutes,
+                MaxCostUsd = m.Limits?.MaxCostUsd,
+            },
+            Delegation = new DelegationSettings
+            {
+                Enabled = m.Delegation?.Enabled ?? defaults.Delegation.Enabled,
+                AllowedAgentIds = [.. delegates],
+                MaxDepth = m.Delegation?.MaxDepth ?? defaults.Delegation.MaxDepth,
+            },
+            WorkspaceControl = new WorkspaceControlSettings { Enabled = m.WorkspaceControl?.Enabled ?? false },
+        };
+
+        var validation = await agents.ValidateAsync(config, ct);
+        validation.ThrowIfInvalid();
+        warnings.AddRange(validation.Warnings.Select(w => w.Message));
+
+        var name = options.Name ?? m.Name;
+        // A name chosen at import time (templates, renamed imports) names the slug too; otherwise the package's slug is kept.
+        var slugBase = options.Name is null && m.Slug is { } s && AgentService.IsValidSlug(s) ? s : AgentService.Slugify(name);
+        var slug = options.Slug is not null
+            ? await agents.RequireFreeSlugAsync(options.Slug, null, ct)
+            : await agents.UniqueSlugAsync(slugBase, null, ct);
+        var appearance = options.Appearance
+            ?? new AgentAppearance { Emoji = m.Appearance?.Emoji ?? new AgentAppearance().Emoji, Color = m.Appearance?.Color ?? new AgentAppearance().Color };
+        var agent = await agents.CreateAsync(new AgentDraft(
+            name, slug, options.Description ?? m.Description ?? "", appearance, config, options.SourceTemplateKey,
+            options.SourceTemplateKey is null ? "Imported from a package" : $"Created from template {options.SourceTemplateKey}"), ct);
+        return new AgentImportResult(agent, warnings);
+    }
+
+    /// <summary>The first enabled connection of the kind that lists the model; null (workspace default) with a warning otherwise.</summary>
+    private async Task<ModelRef?> ResolveModelAsync(ModelRefYaml? model, string what, List<string> warnings, CancellationToken ct)
+    {
+        if (model is null || string.IsNullOrWhiteSpace(model.ModelId))
+        {
+            return null;
+        }
+        var connectionId = await db.ModelInfos.AsNoTracking()
+            .Where(i => i.ModelId == model.ModelId && !i.Hidden)
+            .Join(db.ProviderConnections.Where(c => c.Enabled && c.Kind == model.ProviderKind), i => i.ConnectionId, c => c.Id, (i, c) => c)
+            .OrderBy(c => c.CreatedAt).ThenBy(c => c.Id)
+            .Select(c => (Guid?)c.Id)
+            .FirstOrDefaultAsync(ct);
+        if (connectionId is { } id)
+        {
+            return new ModelRef(id, model.ModelId);
+        }
+        warnings.Add(what == "primary model"
+            ? $"No {model.ProviderKind} connection here offers {model.ModelId}; the agent uses the workspace default model."
+            : $"No {model.ProviderKind} connection here offers the {what} {model.ModelId}; it was left out.");
+        return null;
+    }
+}
