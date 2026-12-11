@@ -368,6 +368,7 @@ Clarifications made while implementing; they do not change the behavior above.
   - `GET /api/diagnostics/tasks` (cursor page of non-terminal tasks, oldest first; task state is not returned).
   - `POST /api/diagnostics/tasks/{id}/cancel` (optional `{ reason }`; `202`, or `404 task_not_found`, `409 task_finished`).
   - The UI is `Settings → Diagnostics`.
+- **Late-bound events and projections:** `CommitBuilder.Emit(topic, type, Func<EntrySeqs, object>)` and `Project(Func<EntrySeqs, object>)` build their data when the commit is applied. Through `EntrySeqs`, the data can contain the sequence numbers of entries appended earlier in the same commit (e.g. `entry.appended` with `seq`, `RunStepStarted.AssistantEntrySeq`). Both storages support it.
 - **Ephemeral deltas:** `HubEphemeralSink` sends `entry.delta` to `thread:<conversationId>` with `threadId` and `seq` added to the delta.
 
 ## 10. Tests

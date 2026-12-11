@@ -407,6 +407,8 @@ public sealed class EfDurableStorage<TContext> : IDurableStorage, IDisposable wh
     /// <summary>One commit's operations, saved one by one inside the transaction so later operations see earlier ones.</summary>
     private sealed class Tx(TContext db, DateTimeOffset now, TaskGuard? guard)
     {
+        private readonly Dictionary<Guid, long> _appended = [];
+
         public List<object> Projections { get; } = [];
 
         public async Task<CommitResult> ApplyAsync(CommitBatch batch, CancellationToken ct)
@@ -489,6 +491,7 @@ public sealed class EfDurableStorage<TContext> : IDurableStorage, IDisposable wh
                 UpdatedAt = now,
             });
             seqs.Add(seq);
+            _appended[op.EntryId] = seq;
             return await SavedAsync(ct);
         }
 
@@ -657,13 +660,13 @@ public sealed class EfDurableStorage<TContext> : IDurableStorage, IDisposable wh
 
         private async Task<CommitFailure> EmitAsync(EmitOp op, CancellationToken ct)
         {
-            db.Add(new DurableOutboxRow { Topic = op.Topic, Type = op.Type, Data = op.Data.ToJsonString(), CreatedAt = now });
+            db.Add(new DurableOutboxRow { Topic = op.Topic, Type = op.Type, Data = op.DataFor(new EntrySeqs(_appended)).ToJsonString(), CreatedAt = now });
             return await SavedAsync(ct);
         }
 
         private CommitFailure Project(ProjectOp op)
         {
-            Projections.Add(op.Change);
+            Projections.Add(op.ChangeFor(new EntrySeqs(_appended)));
             return CommitFailure.None;
         }
     }

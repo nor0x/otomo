@@ -380,6 +380,22 @@ public abstract class DurableStorageConformanceTests
     }
 
     [Fact]
+    public async Task Bound_events_see_the_sequence_numbers_of_entries_appended_earlier_in_the_commit()
+    {
+        await using var h = await NewAsync();
+        var s = h.Storage;
+        var conversation = Guid.CreateVersion7();
+        await CommitAsync(s, new CreateConversationOp(conversation, null), new AppendEntryOp(conversation, Guid.CreateVersion7(), "first", new JsonObject(), null, false));
+        var entry = Guid.CreateVersion7();
+        var result = await CommitAsync(s,
+            new AppendEntryOp(conversation, entry, "second", new JsonObject(), null, false),
+            new EmitOp("thread:1", "entry.appended", new JsonObject(), seqs => new JsonObject { ["seq"] = seqs.Of(entry) }));
+        result.Succeeded.ShouldBeTrue();
+        result.Seqs.ShouldBe([2L]);
+        (await s.ReadOutboxAsync(0, 10, Ct)).Single().Data["seq"]!.GetValue<long>().ShouldBe(2);
+    }
+
+    [Fact]
     public async Task Streaming_entries_are_updated_only_by_their_task_until_sealed()
     {
         await using var h = await NewAsync();

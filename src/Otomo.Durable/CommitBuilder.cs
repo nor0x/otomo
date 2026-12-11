@@ -104,11 +104,34 @@ public sealed class CommitBuilder
         _ops.Add(new EmitOp(topic, type, DurableJson.ToNode(data, _json) ?? new JsonObject()));
     }
 
+    /// <summary>
+    /// Like <see cref="Emit(string, string, object)"/>, but the data is built while the commit is applied, so it can use the
+    /// sequence numbers of entries appended earlier in this commit (<see cref="EntrySeqs.Of(EntryHandle)"/>).
+    /// </summary>
+    public void Emit(string topic, string type, Func<EntrySeqs, object> data)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(topic);
+        ArgumentException.ThrowIfNullOrEmpty(type);
+        ArgumentNullException.ThrowIfNull(data);
+        var json = _json;
+        _ops.Add(new EmitOp(topic, type, new JsonObject(), seqs => DurableJson.ToNode(data(seqs), json) ?? new JsonObject()));
+    }
+
     /// <summary>A domain projection change applied in the same transaction (spec 07 §5.6).</summary>
     public void Project(object change)
     {
         ArgumentNullException.ThrowIfNull(change);
         _ops.Add(new ProjectOp(change));
+    }
+
+    /// <summary>
+    /// A projection change built while the commit is applied, so it can use the sequence numbers of entries appended
+    /// earlier in this commit.
+    /// </summary>
+    public void Project(Func<EntrySeqs, object> change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        _ops.Add(new ProjectOp(change, change));
     }
 
     internal void Add(CommitOp op) => _ops.Add(op);
