@@ -53,8 +53,13 @@
 		"@tanstack/svelte-query": "^6.4.10",
 		"bits-ui": "^2.24.0",
 		"clsx": "^2.1.1",
+		"dompurify": "^3.5.1",
+		"katex": "^0.19.1",
+		"marked": "^18.4.1",
+		"mermaid": "^12.4.1",
 		"mode-watcher": "^1.1.0",
 		"openapi-fetch": "^0.17.0",
+		"shiki": "^4.6.1",
 		"svelte-sonner": "^1.2.3",
 		"tailwind-merge": "^3.7.3",
 		"tailwind-variants": "^4.1.0"
