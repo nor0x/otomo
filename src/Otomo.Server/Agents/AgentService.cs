@@ -10,8 +10,11 @@ using Otomo.Core.Entities;
 using Otomo.Persistence;
 using Otomo.Server.Hosting;
 using Otomo.Server.Realtime;
+using Otomo.Server.Sandboxes;
 
 namespace Otomo.Server.Agents;
+
+using Sandbox = Otomo.Core.Entities.Sandbox;
 
 /// <summary>Fields of a new agent; <see cref="Slug"/> null generates one from the name.</summary>
 public sealed record AgentDraft(
@@ -27,7 +30,7 @@ public sealed record AgentDraft(
 /// Creates agents and saves their configuration as new versions (spec 05 §6.2, §6.3, §6.5). Every write validates the
 /// config first and emits <c>agent.updated</c> after the commit.
 /// </summary>
-public sealed partial class AgentService(OtomoDbContext db, IOptions<OtomoServerOptions> options, IEventPublisher events, TimeProvider time)
+public sealed partial class AgentService(OtomoDbContext db, IOptions<OtomoServerOptions> options, IEventPublisher events, TimeProvider time, SandboxEngine engine)
 {
     public const int MaxSlugLength = 64;
 
@@ -73,7 +76,7 @@ public sealed partial class AgentService(OtomoDbContext db, IOptions<OtomoServer
             Connections = connections.ToHashSet(),
             Models = models.ToDictionary(m => new ModelRef(m.ConnectionId, m.ModelId), m => new ModelFacts(m.SupportsTools, m.SupportsVision, m.Hidden)),
             WorkspaceDefaultModel = defaultModel,
-            SandboxAvailable = ServerFeatures.SandboxAvailable(options.Value),
+            SandboxAvailable = ServerFeatures.SandboxAvailable(options.Value, engine.Current),
         };
     }
 

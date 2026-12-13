@@ -1,3 +1,4 @@
+using Otomo.Sandbox;
 using Otomo.Server.Endpoints;
 
 namespace Otomo.Server.Hosting;
@@ -13,14 +14,18 @@ public static class ServerFeatures
     public const string Disabled = "disabled";
     public const string Unavailable = "unavailable";
 
-    public static FeaturesDto For(OtomoServerOptions options)
+    /// <summary><paramref name="engine"/>: the container engine's last known state (spec 09 §6.1).</summary>
+    public static FeaturesDto For(OtomoServerOptions options, EngineStatus engine)
     {
         ArgumentNullException.ThrowIfNull(options);
-        // Sandbox and browser report "available" once spec 09 and 10 implement them.
-        var sandbox = string.Equals(options.Sandbox.Provider, "None", StringComparison.OrdinalIgnoreCase) ? Disabled : Unavailable;
+        ArgumentNullException.ThrowIfNull(engine);
+        var sandbox = string.Equals(options.Sandbox.Provider, "None", StringComparison.OrdinalIgnoreCase) ? Disabled
+            : engine.IsAvailable ? Available
+            : Unavailable;
         return new FeaturesDto(
             Sandbox: sandbox,
-            Browser: sandbox,
+            // The browser reports "available" once spec 10 implements it.
+            Browser: sandbox == Disabled ? Disabled : Unavailable,
             Knowledge: Unavailable,
             Skills: Unavailable,
             Mcp: Unavailable,
@@ -30,5 +35,5 @@ public static class ServerFeatures
             Delegation: Unavailable);
     }
 
-    public static bool SandboxAvailable(OtomoServerOptions options) => For(options).Sandbox == Available;
+    public static bool SandboxAvailable(OtomoServerOptions options, EngineStatus engine) => For(options, engine).Sandbox == Available;
 }
