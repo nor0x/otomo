@@ -312,5 +312,9 @@
 	"diagnostics.tasks.wait.queued": "A free worker",
 	"diagnostics.tasks.wait.signal": "A signal (input, approval or a child task)",
 	"diagnostics.tasks.wait.cancelling": "Cancelling…",
-	"diagnostics.tasks.wait.until": "Timer: {time}"
+	"diagnostics.tasks.wait.until": "Timer: {time}",
+	"markdown.copy": "Copy",
+	"markdown.copyCode": "Copy code",
+	"markdown.copied": "Copied",
+	"markdown.image": "Image: {alt}"
 }
