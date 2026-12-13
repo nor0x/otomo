@@ -11,6 +11,8 @@ using Otomo.Durable;
 using Otomo.Runtime.Approvals;
 using Otomo.Runtime.Projections;
 using Otomo.Runtime.Tools;
+using Otomo.Runtime.Tools.Builtin;
+using Otomo.Sandbox;
 
 namespace Otomo.Runtime.Tasks;
 
@@ -320,6 +322,15 @@ public sealed class ToolTaskDefinition(IOptions<RuntimeOptions> options, ILogger
 
         public Task<T> MemoAsync<T>(string key, Func<CancellationToken, Task<T>> compute, CancellationToken ct) =>
             ctx.MemoAsync("tool:" + key, compute, ct);
+
+        public async Task<ISandboxSession> GetSandboxAsync(CancellationToken ct)
+        {
+            var manager = ctx.Services.GetService<ISandboxManager>()
+                ?? throw new OtomoException("sandbox_unavailable", "This server has no sandbox provider.", 503);
+            var session = await manager.GetSessionAsync(ctx.State.AgentId, ct);
+            await SandboxUploads.SyncAsync(session, ctx.Services, ctx.State.ThreadId, ct);
+            return session;
+        }
 
         public void ReportProgress(string message)
         {

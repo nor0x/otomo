@@ -3,6 +3,7 @@ using Otomo.Core;
 using Otomo.Core.Agents;
 using Otomo.Core.Entries;
 using Otomo.Durable;
+using Otomo.Sandbox;
 
 namespace Otomo.Runtime.Tools;
 
@@ -71,6 +72,12 @@ public interface IToolHost
 
     /// <summary>Changes committed together with the tool's result (e.g. a state doc the tool updates).</summary>
     CommitBuilder Tx { get; }
+
+    /// <summary>
+    /// The agent's sandbox session (spec 09); provisions and starts the sandbox when needed and copies the thread's
+    /// attachments to <c>uploads/</c>. Throws <see cref="OtomoException"/> <c>sandbox_unavailable</c> when it cannot.
+    /// </summary>
+    Task<ISandboxSession> GetSandboxAsync(CancellationToken ct);
 
     /// <summary>Runs <paramref name="compute"/> once per tool call and key; a rerun gets the stored value (spec 07 §3).</summary>
     Task<T> MemoAsync<T>(string key, Func<CancellationToken, Task<T>> compute, CancellationToken ct);
