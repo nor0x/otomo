@@ -1,4 +1,7 @@
-import { UnsupportedError, type FileDto, type NativeBridge } from './bridge.ts';
+import { UnsupportedError, type FileDto, type NativeBridge, type PushState } from './bridge.ts';
+
+/** The push-only service worker in `static/sw.js`. */
+export const serviceWorkerUrl = '/sw.js';
 
 /** Browser APIs the web bridge uses; injectable so tests can mock them. */
 export interface WebEnvironment {
@@ -7,11 +10,20 @@ export interface WebEnvironment {
 	navigator: Partial<Pick<Navigator, 'share' | 'clipboard'>> & {
 		setAppBadge?: (count?: number) => Promise<void>;
 		clearAppBadge?: () => Promise<void>;
+		serviceWorker?: Pick<ServiceWorkerContainer, 'register' | 'getRegistration' | 'ready'>;
 	};
 	Notification?: Pick<typeof Notification, 'permission' | 'requestPermission'> &
 		(new (title: string, options?: NotificationOptions) => Pick<Notification, 'onclick'>);
+	/** Whether `PushManager` exists (Web Push). */
+	pushSupported?: boolean;
 	upload(file: File): Promise<FileDto>;
 	navigate(route: string): void;
+}
+
+function base64UrlBytes(value: string): Uint8Array<ArrayBuffer> {
+	const base64 = value.replace(/-/g, '+').replace(/_/g, '/');
+	const binary = atob(base64 + '='.repeat((4 - (base64.length % 4)) % 4));
+	return Uint8Array.from(binary, (c) => c.charCodeAt(0));
 }
 
 /** {@link NativeBridge} for a plain browser: same-origin server, cookie session (spec 19 §5.6). */
@@ -40,6 +52,41 @@ export function createWebBridge(env: WebEnvironment): NativeBridge {
 		async setBadgeCount(count) {
 			if (count > 0) await env.navigator.setAppBadge?.(count);
 			else await env.navigator.clearAppBadge?.();
+		},
+
+		async pushState(): Promise<PushState> {
+			const workers = env.navigator.serviceWorker;
+			if (!workers || !env.Notification || !env.pushSupported) return 'unsupported';
+			if (env.Notification.permission === 'denied') return 'denied';
+			const registration = await workers.getRegistration(serviceWorkerUrl);
+			const subscription = await registration?.pushManager.getSubscription();
+			return subscription ? 'subscribed' : 'unsubscribed';
+		},
+
+		async subscribePush(vapidPublicKey) {
+			const workers = env.navigator.serviceWorker;
+			const Notifications = env.Notification;
+			if (!workers || !Notifications || !env.pushSupported) return null;
+			let permission = Notifications.permission;
+			if (permission === 'default') permission = await Notifications.requestPermission();
+			if (permission !== 'granted') return null;
+			await workers.register(serviceWorkerUrl);
+			const registration = await workers.ready;
+			const subscription =
+				(await registration.pushManager.getSubscription()) ??
+				(await registration.pushManager.subscribe({
+					userVisibleOnly: true,
+					applicationServerKey: base64UrlBytes(vapidPublicKey)
+				}));
+			return subscription.toJSON();
+		},
+
+		async unsubscribePush() {
+			const registration = await env.navigator.serviceWorker?.getRegistration(serviceWorkerUrl);
+			const subscription = await registration?.pushManager.getSubscription();
+			if (!subscription) return null;
+			await subscription.unsubscribe();
+			return subscription.endpoint;
 		},
 
 		pickAndUploadFiles({ multiple, accept }) {

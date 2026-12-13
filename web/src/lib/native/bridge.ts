@@ -4,6 +4,8 @@ export type FileDto = components['schemas']['FileDto'];
 
 export type Platform = 'web' | 'windows' | 'macos' | 'linux' | 'ios' | 'android';
 
+export type PushState = 'unsupported' | 'denied' | 'subscribed' | 'unsubscribed';
+
 /** A server the native app knows (spec 21). */
 export interface ServerProfile {
 	id: string;
@@ -34,6 +36,12 @@ export interface NativeBridge {
 	scanQrCode(): Promise<string | null>;
 	notify(n: { title: string; body: string; route?: string }): Promise<void>;
 	setBadgeCount(count: number): Promise<void>;
+	/** Web Push for this device (spec 15 §7). */
+	pushState(): Promise<PushState>;
+	/** Asks for permission and subscribes; null if unsupported or refused. */
+	subscribePush(vapidPublicKey: string): Promise<PushSubscriptionJSON | null>;
+	/** Removes this device's subscription; its endpoint, or null if there was none. */
+	unsubscribePush(): Promise<string | null>;
 	pickAndUploadFiles(opts: { multiple: boolean; accept?: string[] }): Promise<FileDto[]>;
 	share(data: { title?: string; text?: string; url?: string; fileId?: string }): Promise<void>;
 	openExternal(url: string): Promise<void>;

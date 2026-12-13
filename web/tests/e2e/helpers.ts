@@ -34,11 +34,15 @@ export async function fakeConnection(request: APIRequestContext): Promise<string
 	return created.id;
 }
 
-/** An agent whose model is the scripted model `script` (a file in tests/e2e/scripts). */
+/**
+ * An agent whose model is the scripted model `script` (a file in tests/e2e/scripts). Its approval mode is `Never`
+ * unless `approvals` is set, so files that are not about approvals (spec 15) run their tools without asking.
+ */
 export async function scriptedAgent(
 	request: APIRequestContext,
 	name: string,
-	script: string
+	script: string,
+	options: { approvals?: boolean; builtins?: string[]; sandbox?: boolean } = {}
 ): Promise<{ id: string; slug: string }> {
 	const connectionId = await fakeConnection(request);
 	return json<{ id: string; slug: string }>(
@@ -49,7 +53,9 @@ export async function scriptedAgent(
 				config: {
 					instructions: 'You are a test agent.',
 					model: { primary: { connectionId, modelId: script } },
-					tools: { enabledBuiltins: ['ask_user', 'update_plan', 'web_fetch'] }
+					tools: { enabledBuiltins: options.builtins ?? ['ask_user', 'update_plan', 'web_fetch'] },
+					approval: { mode: options.approvals ? 'Ask' : 'Never' },
+					...(options.sandbox ? { sandbox: { enabled: true } } : {})
 				}
 			}
 		})

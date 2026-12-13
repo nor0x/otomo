@@ -1,0 +1,130 @@
+using System.Security.Claims;
+using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using Otomo.Core;
+using Otomo.Core.Entities;
+using Otomo.Persistence;
+using Otomo.Runtime.Inputs;
+using Otomo.Server.Api;
+using Otomo.Server.Auth;
+
+namespace Otomo.Server.Endpoints;
+
+/// <summary>A question or approval (spec 15 §4); <c>payload</c> is a <c>QuestionPayload</c> or <c>ApprovalPayload</c>.</summary>
+public sealed record InputRequestDto(
+    Guid Id,
+    Guid AgentId,
+    string AgentName,
+    Guid ThreadId,
+    string ThreadTitle,
+    Guid RunId,
+    Guid? ToolCallId,
+    InputRequestKind Kind,
+    InputRequestStatus Status,
+    JsonElement Payload,
+    JsonElement? Response,
+    Guid? AnsweredByUserId,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? ExpiresAt,
+    DateTimeOffset? AnsweredAt);
+
+/// <summary><c>response</c> is a <c>QuestionResponse</c> or <c>ApprovalResponse</c> (spec 15 §4).</summary>
+public sealed record AnswerInputRequest(JsonElement Response);
+
+public sealed record InputRequestCountDto(int Pending);
+
+/// <summary>Input requests: the inbox, answering and dismissing (spec 15 §5.2, HL-06).</summary>
+internal static class InputRequestEndpoints
+{
+    public static void MapInputRequestEndpoints(this IEndpointRouteBuilder app)
+    {
+        var requests = app.MapGroup("/api/input-requests").WithTags("InputRequests");
+        requests.MapGet("/", ListAsync).WithName("InputRequests_List").ProducesProblem(StatusCodes.Status400BadRequest);
+        requests.MapGet("/count", CountAsync).WithName("InputRequests_Count");
+        requests.MapGet("/{id:guid}", GetAsync).WithName("InputRequests_Get").ProducesProblem(StatusCodes.Status404NotFound);
+        requests.MapPost("/{id:guid}/answer", AnswerAsync).WithName("InputRequests_Answer")
+            .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
+        requests.MapPost("/{id:guid}/cancel", CancelAsync).WithName("InputRequests_Cancel")
+            .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
+    }
+
+    private static async Task<Ok<CursorPage<InputRequestDto>>> ListAsync(
+        InputRequestStatus? status, InputRequestKind? kind, Guid? agentId, Guid? threadId, int? limit, string? cursor, OtomoDbContext db, CancellationToken ct)
+    {
+        var page = PageRequest.From(limit, cursor);
+        var query = db.InputRequests.AsNoTracking();
+        if (status is { } s)
+        {
+            query = query.Where(r => r.Status == s);
+        }
+        if (kind is { } k)
+        {
+            query = query.Where(r => r.Kind == k);
+        }
+        if (agentId is { } a)
+        {
+            query = query.Where(r => r.AgentId == a);
+        }
+        if (threadId is { } t)
+        {
+            query = query.Where(r => r.ThreadId == t);
+        }
+        if (page.After is { } after)
+        {
+            var afterTime = new DateTimeOffset(after.SortKey, TimeSpan.Zero);
+            query = query.Where(r => r.CreatedAt < afterTime || (r.CreatedAt == afterTime && r.Id.CompareTo(after.Id) < 0));
+        }
+        var rows = await query.OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id).Take(page.Limit + 1).ToListAsync(ct);
+        var names = await NamesAsync(db, rows, ct);
+        return TypedResults.Ok(page.ToPage(rows, r => Cursor.From(r.CreatedAt, r.Id), r => ToDto(r, names)));
+    }
+
+    private static async Task<Ok<InputRequestCountDto>> CountAsync(OtomoDbContext db, CancellationToken ct) =>
+        TypedResults.Ok(new InputRequestCountDto(await db.InputRequests.CountAsync(r => r.Status == InputRequestStatus.Pending, ct)));
+
+    private static async Task<Ok<InputRequestDto>> GetAsync(Guid id, OtomoDbContext db, CancellationToken ct) =>
+        TypedResults.Ok(await LoadAsync(db, id, ct));
+
+    /// <summary>Only an authenticated user answers (D16): agents, MCP clients and the bridge never reach <c>/api</c>.</summary>
+    private static async Task<Ok<InputRequestDto>> AnswerAsync(
+        Guid id, AnswerInputRequest request, ClaimsPrincipal user, IInputRequestService inputs, OtomoDbContext db, CancellationToken ct)
+    {
+        await inputs.AnswerAsync(id, request.Response, RequireUser(user), ct);
+        return TypedResults.Ok(await LoadAsync(db, id, ct));
+    }
+
+    private static async Task<Ok<InputRequestDto>> CancelAsync(Guid id, ClaimsPrincipal user, IInputRequestService inputs, OtomoDbContext db, CancellationToken ct)
+    {
+        await inputs.CancelAsync(id, RequireUser(user), ct);
+        return TypedResults.Ok(await LoadAsync(db, id, ct));
+    }
+
+    private static Guid RequireUser(ClaimsPrincipal user) =>
+        user.GetUserId() ?? throw new OtomoException("user_required", "Only a signed-in user can answer input requests.", StatusCodes.Status403Forbidden);
+
+    private static async Task<InputRequestDto> LoadAsync(OtomoDbContext db, Guid id, CancellationToken ct)
+    {
+        var row = await db.InputRequests.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct)
+            ?? throw OtomoException.NotFound("input_request_not_found", "The input request does not exist.");
+        return ToDto(row, await NamesAsync(db, [row], ct));
+    }
+
+    private sealed record Names(Dictionary<Guid, string> Agents, Dictionary<Guid, string> Threads);
+
+    private static async Task<Names> NamesAsync(OtomoDbContext db, IReadOnlyList<InputRequest> rows, CancellationToken ct)
+    {
+        var agentIds = rows.Select(r => r.AgentId).Distinct().ToList();
+        var threadIds = rows.Select(r => r.ThreadId).Distinct().ToList();
+        var agents = await db.Agents.AsNoTracking().Where(a => agentIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.Name, ct);
+        var threads = await db.Threads.AsNoTracking().Where(t => threadIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Title, ct);
+        return new Names(agents, threads);
+    }
+
+    private static InputRequestDto ToDto(InputRequest r, Names names) => new(
+        r.Id, r.AgentId, names.Agents.GetValueOrDefault(r.AgentId, ""), r.ThreadId, names.Threads.GetValueOrDefault(r.ThreadId, ""), r.RunId,
+        r.ToolCallId, r.Kind, r.Status, r.Payload, r.Response, r.AnsweredByUserId, r.CreatedAt, r.ExpiresAt, r.AnsweredAt);
+}

@@ -21,10 +21,11 @@ export function getBridge(): NativeBridge {
 				document,
 				navigator,
 				Notification: 'Notification' in window ? window.Notification : undefined,
+				pushSupported: 'PushManager' in window,
 				upload: uploadFile,
 				navigate: (route) => void goto(route)
 			});
 	return bridge;
 }
 
-export type { NativeBridge } from './bridge.ts';
+export type { NativeBridge, PushState } from './bridge.ts';

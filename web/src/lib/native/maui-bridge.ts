@@ -21,6 +21,10 @@ export function createMauiBridge(host: NativeHost): NativeBridge {
 		scanQrCode: () => call('scanQrCode'),
 		notify: (n) => call('notify', n),
 		setBadgeCount: (count) => call('setBadgeCount', { count }),
+		// The app shows local notifications while connected; remote native push is later work (spec 15 §11).
+		pushState: () => Promise.resolve('unsupported'),
+		subscribePush: () => Promise.resolve(null),
+		unsubscribePush: () => Promise.resolve(null),
 		pickAndUploadFiles: (opts) => call('pickAndUploadFiles', opts),
 		share: (data) => call('share', data),
 		openExternal: (url) => call('openExternal', { url }),

@@ -8,6 +8,7 @@
 	import PageHeader from '#lib/components/common/page-header.svelte';
 	import DiagnosticsTasks from '#lib/components/settings/diagnostics-tasks.svelte';
 	import AppearanceSettings from '#lib/components/settings/appearance-settings.svelte';
+	import NotificationSettings from '#lib/components/settings/notification-settings.svelte';
 	import ProvidersSettings from '#lib/components/providers/providers-settings.svelte';
 	import { t, type MessageKey } from '#lib/i18n/t.ts';
 	import { cn } from '#lib/utils.ts';
@@ -15,6 +16,7 @@
 	// Sections live at /settings/<section>; /settings shows appearance.
 	const sections: { id: string; href: string; label: MessageKey }[] = [
 		{ id: 'appearance', href: '/settings', label: 'settings.appearance' },
+		{ id: 'notifications', href: '/settings/notifications', label: 'settings.notifications' },
 		{ id: 'providers', href: '/settings/providers', label: 'settings.providers' },
 		{ id: 'sandbox-engine', href: '/settings/sandbox-engine', label: 'settings.sandboxEngine' },
 		{
@@ -53,7 +55,9 @@
 	</nav>
 
 	<div class="flex min-w-0 flex-1 flex-col gap-4">
-		{#if current === 'providers'}
+		{#if current === 'notifications'}
+			<NotificationSettings />
+		{:else if current === 'providers'}
 			<ProvidersSettings />
 		{:else if current === 'sandbox-engine'}
 			<Card class="flex flex-col gap-4 p-5" data-testid="engine-settings">

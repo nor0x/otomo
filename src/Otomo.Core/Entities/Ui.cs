@@ -23,6 +23,9 @@ public class Notification : WorkspaceEntity
     /// <summary>SPA route, e.g. <c>/agents/{id}/threads/{id}</c>.</summary>
     public string Route { get; set; } = "";
     public DateTimeOffset? ReadAt { get; set; }
+
+    /// <summary>When the external channels (Web Push, webhooks) handled it; null while it waits (spec 15 §6.5).</summary>
+    public DateTimeOffset? DispatchedAt { get; set; }
 }
 
 /// <summary>Table <c>push_subscriptions</c>.</summary>

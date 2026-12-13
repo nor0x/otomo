@@ -4,6 +4,7 @@
 	import { Menu, PanelRight, Search } from '@lucide/svelte';
 	import Dialog from '#lib/components/ui/dialog.svelte';
 	import ConnectionIndicator from '#lib/components/common/connection-indicator.svelte';
+	import NotificationBell from '#lib/components/inputs/notification-bell.svelte';
 	import type { HubStatus } from '#lib/realtime/hub.svelte.ts';
 	import { shell } from '#lib/state/shell.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
@@ -58,6 +59,7 @@
 			<span class="font-semibold">{t('app.name')}</span>
 			<div class="flex-1"></div>
 			<ConnectionIndicator {status} compact />
+			<NotificationBell />
 			<button
 				type="button"
 				class="rounded-md p-1.5 hover:bg-muted"

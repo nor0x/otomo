@@ -68,6 +68,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agents/{id}/approval-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Agents_ApprovalTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/push/vapid-public-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Push_VapidPublicKey"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sandbox/engine": {
         parameters: {
             query?: never;
@@ -724,6 +756,198 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/input-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InputRequests_List"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/input-requests/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InputRequests_Count"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/input-requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["InputRequests_Get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/input-requests/{id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["InputRequests_Answer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/input-requests/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["InputRequests_Cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Notifications_List"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Notifications_Read"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Notifications_ReadAll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/push-subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Push_Subscribe"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/push-subscriptions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["Push_Unsubscribe"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notification-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["NotificationSettings_Get"];
+        put: operations["NotificationSettings_Save"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notification-settings/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["NotificationSettings_Test"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sandbox-templates": {
         parameters: {
             query?: never;
@@ -1178,6 +1402,10 @@ export interface components {
             createdBy: null | string;
             isCurrent: boolean;
         };
+        /** @description `response` is a `QuestionResponse` or `ApprovalResponse` (spec 15 §4). */
+        AnswerInputRequest: {
+            response: components["schemas"]["JsonElement"];
+        };
         /** @enum {unknown} */
         ApprovalMode: "Ask" | "Auto" | "Never";
         /** @description Spec 15 §4. */
@@ -1191,6 +1419,29 @@ export interface components {
              * @description 0 waits forever; on timeout the request is rejected.
              */
             timeoutMinutes?: number;
+        };
+        /**
+         * @description A call to test against an agent's approval policy (spec 15 HL-10). `Config` is the editor's unsaved config; null
+         *     tests the current version. `Arguments` are the tool's JSON arguments (they give the approval key, e.g. the shell
+         *     command).
+         */
+        ApprovalTestRequest: {
+            tool: string;
+            arguments?: unknown;
+            config?: null | components["schemas"]["AgentConfig"];
+        };
+        /**
+         * @description The gate's decision: `Allow`, `Deny`, `Ask`, or `Auto` when the call would go to the auto-approver
+         *     (a model call the tester does not make). `Rule` is the matching pattern; `ToolKnown` is false for a tool
+         *     name no provider offers (then its risk is taken as `Write` and it has no approval key).
+         */
+        ApprovalTestResult: {
+            decision: string;
+            reason: string;
+            rule: null | string;
+            approvalKey: null | string;
+            toolKnown: boolean;
+            risk: components["schemas"]["ToolRisk"];
         };
         /** @enum {unknown} */
         BrowserMode: "Off" | "Headless" | "Headful";
@@ -1206,6 +1457,12 @@ export interface components {
         ChangePasswordRequest: {
             currentPassword: null | string;
             newPassword: string;
+        };
+        /** @description The outcome per channel; string? ChannelResult.Error never contains a URL or token. */
+        ChannelResult: {
+            channel: string;
+            ok: boolean;
+            error: null | string;
         };
         ContextSettings: {
             /** Format: int32 */
@@ -1223,6 +1480,13 @@ export interface components {
             appearance?: null | components["schemas"]["AgentAppearance"];
             config?: null | components["schemas"]["AgentConfig"];
             templateKey?: null | string;
+        };
+        /** @description A browser's `PushSubscription.toJSON()`. */
+        CreatePushSubscription: {
+            endpoint: string;
+            keys: components["schemas"]["PushSubscriptionKeys"];
+            /** Format: uuid */
+            deviceId?: null | string;
         };
         CreateThreadRequest: {
             title?: null | string;
@@ -1247,6 +1511,11 @@ export interface components {
         /** @description A page of a list (spec 03 §5.2): `{ items, nextCursor }`. */
         CursorPageOfDurableTaskDto: {
             items: components["schemas"]["DurableTaskDto"][];
+            nextCursor: null | string;
+        };
+        /** @description A page of a list (spec 03 §5.2): `{ items, nextCursor }`. */
+        CursorPageOfInputRequestDto: {
+            items: components["schemas"]["InputRequestDto"][];
             nextCursor: null | string;
         };
         /** @description A page of a list (spec 03 §5.2): `{ items, nextCursor }`. */
@@ -1409,6 +1678,41 @@ export interface components {
             agentId: string;
             warnings: string[];
         };
+        InputRequestCountDto: {
+            /** Format: int32 */
+            pending: number;
+        };
+        /** @description A question or approval (spec 15 §4); `payload` is a `QuestionPayload` or `ApprovalPayload`. */
+        InputRequestDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            agentId: string;
+            agentName: string;
+            /** Format: uuid */
+            threadId: string;
+            threadTitle: string;
+            /** Format: uuid */
+            runId: string;
+            /** Format: uuid */
+            toolCallId: null | string;
+            kind: components["schemas"]["InputRequestKind"];
+            status: components["schemas"]["InputRequestStatus"];
+            payload: components["schemas"]["JsonElement"];
+            response: null | components["schemas"]["JsonElement"];
+            /** Format: uuid */
+            answeredByUserId: null | string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: null | string;
+            /** Format: date-time */
+            answeredAt: null | string;
+        };
+        /** @enum {unknown} */
+        InputRequestKind: "Question" | "Approval";
+        /** @enum {unknown} */
+        InputRequestStatus: "Pending" | "Answered" | "Expired" | "Cancelled";
         JsonElement: unknown;
         KnowledgeSettings: {
             knowledgeBaseIds?: string[];
@@ -1523,6 +1827,71 @@ export interface components {
             /** Format: uuid */
             runId: string;
         };
+        /** @description A channel as the API shows it: no URL and no token, only hints (secrets are write-only). */
+        NotificationChannelDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            kind: components["schemas"]["NotificationChannelKind"];
+            enabled: boolean;
+            urlHint: null | string;
+            hasUrl: boolean;
+            hasToken: boolean;
+            chatId: null | string;
+        };
+        /**
+         * @description A channel to save. `Id` null adds one. `Url` and `Token`: null keeps the stored value, a value replaces
+         *     it; `ClearToken` removes the token.
+         */
+        NotificationChannelInput: {
+            /** Format: uuid */
+            id: null | string;
+            name: string;
+            kind: components["schemas"]["NotificationChannelKind"];
+            /** @default true */
+            enabled: boolean;
+            url?: null | string;
+            token?: null | string;
+            /** @default false */
+            clearToken: boolean;
+            chatId?: null | string;
+        };
+        /**
+         * @description A webhook channel kind (spec 15 §6.5).
+         * @enum {unknown}
+         */
+        NotificationChannelKind: "Ntfy" | "Gotify" | "Telegram" | "Webhook";
+        NotificationDto: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["NotificationKind"];
+            title: string;
+            body: string;
+            route: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            readAt: null | string;
+        };
+        /** @enum {unknown} */
+        NotificationKind: "InputRequested" | "RunFailed" | "RunCompleted" | "JobFailed" | "SandboxFailed" | "System";
+        /** @description A page of the user's notifications and how many are unread (for the bell's badge). */
+        NotificationPageDto: {
+            items: components["schemas"]["NotificationDto"][];
+            nextCursor: null | string;
+            /** Format: int32 */
+            unreadCount: number;
+        };
+        NotificationSettingsDto: {
+            events: {
+                [key: string]: boolean;
+            };
+            webPush: boolean;
+            channels: components["schemas"]["NotificationChannelDto"][];
+        };
+        NotificationTestDto: {
+            results: components["schemas"]["ChannelResult"][];
+        };
         PairingDto: {
             code: string;
             /** Format: date-time */
@@ -1595,6 +1964,17 @@ export interface components {
             error: null | string;
             /** Format: int32 */
             modelsFound: number;
+        };
+        PushSubscriptionDto: {
+            /** Format: uuid */
+            id: string;
+            endpoint: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        PushSubscriptionKeys: {
+            p256dh: string;
+            auth: string;
         };
         /** @enum {unknown} */
         ReasoningEffort: "Default" | "None" | "Low" | "Medium" | "High";
@@ -1825,6 +2205,13 @@ export interface components {
             config: components["schemas"]["AgentConfig"];
             changeNote?: null | string;
         };
+        SaveNotificationSettings: {
+            events: null | {
+                [key: string]: boolean;
+            };
+            webPush: boolean;
+            channels: null | components["schemas"]["NotificationChannelInput"][];
+        };
         SetAgentEnabledRequest: {
             enabled: boolean;
         };
@@ -1951,6 +2338,11 @@ export interface components {
         };
         /** @enum {unknown} */
         ToolCallStatus: "Pending" | "AwaitingApproval" | "Running" | "Succeeded" | "Failed" | "Denied" | "Interrupted" | "Cancelled";
+        /**
+         * @description How dangerous a tool is; the approval gate decides with it (spec 15 §6.1).
+         * @enum {unknown}
+         */
+        ToolRisk: "ReadOnly" | "Write" | "External" | "Destructive";
         ToolSettings: {
             enabledBuiltins?: string[];
             overrides?: {
@@ -1968,6 +2360,9 @@ export interface components {
         UpdateThreadRequest: {
             title?: null | string;
             pinned?: null | boolean;
+        };
+        VapidPublicKeyDto: {
+            publicKey: string;
         };
         WorkspaceControlSettings: {
             /** @description Gives the workspace-control tools (spec 17); always approval-gated. */
@@ -2113,6 +2508,70 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Agents_ApprovalTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalTestRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalTestResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Push_VapidPublicKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VapidPublicKeyDto"];
                 };
             };
         };
@@ -3993,6 +4452,419 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    InputRequests_List: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["InputRequestStatus"];
+                kind?: components["schemas"]["InputRequestKind"];
+                agentId?: string;
+                threadId?: string;
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPageOfInputRequestDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    InputRequests_Count: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InputRequestCountDto"];
+                };
+            };
+        };
+    };
+    InputRequests_Get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InputRequestDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    InputRequests_Answer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerInputRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InputRequestDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    InputRequests_Cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InputRequestDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Notifications_List: {
+        parameters: {
+            query?: {
+                unread?: boolean;
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationPageDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Notifications_Read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Notifications_ReadAll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    Push_Subscribe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePushSubscription"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushSubscriptionDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"] | components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Push_Unsubscribe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    NotificationSettings_Get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSettingsDto"];
+                };
+            };
+        };
+    };
+    NotificationSettings_Save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveNotificationSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSettingsDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    NotificationSettings_Test: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationTestDto"];
                 };
             };
         };

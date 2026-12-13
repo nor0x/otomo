@@ -79,7 +79,8 @@ public sealed class WebFetchTool : IAgentTool, IDisposable
         ToolRisk.External,
         ToolReplay.Safe,
         ToolNeeds.None,
-        ApprovalKey: args => args.TryGetProperty("url", out var url) ? url.GetString() : null);
+        // Approval patterns match the host (spec 15 §6.2), e.g. web_fetch(*.wikipedia.org).
+        ApprovalKey: args => args.TryGetProperty("url", out var url) && Uri.TryCreate(url.GetString(), UriKind.Absolute, out var uri) ? uri.IdnHost : null);
 
     public async ValueTask<ToolResult> ExecuteAsync(ToolInvocation invocation, CancellationToken ct)
     {

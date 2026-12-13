@@ -15,7 +15,7 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261211095511_DurableHarness";
+    public override string LastMigrationId => "20261213175656_NotificationDispatch";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -721,6 +721,10 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("CreatedByUserId")
                     .HasColumnType("TEXT")
                     .HasColumnName("created_by_user_id");
+
+                b.Property<Guid?>("DurableTaskId")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("durable_task_id");
 
                 b.Property<long?>("ExpiresAt")
                     .HasColumnType("INTEGER")
@@ -1483,6 +1487,10 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("CreatedByUserId")
                     .HasColumnType("TEXT")
                     .HasColumnName("created_by_user_id");
+
+                b.Property<long?>("DispatchedAt")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("dispatched_at");
 
                 b.Property<string>("Kind")
                     .IsRequired()

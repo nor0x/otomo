@@ -11,6 +11,7 @@ using Otomo.Core.Entities;
 using Otomo.Durable;
 using Otomo.Providers;
 using Otomo.Providers.Fake;
+using Otomo.Runtime.Approvals;
 using Otomo.Runtime.Projections;
 using Otomo.TestKit;
 
@@ -46,6 +47,8 @@ internal sealed class RuntimeFixture : IAsyncDisposable
             o.AutoStart = false;
         });
         services.AddOtomoRuntime(options);
+        // Approvals have their own tests (spec 15); the other runtime tests run every call.
+        services.AddSingleton<IApprovalGate, AllowAllApprovalGate>();
         configure?.Invoke(services);
         _services = services.BuildServiceProvider();
         Harness = _services.GetRequiredService<DurableHarness>();
@@ -152,6 +155,28 @@ internal sealed class RuntimeFixture : IAsyncDisposable
                 case ThreadActivity a when Store.Threads.TryGetValue(a.ThreadId, out var thread):
                     thread.LastEntryAt = a.At;
                     break;
+                case InputRequestCreated c:
+                    Store.InputRequests[c.InputRequestId] = new InputRequest
+                    {
+                        Id = c.InputRequestId,
+                        AgentId = c.AgentId,
+                        ThreadId = c.ThreadId,
+                        RunId = c.RunId,
+                        ToolCallId = c.ToolCallId,
+                        Kind = c.Kind,
+                        Status = InputRequestStatus.Pending,
+                        Payload = c.Payload,
+                        CreatedAt = Clock.GetUtcNow(),
+                        ExpiresAt = c.ExpiresAt,
+                        DurableTaskId = c.DurableTaskId,
+                    };
+                    break;
+                case InputRequestResolved r when Store.InputRequests.TryGetValue(r.InputRequestId, out var request) && request.Status == InputRequestStatus.Pending:
+                    request.Status = r.Status;
+                    request.Response = r.Response;
+                    request.AnsweredByUserId = r.AnsweredByUserId;
+                    request.AnsweredAt = r.At;
+                    break;
             }
         }
     }
@@ -188,6 +213,29 @@ internal sealed class FakeRuntimeStore : IRuntimeStore
     public Task<IReadOnlyList<Skill>> GetSkillsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) => Task.FromResult<IReadOnlyList<Skill>>([]);
 
     public Task<OutputType?> GetOutputTypeAsync(Guid id, CancellationToken ct) => Task.FromResult<OutputType?>(null);
+
+    public ConcurrentDictionary<Guid, InputRequest> InputRequests { get; } = new();
+
+    public Task<InputRequest?> GetInputRequestAsync(Guid id, CancellationToken ct) =>
+        Task.FromResult(InputRequests.TryGetValue(id, out var r) ? Copy(r) : null);
+
+    private static InputRequest Copy(InputRequest r) => new()
+    {
+        Id = r.Id,
+        AgentId = r.AgentId,
+        ThreadId = r.ThreadId,
+        RunId = r.RunId,
+        ToolCallId = r.ToolCallId,
+        Kind = r.Kind,
+        Status = r.Status,
+        Payload = r.Payload,
+        Response = r.Response,
+        AnsweredByUserId = r.AnsweredByUserId,
+        CreatedAt = r.CreatedAt,
+        ExpiresAt = r.ExpiresAt,
+        AnsweredAt = r.AnsweredAt,
+        DurableTaskId = r.DurableTaskId,
+    };
 }
 
 /// <summary>Scripted chat clients per model ID, and their catalog entries.</summary>

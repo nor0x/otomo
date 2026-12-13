@@ -420,3 +420,21 @@ export async function importAgent(file: File): Promise<Schemas['ImportAgentResul
 	if (!response.ok) throw await readApiError(response);
 	return (await response.json()) as Schemas['ImportAgentResultDto'];
 }
+
+// Approvals (spec 15 §7): the pattern tester.
+
+export type ApprovalTestResult = Schemas['ApprovalTestResult'];
+export type ApprovalMode = Schemas['ApprovalMode'];
+export type ToolApprovalOverride = Schemas['ToolApprovalOverride'];
+
+export const approvalModes: ApprovalMode[] = ['Ask', 'Auto', 'Never'];
+
+/** How the agent's policy (or the unsaved `config`) decides a call; the auto-approver is never called. */
+export function testApproval(
+	agentId: string,
+	body: { tool: string; arguments?: unknown; config?: AgentConfig }
+): Promise<ApprovalTestResult> {
+	return unwrap(
+		api.POST('/api/agents/{id}/approval-test', { params: { path: { id: agentId } }, body })
+	);
+}

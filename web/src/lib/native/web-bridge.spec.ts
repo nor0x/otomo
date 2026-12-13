@@ -133,4 +133,61 @@ describe('web bridge', () => {
 		await createWebBridge(env).openExternal('https://example.com');
 		expect(open).toHaveBeenCalledWith('https://example.com', '_blank', 'noopener,noreferrer');
 	});
+
+	describe('web push', () => {
+		function pushEnvironment(permission: NotificationPermission, afterRequest = permission) {
+			let current: { endpoint: string; unsubscribe: () => Promise<boolean> } | null = null;
+			const subscribe = vi.fn((options: PushSubscriptionOptionsInit) => {
+				current = {
+					endpoint: 'https://push.test/1',
+					unsubscribe: vi.fn(() => Promise.resolve(true))
+				};
+				return Promise.resolve({
+					...current,
+					options,
+					toJSON: () => ({ endpoint: 'https://push.test/1', keys: { p256dh: 'p', auth: 'a' } })
+				});
+			});
+			const registration = {
+				pushManager: { subscribe, getSubscription: () => Promise.resolve(current) }
+			};
+			const register = vi.fn(() => Promise.resolve(registration));
+			const serviceWorker = {
+				register,
+				ready: Promise.resolve(registration),
+				getRegistration: vi.fn(() => Promise.resolve(registration))
+			} as unknown as ServiceWorkerContainer;
+			const { Mock } = notificationMock(permission, afterRequest);
+			const { env } = environment({
+				navigator: { serviceWorker },
+				Notification: Mock,
+				pushSupported: true
+			});
+			return { bridge: createWebBridge(env), subscribe, register };
+		}
+
+		it('is unsupported without a service worker or PushManager', async () => {
+			expect(await createWebBridge(environment().env).pushState()).toBe('unsupported');
+			expect(await createWebBridge(environment().env).subscribePush('AQAB')).toBeNull();
+		});
+
+		it('asks for permission, registers the worker and subscribes with the VAPID key', async () => {
+			const { bridge, subscribe, register } = pushEnvironment('default', 'granted');
+			expect(await bridge.pushState()).toBe('unsubscribed');
+			const subscription = await bridge.subscribePush('AQAB');
+			expect(subscription?.endpoint).toBe('https://push.test/1');
+			expect(register).toHaveBeenCalledWith('/sw.js');
+			const options = subscribe.mock.calls[0][0];
+			expect(options.userVisibleOnly).toBe(true);
+			expect(Array.from(options.applicationServerKey as Uint8Array)).toEqual([1, 0, 1]);
+			expect(await bridge.pushState()).toBe('subscribed');
+			expect(await bridge.unsubscribePush()).toBe('https://push.test/1');
+		});
+
+		it('does not subscribe when permission is refused', async () => {
+			const { bridge, subscribe } = pushEnvironment('default', 'denied');
+			expect(await bridge.subscribePush('AQAB')).toBeNull();
+			expect(subscribe).not.toHaveBeenCalled();
+		});
+	});
 });

@@ -80,6 +80,11 @@
 
 	onMount(() => {
 		void store?.start();
+		// Presence (spec 15 §6.5): no external notification for the thread on screen; a hidden tab is not viewing it.
+		const present = () =>
+			hub.setPresence(store && document.visibilityState === 'visible' ? store.threadId : null);
+		present();
+		document.addEventListener('visibilitychange', present);
 		const offStatus = hub.on<{ agentId: string; status: Schemas['AgentStatus'] }>(
 			'agent.status',
 			(event) => {
@@ -88,6 +93,8 @@
 		);
 		return () => {
 			offStatus();
+			document.removeEventListener('visibilitychange', present);
+			hub.setPresence(null);
 			store?.dispose();
 		};
 	});

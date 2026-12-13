@@ -23,6 +23,7 @@ using Otomo.Server.Api;
 using Otomo.Server.Auth;
 using Otomo.Server.Endpoints;
 using Otomo.Server.Hosting;
+using Otomo.Server.Notifications;
 using Otomo.Server.Observability;
 using Otomo.Server.Providers;
 using Otomo.Server.Realtime;
@@ -86,6 +87,7 @@ public static class OtomoServer
         services.AddOtomoProviders(builder.Configuration);
         services.AddScoped<IProviderStore, EfProviderStore>();
         services.AddScoped<AgentService>();
+        services.AddScoped<Otomo.Runtime.Inputs.IApprovalRuleStore, ApprovalRuleStore>();
         services.AddScoped<AgentPackageService>();
         services.AddScoped<AgentTemplates>();
 
@@ -194,12 +196,23 @@ public static class OtomoServer
         services.AddSingleton<AgentStatusChanges>();
         services.AddSingleton<AgentStatusBroadcaster>();
         services.AddSingleton<IOutboxListener>(sp => sp.GetRequiredService<AgentStatusBroadcaster>());
+
+        // Notifications (spec 15 §6.5): settings, Web Push, webhook channels, presence and the dispatcher.
+        services.Configure<NotificationOptions>(builder.Configuration.GetSection(NotificationOptions.Section));
+        services.AddHttpClient(NotificationSender.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(15));
+        services.AddSingleton<PresenceTracker>();
+        services.AddSingleton<VapidKeyStore>();
+        services.AddScoped<NotificationSettingsStore>();
+        services.AddScoped<NotificationSender>();
+        services.AddSingleton<NotificationDispatcher>();
+        services.AddSingleton<IOutboxListener>(sp => sp.GetRequiredService<NotificationDispatcher>());
         if (IsGeneratingOpenApiDocument)
         {
             return;
         }
         services.AddHostedService(sp => sp.GetRequiredService<EventBroadcaster>());
         services.AddHostedService(sp => sp.GetRequiredService<AgentStatusBroadcaster>());
+        services.AddHostedService(sp => sp.GetRequiredService<NotificationDispatcher>());
         services.AddHostedService<ParentProcessWatcher>();
         services.AddHostedService<BlobGarbageCollectionService>();
         services.AddHostedService<ModelCatalogRefreshService>();
@@ -248,6 +261,10 @@ public static class OtomoServer
         app.MapAgentEndpoints();
         app.MapThreadEndpoints();
         app.MapRunEndpoints();
+        app.MapInputRequestEndpoints();
+        app.MapApprovalTestEndpoints();
+        app.MapNotificationEndpoints();
+        app.MapNotificationSettingsEndpoints();
         app.MapSandboxTemplateEndpoints();
         app.MapSandboxEndpoints();
         app.MapDiagnosticsEndpoints();

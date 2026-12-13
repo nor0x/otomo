@@ -63,7 +63,7 @@ export interface InputRequestPayload {
 export interface InputResponsePayload {
 	inputRequestId: string;
 	response: unknown;
-	answeredBy: string;
+	answeredBy: 'User' | 'Timeout' | 'Cancelled';
 }
 
 export interface NoticePayload {

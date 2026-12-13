@@ -125,7 +125,7 @@ public sealed class AgentPackageTests
             Model = new ModelSelection { Temperature = 0.2, MaxOutputTokens = 2048, ReasoningEffort = ReasoningEffort.Low },
             Tools = new ToolSettings { EnabledBuiltins = ["ask_user", "web_fetch"], Overrides = new() { ["web_fetch"] = ToolApprovalOverride.NeverAsk } },
             Knowledge = new KnowledgeSettings { AutoRetrieve = true, AutoRetrieveTopK = 7 },
-            Approval = new ApprovalPolicy { Mode = ApprovalMode.Never, Block = ["web_fetch:*.internal"], TimeoutMinutes = 15 },
+            Approval = new ApprovalPolicy { Mode = ApprovalMode.Never, Block = ["web_fetch(*.internal)"], TimeoutMinutes = 15 },
             Context = new ContextSettings { CompactAtPercent = 60, KeepRecentTurns = 3, MaxToolResultChars = 5000 },
             Limits = new RunLimits { MaxSteps = 12, MaxDurationMinutes = 20, MaxCostUsd = 1.25m },
             Delegation = new DelegationSettings { Enabled = true, MaxDepth = 1 },

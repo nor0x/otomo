@@ -323,7 +323,9 @@
 			{:else if section === 'tools'}
 				<SectionTools
 					bind:config={draft.config}
+					agentId={agent.id}
 					sandboxAvailable={visible.includes('sandbox')}
+					approvals={session.meta?.features.approvals === 'available'}
 					errors={allErrors}
 					{warnings}
 				/>

@@ -97,6 +97,9 @@ export interface NativeBridge {
   scanQrCode(): Promise<string | null>;                 // mobile only; null if unsupported
   notify(n: { title: string; body: string; route?: string }): Promise<void>;
   setBadgeCount(count: number): Promise<void>;
+  pushState(): Promise<'unsupported' | 'denied' | 'subscribed' | 'unsubscribed'>; // Web Push (spec 15 HL-09)
+  subscribePush(vapidPublicKey: string): Promise<PushSubscriptionJSON | null>;     // null if unsupported or refused
+  unsubscribePush(): Promise<string | null>;                                       // the removed endpoint
   pickAndUploadFiles(opts: { multiple: boolean; accept?: string[] }): Promise<FileDto[]>; // native uploads directly
   share(data: { title?: string; text?: string; url?: string; fileId?: string }): Promise<void>;
   openExternal(url: string): Promise<void>;
@@ -104,7 +107,7 @@ export interface NativeBridge {
 }
 ```
 
-`web-bridge.ts` implements it with browser APIs (same-origin connection, `Notification` API, `<input type=file>` + upload, Web Share where available). `maui-bridge.ts` calls the native side (spec 21). The bridge is chosen at startup by `window.__OTOMO_NATIVE__`.
+`web-bridge.ts` implements it with browser APIs (same-origin connection, `Notification` API, `<input type=file>` + upload, Web Share where available). `maui-bridge.ts` calls the native side (spec 21). The bridge is chosen at startup by `window.__OTOMO_NATIVE__`. Web Push uses the push-only service worker `static/sw.js` (registered by `subscribePush`; UI-14 adds the manifest); the MAUI bridge reports `unsupported` until native push exists (spec 15 §11).
 
 ## 6. Behavior
 

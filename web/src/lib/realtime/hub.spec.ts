@@ -64,6 +64,19 @@ describe('RealtimeHub', () => {
 		expect(hub.status).toBe('offline');
 	});
 
+	it('sends presence when connected and again after a reconnect', async () => {
+		hub.setPresence('t1');
+		expect(fake.invocations).toEqual([]);
+		await hub.start();
+		expect(fake.invocations.filter((i) => i.method === 'SetPresence')).toHaveLength(1);
+		fake.dropAndRecover();
+		await vi.advanceTimersByTimeAsync(0);
+		const presence = fake.invocations.filter((i) => i.method === 'SetPresence');
+		expect(presence.map((i) => i.topics)).toEqual(['t1', 't1']);
+		hub.setPresence(null);
+		expect(fake.invocations.at(-1)).toEqual({ method: 'SetPresence', topics: null });
+	});
+
 	it('retries a failed start with backoff and reports reconnecting', async () => {
 		fake.startResults = ['fail', 'fail', 'ok'];
 		await hub.start();

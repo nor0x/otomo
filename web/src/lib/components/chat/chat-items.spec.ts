@@ -174,7 +174,7 @@ describe('buildItems', () => {
 			'artifact',
 			'delegation'
 		]);
-		expect(items[4].kind === 'input' && items[4].answered).toBe(true);
+		expect(items[4].kind === 'input' && items[4].response?.answeredBy).toBe('User');
 	});
 });
 

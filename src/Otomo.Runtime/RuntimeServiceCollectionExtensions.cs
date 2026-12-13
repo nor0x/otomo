@@ -4,6 +4,7 @@ using Otomo.Core.Abstractions;
 using Otomo.Durable;
 using Otomo.Runtime.Approvals;
 using Otomo.Runtime.Context;
+using Otomo.Runtime.Inputs;
 using Otomo.Runtime.Tasks;
 using Otomo.Runtime.Threads;
 using Otomo.Runtime.Tools;
@@ -27,11 +28,15 @@ public static class RuntimeServiceCollectionExtensions
         }
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<IRuntimeEnvironment, NoSandboxEnvironment>();
-        services.TryAddSingleton<IApprovalGate, AllowAllApprovalGate>();
+        services.TryAddScoped<IAutoApprover, ModelAutoApprover>();
+        services.TryAddScoped<IApprovalGate, PolicyApprovalGate>();
+        services.TryAddSingleton<InputWaiters>();
+        services.TryAddScoped<IInputRequestService, InputRequestService>();
         services.TryAddSingleton<IHostResolver, DnsHostResolver>();
 
         services.TryAddSingleton<UpdatePlanTool>();
         services.TryAddSingleton<WaitTool>();
+        services.TryAddSingleton<AskUserTool>();
         services.TryAddSingleton<WebFetchTool>();
         services.AddSingleton<IToolProvider, BuiltinToolProvider>();
         services.TryAddScoped<IToolRegistry, ToolRegistry>();

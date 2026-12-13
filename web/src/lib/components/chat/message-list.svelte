@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { tick, type Snippet } from 'svelte';
 	import { ArrowDown, LoaderCircle } from '@lucide/svelte';
+	import type { ApprovalPayload, QuestionPayload } from '#lib/api/inputs.ts';
+	import type { InputRequestPayload } from '#lib/api/threads.ts';
+	import InputRequestCard from '#lib/components/inputs/input-request-card.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import { t } from '#lib/i18n/t.ts';
 	import type { ChatItem } from './chat-items.ts';
@@ -94,7 +97,12 @@
 				{:else if item.kind === 'tool-group'}
 					<ToolGroup calls={item.calls} />
 				{:else if item.kind === 'input'}
-					<EntryNote kind="input" entry={item.entry} answered={item.answered} />
+					{@const request = item.entry.payload as InputRequestPayload}
+					<InputRequestCard
+						id={request.inputRequestId}
+						payload={request.request as QuestionPayload | ApprovalPayload}
+						resolution={item.response}
+					/>
 				{:else}
 					<EntryNote kind={item.kind} entry={item.entry} />
 				{/if}
