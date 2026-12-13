@@ -64,3 +64,18 @@ public sealed record NotificationRequested(Guid NotificationId, NotificationKind
 
 /// <summary>A generated title; applied only while the thread has no title (the user's own title wins).</summary>
 public sealed record ThreadTitleGenerated(Guid ThreadId, string Title);
+
+/// <summary>A new pending input request (spec 15): one more pending input for the agent; an approval also marks its tool call.</summary>
+public sealed record InputRequestCreated(
+    Guid InputRequestId,
+    Guid AgentId,
+    Guid ThreadId,
+    Guid RunId,
+    Guid? ToolCallId,
+    InputRequestKind Kind,
+    JsonElement Payload,
+    DateTimeOffset? ExpiresAt,
+    Guid? DurableTaskId);
+
+/// <summary>A pending request was answered, expired or cancelled; applied only while it is still pending.</summary>
+public sealed record InputRequestResolved(Guid InputRequestId, InputRequestStatus Status, JsonElement? Response, Guid? AnsweredByUserId, DateTimeOffset At);

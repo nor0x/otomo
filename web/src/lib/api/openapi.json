@@ -181,6 +181,87 @@
         }
       }
     },
+    "/api/agents/{id}/approval-test": {
+      "post": {
+        "tags": [
+          "Agents"
+        ],
+        "operationId": "Agents_ApprovalTest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalTestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalTestResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/push/vapid-public-key": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "operationId": "Push_VapidPublicKey",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VapidPublicKeyDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sandbox/engine": {
       "get": {
         "tags": [
@@ -2644,6 +2725,546 @@
         }
       }
     },
+    "/api/input-requests": {
+      "get": {
+        "tags": [
+          "InputRequests"
+        ],
+        "operationId": "InputRequests_List",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/InputRequestStatus"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/InputRequestKind"
+            }
+          },
+          {
+            "name": "agentId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "threadId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPageOfInputRequestDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/input-requests/count": {
+      "get": {
+        "tags": [
+          "InputRequests"
+        ],
+        "operationId": "InputRequests_Count",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InputRequestCountDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/input-requests/{id}": {
+      "get": {
+        "tags": [
+          "InputRequests"
+        ],
+        "operationId": "InputRequests_Get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InputRequestDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/input-requests/{id}/answer": {
+      "post": {
+        "tags": [
+          "InputRequests"
+        ],
+        "operationId": "InputRequests_Answer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerInputRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InputRequestDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/input-requests/{id}/cancel": {
+      "post": {
+        "tags": [
+          "InputRequests"
+        ],
+        "operationId": "InputRequests_Cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InputRequestDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notifications": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "operationId": "Notifications_List",
+        "parameters": [
+          {
+            "name": "unread",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notifications/{id}/read": {
+      "post": {
+        "tags": [
+          "Notifications"
+        ],
+        "operationId": "Notifications_Read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notifications/read-all": {
+      "post": {
+        "tags": [
+          "Notifications"
+        ],
+        "operationId": "Notifications_ReadAll",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/push-subscriptions": {
+      "post": {
+        "tags": [
+          "Notifications"
+        ],
+        "operationId": "Push_Subscribe",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePushSubscription"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushSubscriptionDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/push-subscriptions/{id}": {
+      "delete": {
+        "tags": [
+          "Notifications"
+        ],
+        "operationId": "Push_Unsubscribe",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notification-settings": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "operationId": "NotificationSettings_Get",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettingsDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Notifications"
+        ],
+        "operationId": "NotificationSettings_Save",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveNotificationSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettingsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notification-settings/test": {
+      "post": {
+        "tags": [
+          "Notifications"
+        ],
+        "operationId": "NotificationSettings_Test",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationTestDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sandbox-templates": {
       "get": {
         "tags": [
@@ -4409,6 +5030,18 @@
           }
         }
       },
+      "AnswerInputRequest": {
+        "required": [
+          "response"
+        ],
+        "type": "object",
+        "properties": {
+          "response": {
+            "$ref": "#/components/schemas/JsonElement"
+          }
+        },
+        "description": "`response` is a `QuestionResponse` or `ApprovalResponse` (spec 15 §4)."
+      },
       "ApprovalMode": {
         "enum": [
           "Ask",
@@ -4452,6 +5085,67 @@
           }
         },
         "description": "Spec 15 §4."
+      },
+      "ApprovalTestRequest": {
+        "required": [
+          "tool"
+        ],
+        "type": "object",
+        "properties": {
+          "tool": {
+            "type": "string"
+          },
+          "arguments": { },
+          "config": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AgentConfig"
+              }
+            ]
+          }
+        },
+        "description": "A call to test against an agent's approval policy (spec 15 HL-10). `Config` is the editor's unsaved config; null\ntests the current version. `Arguments` are the tool's JSON arguments (they give the approval key, e.g. the shell\ncommand)."
+      },
+      "ApprovalTestResult": {
+        "required": [
+          "decision",
+          "reason",
+          "rule",
+          "approvalKey",
+          "toolKnown",
+          "risk"
+        ],
+        "type": "object",
+        "properties": {
+          "decision": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "rule": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "approvalKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "toolKnown": {
+            "type": "boolean"
+          },
+          "risk": {
+            "$ref": "#/components/schemas/ToolRisk"
+          }
+        },
+        "description": "The gate's decision: `Allow`, `Deny`, `Ask`, or `Auto` when the call would go to the auto-approver\n(a model call the tester does not make). `Rule` is the matching pattern; `ToolKnown` is false for a tool\nname no provider offers (then its risk is taken as `Write` and it has no approval key)."
       },
       "BrowserMode": {
         "enum": [
@@ -4516,6 +5210,29 @@
             "type": "string"
           }
         }
+      },
+      "ChannelResult": {
+        "required": [
+          "channel",
+          "ok",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "The outcome per channel; string? ChannelResult.Error never contains a URL or token."
       },
       "ContextSettings": {
         "type": "object",
@@ -4591,6 +5308,31 @@
           }
         },
         "description": "A new agent. With `templateKey` the config comes from that built-in template and `config` is ignored."
+      },
+      "CreatePushSubscription": {
+        "required": [
+          "endpoint",
+          "keys"
+        ],
+        "type": "object",
+        "properties": {
+          "endpoint": {
+            "maxLength": 2000,
+            "minLength": 0,
+            "type": "string"
+          },
+          "keys": {
+            "$ref": "#/components/schemas/PushSubscriptionKeys"
+          },
+          "deviceId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        },
+        "description": "A browser's `PushSubscription.toJSON()`."
       },
       "CreateThreadRequest": {
         "type": "object",
@@ -4700,6 +5442,28 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/DurableTaskDto"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "A page of a list (spec 03 §5.2): `{ items, nextCursor }`."
+      },
+      "CursorPageOfInputRequestDto": {
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InputRequestDto"
             }
           },
           "nextCursor": {
@@ -5290,6 +6054,128 @@
           }
         }
       },
+      "InputRequestCountDto": {
+        "required": [
+          "pending"
+        ],
+        "type": "object",
+        "properties": {
+          "pending": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "InputRequestDto": {
+        "required": [
+          "id",
+          "agentId",
+          "agentName",
+          "threadId",
+          "threadTitle",
+          "runId",
+          "toolCallId",
+          "kind",
+          "status",
+          "payload",
+          "response",
+          "answeredByUserId",
+          "createdAt",
+          "expiresAt",
+          "answeredAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "agentName": {
+            "type": "string"
+          },
+          "threadId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "threadTitle": {
+            "type": "string"
+          },
+          "runId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "toolCallId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/InputRequestKind"
+          },
+          "status": {
+            "$ref": "#/components/schemas/InputRequestStatus"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/JsonElement"
+          },
+          "response": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          },
+          "answeredByUserId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "answeredAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        },
+        "description": "A question or approval (spec 15 §4); `payload` is a `QuestionPayload` or `ApprovalPayload`."
+      },
+      "InputRequestKind": {
+        "enum": [
+          "Question",
+          "Approval"
+        ]
+      },
+      "InputRequestStatus": {
+        "enum": [
+          "Pending",
+          "Answered",
+          "Expired",
+          "Cancelled"
+        ]
+      },
       "JsonElement": { },
       "KnowledgeSettings": {
         "type": "object",
@@ -5714,6 +6600,229 @@
           }
         }
       },
+      "NotificationChannelDto": {
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "enabled",
+          "urlHint",
+          "hasUrl",
+          "hasToken",
+          "chatId"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/NotificationChannelKind"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "urlHint": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hasUrl": {
+            "type": "boolean"
+          },
+          "hasToken": {
+            "type": "boolean"
+          },
+          "chatId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "A channel as the API shows it: no URL and no token, only hints (secrets are write-only)."
+      },
+      "NotificationChannelInput": {
+        "required": [
+          "id",
+          "name",
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/NotificationChannelKind"
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "token": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "clearToken": {
+            "type": "boolean",
+            "default": false
+          },
+          "chatId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "A channel to save. `Id` null adds one. `Url` and `Token`: null keeps the stored value, a value replaces\nit; `ClearToken` removes the token."
+      },
+      "NotificationChannelKind": {
+        "enum": [
+          "Ntfy",
+          "Gotify",
+          "Telegram",
+          "Webhook"
+        ],
+        "description": "A webhook channel kind (spec 15 §6.5)."
+      },
+      "NotificationDto": {
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "body",
+          "route",
+          "createdAt",
+          "readAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/NotificationKind"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "route": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "readAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "NotificationKind": {
+        "enum": [
+          "InputRequested",
+          "RunFailed",
+          "RunCompleted",
+          "JobFailed",
+          "SandboxFailed",
+          "System"
+        ]
+      },
+      "NotificationPageDto": {
+        "required": [
+          "items",
+          "nextCursor",
+          "unreadCount"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationDto"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unreadCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "description": "A page of the user's notifications and how many are unread (for the bell's badge)."
+      },
+      "NotificationSettingsDto": {
+        "required": [
+          "events",
+          "webPush",
+          "channels"
+        ],
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          },
+          "webPush": {
+            "type": "boolean"
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationChannelDto"
+            }
+          }
+        }
+      },
+      "NotificationTestDto": {
+        "required": [
+          "results"
+        ],
+        "type": "object",
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelResult"
+            }
+          }
+        }
+      },
       "PairingDto": {
         "required": [
           "code",
@@ -5998,6 +7107,46 @@
           "modelsFound": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "PushSubscriptionDto": {
+        "required": [
+          "id",
+          "endpoint",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "endpoint": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PushSubscriptionKeys": {
+        "required": [
+          "p256dh",
+          "auth"
+        ],
+        "type": "object",
+        "properties": {
+          "p256dh": {
+            "maxLength": 200,
+            "minLength": 0,
+            "type": "string"
+          },
+          "auth": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
           }
         }
       },
@@ -6846,6 +7995,37 @@
           }
         }
       },
+      "SaveNotificationSettings": {
+        "required": [
+          "events",
+          "webPush",
+          "channels"
+        ],
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          },
+          "webPush": {
+            "type": "boolean"
+          },
+          "channels": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/NotificationChannelInput"
+            }
+          }
+        }
+      },
       "SetAgentEnabledRequest": {
         "required": [
           "enabled"
@@ -7353,6 +8533,15 @@
           "Cancelled"
         ]
       },
+      "ToolRisk": {
+        "enum": [
+          "ReadOnly",
+          "Write",
+          "External",
+          "Destructive"
+        ],
+        "description": "How dangerous a tool is; the approval gate decides with it (spec 15 §6.1)."
+      },
       "ToolSettings": {
         "type": "object",
         "properties": {
@@ -7433,6 +8622,17 @@
           }
         }
       },
+      "VapidPublicKeyDto": {
+        "required": [
+          "publicKey"
+        ],
+        "type": "object",
+        "properties": {
+          "publicKey": {
+            "type": "string"
+          }
+        }
+      },
       "WorkspaceControlSettings": {
         "type": "object",
         "properties": {
@@ -7461,10 +8661,16 @@
       "name": "Files"
     },
     {
+      "name": "InputRequests"
+    },
+    {
       "name": "Meta"
     },
     {
       "name": "Models"
+    },
+    {
+      "name": "Notifications"
     },
     {
       "name": "Providers"

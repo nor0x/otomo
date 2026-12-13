@@ -84,8 +84,12 @@ public sealed class CommitBuilder
         return id;
     }
 
-    /// <summary>Delivers a signal with the commit. A missing or finished task, or a duplicate key, is skipped.</summary>
-    public void Signal<T>(Guid taskId, SignalDefinition<T> signal, string key, T value)
+    /// <summary>
+    /// Delivers a signal with the commit. A missing or finished task, or a duplicate key, is skipped; with
+    /// <paramref name="strict"/> it fails the whole commit instead (<see cref="CommitFailure.TaskNotFound"/>,
+    /// <see cref="CommitFailure.TaskClosed"/>, <see cref="CommitFailure.DuplicateSignal"/>).
+    /// </summary>
+    public void Signal<T>(Guid taskId, SignalDefinition<T> signal, string key, T value, bool strict = false)
     {
         ArgumentNullException.ThrowIfNull(signal);
         ArgumentException.ThrowIfNullOrEmpty(key);
@@ -93,7 +97,7 @@ public sealed class CommitBuilder
         {
             throw new ArgumentException($"The value is not valid for signal '{signal.Name}'.", nameof(value));
         }
-        _ops.Add(new InsertSignalOp(taskId, signal.Name, key, DurableJson.ToNode(value, _json), Strict: false));
+        _ops.Add(new InsertSignalOp(taskId, signal.Name, key, DurableJson.ToNode(value, _json), strict));
     }
 
     /// <summary>Queues a realtime event in the outbox; it is sent only after the commit succeeds (spec 07 §5.7).</summary>

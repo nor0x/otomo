@@ -19,7 +19,7 @@ namespace Otomo.Runtime.Tests;
 /// <summary>RT-12: <c>shell</c>, <c>read_file</c>, <c>write_file</c>, <c>edit_file</c>, <c>list_files</c>, <c>search_files</c> with the fake sandbox.</summary>
 public sealed class SandboxToolTests
 {
-    private sealed class SandboxEnvironment : IRuntimeEnvironment
+    internal sealed class SandboxEnvironment : IRuntimeEnvironment
     {
         public bool SandboxAvailable => true;
     }

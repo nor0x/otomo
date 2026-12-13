@@ -38,6 +38,9 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **Approval policy** | `ApprovalPolicy` | Per-agent rule that decides whether a tool call needs human approval: mode `Ask`, `Auto` or `Never`, plus allow and block lists. |
 | **Input request** | `InputRequest` | A durable request for human input. Kind `Question` (from the `ask_user` tool) or `Approval` (from the approval gate). Answered through a Signal. |
 | **Inbox** | | The UI list of pending input requests across all agents. |
+| **Approval pattern** | `ApprovalPattern` | An allow or block rule: a tool name or glob, optionally with a glob on the approval key, `tool(keyGlob)` (spec 15 §6.2). |
+| **Notification channel** | `StoredChannel` | Where external notifications go besides Web Push: ntfy, Gotify, Telegram or a generic webhook. Its URL and token are secrets (spec 15 §6.5). |
+| **Presence** | `PresenceTracker` | Which thread each realtime connection is viewing (`SetPresence`); notifications about it skip external channels. |
 | **Delegation** | | One agent starting a **child run** on another agent (spec 17). |
 | **Agent status** | `AgentStatus` | Live state of an agent: `Idle`, `Running`, `WaitingForInput`, `Error`, `Disabled`. |
 

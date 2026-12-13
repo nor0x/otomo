@@ -1,0 +1,26 @@
+{
+	"description": "HL-09: a single-choice question answered from the inbox, then an answer.",
+	"turns": [
+		{
+			"text": ["Before I deploy, one question."],
+			"toolCalls": [
+				{
+					"name": "ask_user",
+					"arguments": {
+						"question": "Where should I deploy?",
+						"allowFreeText": false,
+						"options": [
+							{ "id": "staging", "label": "Staging" },
+							{ "id": "prod", "label": "Production", "description": "Real users" }
+						]
+					}
+				}
+			],
+			"usage": { "inputTokens": 100, "outputTokens": 20 }
+		},
+		{
+			"text": ["Deploying to staging."],
+			"usage": { "inputTokens": 150, "outputTokens": 10 }
+		}
+	]
+}

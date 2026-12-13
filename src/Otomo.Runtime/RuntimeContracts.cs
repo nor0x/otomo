@@ -29,6 +29,9 @@ public static class ThreadDocs
     /// <summary>Set once a title task was started for the thread.</summary>
     public const string TitleRequested = "thread.titleRequested";
 
+    /// <summary>Allow patterns remembered with "Approve for this thread" (spec 15 §6.3): <c>ThreadApprovalsDoc</c>.</summary>
+    public const string Approvals = "thread.approvals";
+
     /// <summary>
     /// Doc in the agent's scope that maps the request ID of "create a thread and submit" to the thread it created, so the
     /// request stays idempotent (spec 06 §5.1).

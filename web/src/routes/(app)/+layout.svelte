@@ -3,7 +3,9 @@
 	import { goto } from '$app/navigation';
 	import { api, getConnection } from '#lib/api/client.ts';
 	import AppShell from '#lib/components/shell/app-shell.svelte';
+	import { getBridge } from '#lib/native/index.ts';
 	import { createSignalRConnection, useHub } from '#lib/realtime/hub.svelte.ts';
+	import { inbox } from '#lib/state/inbox.svelte.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -15,7 +17,18 @@
 
 	onMount(() => {
 		void hub.start();
-		return () => void hub.stop();
+		const stopInbox = inbox.start(hub);
+		return () => {
+			stopInbox();
+			void hub.stop();
+		};
+	});
+
+	// The app icon badge shows the pending approvals and questions (spec 19 §5.6).
+	$effect(() => {
+		getBridge()
+			.setBadgeCount(inbox.pending)
+			.catch(() => {});
 	});
 
 	async function signOut() {

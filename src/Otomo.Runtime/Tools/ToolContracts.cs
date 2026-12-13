@@ -49,6 +49,29 @@ public sealed record ToolDescriptor(
     Func<JsonElement, string?>? ApprovalKey = null,
     TimeSpan? Timeout = null)
 {
+    /// <summary>Shell commands are split before allow and block patterns match them (spec 15 §6.2).</summary>
+    public ApprovalKeyKind KeyKind { get; init; } = ApprovalKeyKind.Value;
+
+    /// <summary>The approval default of the tool's source, e.g. <c>McpServer.DefaultApproval</c> (spec 15 §6.1 rule 3).</summary>
+    public ToolApprovalOverride DefaultApproval { get; init; } = ToolApprovalOverride.Inherit;
+
+    /// <summary>The approval key of a call (null when the tool has none or the arguments do not give one).</summary>
+    public string? KeyOf(JsonElement arguments)
+    {
+        if (ApprovalKey is null || arguments.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+        try
+        {
+            return ApprovalKey(arguments);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or KeyNotFoundException or FormatException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Read-only tools that are safe to rerun may run in parallel within a step (spec 06 §6.1).</summary>
     public bool CanRunInParallel => Risk == ToolRisk.ReadOnly && Replay == ToolReplay.Safe;
 }
@@ -67,6 +90,9 @@ public interface IToolHost
 {
     /// <summary>Scoped to the tool task's phase.</summary>
     IServiceProvider Services { get; }
+
+    /// <summary>The tool task: the task a sleeping tool's signals (e.g. <c>input.answer</c>) are sent to.</summary>
+    Guid TaskId { get; }
 
     TimeProvider Time { get; }
 
@@ -111,8 +137,17 @@ public interface ISleepingTool : IAgentTool
     ValueTask<ToolResult> ResumeAsync(ToolInvocation invocation, ToolWake wake, CancellationToken ct);
 }
 
-/// <summary>A sleep request; <c>Data</c> is kept in the tool task's state and handed back to <see cref="ISleepingTool.ResumeAsync"/>.</summary>
-public sealed record ToolSleep(DateTimeOffset? Until, IReadOnlyList<SignalWait> Waits, JsonElement? Data = null);
+/// <summary>
+/// A sleep request; <c>Data</c> is kept in the tool task's state and handed back to <see cref="ISleepingTool.ResumeAsync"/>.
+/// <c>InputRequestId</c> names the input request the tool waits on, which is cancelled when the call is.
+/// </summary>
+public sealed record ToolSleep(DateTimeOffset? Until, IReadOnlyList<SignalWait> Waits, JsonElement? Data = null, Guid? InputRequestId = null)
+{
+    /// <summary>Set by <see cref="Finished"/>: the tool does not sleep after all (e.g. its arguments are unusable).</summary>
+    public ToolResult? Result { get; init; }
+
+    public static ToolSleep Finished(ToolResult result) => new(null, []) { Result = result };
+}
 
 /// <summary>Why a sleeping tool woke: <c>Signals</c> are the signals that woke it, empty when its timer did.</summary>
 public sealed record ToolWake(JsonElement? Data, IReadOnlyList<SignalRecord> Signals);

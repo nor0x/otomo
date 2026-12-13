@@ -27,7 +27,7 @@ Read first, in this order:
 | 12 | [Skills](12-skills.md) | M3 | 02, 05, 06, 09 | `SK` | Not started |
 | 13 | [MCP](13-mcp.md) | M3 | 02, 05, 06, 09, 15 | `MC` | Not started |
 | 14 | [Output types & artifacts](14-outputs-artifacts.md) | M5 | 02, 05, 06, 09, 12 | `OT` | Not started |
-| 15 | [Human in the loop](15-human-in-the-loop.md) | M3 | 02, 03, 05, 06, 07 | `HL` | Not started |
+| 15 | [Human in the loop](15-human-in-the-loop.md) | M3 | 02, 03, 05, 06, 07 | `HL` | Done |
 | 16 | [Jobs & automations](16-jobs-automations.md) | M7 | 02, 05, 06, 07, 15 | `JB` | Not started |
 | 17 | [Orchestration & workspace status](17-orchestration.md) | M7 | 05, 06, 07, 09, 13, 15 | `OR` | Not started |
 | 18 | [Observability & logs](18-observability.md) | M1 (basic), M7 | 02, 03, 04, 06, 07 | `OB` | In progress (M1 tasks `OB-01`–`OB-03` done) |

@@ -13,6 +13,7 @@ using Otomo.Durable;
 using Otomo.Providers;
 using Otomo.Providers.Pipeline;
 using Otomo.Runtime.Context;
+using Otomo.Runtime.Notifications;
 using Otomo.Runtime.Projections;
 
 namespace Otomo.Runtime.Tasks;
@@ -603,15 +604,14 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
             var agent = await store.GetAgentAsync(s.AgentId, ct);
             var name = agent?.Name ?? "The agent";
             var failed = outcome.Status == RunStatus.Failed;
-            var notification = new NotificationRequested(
-                Guid.CreateVersion7(now),
+            NotificationCommits.Request(
+                tx,
                 failed ? NotificationKind.RunFailed : NotificationKind.RunCompleted,
                 failed ? $"{name} failed" : $"{name} finished",
                 failed ? outcome.ErrorMessage ?? "The run failed." : thread?.Title ?? "",
-                $"/agents/{s.AgentId}/threads/{s.ThreadId}");
-            tx.Project(notification);
-            tx.Emit(RuntimeTopics.Workspace, RuntimeEvents.NotificationCreated, new NotificationEventData(
-                notification.NotificationId, notification.Kind, notification.Title, notification.Body, notification.Route, now, null));
+                s.AgentId,
+                s.ThreadId,
+                now);
         }
         s.Finalized = true;
         RuntimeTelemetry.EndRun(s.RunId, outcome.Status, outcome.ErrorCode, s.StartedAt is { } at ? now - at : null,

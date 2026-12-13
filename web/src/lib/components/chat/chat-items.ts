@@ -1,5 +1,6 @@
 import type {
 	AssistantMessagePayload,
+	InputResponsePayload,
 	ThreadEntry,
 	ToolCallStatus,
 	ToolResultPayload
@@ -30,7 +31,7 @@ export type ChatItem =
 	| { kind: 'notice'; key: string; entry: ThreadEntry }
 	| { kind: 'error'; key: string; entry: ThreadEntry }
 	| { kind: 'compaction'; key: string; entry: ThreadEntry }
-	| { kind: 'input'; key: string; entry: ThreadEntry; answered: boolean }
+	| { kind: 'input'; key: string; entry: ThreadEntry; response: InputResponsePayload | null }
 	| { kind: 'artifact'; key: string; entry: ThreadEntry }
 	| { kind: 'delegation'; key: string; entry: ThreadEntry };
 
@@ -49,11 +50,13 @@ export function buildItems(
 	toolCalls: Readonly<Record<string, ToolCallInfo>>
 ): ChatItem[] {
 	const results = new Map<string, ThreadEntry>();
-	const answered = new Set<string>();
+	const responses = new Map<string, InputResponsePayload>();
 	for (const e of entries) {
 		if (e.type === 'tool.result') results.set((e.payload as ToolResultPayload).toolCallId, e);
-		if (e.type === 'input.response')
-			answered.add((e.payload as { inputRequestId: string }).inputRequestId);
+		if (e.type === 'input.response') {
+			const response = e.payload as InputResponsePayload;
+			responses.set(response.inputRequestId, response);
+		}
 	}
 	const items: ChatItem[] = [];
 	for (const entry of entries) {
@@ -105,7 +108,8 @@ export function buildItems(
 					kind: 'input',
 					key,
 					entry,
-					answered: answered.has((entry.payload as { inputRequestId: string }).inputRequestId)
+					response:
+						responses.get((entry.payload as { inputRequestId: string }).inputRequestId) ?? null
 				});
 				break;
 			case 'artifact.published':

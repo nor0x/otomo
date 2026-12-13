@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Otomo.Core;
+using Otomo.Core.Agents;
 using Otomo.Sandbox;
 using Otomo.Sandbox.Contracts;
 
@@ -88,7 +89,8 @@ public sealed class ShellTool : SandboxTool
         ToolReplay.Interrupted,
         args => Str(args, "command"),
         // Longer than the longest command timeout, so sandboxd's timeout answers first.
-        TimeSpan.FromSeconds(SandboxdApi.MaxExecTimeoutSeconds + 120));
+        TimeSpan.FromSeconds(SandboxdApi.MaxExecTimeoutSeconds + 120)) with
+    { KeyKind = ApprovalKeyKind.ShellCommand };
 
     protected override async Task<ToolResult> RunAsync(ISandboxSession session, ToolInvocation invocation, JsonElement args, CancellationToken ct)
     {

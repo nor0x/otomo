@@ -37,6 +37,9 @@ internal sealed class EfRuntimeStore(OtomoDbContext db) : IRuntimeStore
 
     public Task<OutputType?> GetOutputTypeAsync(Guid id, CancellationToken ct) =>
         db.OutputTypes.AsNoTracking().FirstOrDefaultAsync(o => o.Id == id, ct);
+
+    public Task<InputRequest?> GetInputRequestAsync(Guid id, CancellationToken ct) =>
+        db.InputRequests.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct);
 }
 
 /// <summary>Sandbox availability from the server's features (spec 09 switches it on).</summary>

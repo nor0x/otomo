@@ -12,10 +12,11 @@ internal sealed class TestTool(
     ToolReplay replay = ToolReplay.Safe,
     ToolNeeds needs = ToolNeeds.None,
     string? schema = null,
-    ToolSource source = ToolSource.Workspace) : IAgentTool
+    ToolSource source = ToolSource.Workspace,
+    Func<JsonElement, string?>? approvalKey = null) : IAgentTool
 {
     public ToolDescriptor Descriptor { get; } = new(name, $"Test tool {name}.",
-        JsonElement.Parse(schema ?? """{ "type": "object" }"""), source, risk, replay, needs);
+        JsonElement.Parse(schema ?? """{ "type": "object" }"""), source, risk, replay, needs, approvalKey);
 
     public ValueTask<ToolResult> ExecuteAsync(ToolInvocation invocation, CancellationToken ct) => execute(invocation, ct);
 

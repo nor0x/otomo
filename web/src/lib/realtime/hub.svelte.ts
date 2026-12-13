@@ -54,6 +54,7 @@ export class RealtimeHub {
 	readonly #resynced = new Set<() => void>();
 	/* eslint-enable svelte/prefer-svelte-reactivity */
 	#connection: HubConnectionLike | undefined;
+	#presence: string | null = null;
 	#stopped = true;
 	#attempt = 0;
 	#retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -113,6 +114,15 @@ export class RealtimeHub {
 		};
 	}
 
+	/**
+	 * Tells the server which thread this client shows (spec 15 §5.2), so it skips external notifications for it.
+	 * Sent again after reconnects.
+	 */
+	setPresence(threadId: string | null): void {
+		this.#presence = threadId;
+		if (this.status === 'connected') void this.#sendPresence();
+	}
+
 	/** Calls `handler` for events of `type` (`*` for all). Returns an unsubscribe function. */
 	on<T = unknown>(type: string, handler: (event: HubEvent<T>) => void): () => void {
 		let set = this.#handlers.get(type);
@@ -163,6 +173,15 @@ export class RealtimeHub {
 	async #resubscribe(): Promise<void> {
 		const topics = this.topics;
 		if (topics.length) await this.#invoke('Subscribe', topics);
+		if (this.#presence) await this.#sendPresence();
+	}
+
+	async #sendPresence(): Promise<void> {
+		try {
+			await this.#connection?.invoke('SetPresence', this.#presence);
+		} catch {
+			// Sent again after the next reconnect.
+		}
 	}
 
 	#emitResynced(): void {

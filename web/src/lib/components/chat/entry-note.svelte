@@ -6,7 +6,6 @@
 		ChevronRight,
 		FileBox,
 		Info,
-		MessageCircleQuestion,
 		RotateCcw
 	} from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
@@ -22,17 +21,15 @@
 	import { t } from '#lib/i18n/t.ts';
 	import { cn, newRequestId } from '#lib/utils.ts';
 
-	// Entries that are not messages or tool calls: notices, errors, compaction summaries, and cards
-	// whose features come with later specs (questions/approvals 15, artifacts 14, delegation 17).
+	// Entries that are not messages, tool calls or input requests: notices, errors, compaction summaries, and cards
+	// whose features come with later specs (artifacts 14, delegation 17).
 
 	let {
 		kind,
-		entry,
-		answered = false
+		entry
 	}: {
-		kind: 'notice' | 'error' | 'compaction' | 'input' | 'artifact' | 'delegation';
+		kind: 'notice' | 'error' | 'compaction' | 'artifact' | 'delegation';
 		entry: ThreadEntry;
-		answered?: boolean;
 	} = $props();
 
 	let summaryOpen = $state(false);
@@ -103,13 +100,11 @@
 		{/if}
 	</div>
 {:else}
-	{@const Icon = kind === 'input' ? MessageCircleQuestion : kind === 'artifact' ? FileBox : Bot}
+	{@const Icon = kind === 'artifact' ? FileBox : Bot}
 	{@const title =
 		kind === 'artifact'
 			? ((entry.payload as { title?: string }).title ?? t('chat.placeholder.artifact'))
-			: kind === 'input'
-				? t('chat.placeholder.input')
-				: t('chat.placeholder.delegation')}
+			: t('chat.placeholder.delegation')}
 	<div
 		class="flex items-center gap-3 rounded-lg border border-dashed p-3 text-sm"
 		data-testid="placeholder-card"
@@ -119,11 +114,7 @@
 		<div class="min-w-0 flex-1">
 			<p class="truncate font-medium">{title}</p>
 			<p class="text-xs text-muted-foreground">
-				{kind === 'input' && answered
-					? t('chat.placeholder.answered')
-					: t('chat.placeholder.later', {
-							milestone: kind === 'input' ? 'M3' : kind === 'artifact' ? 'M5' : 'M7'
-						})}
+				{t('chat.placeholder.later', { milestone: kind === 'artifact' ? 'M5' : 'M7' })}
 			</p>
 		</div>
 	</div>

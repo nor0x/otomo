@@ -24,6 +24,8 @@ public interface IRuntimeStore
     Task<IReadOnlyList<Skill>> GetSkillsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct);
 
     Task<OutputType?> GetOutputTypeAsync(Guid id, CancellationToken ct);
+
+    Task<InputRequest?> GetInputRequestAsync(Guid id, CancellationToken ct);
 }
 
 /// <summary>What the host offers agents (spec 06 §5.3: tools are filtered by environment).</summary>

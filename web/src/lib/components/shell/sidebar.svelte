@@ -6,6 +6,7 @@
 	import { session } from '#lib/state/session.svelte.ts';
 	import { shell } from '#lib/state/shell.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
+	import NotificationBell from '#lib/components/inputs/notification-bell.svelte';
 	import NavList from './nav-list.svelte';
 
 	let {
@@ -19,7 +20,8 @@
 
 <div class="flex h-full flex-col gap-3 p-3">
 	<div class="flex items-center gap-2 px-2 pt-1">
-		<span class="text-lg font-semibold tracking-tight">{t('app.name')}</span>
+		<span class="flex-1 text-lg font-semibold tracking-tight">{t('app.name')}</span>
+		<NotificationBell />
 	</div>
 
 	<button

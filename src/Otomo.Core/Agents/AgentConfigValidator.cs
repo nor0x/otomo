@@ -224,8 +224,21 @@ public static partial class AgentConfigValidator
         {
             Error("approval.timeoutMinutes", "invalid_value", "The approval timeout cannot be negative.");
         }
+        CheckPatterns("approval.allow", config.Approval.Allow);
+        CheckPatterns("approval.block", config.Approval.Block);
 
         return new AgentValidationResult(errors, warnings, requirements);
+
+        void CheckPatterns(string field, string[] patterns)
+        {
+            for (var i = 0; i < patterns.Length; i++)
+            {
+                if (ApprovalPattern.Parse(patterns[i], out var problem) is null)
+                {
+                    Error($"{field}[{i}]", "invalid_pattern", problem!);
+                }
+            }
+        }
 
         void CheckModel(string field, ModelRef? model, bool primary)
         {

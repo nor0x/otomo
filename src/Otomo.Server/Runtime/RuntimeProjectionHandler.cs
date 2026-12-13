@@ -178,6 +178,48 @@ internal sealed class RuntimeProjectionHandler(TimeProvider time, AgentStatusCha
                 }
                 break;
 
+            case InputRequestCreated c:
+                db.InputRequests.Add(new InputRequest
+                {
+                    Id = c.InputRequestId,
+                    AgentId = c.AgentId,
+                    ThreadId = c.ThreadId,
+                    RunId = c.RunId,
+                    ToolCallId = c.ToolCallId,
+                    Kind = c.Kind,
+                    Status = InputRequestStatus.Pending,
+                    Payload = c.Payload,
+                    ExpiresAt = c.ExpiresAt,
+                    DurableTaskId = c.DurableTaskId,
+                });
+                if (c.ToolCallId is { } toolCallId && c.Kind == InputRequestKind.Approval && await db.ToolCalls.FindAsync([toolCallId], ct) is { } approvalCall)
+                {
+                    approvalCall.ApprovalRequestId = c.InputRequestId;
+                }
+                if (await db.Runs.FindAsync([c.RunId], ct) is { Status: RunStatus.Running } askingRun)
+                {
+                    askingRun.Status = RunStatus.WaitingForInput;
+                }
+                var askingState = await StateAsync(db, c.AgentId, ct);
+                askingState.PendingInputCount++;
+                await RecomputeAsync(db, askingState, ct);
+                break;
+
+            case InputRequestResolved c when await db.InputRequests.FindAsync([c.InputRequestId], ct) is { Status: InputRequestStatus.Pending } request:
+                request.Status = c.Status;
+                request.Response = c.Response;
+                request.AnsweredByUserId = c.AnsweredByUserId;
+                request.AnsweredAt = c.At;
+                if (await db.Runs.FindAsync([request.RunId], ct) is { Status: RunStatus.WaitingForInput } waitingRun
+                    && !await db.InputRequests.AnyAsync(r => r.RunId == request.RunId && r.Id != request.Id && r.Status == InputRequestStatus.Pending, ct))
+                {
+                    waitingRun.Status = RunStatus.Running;
+                }
+                var answeredState = await StateAsync(db, request.AgentId, ct);
+                answeredState.PendingInputCount = Math.Max(0, answeredState.PendingInputCount - 1);
+                await RecomputeAsync(db, answeredState, ct);
+                break;
+
             case NotificationRequested c:
                 var owners = await db.WorkspaceMembers.AsNoTracking()
                     .Where(m => m.WorkspaceId == db.CurrentWorkspaceId).Select(m => m.UserId).ToListAsync(ct);

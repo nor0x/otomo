@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { inbox } from '#lib/state/inbox.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
 	import { cn } from '#lib/utils.ts';
 	import { isActive, navItems } from './nav.ts';
@@ -21,7 +22,16 @@
 				)}
 			>
 				<item.icon class="size-4 shrink-0" />
-				{t(item.label)}
+				<span class="flex-1">{t(item.label)}</span>
+				{#if item.href === '/inbox' && inbox.pending > 0}
+					<span
+						class="rounded-full bg-primary px-1.5 text-xs leading-5 font-medium text-primary-foreground"
+						data-testid="inbox-badge"
+						aria-label={t('inbox.badge', { count: inbox.pending })}
+					>
+						{inbox.pending}
+					</span>
+				{/if}
 			</a>
 		</li>
 	{/each}

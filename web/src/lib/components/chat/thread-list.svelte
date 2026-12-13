@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ago } from '#lib/time.ts';
 	import { onDestroy } from 'svelte';
 	import { Archive, LoaderCircle, Pin, Plus, Search } from '@lucide/svelte';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
@@ -55,26 +56,6 @@
 
 	function titleOf(thread: Thread): string {
 		return thread.title || t('chat.newThread');
-	}
-
-	const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto', style: 'short' });
-	function ago(iso: string): string {
-		const seconds = (Date.parse(iso) - Date.now()) / 1000;
-		const steps: [Intl.RelativeTimeFormatUnit, number][] = [
-			['second', 60],
-			['minute', 60],
-			['hour', 24],
-			['day', 7],
-			['week', 4.35],
-			['month', 12],
-			['year', Infinity]
-		];
-		let value = seconds;
-		for (const [unit, size] of steps) {
-			if (Math.abs(value) < size) return relative.format(Math.round(value), unit);
-			value /= size;
-		}
-		return '';
 	}
 </script>
 

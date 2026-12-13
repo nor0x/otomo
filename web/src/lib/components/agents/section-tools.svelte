@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Lock } from '@lucide/svelte';
+	import ApprovalSettings from './approval-settings.svelte';
 	import IssueList from './issue-list.svelte';
 	import {
 		builtinTools,
@@ -13,11 +14,16 @@
 
 	let {
 		config = $bindable(),
+		agentId,
 		sandboxAvailable,
+		approvals,
 		errors = [],
 		warnings = []
 	}: {
 		config: AgentConfig;
+		agentId: string;
+		/** The approval part shows when the server has approvals (spec 05 §9). */
+		approvals: boolean;
 		/** False when the sandbox section is hidden; sandbox tools can then only be switched off. */
 		sandboxAvailable: boolean;
 		errors?: ConfigIssue[];
@@ -80,4 +86,7 @@
 		)}
 	/>
 	<IssueList issues={issuesFor(warnings, 'tools')} warning />
+	{#if approvals}
+		<ApprovalSettings bind:config {agentId} {errors} />
+	{/if}
 </div>

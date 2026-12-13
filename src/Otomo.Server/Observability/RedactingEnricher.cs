@@ -4,13 +4,14 @@ using Serilog.Events;
 namespace Otomo.Server.Observability;
 
 /// <summary>
-/// Drops properties named like <c>*token*</c>, <c>*secret*</c>, <c>*password*</c> or <c>*apikey*</c> from every log
+/// Drops properties named like <c>*token*</c>, <c>*secret*</c>, <c>*password*</c>, <c>*apikey*</c>, <c>*privatekey*</c>,
+/// <c>*authorization*</c> or <c>*vapid*</c> from every log
 /// event, also inside destructured objects and dictionaries (spec 18 §6). Token counts (<c>InputTokens</c>,
 /// <c>OutputTokenCount</c>, ...) are numbers, not secrets, and stay.
 /// </summary>
 public sealed class RedactingEnricher : ILogEventEnricher
 {
-    private static readonly string[] Markers = ["token", "secret", "password", "apikey", "api_key", "api-key"];
+    private static readonly string[] Markers = ["token", "secret", "password", "apikey", "api_key", "api-key", "privatekey", "private_key", "authorization", "vapid"];
 
     public static bool IsSensitive(string name)
     {

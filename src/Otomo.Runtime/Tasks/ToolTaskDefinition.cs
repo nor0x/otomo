@@ -7,8 +7,10 @@ using Otomo.Core;
 using Otomo.Core.Abstractions;
 using Otomo.Core.Agents;
 using Otomo.Core.Entries;
+using Otomo.Core.Inputs;
 using Otomo.Durable;
 using Otomo.Runtime.Approvals;
+using Otomo.Runtime.Inputs;
 using Otomo.Runtime.Projections;
 using Otomo.Runtime.Tools;
 using Otomo.Runtime.Tools.Builtin;
@@ -28,6 +30,9 @@ public sealed class ToolTaskState
     public bool ExecutionStarted { get; set; }
 
     public Guid? ApprovalRequestId { get; set; }
+
+    /// <summary>The question a sleeping tool (e.g. <c>ask_user</c>) waits on; cancelled with the tool call.</summary>
+    public Guid? InputRequestId { get; set; }
 
     // ---- beyond spec 06 §4 (see §9.1) ----
 
@@ -50,9 +55,10 @@ public sealed class ToolTaskState
 }
 
 /// <summary>
-/// <c>otomo.tool</c> (spec 06 §6.2): one tool call. <c>gate</c> asks the approval gate, <c>execute</c> runs the tool with
-/// replay rules, argument validation and a timeout, <c>resume</c> finishes a sleeping tool. The result becomes a
-/// <c>tool.result</c> entry.
+/// <c>otomo.tool</c> (spec 06 §6.2): one tool call. <c>gate</c> asks the approval gate and, when the user must decide,
+/// creates an approval request and sleeps; <c>decide</c> reads the answer (spec 15 §6.3, §6.4); <c>execute</c> runs the
+/// tool with replay rules, argument validation and a timeout, <c>resume</c> finishes a sleeping tool. The result becomes
+/// a <c>tool.result</c> entry.
 /// </summary>
 public sealed class ToolTaskDefinition(IOptions<RuntimeOptions> options, ILogger<ToolTaskDefinition> log) : TaskDefinition<ToolTaskState>
 {
@@ -69,6 +75,7 @@ public sealed class ToolTaskDefinition(IOptions<RuntimeOptions> options, ILogger
     public override IReadOnlyDictionary<string, PhaseHandler<ToolTaskState>> Phases => field ??= RuntimeLogScope.Wrap(new Dictionary<string, PhaseHandler<ToolTaskState>>
     {
         ["gate"] = GateAsync,
+        ["decide"] = DecideAsync,
         ["execute"] = ExecuteAsync,
         ["resume"] = ResumeAsync,
     }, log, ScopeOf);
@@ -94,17 +101,86 @@ public sealed class ToolTaskDefinition(IOptions<RuntimeOptions> options, ILogger
             return PhaseOutcome<ToolTaskState>.Next("execute", s); // execute reports tool_not_available
         }
         var gate = ctx.Services.GetRequiredService<IApprovalGate>();
-        var decision = await gate.EvaluateAsync(new ApprovalRequest(Invocation(ctx, config, ParseArguments(s.ArgumentsJson)), tool.Descriptor), ct);
+        var arguments = ParseArguments(s.ArgumentsJson);
+        var storage = ctx.Services.GetRequiredService<IDurableStorage>();
+        var threadAllow = await storage.GetStateDocAsync(s.ThreadId, ThreadDocs.Approvals, ct) is { } doc ? EntryJson.Read<ThreadApprovalsDoc>(doc.Value) : null;
+        var approval = new ApprovalContext(s.AgentId, s.ThreadId, s.RunId, config, tool.Descriptor, arguments, new CallerIdentity.Agent(s.AgentId))
+        {
+            ThreadAllow = threadAllow?.Allow ?? [],
+        };
+        var decision = await gate.EvaluateAsync(approval, ct);
         switch (decision)
         {
-            case ApprovalDecision.Allow:
+            case GateDecision.Allow:
                 return PhaseOutcome<ToolTaskState>.Next("execute", s);
-            case ApprovalDecision.Deny deny:
+            case GateDecision.Deny deny:
                 return Finish(ctx, new ToolResult(ToolResultStatus.Denied, [ToolContent.FromText("The call was denied: " + deny.Reason)]));
-            default:
-                // Asking the user needs input requests (spec 15 HL-04); until then the call cannot be approved.
-                return Finish(ctx, ToolResult.Error("approval_unavailable", "This call needs the user's approval, which is not available yet."));
         }
+
+        // Ask the user (spec 15 §6.3): the approval shows the exact arguments that run when it is approved.
+        var now = ctx.Time.GetUtcNow();
+        var descriptor = tool.Descriptor;
+        var key = descriptor.KeyOf(arguments);
+        var timeout = config.Approval.TimeoutMinutes;
+        var expires = timeout > 0 ? now.AddMinutes(timeout) : (DateTimeOffset?)null;
+        var agent = await ctx.Services.GetRequiredService<IRuntimeStore>().GetAgentAsync(s.AgentId, ct);
+        var payload = new ApprovalPayload
+        {
+            ToolName = descriptor.Name,
+            ToolSource = descriptor.Source,
+            Arguments = arguments,
+            ApprovalKey = key,
+            Risk = descriptor.Risk.ToString(),
+            Reason = decision.Reason,
+            RememberPatterns = [.. ApprovalMatcher.ExactPatterns(descriptor.Name, key, descriptor.KeyKind)],
+        };
+        var requestId = InputRequestCommits.Create(ctx.Tx, new InputRequestDraft(
+            s.AgentId, agent?.Name ?? "The agent", s.ThreadId, s.RunId, s.ToolCallId, InputRequestKind.Approval, payload, expires, ctx.TaskId), now);
+        ctx.Tx.Project(new ToolCallChanged(s.ToolCallId, ToolCallStatus.AwaitingApproval, now));
+        ThreadEvents.EmitToolCallStatus(ctx.Tx, s.ThreadId, new ToolCallStatusEventData(s.ToolCallId, s.RunId, ToolCallStatus.AwaitingApproval));
+        s.ApprovalRequestId = requestId;
+        return PhaseOutcome<ToolTaskState>.Sleep("decide", s, expires, [new SignalWait(InputSignals.Answer.Name, requestId.ToString())]);
+    }
+
+    // ---------- decide ----------
+
+    private async Task<PhaseOutcome<ToolTaskState>> DecideAsync(TaskContext<ToolTaskState> ctx, CancellationToken ct)
+    {
+        var s = ctx.State;
+        if (s.ApprovalRequestId is not { } requestId)
+        {
+            return PhaseOutcome<ToolTaskState>.Next("gate", s);
+        }
+        var storage = ctx.Services.GetRequiredService<IDurableStorage>();
+        var answer = await InputRequestCommits.FindAnswerAsync(ctx.WakeSignals, storage, ctx.TaskId, requestId, ct);
+        if (answer is null)
+        {
+            var version = await ctx.Services.GetRequiredService<IRuntimeStore>().GetAgentVersionAsync(s.AgentVersionId, ct);
+            var minutes = version?.Config.Approval.TimeoutMinutes ?? 0;
+            if (minutes <= 0)
+            {
+                // Woken without an answer and nothing expires: keep waiting.
+                return PhaseOutcome<ToolTaskState>.Sleep("decide", s, null, [new SignalWait(InputSignals.Answer.Name, requestId.ToString())]);
+            }
+            // Expired. The resolution guard makes the commit fail if an answer won the race; the rerun then finds it.
+            var note = $"No answer within {minutes} minutes";
+            var timedOut = new InputAnswer(JsonSerializer.SerializeToElement(new ApprovalResponse { Decision = ApprovalChoice.Reject, Note = note }, OtomoJson.Options), InputAnsweredBy.Timeout, null);
+            InputRequestCommits.Resolve(ctx.Tx, new InputRequestRef(requestId, s.AgentId, s.ThreadId, s.RunId), InputRequestStatus.Expired, timedOut, ctx.Time.GetUtcNow());
+            return Finish(ctx, new ToolResult(ToolResultStatus.Denied, [ToolContent.FromText($"The call was rejected: {note}.")]));
+        }
+        if (answer.AnsweredBy == InputAnsweredBy.Cancelled)
+        {
+            return Finish(ctx, new ToolResult(ToolResultStatus.Denied, [ToolContent.FromText(InputRequestCommits.DismissedMessage)]));
+        }
+        var response = answer.Response.Deserialize<ApprovalResponse>(OtomoJson.Options);
+        if (response?.Decision == ApprovalChoice.Approve)
+        {
+            return PhaseOutcome<ToolTaskState>.Next("execute", s);
+        }
+        var text = string.IsNullOrWhiteSpace(response?.Note)
+            ? "The user rejected the call."
+            : "The user rejected the call with this note: " + response.Note;
+        return Finish(ctx, new ToolResult(ToolResultStatus.Denied, [ToolContent.FromText(text)]));
     }
 
     // ---------- execute ----------
@@ -141,7 +217,12 @@ public sealed class ToolTaskDefinition(IOptions<RuntimeOptions> options, ILogger
         if (tool is ISleepingTool sleeping)
         {
             var sleep = await sleeping.BeginAsync(invocation, ct);
+            if (sleep.Result is { } immediate)
+            {
+                return Finish(ctx, immediate);
+            }
             s.SleepData = sleep.Data;
+            s.InputRequestId = sleep.InputRequestId;
             s.ActiveMs += (long)ctx.Time.GetElapsedTime(started).TotalMilliseconds;
             return PhaseOutcome<ToolTaskState>.Sleep("resume", s, sleep.Until, [.. sleep.Waits]);
         }
@@ -191,6 +272,7 @@ public sealed class ToolTaskDefinition(IOptions<RuntimeOptions> options, ILogger
         using var scope = RuntimeLogScope.Begin(log, ctx, ScopeOf);
         if (!ctx.State.Done)
         {
+            CancelPendingInput(ctx);
             var result = reason == AbortReason.Cancelled
                 ? new ToolResult(ToolResultStatus.Cancelled, [ToolContent.FromText("The tool call was cancelled.")])
                 : ToolResult.Error("tool_failed", "The tool call failed inside otomo.");
@@ -200,6 +282,21 @@ public sealed class ToolTaskDefinition(IOptions<RuntimeOptions> options, ILogger
     }
 
     // ---------- helpers ----------
+
+    /// <summary>
+    /// Cancels the approval or question the call waits on (spec 15 §6.4). The run's cancellation closes this task, so a
+    /// late answer is rejected with <c>not_pending</c>; no resolution guard here, because the abort must not fail.
+    /// </summary>
+    private static void CancelPendingInput(TaskContext<ToolTaskState> ctx)
+    {
+        var s = ctx.State;
+        if ((s.ApprovalRequestId ?? s.InputRequestId) is not { } requestId)
+        {
+            return;
+        }
+        var answer = new InputAnswer(JsonSerializer.SerializeToElement(new { cancelled = true }), InputAnsweredBy.Cancelled, null);
+        InputRequestCommits.Resolve(ctx.Tx, new InputRequestRef(requestId, s.AgentId, s.ThreadId, s.RunId), InputRequestStatus.Cancelled, answer, ctx.Time.GetUtcNow(), guard: false);
+    }
 
     /// <summary>The <c>otomo.tool</c> span (spec 18 §5.2), a child of the run's root span.</summary>
     private static System.Diagnostics.Activity? StartSpan(ToolTaskState s, bool rerun)
@@ -315,6 +412,8 @@ public sealed class ToolTaskDefinition(IOptions<RuntimeOptions> options, ILogger
     private sealed class ToolHost(TaskContext<ToolTaskState> ctx) : IToolHost
     {
         public IServiceProvider Services => ctx.Services;
+
+        public Guid TaskId => ctx.TaskId;
 
         public TimeProvider Time => ctx.Time;
 

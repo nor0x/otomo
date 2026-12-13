@@ -31,7 +31,7 @@ public static class ServerFeatures
             Mcp: Unavailable,
             OutputTypes: Unavailable,
             ExternalCli: Unavailable,
-            Approvals: Unavailable,
+            Approvals: Available,
             Delegation: Unavailable);
     }
 
