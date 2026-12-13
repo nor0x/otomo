@@ -40,7 +40,8 @@ internal sealed class EfRuntimeStore(OtomoDbContext db) : IRuntimeStore
 }
 
 /// <summary>Sandbox availability from the server's features (spec 09 switches it on).</summary>
-internal sealed class ServerRuntimeEnvironment(Microsoft.Extensions.Options.IOptions<Hosting.OtomoServerOptions> options) : IRuntimeEnvironment
+internal sealed class ServerRuntimeEnvironment(Microsoft.Extensions.Options.IOptions<Hosting.OtomoServerOptions> options, Sandboxes.SandboxEngine engine)
+    : IRuntimeEnvironment
 {
-    public bool SandboxAvailable => Hosting.ServerFeatures.SandboxAvailable(options.Value);
+    public bool SandboxAvailable => Hosting.ServerFeatures.SandboxAvailable(options.Value, engine.Current);
 }

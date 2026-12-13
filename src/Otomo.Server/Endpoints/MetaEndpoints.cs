@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using Otomo.Persistence;
 using Otomo.Server.Auth;
 using Otomo.Server.Hosting;
+using Otomo.Server.Sandboxes;
 
 namespace Otomo.Server.Endpoints;
 
@@ -16,7 +17,7 @@ internal static class MetaEndpoints
 
     public static void MapMetaEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/meta", async (OtomoDbContext db, SetupState setup, IOptions<OtomoServerOptions> options, CancellationToken ct) =>
+        app.MapGet("/api/meta", async (OtomoDbContext db, SetupState setup, IOptions<OtomoServerOptions> options, SandboxEngine engine, CancellationToken ct) =>
             {
                 var o = options.Value;
                 return TypedResults.Ok(new MetaDto(
@@ -26,7 +27,7 @@ internal static class MetaEndpoints
                     o.Mode == OtomoHostMode.Embedded ? "embedded" : "server",
                     await setup.NeedsSetupAsync(db, ct),
                     o.Auth.SetupToken is not null || setup.GeneratedSetupToken is not null,
-                    ServerFeatures.For(o),
+                    ServerFeatures.For(o, engine.Current),
                     string.IsNullOrWhiteSpace(o.PublicBaseUrl) ? null : o.PublicBaseUrl));
             })
             .AllowAnonymous()

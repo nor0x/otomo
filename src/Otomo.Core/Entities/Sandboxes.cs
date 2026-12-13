@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+
 namespace Otomo.Core.Entities;
 
 /// <summary>Table <c>sandboxes</c>: one per agent in v1. The sandboxd token lives in DataDir, never here.</summary>
@@ -41,4 +44,26 @@ public class SandboxTemplate : WorkspaceEntity, IConcurrencyStamped
     public string Revision { get; set; } = "";
     public bool IsBuiltIn { get; set; }
     public int ConcurrencyStamp { get; set; }
+
+    /// <summary>
+    /// SHA-256 (hex) of the canonical JSON of what goes into a sandbox: base image, Dockerfile fragment, scripts, env vars,
+    /// secret env vars and repos. Name and description are left out, so renaming a template does not ask for a rebuild
+    /// (spec 09 §9.1). Line endings are normalized; dictionaries are sorted.
+    /// </summary>
+    public string ComputeRevision()
+    {
+        static string? Text(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
+        var canonical = new
+        {
+            baseImage = BaseImage.Trim(),
+            dockerfileFragment = Text(DockerfileFragment),
+            setupScript = Text(SetupScript),
+            startupScript = Text(StartupScript),
+            envVars = EnvVars.OrderBy(e => e.Key, StringComparer.Ordinal).Select(e => new[] { e.Key, e.Value }).ToArray(),
+            secretEnvVars = SecretEnvVars.OrderBy(e => e.Key, StringComparer.Ordinal).Select(e => new[] { e.Key, e.Value.ToString() }).ToArray(),
+            repos = Repos.Select(r => new { url = r.Url, branch = r.Branch, path = r.Path, secretId = r.SecretId }).ToArray(),
+        };
+        var json = JsonSerializer.SerializeToUtf8Bytes(canonical);
+        return Convert.ToHexStringLower(SHA256.HashData(json));
+    }
 }

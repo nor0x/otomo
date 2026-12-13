@@ -1,0 +1,61 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Otomo.Persistence;
+using Otomo.Persistence.Startup;
+using Otomo.Sandbox;
+using Otomo.Sandbox.Bridge;
+using Otomo.Sandbox.Docker;
+using Otomo.Sandbox.Fake;
+
+namespace Otomo.Server.Sandboxes;
+
+public static class SandboxServiceCollectionExtensions
+{
+    /// <summary>Testing only (spec 09 §9.1): an in-memory sandbox provider for the Playwright suite. Never on outside tests.</summary>
+    public const string FakeSandboxKey = "Otomo:Testing:EnableFakeSandbox";
+
+    /// <summary>Sandboxes (spec 09): provider, engine state, manager, bridge, templates, reaper. Hosted services: <see cref="AddOtomoSandboxWorkers"/>.</summary>
+    public static IServiceCollection AddOtomoSandboxes(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<SandboxOptions>()
+            .Bind(configuration.GetSection(SandboxOptions.Section))
+            .Configure<OtomoDataPaths>((o, paths) =>
+            {
+                if (string.IsNullOrWhiteSpace(o.DataDirectory))
+                {
+                    o.DataDirectory = paths.Sandboxes;
+                }
+            });
+        services.TryAddSingleton<SandboxTokenStore>();
+        if (configuration.GetValue(FakeSandboxKey, false))
+        {
+            services.TryAddSingleton<FakeSandboxProvider>(sp => new FakeSandboxProvider(sp.GetRequiredService<TimeProvider>()));
+            services.TryAddSingleton<ISandboxProvider>(sp => sp.GetRequiredService<FakeSandboxProvider>());
+        }
+        else
+        {
+            services.TryAddSingleton<ISandboxProvider, DockerSandboxProvider>();
+        }
+        services.TryAddSingleton<SandboxEngine>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IBridgeRoute, PingBridgeRoute>());
+        services.TryAddSingleton<BridgeDispatcher>();
+        services.TryAddSingleton<BridgeHub>();
+        services.TryAddSingleton<SandboxManager>();
+        services.TryAddSingleton<ISandboxManager>(sp => sp.GetRequiredService<SandboxManager>());
+        services.TryAddSingleton<TemplateBuilds>();
+        services.TryAddSingleton<SandboxCommands>();
+        services.TryAddScoped<SandboxTemplateService>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISeedContributor, DefaultSandboxTemplateSeed>());
+        services.TryAddSingleton<SandboxReaper>();
+        return services;
+    }
+
+    /// <summary>The engine monitor and the reaper; registered after the startup service so the database is migrated first.</summary>
+    public static IServiceCollection AddOtomoSandboxWorkers(this IServiceCollection services)
+    {
+        services.AddHostedService<SandboxEngineMonitor>();
+        services.AddHostedService<SandboxReaperService>();
+        return services;
+    }
+}
