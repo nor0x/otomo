@@ -4,7 +4,7 @@ Implementation specs for otomo, one per part of the app. Each spec is a self-con
 
 Read first, in this order:
 1. [Glossary](../glossary.md) — the vocabulary all specs use.
-2. [Decision log](../decisions.md) — binding architecture decisions (D1–D17).
+2. [Decision log](../decisions.md) — binding architecture decisions (D1–D18).
 3. [00 — Architecture overview](00-architecture.md) — components, layout, flows, conventions.
 4. [`AGENTS.md`](../../AGENTS.md) — how to work on a spec.
 
@@ -30,8 +30,8 @@ Read first, in this order:
 | 15 | [Human in the loop](15-human-in-the-loop.md) | M3 | 02, 03, 05, 06, 07 | `HL` | Not started |
 | 16 | [Jobs & automations](16-jobs-automations.md) | M7 | 02, 05, 06, 07, 15 | `JB` | Not started |
 | 17 | [Orchestration & workspace status](17-orchestration.md) | M7 | 05, 06, 07, 09, 13, 15 | `OR` | Not started |
-| 18 | [Observability & logs](18-observability.md) | M1 (basic), M7 | 02, 03, 04, 06, 07 | `OB` | Not started |
-| 19 | [Web UI](19-web-ui.md) | M0 (shell), M1+ | 01, 03 | `UI` | In progress (M0 tasks done) |
+| 18 | [Observability & logs](18-observability.md) | M1 (basic), M7 | 02, 03, 04, 06, 07 | `OB` | In progress (M1 tasks `OB-01`–`OB-03` done) |
+| 19 | [Web UI](19-web-ui.md) | M0 (shell), M1+ | 01, 03 | `UI` | In progress (M0 and M1 tasks `UI-01`–`UI-13` done; `UI-12` as a fixed layout, D18) |
 | 20 | [Settings & customization](20-settings-customization.md) | M7 | 02, 03, 19 | `ST` | Not started |
 | 21 | [Native apps (.NET MAUI)](21-native-apps.md) | M9 | 03, 19 | `NA` | Not started |
 | 22 | [Deployment, CI/CD & security](22-deployment-security.md) | M0 (CI), M9 | 01, 03, 09, 21 | `DP` | Not started |
@@ -45,7 +45,7 @@ Each milestone ends with something usable.
 | Milestone | Specs / tasks | Result |
 |---|---|---|
 | **M0 Foundation** ✅ | 01; 02; 03 (`API-01`–`API-10`, `API-12`); 19 (`UI-01`–`UI-06`); 22 (`DP-03` CI, `DP-10`) | `./scripts/dev.sh` runs server + SPA; setup, login, empty app shell, live connection indicator; CI green |
-| **M1 First agent chat** | 04; 05; 07; 06 (`RT-01`–`RT-11`, `RT-13`, `RT-14`); 18 (`OB-01`–`OB-03`); 19 (`UI-07`–`UI-13`) | Create an agent from a template, chat with streaming answers, `web_fetch`, plan, cancel, crash-safe runs |
+| **M1 First agent chat** ✅ | 04; 05; 07; 06 (`RT-01`–`RT-11`, `RT-13`, `RT-14`); 18 (`OB-01`–`OB-03`); 19 (`UI-07`–`UI-13`) | Create an agent from a template, chat with streaming answers, `web_fetch`, plan, cancel, crash-safe runs |
 | **M2 Sandbox & terminal** | 09; 06 `RT-12` | Agents get a container: shell and file tools, terminal fallback, file browser, templates with setup scripts |
 | **M3 Tooling** | 15; 12; 13 | Approvals and questions in chat and inbox, notifications, skills, MCP servers, otomo's own MCP endpoint |
 | **M4 Knowledge** | 11 | Knowledge bases with GraphRAG, search tool, auto-retrieval, graph explorer |
