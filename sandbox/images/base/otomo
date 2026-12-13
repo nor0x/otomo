@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# otomo — talk to otomo from inside a sandbox through the host bridge (spec 09 §5.4).
+# The bridge (sandboxd on 127.0.0.1:7001) forwards to the otomo server, which treats the call as this sandbox's agent.
+set -euo pipefail
+
+BRIDGE="${OTOMO_BRIDGE_URL:-http://127.0.0.1:7001}"
+
+usage() {
+  cat <<'USAGE'
+Usage:
+  otomo ping                              check the bridge; prints the agent ID
+  otomo publish <path> [--title <title>]  publish a file from this sandbox as an otomo artifact
+  otomo ask "<question>"                  ask the user a question and print the answer
+USAGE
+}
+
+json_string() { jq -Rn --arg v "$1" '$v'; }
+
+call() { # method path [json-body]
+  local method="$1" path="$2" body="${3:-}"
+  local args=(--silent --show-error --fail-with-body -X "$method" "$BRIDGE$path")
+  if [[ -n "$body" ]]; then args+=(-H 'Content-Type: application/json' --data-binary "$body"); fi
+  curl "${args[@]}"
+}
+
+cmd="${1:-}"
+case "$cmd" in
+  ping)
+    call GET /bridge/v1/ping | jq -r '.agentId'
+    ;;
+  publish)
+    shift
+    [[ $# -ge 1 ]] || { usage >&2; exit 2; }
+    file="$1"; shift
+    title=""
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --title) title="${2:-}"; shift 2 ;;
+        *) echo "otomo publish: unknown option $1" >&2; exit 2 ;;
+      esac
+    done
+    [[ -e "$file" ]] || { echo "otomo publish: $file does not exist" >&2; exit 1; }
+    path="$(realpath "$file")"
+    body="{\"path\":$(json_string "$path"),\"title\":$(json_string "$title")}"
+    call POST /bridge/v1/publish "$body"
+    echo
+    ;;
+  ask)
+    shift
+    [[ $# -ge 1 ]] || { usage >&2; exit 2; }
+    call POST /bridge/v1/ask "{\"question\":$(json_string "$*")}" | jq -r '.answer // .'
+    ;;
+  -h|--help|help|"")
+    usage
+    ;;
+  *)
+    echo "otomo: unknown command $cmd" >&2
+    usage >&2
+    exit 2
+    ;;
+esac

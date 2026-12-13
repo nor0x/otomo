@@ -80,7 +80,7 @@ fi
 if (( DOCKER_OK )) && [[ -f sandbox/images/base/Dockerfile && -f sandbox/images/full/Dockerfile ]]; then
   if (( REBUILD_SANDBOX )) || ! docker image inspect otomo-sandbox-full:dev >/dev/null 2>&1; then
     echo "${BOLD}Building sandbox images${RESET_C}"
-    docker build -t otomo-sandbox-base:dev sandbox/images/base
+    docker build -f sandbox/images/base/Dockerfile -t otomo-sandbox-base:dev .
     docker build -t otomo-sandbox-full:dev --build-arg BASE_IMAGE=otomo-sandbox-base:dev sandbox/images/full
   fi
   export OTOMO__SANDBOX__BASEIMAGE=otomo-sandbox-full:dev
