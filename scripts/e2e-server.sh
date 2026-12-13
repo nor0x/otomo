@@ -31,6 +31,8 @@ export OTOMO__URLS="http://127.0.0.1:$PORT"
 export OTOMO__SPAROOT="$ROOT/web/build"
 export OTOMO__SANDBOX__PROVIDER=None
 export OTOMO__TESTING__ENABLEFAKEPROVIDER=true
+# Scripted models of the Fake provider: one per file, named after it (spec 19 §10).
+export OTOMO__TESTING__FAKESCRIPTSDIR="$ROOT/web/tests/e2e/scripts"
 # Every e2e file signs in; the production limit (a few per minute) would lock the later ones out.
 export OTOMO__AUTH__RATELIMITPERMINUTE=100
 dotnet run --project src/Otomo.Server.Host --no-build --no-launch-profile &

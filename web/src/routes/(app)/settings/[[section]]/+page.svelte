@@ -11,7 +11,9 @@
 	const sections: { id: string; href: string; label: MessageKey }[] = [
 		{ id: 'appearance', href: '/settings', label: 'settings.appearance' },
 		{ id: 'providers', href: '/settings/providers', label: 'settings.providers' },
-		{ id: 'diagnostics', href: '/settings/diagnostics', label: 'settings.diagnostics' }
+		{ id: 'diagnostics', href: '/settings/diagnostics', label: 'settings.diagnostics' },
+		// Not a section: reopens the onboarding wizard (spec 19 §6.4).
+		{ id: 'onboarding', href: '/onboarding', label: 'settings.onboarding' }
 	];
 
 	const current = $derived(sections.find((s) => s.id === page.params.section)?.id ?? 'appearance');

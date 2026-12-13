@@ -1,0 +1,358 @@
+<script lang="ts">
+	import { onMount, tick } from 'svelte';
+	import {
+		ArrowUp,
+		ChevronDown,
+		ListEnd,
+		LoaderCircle,
+		Paperclip,
+		Square,
+		TriangleAlert,
+		X
+	} from '@lucide/svelte';
+	import type { SubmissionMode } from '#lib/api/threads.ts';
+	import AgentAvatar from '#lib/components/agents/agent-avatar.svelte';
+	import Button from '#lib/components/ui/button.svelte';
+	import Menu from '#lib/components/ui/menu.svelte';
+	import { getBridge } from '#lib/native/index.ts';
+	import { t } from '#lib/i18n/t.ts';
+	import { cn } from '#lib/utils.ts';
+	import type { AttachmentQueue } from './attachments.svelte.ts';
+	import {
+		exactCommand,
+		findTrigger,
+		menuOptions,
+		replaceRange,
+		type ComposerAgent,
+		type MenuOption,
+		type SlashCommand,
+		type Trigger
+	} from './composer-menu.ts';
+	import { formatBytes } from './format.ts';
+
+	// The message box (spec 19 §6.3): attachments by button, drop and paste; `/` commands; `@` agent picker;
+	// Enter sends (steers while a run is active, or queues from the menu), Shift+Enter adds a line, Esc stops.
+
+	let {
+		running = false,
+		disabled = false,
+		placeholder,
+		attachments,
+		agents = [],
+		onsend,
+		onstop,
+		oncommand
+	}: {
+		running?: boolean;
+		disabled?: boolean;
+		placeholder?: string;
+		attachments: AttachmentQueue;
+		agents?: ComposerAgent[];
+		onsend: (message: {
+			text: string;
+			mode: SubmissionMode;
+			attachments: string[];
+		}) => Promise<boolean>;
+		onstop?: () => void;
+		oncommand: (command: SlashCommand) => void;
+	} = $props();
+
+	let text = $state('');
+	let caret = $state(0);
+	let sending = $state(false);
+	let textarea = $state<HTMLTextAreaElement>();
+	let active = $state(0);
+	/** The text at which the user closed the menu with Esc; it stays closed until the text changes. */
+	let dismissed = $state<string | null>(null);
+
+	const menuTrigger = $derived<Trigger | null>(findTrigger(text, caret));
+	const options = $derived<MenuOption[]>(
+		dismissed === text ? [] : menuOptions(menuTrigger, agents)
+	);
+	const menuOpen = $derived(options.length > 0);
+	const canSend = $derived(
+		!disabled &&
+			!sending &&
+			!attachments.uploading &&
+			(text.trim().length > 0 || attachments.fileIds.length > 0)
+	);
+
+	$effect(() => {
+		void options.length;
+		active = 0;
+	});
+
+	onMount(() => textarea?.focus());
+
+	function syncCaret() {
+		caret = textarea?.selectionStart ?? text.length;
+	}
+
+	async function send(mode: SubmissionMode = 'Steer') {
+		const command = exactCommand(text);
+		if (command && attachments.items.length === 0) {
+			text = '';
+			oncommand(command);
+			return;
+		}
+		if (!canSend) return;
+		sending = true;
+		try {
+			const ok = await onsend({ text: text.trim(), mode, attachments: attachments.fileIds });
+			if (ok) {
+				text = '';
+				attachments.clear();
+			}
+		} finally {
+			sending = false;
+			textarea?.focus();
+		}
+	}
+
+	async function choose(index: number) {
+		const option = options[index];
+		if (!option || !menuTrigger) return;
+		if (option.kind === 'command') {
+			text = '';
+			oncommand(option.command);
+			return;
+		}
+		const next = replaceRange(text, menuTrigger.start, menuTrigger.end, `@${option.agent.slug} `);
+		text = next.text;
+		await tick();
+		textarea?.setSelectionRange(next.caret, next.caret);
+		caret = next.caret;
+		textarea?.focus();
+	}
+
+	function onkeydown(event: KeyboardEvent) {
+		if (menuOpen) {
+			if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+				event.preventDefault();
+				const step = event.key === 'ArrowDown' ? 1 : -1;
+				active = (active + step + options.length) % options.length;
+				return;
+			}
+			if ((event.key === 'Enter' && !event.shiftKey) || event.key === 'Tab') {
+				event.preventDefault();
+				void choose(active);
+				return;
+			}
+			if (event.key === 'Escape') {
+				event.preventDefault();
+				dismissed = text;
+				return;
+			}
+		}
+		if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+			event.preventDefault();
+			void send();
+		} else if (event.key === 'Escape' && running && onstop) {
+			event.preventDefault();
+			onstop();
+		}
+	}
+
+	function onpaste(event: ClipboardEvent) {
+		const files = Array.from(event.clipboardData?.files ?? []);
+		if (!files.length) return;
+		attachments.add(files);
+		// Keep pasted text; an image alone should not also paste its file name.
+		if (!event.clipboardData?.getData('text/plain')) event.preventDefault();
+	}
+
+	function pickFiles() {
+		attachments.track(
+			getBridge().pickAndUploadFiles({ multiple: true }),
+			t('chat.attachments.uploading')
+		);
+	}
+</script>
+
+<form
+	class="mx-auto w-full max-w-3xl px-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+	onsubmit={(event) => {
+		event.preventDefault();
+		void send();
+	}}
+	data-testid="composer"
+>
+	<div class="relative">
+		{#if menuOpen}
+			<ul
+				id="composer-menu"
+				role="listbox"
+				aria-label={menuTrigger?.kind === 'slash' ? t('chat.command.menu') : t('chat.mention.menu')}
+				class="absolute inset-x-0 bottom-full z-20 mb-2 max-h-72 overflow-y-auto rounded-lg border bg-surface p-1 text-sm shadow-lg"
+				data-testid="composer-menu"
+			>
+				{#each options as option, index (option.key)}
+					<li
+						id="composer-option-{index}"
+						role="option"
+						aria-selected={index === active}
+						class={cn(
+							'flex cursor-default items-center gap-3 rounded-md px-2 py-1.5',
+							index === active && 'bg-muted'
+						)}
+						onmousedown={(event) => {
+							event.preventDefault(); // keep the focus in the textarea
+							void choose(index);
+						}}
+						onmousemove={() => (active = index)}
+					>
+						{#if option.kind === 'command'}
+							<span class="font-mono font-medium">/{option.command.name}</span>
+							<span class="min-w-0 flex-1 truncate text-muted-foreground">
+								{t(option.command.description)}
+							</span>
+							{#if option.command.later}
+								<span class="text-xs text-muted-foreground">
+									{t('chat.command.later', { milestone: option.command.later })}
+								</span>
+							{/if}
+						{:else}
+							<AgentAvatar appearance={option.agent.appearance} size="sm" />
+							<span class="truncate font-medium">{option.agent.name}</span>
+							<span class="truncate text-muted-foreground">@{option.agent.slug}</span>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		{/if}
+
+		<div
+			class="flex flex-col gap-2 rounded-2xl border bg-surface p-2 shadow-sm focus-within:ring-2 focus-within:ring-ring"
+		>
+			{#if attachments.items.length}
+				<ul class="flex flex-wrap gap-2 px-1 pt-1" aria-label={t('chat.attachments.label')}>
+					{#each attachments.items as item (item.key)}
+						<li
+							class={cn(
+								'relative flex max-w-60 items-center gap-1.5 overflow-hidden rounded-md border py-1 pr-1 pl-2 text-xs',
+								item.status === 'error' && 'border-destructive/50 text-destructive'
+							)}
+							data-testid="attachment"
+							data-status={item.status}
+						>
+							{#if item.status === 'uploading'}
+								<LoaderCircle class="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" />
+							{:else if item.status === 'error'}
+								<TriangleAlert class="size-3.5 shrink-0" />
+							{:else}
+								<Paperclip class="size-3.5 shrink-0" />
+							{/if}
+							<span class="truncate" title={item.error ?? item.name}>{item.name}</span>
+							{#if item.sizeBytes}
+								<span class="shrink-0 text-muted-foreground">{formatBytes(item.sizeBytes)}</span>
+							{/if}
+							<button
+								type="button"
+								class="shrink-0 rounded p-0.5 hover:bg-muted"
+								aria-label={t('chat.attachments.remove', { name: item.name })}
+								onclick={() => attachments.remove(item.key)}
+							>
+								<X class="size-3.5" />
+							</button>
+							{#if item.status === 'uploading' && item.progress !== null}
+								<span
+									class="absolute bottom-0 left-0 h-0.5 bg-primary transition-[width]"
+									style:width="{Math.round(item.progress * 100)}%"
+									role="progressbar"
+									aria-label={t('chat.attachments.progress', { name: item.name })}
+									aria-valuenow={Math.round(item.progress * 100)}
+									aria-valuemin={0}
+									aria-valuemax={100}
+								></span>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			{/if}
+
+			<div class="flex items-end gap-2">
+				<Button
+					variant="ghost"
+					size="icon"
+					class="rounded-full text-muted-foreground"
+					aria-label={t('chat.attachments.add')}
+					title={t('chat.attachments.add')}
+					{disabled}
+					onclick={pickFiles}
+				>
+					<Paperclip />
+				</Button>
+				<textarea
+					bind:this={textarea}
+					bind:value={text}
+					{onkeydown}
+					{onpaste}
+					oninput={syncCaret}
+					onclick={syncCaret}
+					onkeyup={(event) => {
+						if (event.key.startsWith('Arrow') && !menuOpen) syncCaret();
+					}}
+					rows="1"
+					role="combobox"
+					aria-expanded={menuOpen}
+					aria-controls={menuOpen ? 'composer-menu' : undefined}
+					aria-activedescendant={menuOpen ? `composer-option-${active}` : undefined}
+					aria-autocomplete="list"
+					aria-label={t('chat.composer.label')}
+					placeholder={placeholder ?? t('chat.composer.placeholder')}
+					class="[field-sizing:content] max-h-60 min-h-9 flex-1 resize-none bg-transparent px-1 py-1.5 text-base outline-none sm:text-sm"
+					{disabled}></textarea>
+				{#if running && onstop}
+					<Button
+						variant="outline"
+						size="icon"
+						class="rounded-full"
+						aria-label={t('chat.composer.stop')}
+						title={t('chat.composer.stop')}
+						onclick={onstop}
+					>
+						<Square class="fill-current" />
+					</Button>
+				{/if}
+				{#if running}
+					<div class="flex">
+						<Button type="submit" class="rounded-l-full rounded-r-none pr-3" disabled={!canSend}>
+							{t('chat.composer.steer')}
+						</Button>
+						<Menu
+							side="top"
+							items={[
+								{
+									label: t('chat.composer.queue'),
+									icon: ListEnd,
+									disabled: !canSend,
+									onselect: () => void send('Queue')
+								}
+							]}
+						>
+							{#snippet trigger({ props })}
+								<Button
+									{...props}
+									class="rounded-l-none rounded-r-full border-l border-primary-foreground/20 px-2"
+									aria-label={t('chat.composer.sendOptions')}
+								>
+									<ChevronDown />
+								</Button>
+							{/snippet}
+						</Menu>
+					</div>
+				{:else}
+					<Button
+						type="submit"
+						size="icon"
+						class="rounded-full"
+						disabled={!canSend}
+						aria-label={t('chat.composer.send')}
+					>
+						<ArrowUp />
+					</Button>
+				{/if}
+			</div>
+		</div>
+	</div>
+</form>

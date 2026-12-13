@@ -4,6 +4,8 @@ class ShellState {
 	shortcutsOpen = $state(false);
 	navOpen = $state(false);
 	rightPanelOpen = $state(false);
+	/** The agent's thread list as a sheet (below the desktop breakpoint). */
+	threadListOpen = $state(false);
 }
 
 export const shell = new ShellState();

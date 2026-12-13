@@ -1,0 +1,286 @@
+import type {
+	AssistantMessagePayload,
+	ThreadEntry,
+	ToolCallStatus,
+	ToolResultPayload
+} from '#lib/api/threads.ts';
+import { toolStatusOfResult } from '#lib/api/threads.ts';
+import type { ToolCallInfo } from '#lib/state/thread.svelte.ts';
+
+// Turns thread entries into what the message list shows (spec 19 §6.3).
+
+export interface ToolCallView {
+	id: string;
+	name: string;
+	argumentsJson: string;
+	runId: string | null;
+	status: ToolCallStatus;
+	progress: string | null;
+	result: ToolResultPayload | null;
+	/** Milliseconds, when start and end are known. */
+	durationMs: number | null;
+	startedAt: string | null;
+}
+
+export type ChatItem =
+	| { kind: 'user'; key: string; entry: ThreadEntry }
+	| { kind: 'assistant'; key: string; entry: ThreadEntry; payload: AssistantMessagePayload }
+	| { kind: 'tool'; key: string; call: ToolCallView }
+	| { kind: 'tool-group'; key: string; calls: ToolCallView[] }
+	| { kind: 'notice'; key: string; entry: ThreadEntry }
+	| { kind: 'error'; key: string; entry: ThreadEntry }
+	| { kind: 'compaction'; key: string; entry: ThreadEntry }
+	| { kind: 'input'; key: string; entry: ThreadEntry; answered: boolean }
+	| { kind: 'artifact'; key: string; entry: ThreadEntry }
+	| { kind: 'delegation'; key: string; entry: ThreadEntry };
+
+/** Built-in tools that only read; consecutive calls of these are shown as one group (spec 06 §5.4). */
+export const readOnlyTools = new Set([
+	'read_file',
+	'list_files',
+	'search_files',
+	'knowledge_search',
+	'load_skill',
+	'get_agent_status'
+]);
+
+export function buildItems(
+	entries: readonly ThreadEntry[],
+	toolCalls: Readonly<Record<string, ToolCallInfo>>
+): ChatItem[] {
+	const results = new Map<string, ThreadEntry>();
+	const answered = new Set<string>();
+	for (const e of entries) {
+		if (e.type === 'tool.result') results.set((e.payload as ToolResultPayload).toolCallId, e);
+		if (e.type === 'input.response')
+			answered.add((e.payload as { inputRequestId: string }).inputRequestId);
+	}
+	const items: ChatItem[] = [];
+	for (const entry of entries) {
+		const key = entry.placeholder ? `p${entry.seq}` : entry.id;
+		switch (entry.type) {
+			case 'user.message':
+				items.push({ kind: 'user', key, entry });
+				break;
+			case 'assistant.message': {
+				const payload = entry.payload as AssistantMessagePayload;
+				if (
+					payload.text ||
+					payload.reasoning ||
+					(entry.state === 'Streaming' && !payload.toolCalls.length)
+				)
+					items.push({ kind: 'assistant', key, entry, payload });
+				payload.toolCalls.forEach((ref, index) => {
+					const id = ref.toolCallId || `${key}:${index}`;
+					items.push({
+						kind: 'tool',
+						key: `tool:${id}`,
+						call: toolView(id, ref.name, ref.argumentsJson, entry, results.get(id), toolCalls[id])
+					});
+				});
+				break;
+			}
+			case 'tool.result': {
+				const result = entry.payload as ToolResultPayload;
+				// A result whose call is in an older page than the one loaded.
+				if (!entries.some((e) => isCallOf(e, result.toolCallId)))
+					items.push({
+						kind: 'tool',
+						key: `tool:${result.toolCallId}`,
+						call: toolView(result.toolCallId, '', '', entry, entry, toolCalls[result.toolCallId])
+					});
+				break;
+			}
+			case 'notice':
+				items.push({ kind: 'notice', key, entry });
+				break;
+			case 'error':
+				items.push({ kind: 'error', key, entry });
+				break;
+			case 'compaction':
+				items.push({ kind: 'compaction', key, entry });
+				break;
+			case 'input.request':
+				items.push({
+					kind: 'input',
+					key,
+					entry,
+					answered: answered.has((entry.payload as { inputRequestId: string }).inputRequestId)
+				});
+				break;
+			case 'artifact.published':
+				items.push({ kind: 'artifact', key, entry });
+				break;
+			case 'delegation':
+				items.push({ kind: 'delegation', key, entry });
+				break;
+			// input.response is shown on its request; external.event comes with spec 08.
+		}
+	}
+	return groupReadOnly(items);
+}
+
+function isCallOf(entry: ThreadEntry, toolCallId: string): boolean {
+	return (
+		entry.type === 'assistant.message' &&
+		(entry.payload as AssistantMessagePayload).toolCalls.some((c) => c.toolCallId === toolCallId)
+	);
+}
+
+function toolView(
+	id: string,
+	name: string,
+	argumentsJson: string,
+	callEntry: ThreadEntry,
+	resultEntry: ThreadEntry | undefined,
+	info: ToolCallInfo | undefined
+): ToolCallView {
+	const result = resultEntry ? (resultEntry.payload as ToolResultPayload) : null;
+	const status: ToolCallStatus = result
+		? toolStatusOfResult(result.status)
+		: (info?.status ?? 'Pending');
+	const startedAt = info?.startedAt ?? null;
+	const completedAt = info?.completedAt ?? resultEntry?.createdAt ?? null;
+	const durationMs =
+		startedAt && completedAt ? Math.max(0, Date.parse(completedAt) - Date.parse(startedAt)) : null;
+	return {
+		id,
+		name,
+		argumentsJson,
+		runId: callEntry.runId,
+		status,
+		progress: result ? null : (info?.progress ?? null),
+		result,
+		durationMs,
+		startedAt
+	};
+}
+
+/** Two or more consecutive read-only tool calls become one group. */
+function groupReadOnly(items: ChatItem[]): ChatItem[] {
+	const out: ChatItem[] = [];
+	let run: ToolCallView[] = [];
+	const close = () => {
+		if (run.length >= 2) out.push({ kind: 'tool-group', key: `group:${run[0].id}`, calls: run });
+		else for (const call of run) out.push({ kind: 'tool', key: `tool:${call.id}`, call });
+		run = [];
+	};
+	for (const item of items) {
+		if (item.kind === 'tool' && readOnlyTools.has(item.call.name)) {
+			run.push(item.call);
+			continue;
+		}
+		close();
+		out.push(item);
+	}
+	close();
+	return out;
+}
+
+/** "Read 5 files", or a generic label for mixed groups. Returns an i18n key and values. */
+export function groupLabel(calls: ToolCallView[]): { key: GroupKey; count: number } {
+	const names = new Set(calls.map((c) => c.name));
+	const only = names.size === 1 ? [...names][0] : null;
+	const key: GroupKey =
+		only === 'read_file'
+			? 'chat.tool.group.read_file'
+			: only === 'list_files'
+				? 'chat.tool.group.list_files'
+				: only === 'search_files'
+					? 'chat.tool.group.search_files'
+					: 'chat.tool.group.mixed';
+	return { key, count: calls.length };
+}
+
+export type GroupKey =
+	| 'chat.tool.group.read_file'
+	| 'chat.tool.group.list_files'
+	| 'chat.tool.group.search_files'
+	| 'chat.tool.group.mixed';
+
+/** A one-line summary of a tool call's arguments for its card. */
+export function summarizeArguments(name: string, argumentsJson: string): string {
+	let args: Record<string, unknown>;
+	try {
+		const parsed: unknown = JSON.parse(argumentsJson || '{}');
+		if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return '';
+		args = parsed as Record<string, unknown>;
+	} catch {
+		return '';
+	}
+	const str = (key: string) => {
+		const value = args[key];
+		return typeof value === 'string' ? value : '';
+	};
+	let summary: string;
+	switch (name) {
+		case 'shell':
+			summary = str('command');
+			break;
+		case 'read_file':
+		case 'write_file':
+		case 'edit_file':
+			summary = str('path');
+			break;
+		case 'list_files':
+			summary = str('path') || str('glob') || '.';
+			break;
+		case 'search_files':
+			summary = str('pattern');
+			break;
+		case 'web_fetch':
+			summary = str('url');
+			break;
+		case 'update_plan': {
+			// The step being worked on, else the first one.
+			const steps = Array.isArray(args.items)
+				? (args.items as { text?: unknown; status?: unknown }[])
+				: [];
+			const step = steps.find((i) => i.status === 'in_progress') ?? steps[0];
+			summary = typeof step?.text === 'string' ? step.text : '';
+			break;
+		}
+		case 'wait':
+			summary = [typeof args.minutes === 'number' ? `${args.minutes} min` : '', str('reason')]
+				.filter(Boolean)
+				.join(' · ');
+			break;
+		case 'ask_user':
+			summary = str('question');
+			break;
+		default:
+			summary = Object.values(args).find((v): v is string => typeof v === 'string') ?? '';
+	}
+	summary = summary.replace(/\s+/g, ' ').trim();
+	return summary.length > 120 ? `${summary.slice(0, 119)}…` : summary;
+}
+
+export function formatDuration(ms: number): string {
+	if (ms < 1000) return `${Math.round(ms)} ms`;
+	const s = ms / 1000;
+	if (s < 60) return `${s < 10 ? s.toFixed(1) : Math.round(s)} s`;
+	const m = Math.floor(s / 60);
+	return `${m} min ${Math.round(s % 60)} s`;
+}
+
+/** The text of a tool result for the expanded card. */
+export function resultText(result: ToolResultPayload): string {
+	return result.content
+		.map((c) =>
+			c.type === 'text'
+				? (c.text ?? '')
+				: c.type === 'json'
+					? JSON.stringify(c.json, null, 2)
+					: `[${c.file?.fileName ?? 'image'}]`
+		)
+		.join('\n');
+}
+
+/** Pretty-printed arguments, or the raw string when it is not JSON (still streaming). */
+export function prettyArguments(argumentsJson: string): string {
+	try {
+		return JSON.stringify(JSON.parse(argumentsJson || '{}'), null, 2);
+	} catch {
+		return argumentsJson;
+	}
+}

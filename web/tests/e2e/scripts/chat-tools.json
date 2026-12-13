@@ -1,0 +1,35 @@
+{
+	"description": "UI-09: a plan, a web_fetch the SSRF guard blocks, then a streamed markdown answer.",
+	"turns": [
+		{
+			"reasoning": "The user wants a summary. I will make a plan and fetch the page.",
+			"text": ["I'll make a plan ", "and fetch the page."],
+			"toolCalls": [
+				{
+					"name": "update_plan",
+					"arguments": {
+						"items": [
+							{ "text": "Fetch the page", "status": "done" },
+							{ "text": "Write the summary", "status": "in_progress" }
+						]
+					}
+				},
+				{ "name": "web_fetch", "arguments": { "url": "http://127.0.0.1:9/status" } }
+			],
+			"usage": { "inputTokens": 120, "outputTokens": 30 },
+			"delayMs": 150
+		},
+		{
+			"text": [
+				"The page could not be fetched, ",
+				"so here is what I know:\n\n",
+				"| Check | Result |\n|---|---|\n",
+				"| Plan | **ready** |\n",
+				"| Fetch | blocked |\n\n",
+				"```js\nconsole.log('done');\n```\n"
+			],
+			"usage": { "inputTokens": 300, "outputTokens": 60 },
+			"delayMs": 300
+		}
+	]
+}

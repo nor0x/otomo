@@ -152,3 +152,14 @@ Why a sidecar and not in-process: referencing the ASP.NET Core shared framework 
 ## D17 — One driver per browser
 
 **Decision.** A sandbox browser is controlled by exactly one actor at a time. When the user takes over through the live view, agent browser actions fail fast with `browser_taken_over` instead of queuing. The agent can call `ask_user` to wait for the user to hand control back.
+
+---
+
+## D18 — A fixed workspace overview until dashboard widgets exist
+*Status: accepted, 2026-12-13*
+
+**Context.** Spec 19 `UI-12` (M1) asks for the workspace overview "using layout widgets (spec 20)". The widgets and the `layout` preference (spec 20 `ST-02`, `ST-04`) and the workspace status API and overview cards (spec 17 `OR-01`, `OR-07`) belong to M7.
+
+**Decision.** In M1 the overview is a fixed layout built from endpoints that exist: an agent grid with live status (`GET /api/agents` and `agent.status` events) and a "Running now" list (the active runs of running agents, refreshed by `run.status`). No widget framework or preference is built for it. Spec 20 `ST-04` turns these two sections into the `agentGrid` and `runningNow` widgets and makes the layout configurable; spec 17 `OR-07` adds the remaining card details (sandbox state, quick actions) and the other sections.
+
+**Consequences.** The M1 overview cannot be customized. Its two sections are written as separate components so they can become widgets without a rewrite.

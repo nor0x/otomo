@@ -42,7 +42,7 @@
 		<ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
 			{#each agents.data as agent (agent.id)}
 				<li>
-					<a href="/agents/{agent.id}/settings" class="block h-full" data-testid="agent-card">
+					<a href="/agents/{agent.id}" class="block h-full" data-testid="agent-card">
 						<Card class="flex h-full flex-col gap-3 p-4 transition-colors hover:bg-muted/40">
 							<div class="flex items-center gap-3">
 								<AgentAvatar appearance={agent.appearance} />

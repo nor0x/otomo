@@ -23,6 +23,10 @@ test('setup → sign out → login → overview', async ({ page }) => {
 	await page.getByLabel('Repeat password').fill(owner.password);
 	await page.getByRole('button', { name: 'Create account' }).click();
 
+	// A fresh workspace opens the onboarding wizard (spec 19 UI-13; walked through in 09-onboarding).
+	await expect(page).toHaveURL(/\/onboarding$/);
+	await expect(page.getByTestId('onboarding-step')).toHaveAttribute('data-step', '1');
+	await page.getByRole('link', { name: 'Skip for now' }).click();
 	await expect(page).toHaveURL(/\/$/);
 	await expect(page.getByTestId('greeting')).toHaveText(`Hello, ${owner.name}`);
 	await expect(page.getByTestId('connection-indicator').first()).toHaveAttribute(

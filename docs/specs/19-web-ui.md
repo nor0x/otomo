@@ -164,14 +164,46 @@ This whole spec is UI: the routes are in §5.2 and the layout, chat, onboarding 
 | UI-04 ✅ | App shell: sidebar, bottom tabs, right panel, responsive breakpoints, command palette, shortcuts | Playwright at 1280, 800, 390 widths |
 | UI-05 ✅ | Auth pages: setup, login; session guard in root layout | Playwright: setup → login → overview |
 | UI-06 ✅ | `NativeBridge` interface + web implementation | Unit tests with mocked browser APIs |
-| UI-07 | Markdown renderer (streaming-safe, Shiki, mermaid, KaTeX lazy, DOMPurify) | XSS test strings render inert; streaming partial code fences render without flicker |
-| UI-08 | `ThreadStore` with delta merge and resync | Unit tests with event sequences incl. out-of-order delta/appended |
-| UI-09 | Chat: message list, entry renderers, tool cards with grouping, reasoning, plan, status line, scroll behavior | Playwright against the fake provider: streamed answer and two tool calls render correctly |
-| UI-10 | Composer: attachments (button, drop, paste), slash menu (built-in + user commands), `@` agent picker, steer/queue, stop | Playwright |
-| UI-11 | Thread list, header actions, export markdown | Playwright |
-| UI-12 | Workspace overview page using layout widgets (spec 20) and live agent status | Playwright with two agents changing status |
-| UI-13 | Onboarding wizard | Playwright on a fresh server |
+| UI-07 ✅ | Markdown renderer (streaming-safe, Shiki, mermaid, KaTeX lazy, DOMPurify) | XSS test strings render inert; streaming partial code fences render without flicker |
+| UI-08 ✅ | `ThreadStore` with delta merge and resync | Unit tests with event sequences incl. out-of-order delta/appended |
+| UI-09 ✅ | Chat: message list, entry renderers, tool cards with grouping, reasoning, plan, status line, scroll behavior | Playwright against the fake provider: streamed answer and two tool calls render correctly |
+| UI-10 ✅ | Composer: attachments (button, drop, paste), slash menu (built-in + user commands), `@` agent picker, steer/queue, stop | Playwright |
+| UI-11 ✅ | Thread list, header actions, export markdown | Playwright |
+| UI-12 ✅ | Workspace overview page using layout widgets (spec 20) and live agent status | Playwright with two agents changing status |
+| UI-13 ✅ | Onboarding wizard | Playwright on a fresh server |
 | UI-14 | PWA manifest + service worker (push only), i18n scaffolding, accessibility pass (axe) | Lighthouse PWA installable; axe shows no serious violations on main pages |
+
+### 9.1 Implementation notes
+
+- **Markdown** (`lib/components/markdown`): `marked` (GFM) → DOMPurify → `{@html}`. The source is split into top-level blocks; finished blocks keep their DOM node while streaming and only the last block re-renders, and an unclosed code fence is closed for rendering so partial code never flickers between paragraph and code. Shiki, KaTeX and mermaid load on first use (dynamic `import()`); highlighted code is cached so a re-rendered block swaps in synchronously. Raw HTML in model output is sanitized: scripts, event handlers, `style`, forms, frames, `javascript:` URLs are removed. Images load only from otomo itself (`/api/...`, same origin) or `data:` URLs; remote images render as a link "Image: alt" (no tracking pixels). KaTeX runs with `trust: false`; mermaid with `securityLevel: 'strict'` and its SVG is sanitized again.
+- **`ThreadStore`** (`lib/state/thread.svelte.ts`, API types in `lib/api/threads.ts`):
+  - "Ignores events with `seq` ≤ the last sealed seq" is applied per entry: an event for an entry the store already has sealed is ignored. A steering message can be sealed after an assistant entry that is still streaming, so a single high-water mark would drop that entry's deltas.
+  - The `entry.appended` of a streaming entry carries the payload of its first commit, so a placeholder's streamed text is kept when it is longer than (and starts with) the server's copy; deltas queued before a seal are dropped.
+  - A gap in `seq` on `entry.appended` fetches `afterSeq = <last confirmed seq>`; on `resynced` the store fetches after `min(lastSeq, first streaming seq − 1)` (paging while `hasMore`) and refetches the thread detail. `run.status` and `thread.updated` refetch the detail too (active run, queued runs, plan).
+  - Events that arrive while the first page loads are applied after it. `pendingInputs` are `input.request` entries without an `input.response`.
+  - Tool call status, progress and timings come from `toolCall.status`/`progress` events, `tool.result` entries, and `GET /api/runs/{id}` (fetched once per run shown).
+- **Chat routes:** the existing `[id]` parameter is kept (`/agents/[id]/threads/[threadId]`, like `/agents/[id]/settings`). `/agents/[id]` redirects to the latest thread or to `/agents/[id]/threads/new`, the empty chat that creates its thread with the first message (`POST /api/agents/{id}/submissions`). Agent cards in the list open the chat.
+- **Chat rendering** (`lib/components/chat`):
+  - `buildItems` (`chat-items.ts`) turns entries into messages, tool cards and notes. A tool call's card shows its `tool.result`; a result whose call is on an older page gets its own card. Assistant entries without text or reasoning show only their tool calls.
+  - Consecutive calls of read-only tools (`read_file`, `list_files`, `search_files`, `knowledge_search`, `load_skill`, `get_agent_status`) form one group ("Read 5 files"), also across steps, as long as no text is shown between them.
+  - Reasoning is collapsible and labeled "Thinking…" while streaming and "Thoughts" after: the server does not record how long reasoning took, so there is no "Thought for 12 s" yet.
+  - `input.request`, `artifact.published` and `delegation` entries render as placeholder cards that name the milestone of their spec (15 → M3, 14 → M5, 17 → M7). `error` entries with `retryable` offer Retry (`POST /api/runs/{id}/retry`).
+  - The plan checklist is pinned at the top only while a run is active. The status line derives its text from the active run and its running tool call; tokens and cost of the active run show on hover.
+  - The message list follows new content through a `ResizeObserver` while the user is at the bottom (so lazy highlighting and images also keep it there), and loads older pages when scrolled near the top.
+- **e2e:** `scripts/e2e-server.sh` sets `Otomo:Testing:FakeScriptsDir` to `web/tests/e2e/scripts`; each `<model>.json` there is a scripted model of the `Fake` provider. `tests/e2e/helpers.ts` signs in and creates a `Fake` connection and an agent using a script.
+- **Composer** (`composer.svelte`, `composer-menu.ts`, `attachments.svelte.ts`):
+  - The attach button goes through `NativeBridge.pickAndUploadFiles` (the bridge uploads; the chip shows an indeterminate state until it returns). Dropped and pasted files upload with `XMLHttpRequest`, which reports progress. Send waits until no upload is running; chips of failed uploads stay with their error and are not sent.
+  - The slash menu opens for `/` at the start of the message; the `@` picker for `@` at a word start (agents from `GET /api/agents`, matched by slug, then by any word of the name). Both are an ARIA combobox listbox: arrows move, Enter/Tab choose, Esc closes. A message that is exactly a command (`/stop`) runs it on Enter.
+  - Built-in commands: `/new`, `/stop`, `/plan` (shows the plan also when no run is active), `/settings`. `/terminal` and `/files` (spec 09, M2), `/artifacts` (spec 14, M5) and `/trace` (spec 18, M7) say which milestone brings them. User-defined commands come with spec 20 (M7); until then the menu lists only built-ins.
+  - While a run is active the send button is **Steer**; its menu offers **Queue instead**; **Stop** cancels the active run (`POST /api/runs/{id}/cancel`), as does Esc in the message box.
+- **Thread list and header** (`thread-list.svelte`, `thread-actions.svelte`, `thread-title.svelte`, layout `routes/(app)/agents/[id]/threads/+layout.svelte`):
+  - The list loads all of the agent's threads and searches their titles in the browser (the list endpoint has no search parameter). "Show archived" lists archived threads; archived chats can be opened and unarchived. `thread.updated` and `run.status` events refresh it (a spinner marks threads with an active run).
+  - The title is edited inline in the header (also "Rename" in the thread menu). Title and pin are last-writer-wins: `PATCH /api/threads/{id}` has no ETag (spec 06 §9.1).
+  - Archiving or deleting the open chat goes to `/agents/[id]`, which opens the latest active chat or a new one. Delete asks first; a busy thread is refused by the server (`409 thread_busy`).
+  - Computer, Artifacts and Trace buttons say which milestone brings them (M2, M5, M7). The model badge shows the agent's primary model.
+  - **Export as Markdown** is built in the browser from all entries (`GET …/entries` paged): messages, attachments, one line per tool call with its status and result (cut at 2,000 characters), notices, errors and compaction summaries; reasoning is left out. It downloads through a Blob link; a native save dialog comes with spec 21.
+- **Workspace overview** (`routes/(app)/+page.svelte`, `components/overview/`): a fixed layout per D18 (spec 20 widgets and the spec 17 workspace status API are M7). The agent grid lists active agents (`GET /api/agents`) and lays the latest `agent.status` event over each card (status, active runs, pending inputs, current activity when the server sends it). "Running now" reads the runs of agents with active runs (`GET /api/agents/{id}/runs`) and refetches on `run.status`; each row links to its thread and can stop the run. A reconnect drops the live overlay and refetches. The two sections are separate components so spec 20 can turn them into the `agentGrid` and `runningNow` widgets.
+- **Onboarding** (`routes/(app)/onboarding/+page.svelte`): setup now ends on `/onboarding` instead of `/`; Settings has a "Getting started" link to it. The wizard keeps no state on the server: it opens after setup, and from Settings on request. Step 1 lists the connections and opens the provider dialog (spec 04), whose "Test connection" is the test. Step 2 reads `features.sandbox` from `/api/meta` (`available`, `disabled` = configured off, `unavailable` = no engine) and explains what to do; "Check again" reloads it. Step 3 creates an agent from a template and opens `/agents/[id]` (its chat). Steps are checked off only when their goal is met. The embedded desktop's "first launch" entry comes with spec 21. Playwright: `01-shell` checks that a fresh server opens the wizard after setup and that it can be skipped; `09-onboarding` walks the three steps.
 
 ## 10. Tests
 

@@ -1,0 +1,50 @@
+{
+	"description": "UI-10: a slow answer, so a run stays active for steering, queueing and stopping.",
+	"turns": [
+		{
+			"text": [
+				"Working on step 1. ",
+				"Working on step 2. ",
+				"Working on step 3. ",
+				"Working on step 4. ",
+				"Working on step 5. ",
+				"Working on step 6. ",
+				"Working on step 7. ",
+				"Working on step 8. ",
+				"Working on step 9. ",
+				"Working on step 10. ",
+				"Working on step 11. ",
+				"Working on step 12. ",
+				"Working on step 13. ",
+				"Working on step 14. ",
+				"Working on step 15. ",
+				"Working on step 16. ",
+				"Working on step 17. ",
+				"Working on step 18. ",
+				"Working on step 19. ",
+				"Working on step 20. ",
+				"Working on step 21. ",
+				"Working on step 22. ",
+				"Working on step 23. ",
+				"Working on step 24. ",
+				"Working on step 25. ",
+				"Working on step 26. ",
+				"Working on step 27. ",
+				"Working on step 28. ",
+				"Working on step 29. ",
+				"Working on step 30. ",
+				"Working on step 31. ",
+				"Working on step 32. ",
+				"Working on step 33. ",
+				"Working on step 34. ",
+				"Working on step 35. ",
+				"Working on step 36. ",
+				"Working on step 37. ",
+				"Working on step 38. ",
+				"Working on step 39. ",
+				"Working on step 40. "
+			],
+			"delayMs": 400
+		}
+	]
+}
