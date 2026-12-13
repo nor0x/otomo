@@ -118,6 +118,19 @@ public interface ISandboxSession
 
     /// <summary>Opens a WebSocket to a port inside the sandbox through the proxy.</summary>
     Task<WebSocket> ConnectProxyWebSocketAsync(int port, string pathAndQuery, IReadOnlyList<string> subProtocols, CancellationToken ct);
+
+    /// <summary>
+    /// Starts a process with <c>GET /v1/stdio</c> (spec 09 §5.2) and returns the socket that carries its stdin/stdout as
+    /// binary frames. The environment goes in the first frame, never in the URL. Disposing the socket kills the process.
+    /// </summary>
+    Task<WebSocket> ConnectStdioAsync(StdioSpec spec, CancellationToken ct);
+}
+
+/// <summary>A process for <see cref="ISandboxSession.ConnectStdioAsync"/>; <c>Env</c> may hold decrypted secrets and is passed only to this process.</summary>
+public sealed record StdioSpec(string Command, IReadOnlyList<string> Args, IReadOnlyDictionary<string, string> Env, string? Cwd = null)
+{
+    /// <summary>Never prints environment values.</summary>
+    public override string ToString() => $"{Command} {string.Join(' ', Args)} (env: {string.Join(", ", Env.Keys)})";
 }
 
 /// <summary><c>Status</c>: <c>available</c>, <c>disabled</c> (provider <c>None</c>) or <c>unavailable</c> (no engine found).</summary>

@@ -9,6 +9,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Otomo.Sandbox/Otomo.Sandbox.csproj" />
+    <ProjectReference Include="../../src/Otomo.Mcp/Otomo.Mcp.csproj" />
     <ProjectReference Include="../Otomo.TestKit/Otomo.TestKit.csproj" />
     <!-- Built first, run as a local process by SandboxdProcess (spec 09 §10). -->
     <ProjectReference Include="../../src/Otomo.Sandboxd/Otomo.Sandboxd.csproj" ReferenceOutputAssembly="false" />

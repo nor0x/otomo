@@ -79,7 +79,7 @@ Use the SDK's client OAuth support (authorization code + PKCE, dynamic client re
 - **Sampling** requests are declined in v1.
 
 ### 6.5 otomo MCP server (`/mcp`)
-Mapped with `MapMcp("/mcp")` from `ModelContextProtocol.AspNetCore`, stateful sessions. The caller's identity selects the tool set:
+Mapped with `MapMcp("/mcp")` from `ModelContextProtocol.AspNetCore`, stateless (D19). The caller's identity selects the tool set:
 
 | Identity | How | Tools |
 |---|---|---|
@@ -105,15 +105,30 @@ Agent-identity calls go through the same approval gate as native tool calls (spe
 
 | ID | Task | Acceptance criteria |
 |---|---|---|
-| MC-01 | `McpServer` CRUD endpoints with write-only secret fields, JSON import | Integration tests |
-| MC-02 | Stdio transport over sandboxd `/v1/stdio` WebSocket | Test with a fixture MCP server script in the `full` image (Docker category) |
-| MC-03 | HTTP transport with headers/bearer | Test against an in-process MCP server built with the SDK |
-| MC-04 | Tool discovery, cache, name/risk/replay mapping | Unit tests for mapping rules incl. long names |
-| MC-05 | `IMcpClientPool` sessions, idle close, retry; `McpToolProvider` + `McpAgentTool` result mapping | Tool call round trip through the runtime with a fake MCP server |
-| MC-06 | OAuth flow (start, callback, refresh, needs-reauth) | Test with a local OAuth-protected MCP fixture server |
-| MC-07 | otomo MCP server `/mcp` with agent and user identities and their tool sets; approval gate for agent identity | Test: bridge-identity client sees only agent tools; user client sees user tools |
-| MC-08 | Elicitation → `InputRequest` round trip | Test with a fixture server that elicits |
-| MC-09 | UI: server list, editor, test results, OAuth connect, agent bindings | Playwright with an in-process HTTP MCP fixture |
+| MC-01 ✅ | `McpServer` CRUD endpoints with write-only secret fields, JSON import | Integration tests |
+| MC-02 ✅ | Stdio transport over sandboxd `/v1/stdio` WebSocket | Test with a fixture MCP server script in the `full` image (Docker category) |
+| MC-03 ✅ | HTTP transport with headers/bearer | Test against an in-process MCP server built with the SDK |
+| MC-04 ✅ | Tool discovery, cache, name/risk/replay mapping | Unit tests for mapping rules incl. long names |
+| MC-05 ✅ | `IMcpClientPool` sessions, idle close, retry; `McpToolProvider` + `McpAgentTool` result mapping | Tool call round trip through the runtime with a fake MCP server |
+| MC-06 ✅ | OAuth flow (start, callback, refresh, needs-reauth) | Test with a local OAuth-protected MCP fixture server |
+| MC-07 ✅ | otomo MCP server `/mcp` with agent and user identities and their tool sets; approval gate for agent identity | Test: bridge-identity client sees only agent tools; user client sees user tools |
+| MC-08 ✅ | Elicitation → `InputRequest` round trip | Test with a fixture server that elicits |
+| MC-09 ✅ | UI: server list, editor, test results, OAuth connect, agent bindings | Playwright with an in-process HTTP MCP fixture |
+
+### 9.1 Clarifications
+
+- **MC-02 fixture (decided before implementing):** the acceptance criterion names the `full` image, but tests and CI build only `otomo-sandbox-base:dev`. The base image already has Node.js, so the stdio fixture is `tests/fixtures/mcp/stdio-server.mjs`, a dependency-free Node script that speaks MCP (JSON-RPC 2.0, newline-delimited) on stdin/stdout with a few tools (echo, annotations, an error). The Docker test uploads it into a sandbox of the base image and runs it through `GET /v1/stdio`; no extra test image and no npm install. A test against the fake sandbox covers the same transport code without Docker.
+
+- **MC-01 notes:** secrets are `McpSecretInput { secretId? , value? }` like sandbox templates: a new value becomes a secret the server owns (description `MCP server <id>: …`), `{}` keeps the current one, a key left out is removed and its owned secret deleted. `Auth = Bearer` takes `bearerToken` and stores it as the `Authorization` secret header (listed as `hasBearerToken`, not as a header). Names: `[A-Za-z0-9][A-Za-z0-9_-]{0,47}`. Import accepts `{ "mcpServers": {…} }`, `{ "servers": {…} }` or the bare map; env vars and headers whose names look like credentials (`TOKEN`, `KEY`, `SECRET`, `PASSWORD`, `AUTH`, …) and `Authorization` become secrets, `Authorization: Bearer x` becomes `Auth = Bearer`, values with `${…}` placeholders are left out with a warning.
+- **Pool contract (MC-05):** `IMcpClientPool.AcquireAsync` takes a resolved `McpConnection` (definition, decrypted env/headers, OAuth options, a sandbox accessor) because secrets are decrypted in the caller's workspace scope by `IMcpConnectionFactory`. Sessions are keyed `(agentId, serverId)` for HTTP servers too when an agent calls (discovery without an agent uses `(null, serverId)`): an elicitation must reach the calling agent's user, and the SDK does not say which call an elicitation belongs to. Within one session, an elicitation goes to the oldest active call. A session reconnects when the definition or a secret value changes (`McpConnection.Revision`).
+- **Risk mapping (MC-04):** when a server sends contradicting hints (`destructiveHint` and `readOnlyHint` both true), the stricter `Destructive` wins. Annotations only pick a risk; approval rules and block lists apply to every risk.
+- **Discovery on save:** after creating or updating an enabled HTTP server the server lists its tools with a 10 s timeout; a failure sets the status (`error`, `needs_reauth`) but never fails the save. Stdio servers are discovered with "Test" and an agent whose sandbox runs them.
+
+- **MC-06 notes:** "Connect" runs the SDK's OAuth flow in the background; its authorization callback registers the SDK's own `state` (bound to the user and server, 10 minutes, single use) and returns the URL to the UI. `/oauth/callback` completes it and redirects to `/settings/mcp?oauth=connected&server=<id>` or `?oauth=error&reason=<errorCode>`. The secret (kind `OAuthToken`, owned by the server) holds the SDK's `TokenContainer` (tokens plus the dynamically registered client) and the redirect URI; refreshed tokens are written back. Pooled connections never start an interactive sign-in: when refresh fails the server is `needs_reauth` and calls return `mcp_auth_required`.
+
+- **MC-07 notes:** both entry points run **stateless** Streamable HTTP (D19; §6.5 first said "stateful sessions"). No otomo tool sends server-to-client requests: approvals and questions block inside the call, so nothing is lost. Users: `MapMcp("/mcp")` behind the normal auth (cookie + `X-Otomo-Client`, or a device token); anonymous calls get `401`. Agents: the bridge route `/mcp` (POST only, others `405`) runs one short-lived SDK server per request with the bridge identity; `/api/*` through the bridge stays `404`. The tool set comes from the caller (`OtomoMcpServer`), user tools are never listed for or callable by agents (`tool_not_available`), and agents cannot answer input requests. Agent calls go through `IApprovalGate` with `CallerIdentity.Agent` and the agent's current policy: deny → `denied`; ask → an approval request in the thread of the run named by `X-Otomo-Run` (only one of the agent's own active runs counts), waiting up to 30 minutes, or `approval_required` without such a run. v1 agent tools are the ones that exist now: `get_agent_status` and `ask_user` (needs a run; question source `bridge`); the others in §6.5 join with specs 08, 11, 14, 16 and 17.
+- **MC-08 notes:** in-process askers (elicitation, bridge `ask_user`, bridge approvals) share `InProcessInputs`: the waiter is registered before the request is committed outside a task, the request carries `ExpiresAt`, timeout → `Expired` (elicitation: `decline`), dismissal → `cancel`, an abandoned call → `Cancelled`. The prompt names the server (`The MCP server **name** asks: …`); a requested schema with fields becomes the question's form, a free-text answer fills a single-field form. URL-mode elicitations are declined. MCP tool calls get a 40-minute timeout so a 30-minute wait fits. Elicitation needs a server that can send requests to the client (a stateful session); the HTTP fixture runs stateful.
+- **MC-09 notes:** Settings has two MCP sections, shown when `features.mcp` is `available`: `/settings/mcp` (list, add/edit dialog, Import JSON, Test, Connect/Disconnect for OAuth; `?oauth=` from the callback shows a toast) and `/settings/other-apps` (the `/mcp` URL, how to get a device token with `POST /api/auth/token`, a client config). The agent editor's MCP section binds servers; unchecking "All tools" stores `AllowedTools`, and per-tool overrides go into `Tools.Overrides` under the agent-facing name (`mcp__server__tool`). The e2e HTTP fixture runs inside `tests/Otomo.MockProvider` on `OTOMO_E2E_MCP_PORT` (default 5292).
 
 ## 10. Tests
 

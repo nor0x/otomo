@@ -1,0 +1,21 @@
+{
+	"description": "MC-09: an MCP tool call, then an MCP tool that asks the user (elicitation), then an answer.",
+	"turns": [
+		{
+			"text": ["Let me check the MCP server."],
+			"toolCalls": [{ "name": "mcp__fixture__echo", "arguments": { "text": "hello from MCP" } }],
+			"usage": { "inputTokens": 100, "outputTokens": 20 }
+		},
+		{
+			"text": ["The server wants to know something."],
+			"toolCalls": [
+				{ "name": "mcp__fixture__ask", "arguments": { "question": "Favourite fruit?" } }
+			],
+			"usage": { "inputTokens": 150, "outputTokens": 20 }
+		},
+		{
+			"text": ["Thanks, noted."],
+			"usage": { "inputTokens": 200, "outputTokens": 10 }
+		}
+	]
+}

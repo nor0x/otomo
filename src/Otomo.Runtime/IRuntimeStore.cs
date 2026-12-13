@@ -26,6 +26,9 @@ public interface IRuntimeStore
 
     Task<OutputType?> GetOutputTypeAsync(Guid id, CancellationToken ct);
 
+    /// <summary>MCP server definitions with their cached tools (spec 13 §6.1); secrets stay references.</summary>
+    Task<IReadOnlyList<McpServer>> GetMcpServersAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct);
+
     Task<InputRequest?> GetInputRequestAsync(Guid id, CancellationToken ct);
 }
 

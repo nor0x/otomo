@@ -964,6 +964,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/mcp-servers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["McpServers_List"];
+        put?: never;
+        post: operations["McpServers_Create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mcp-servers/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["McpServers_Import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mcp-servers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["McpServers_Get"];
+        put: operations["McpServers_Update"];
+        post?: never;
+        delete: operations["McpServers_Delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mcp-servers/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["McpServers_Test"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mcp-servers/{id}/tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["McpServers_Tools"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mcp-servers/{id}/oauth/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["McpServers_OAuthStart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mcp-servers/{id}/oauth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["McpServers_OAuthForget"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notifications": {
         parameters: {
             query?: never;
@@ -1862,12 +1974,121 @@ export interface components {
             password: string;
             rememberMe: boolean;
         };
+        /** @enum {unknown} */
+        McpAuth: "None" | "Bearer" | "OAuth";
         /** @description An MCP server attached to an agent; AllowedTools null means all tools. */
         McpBinding: {
             /** Format: uuid */
             mcpServerId: string;
             allowedTools?: null | string[];
         };
+        McpImportRequest: {
+            json: string;
+        };
+        McpImportResult: {
+            created: components["schemas"]["McpServerDto"][];
+            warnings: string[];
+        };
+        McpSecretDto: {
+            name: string;
+            /** Format: uuid */
+            secretId: string;
+            secretName: null | string;
+            hint: null | string;
+        };
+        /** @description A secret of a server: an existing secret (`SecretId`) or a new value stored as a secret (`Value`). Write-only. */
+        McpSecretInput: {
+            /** Format: uuid */
+            secretId?: null | string;
+            value?: null | string;
+        };
+        /** @description A server without secret values; `Status` is `unknown`, `connected`, `error` or `needs_reauth`. */
+        McpServerDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            transport: components["schemas"]["McpTransport"];
+            command: null | string;
+            args: string[];
+            env: {
+                [key: string]: string;
+            };
+            secretEnv: components["schemas"]["McpSecretDto"][];
+            url: null | string;
+            headers: {
+                [key: string]: string;
+            };
+            secretHeaders: components["schemas"]["McpSecretDto"][];
+            auth: components["schemas"]["McpAuth"];
+            hasBearerToken: boolean;
+            oAuthConnected: boolean;
+            defaultApproval: components["schemas"]["ToolApprovalOverride"];
+            enabled: boolean;
+            /** Format: int32 */
+            toolCount: number;
+            /** Format: date-time */
+            toolCacheUpdatedAt: null | string;
+            status: string;
+            lastError: null | string;
+            usedBy: string[];
+        };
+        McpServerInfoDto: {
+            name: null | string;
+            version: null | string;
+        };
+        /**
+         * @description Create or replace an MCP server definition (spec 13 §5.3). Secret maps are complete: a key that is left out is
+         *     removed; `{}` for a key keeps its current secret. `BearerToken` is the token for `Auth = Bearer`.
+         */
+        McpServerRequest: {
+            name: string;
+            transport: components["schemas"]["McpTransport"];
+            command?: null | string;
+            args?: null | string[];
+            env?: null | {
+                [key: string]: string;
+            };
+            secretEnv?: null | {
+                [key: string]: components["schemas"]["McpSecretInput"];
+            };
+            url?: null | string;
+            headers?: null | {
+                [key: string]: string;
+            };
+            secretHeaders?: null | {
+                [key: string]: components["schemas"]["McpSecretInput"];
+            };
+            auth?: components["schemas"]["McpAuth"];
+            bearerToken?: null | components["schemas"]["McpSecretInput"];
+            defaultApproval?: components["schemas"]["ToolApprovalOverride"];
+            /** @default true */
+            enabled: boolean;
+        };
+        /** @description `AgentId`: whose sandbox runs a stdio server for the test. */
+        McpTestRequest: {
+            /** Format: uuid */
+            agentId?: null | string;
+        };
+        /** @description The result of `Test` (spec 13 §5.3): tools with mapped names and risk, or the error. */
+        McpTestResult: {
+            ok: boolean;
+            serverInfo: null | components["schemas"]["McpServerInfoDto"];
+            tools: components["schemas"]["McpToolDto"][];
+            warnings: string[];
+            error: null | string;
+            errorCode: null | string;
+        };
+        McpToolDto: {
+            name: string;
+            toolName: string;
+            description: null | string;
+            inputSchema: components["schemas"]["JsonElement"];
+            annotations: null | components["schemas"]["JsonElement"];
+            risk: string;
+            replay: string;
+        };
+        /** @enum {unknown} */
+        McpTransport: "Stdio" | "Http";
         MeDto: {
             /** Format: uuid */
             userId: string;
@@ -2027,6 +2248,9 @@ export interface components {
         };
         NotificationTestDto: {
             results: components["schemas"]["ChannelResult"][];
+        };
+        OAuthStartResult: {
+            authorizationUrl: string;
         };
         PairingDto: {
             code: string;
@@ -5392,6 +5616,394 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    McpServers_List: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpServerDto"][];
+                };
+            };
+        };
+    };
+    McpServers_Create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpServerRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpServerDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"] | components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    McpServers_Import: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpImportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpImportResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"] | components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    McpServers_Get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpServerDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    McpServers_Update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpServerRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpServerDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"] | components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    McpServers_Delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    McpServers_Test: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": null | components["schemas"]["McpTestRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpTestResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    McpServers_Tools: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpToolDto"][];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    McpServers_OAuthStart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthStartResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    McpServers_OAuthForget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Not Found */
             404: {
                 headers: {

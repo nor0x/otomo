@@ -126,15 +126,16 @@ public static class InputRequestCommits
     /// <summary>What the asker is told when the user dismisses a request.</summary>
     public const string DismissedMessage = "The user dismissed the request.";
 
-    public static Guid Create(CommitBuilder tx, InputRequestDraft draft, DateTimeOffset now)
+    /// <summary>Creates the request; <paramref name="id"/> lets an in-process asker register its waiter before the commit.</summary>
+    public static Guid Create(CommitBuilder tx, InputRequestDraft draft, DateTimeOffset now, Guid? id = null)
     {
         ArgumentNullException.ThrowIfNull(tx);
         ArgumentNullException.ThrowIfNull(draft);
-        var id = Guid.CreateVersion7(now);
+        var requestId = id ?? Guid.CreateVersion7(now);
         var payload = JsonSerializer.SerializeToElement(draft.Payload, draft.Payload.GetType(), OtomoJson.Options);
-        tx.Project(new InputRequestCreated(id, draft.AgentId, draft.ThreadId, draft.RunId, draft.ToolCallId, draft.Kind, payload, draft.ExpiresAt, draft.WaitingTaskId));
-        ThreadEvents.AppendEntry(tx, draft.ThreadId, EntryTypes.InputRequest, new InputRequestPayload(id, draft.Kind, payload), draft.RunId, now);
-        var data = new InputRequestEventData(id, draft.AgentId, draft.ThreadId, draft.RunId, draft.ToolCallId, draft.Kind, InputRequestStatus.Pending, payload, now, draft.ExpiresAt);
+        tx.Project(new InputRequestCreated(requestId, draft.AgentId, draft.ThreadId, draft.RunId, draft.ToolCallId, draft.Kind, payload, draft.ExpiresAt, draft.WaitingTaskId));
+        ThreadEvents.AppendEntry(tx, draft.ThreadId, EntryTypes.InputRequest, new InputRequestPayload(requestId, draft.Kind, payload), draft.RunId, now);
+        var data = new InputRequestEventData(requestId, draft.AgentId, draft.ThreadId, draft.RunId, draft.ToolCallId, draft.Kind, InputRequestStatus.Pending, payload, now, draft.ExpiresAt);
         tx.Emit(RuntimeTopics.Workspace, InputEvents.Created, data);
         tx.Emit(RuntimeTopics.Thread(draft.ThreadId), InputEvents.Created, data);
         ThreadEvents.EmitRunStatus(tx, new RunStatusEventData(draft.RunId, draft.ThreadId, draft.AgentId, RunStatus.WaitingForInput));
@@ -145,7 +146,7 @@ public static class InputRequestCommits
             _ => ($"{draft.AgentName} needs your input", ""),
         };
         NotificationCommits.Request(tx, NotificationKind.InputRequested, title, body, draft.AgentId, draft.ThreadId, now);
-        return id;
+        return requestId;
     }
 
     /// <summary>

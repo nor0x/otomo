@@ -4,7 +4,7 @@ Implementation specs for otomo, one per part of the app. Each spec is a self-con
 
 Read first, in this order:
 1. [Glossary](../glossary.md) — the vocabulary all specs use.
-2. [Decision log](../decisions.md) — binding architecture decisions (D1–D18).
+2. [Decision log](../decisions.md) — binding architecture decisions (D1–D19).
 3. [00 — Architecture overview](00-architecture.md) — components, layout, flows, conventions.
 4. [`AGENTS.md`](../../AGENTS.md) — how to work on a spec.
 
@@ -25,7 +25,7 @@ Read first, in this order:
 | 10 | [Browser](10-browser.md) | M6 | 06, 09, 15 | `BR` | Not started |
 | 11 | [Knowledge (RAG + GraphRAG)](11-knowledge.md) | M4 | 02, 04, 06, 07 | `KN` | Not started |
 | 12 | [Skills](12-skills.md) | M3 | 02, 05, 06, 09 | `SK` | Done |
-| 13 | [MCP](13-mcp.md) | M3 | 02, 05, 06, 09, 15 | `MC` | Not started |
+| 13 | [MCP](13-mcp.md) | M3 | 02, 05, 06, 09, 15 | `MC` | Done |
 | 14 | [Output types & artifacts](14-outputs-artifacts.md) | M5 | 02, 05, 06, 09, 12 | `OT` | Not started |
 | 15 | [Human in the loop](15-human-in-the-loop.md) | M3 | 02, 03, 05, 06, 07 | `HL` | Done |
 | 16 | [Jobs & automations](16-jobs-automations.md) | M7 | 02, 05, 06, 07, 15 | `JB` | Not started |
@@ -47,7 +47,7 @@ Each milestone ends with something usable.
 | **M0 Foundation** ✅ | 01; 02; 03 (`API-01`–`API-10`, `API-12`); 19 (`UI-01`–`UI-06`); 22 (`DP-03` CI, `DP-10`) | `./scripts/dev.sh` runs server + SPA; setup, login, empty app shell, live connection indicator; CI green |
 | **M1 First agent chat** ✅ | 04; 05; 07; 06 (`RT-01`–`RT-11`, `RT-13`, `RT-14`); 18 (`OB-01`–`OB-03`); 19 (`UI-07`–`UI-13`) | Create an agent from a template, chat with streaming answers, `web_fetch`, plan, cancel, crash-safe runs |
 | **M2 Sandbox & terminal** ✅ | 09; 06 `RT-12` | Agents get a container: shell and file tools, terminal fallback, file browser, templates with setup scripts |
-| **M3 Tooling** | 15; 12; 13 | Approvals and questions in chat and inbox, notifications, skills, MCP servers, otomo's own MCP endpoint |
+| **M3 Tooling** ✅ | 15; 12; 13 | Approvals and questions in chat and inbox, notifications, skills, MCP servers, otomo's own MCP endpoint |
 | **M4 Knowledge** | 11 | Knowledge bases with GraphRAG, search tool, auto-retrieval, graph explorer |
 | **M5 Outputs** | 14 | Output types incl. Word/Excel/PowerPoint/PDF/charts, artifact panel and gallery |
 | **M6 Browser** | 10 | Headless/headful browser tools, live view with takeover |

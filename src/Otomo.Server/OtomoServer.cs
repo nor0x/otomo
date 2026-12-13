@@ -15,6 +15,7 @@ using Otomo.Core.Abstractions;
 using Otomo.Core.Entities;
 using Otomo.Durable;
 using Otomo.Durable.EntityFrameworkCore;
+using Otomo.Mcp;
 using Otomo.Persistence;
 using Otomo.Persistence.Startup;
 using Otomo.Providers;
@@ -25,6 +26,7 @@ using Otomo.Server.Api;
 using Otomo.Server.Auth;
 using Otomo.Server.Endpoints;
 using Otomo.Server.Hosting;
+using Otomo.Server.Mcp;
 using Otomo.Server.Notifications;
 using Otomo.Server.Observability;
 using Otomo.Server.Providers;
@@ -93,6 +95,41 @@ public static class OtomoServer
         services.AddScoped<Otomo.Runtime.Inputs.IApprovalRuleStore, ApprovalRuleStore>();
         services.AddScoped<AgentPackageService>();
         services.AddScoped<SkillService>();
+        services.AddScoped<McpServerService>();
+        services.AddSingleton<McpServerStatus>();
+        services.AddSingleton<McpOAuthService>();
+        services.AddSingleton<IMcpClientPool>(sp =>
+        {
+            var pool = new McpClientPool(sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<McpServerStatus>(), sp.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>());
+            // Stdio sessions live in the sandbox: they close when it stops (spec 13 §6.2).
+            if (sp.GetService<SandboxManager>() is { } sandboxes)
+            {
+                sandboxes.StatusChanged += e =>
+                {
+                    if (e.Status is Core.SandboxStatus.Stopped or Core.SandboxStatus.Suspended or Core.SandboxStatus.Failed or Core.SandboxStatus.Deleting)
+                    {
+                        _ = pool.CloseAgentAsync(e.AgentId);
+                    }
+                };
+            }
+            return pool;
+        });
+        services.AddScoped<McpConnectionFactory>();
+        services.AddScoped<IMcpConnectionFactory>(sp => sp.GetRequiredService<McpConnectionFactory>());
+        services.AddHttpClient(McpOAuthService.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(60));
+        services.AddScoped<McpDiscoveryService>();
+        // otomo's own MCP server (spec 13 §6.5): users at /mcp, agents through the sandbox host bridge.
+        services.AddSingleton<Otomo.Sandbox.Bridge.IBridgeRoute, McpBridgeRoute>();
+        services.AddMcpServer().WithHttpTransport(o =>
+        {
+            o.Stateless = true;
+            o.ConfigureSessionOptions = (http, options, _) =>
+            {
+                var user = http.User.GetUserId() ?? throw Core.OtomoException.Forbidden("unauthorized", "Sign in to use otomo's MCP server.");
+                OtomoMcpServer.Configure(options, new OtomoMcpCaller.User(user));
+                return Task.CompletedTask;
+            };
+        });
         services.AddScoped<ISeedContributor, BuiltInSkillSeed>();
         services.AddScoped<ISkillContent>(sp => sp.GetRequiredService<SkillService>());
         services.AddScoped<AgentTemplates>();
@@ -270,6 +307,8 @@ public static class OtomoServer
         app.MapInputRequestEndpoints();
         app.MapApprovalTestEndpoints();
         app.MapSkillEndpoints();
+        app.MapMcpServerEndpoints();
+        app.MapMcp("/mcp");
         app.MapNotificationEndpoints();
         app.MapNotificationSettingsEndpoints();
         app.MapSandboxTemplateEndpoints();

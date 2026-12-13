@@ -10,14 +10,18 @@
 	import AppearanceSettings from '#lib/components/settings/appearance-settings.svelte';
 	import NotificationSettings from '#lib/components/settings/notification-settings.svelte';
 	import ProvidersSettings from '#lib/components/providers/providers-settings.svelte';
+	import McpServersSettings from '#lib/components/mcp/mcp-servers-settings.svelte';
+	import UseFromOtherApps from '#lib/components/mcp/use-from-other-apps.svelte';
 	import { t, type MessageKey } from '#lib/i18n/t.ts';
 	import { cn } from '#lib/utils.ts';
 
 	// Sections live at /settings/<section>; /settings shows appearance.
-	const sections: { id: string; href: string; label: MessageKey }[] = [
+	const allSections: { id: string; href: string; label: MessageKey; mcp?: boolean }[] = [
 		{ id: 'appearance', href: '/settings', label: 'settings.appearance' },
 		{ id: 'notifications', href: '/settings/notifications', label: 'settings.notifications' },
 		{ id: 'providers', href: '/settings/providers', label: 'settings.providers' },
+		{ id: 'mcp', href: '/settings/mcp', label: 'settings.mcp', mcp: true },
+		{ id: 'other-apps', href: '/settings/other-apps', label: 'settings.otherApps', mcp: true },
 		{ id: 'sandbox-engine', href: '/settings/sandbox-engine', label: 'settings.sandboxEngine' },
 		{
 			id: 'sandbox-templates',
@@ -28,6 +32,11 @@
 		// Not a section: reopens the onboarding wizard (spec 19 §6.4).
 		{ id: 'onboarding', href: '/onboarding', label: 'settings.onboarding' }
 	];
+
+	// MCP sections show when the server has MCP (spec 13).
+	const sections = $derived(
+		allSections.filter((s) => !s.mcp || session.meta?.features.mcp === 'available')
+	);
 
 	const current = $derived(sections.find((s) => s.id === page.params.section)?.id ?? 'appearance');
 </script>
@@ -59,6 +68,10 @@
 			<NotificationSettings />
 		{:else if current === 'providers'}
 			<ProvidersSettings />
+		{:else if current === 'mcp'}
+			<McpServersSettings />
+		{:else if current === 'other-apps'}
+			<UseFromOtherApps />
 		{:else if current === 'sandbox-engine'}
 			<Card class="flex flex-col gap-4 p-5" data-testid="engine-settings">
 				<div class="flex flex-col gap-1">

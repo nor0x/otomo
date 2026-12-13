@@ -55,6 +55,20 @@ public sealed class FakeSandboxSession : ISandboxSession
     /// <summary>Listening ports reported by <see cref="ListPortsAsync"/>; preview requests to them get a small HTML page.</summary>
     public List<ListeningPort> Ports { get; } = [];
 
+    /// <summary>
+    /// Runs a <c>/v1/stdio</c> process: gets the spec and a duplex stream (reads are the process's stdin, writes its
+    /// stdout) and returns when the process exits. Null: every command fails to start, like a missing binary.
+    /// </summary>
+    public Func<StdioSpec, Stream, CancellationToken, Task>? StdioHandler { get; set; }
+
+    /// <summary>Every <c>/v1/stdio</c> start, in order (with its environment, for assertions).</summary>
+    public ConcurrentQueue<StdioSpec> StdioCalls { get; } = new();
+
+    /// <summary>Stdio processes that are still running.</summary>
+    public int RunningStdioProcesses => _runningStdio;
+
+    private int _runningStdio;
+
     /// <summary>Answers port preview requests; null falls back to the default page or 502.</summary>
     public Func<int, HttpRequestMessage, HttpResponseMessage?>? ProxyHandler { get; set; }
 
@@ -527,6 +541,41 @@ public sealed class FakeSandboxSession : ISandboxSession
 
     public Task<WebSocket> ConnectProxyWebSocketAsync(int port, string pathAndQuery, IReadOnlyList<string> subProtocols, CancellationToken ct) =>
         throw new OtomoException("port_unreachable", "The fake sandbox has no WebSocket apps.", 502);
+
+    public Task<WebSocket> ConnectStdioAsync(StdioSpec spec, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        Begin();
+        StdioCalls.Enqueue(spec);
+        var (client, server) = InMemoryWebSocketPair.Create();
+        var handler = StdioHandler;
+        _ = Task.Run(async () =>
+        {
+            Interlocked.Increment(ref _runningStdio);
+            using var stop = new CancellationTokenSource();
+            try
+            {
+                if (handler is null)
+                {
+                    await server.CloseOutputAsync(WebSocketCloseStatus.InternalServerError, $"{spec.Command}: command not found", CancellationToken.None);
+                    return;
+                }
+                await using var stream = WebSocketStream.Create(server, WebSocketMessageType.Binary, ownsWebSocket: false);
+                await handler(spec, stream, stop.Token);
+                await server.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "exited", CancellationToken.None);
+            }
+            catch (Exception ex) when (ex is WebSocketException or IOException or OperationCanceledException or ObjectDisposedException)
+            {
+                // The client went away: the process is killed.
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _runningStdio);
+                server.Dispose();
+            }
+        }, CancellationToken.None);
+        return Task.FromResult(client);
+    }
 
     // ---- internals ------------------------------------------------------------------------------------------------
 
