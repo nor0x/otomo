@@ -1,9 +1,9 @@
-using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Otomo.Core;
 using Otomo.Core.Agents;
 using Otomo.Core.Entities;
 using Otomo.Persistence;
+using Otomo.Server.Skills;
 
 namespace Otomo.Server.Agents;
 
@@ -18,11 +18,12 @@ public sealed record AgentImportOptions(
 public sealed record AgentImportResult(Agent Agent, IReadOnlyList<string> Warnings);
 
 /// <summary>
-/// Exports agents as packages and imports packages by resolving names (spec 05 §5.2). Embedded skills, output types and
-/// sandbox templates are matched by name to existing items; creating them from the package belongs to the specs that
-/// own those items (09, 12, 14) and is skipped with a warning until then.
+/// Exports agents as packages and imports packages by resolving names (spec 05 §5.2). Skills are matched by name; an
+/// embedded skill that does not exist here is imported (spec 12). Output types and sandbox templates are matched by name
+/// to existing items; creating them from the package belongs to the specs that own them (09, 14) and is skipped with a
+/// warning until then.
 /// </summary>
-public sealed class AgentPackageService(OtomoDbContext db, AgentService agents)
+public sealed class AgentPackageService(OtomoDbContext db, AgentService agents, SkillService skillService)
 {
     // Export
 
@@ -120,10 +121,11 @@ public sealed class AgentPackageService(OtomoDbContext db, AgentService agents)
         var embeddedSkills = new Dictionary<string, Dictionary<string, byte[]>>(StringComparer.Ordinal);
         if (includeSkills)
         {
-            // Skill packages arrive with spec 12; SKILL.md carries the skill's name, description and instructions.
+            // Built-in skills exist on every server; the others travel with all their files.
             foreach (var skill in skills.Where(s => s.Source != SkillSource.BuiltIn))
             {
-                embeddedSkills[skill.Name] = new(StringComparer.Ordinal) { ["SKILL.md"] = Encoding.UTF8.GetBytes(skill.SkillMd) };
+                var archive = await skillService.ReadArchiveAsync(skill, ct);
+                embeddedSkills[skill.Name] = archive.Files.ToDictionary(f => f.Key, f => f.Value.Content, StringComparer.Ordinal);
             }
         }
         return new AgentPackage
@@ -183,11 +185,16 @@ public sealed class AgentPackageService(OtomoDbContext db, AgentService agents)
                     warnings.Add($"Skill '{skillName}' already exists here; the existing skill is used instead of the embedded one.");
                 }
             }
+            else if (package.Skills.TryGetValue(skillName, out var embedded))
+            {
+                if (await ImportSkillAsync(skillName, embedded, warnings, ct) is { } imported)
+                {
+                    skillIds.Add(imported);
+                }
+            }
             else
             {
-                warnings.Add(package.Skills.ContainsKey(skillName)
-                    ? $"Skill '{skillName}' is embedded in the package, but this server cannot import skills yet; it was left out."
-                    : $"Skill '{skillName}' does not exist here; it was left out.");
+                warnings.Add($"Skill '{skillName}' does not exist here; it was left out.");
             }
         }
 
@@ -357,6 +364,29 @@ public sealed class AgentPackageService(OtomoDbContext db, AgentService agents)
     }
 
     /// <summary>The first enabled connection of the kind that lists the model; null (workspace default) with a warning otherwise.</summary>
+    /// <summary>Imports a skill embedded in a package (untrusted: validated like any upload); scripts become executable.</summary>
+    private async Task<Guid?> ImportSkillAsync(string name, Dictionary<string, byte[]> files, List<string> warnings, CancellationToken ct)
+    {
+        try
+        {
+            var archive = SkillArchive.FromFiles(files.ToDictionary(
+                f => f.Key, f => new SkillArchiveFile(f.Value, f.Key.StartsWith("scripts/", StringComparison.Ordinal)), StringComparer.Ordinal));
+            if (archive.Name != name)
+            {
+                warnings.Add($"Skill '{name}' in the package is named '{archive.Name}' in its SKILL.md; it was left out.");
+                return null;
+            }
+            var skill = await skillService.StoreAsync(archive, SkillSource.Uploaded, replace: false, ct);
+            warnings.Add($"Skill '{name}' was imported from the package.");
+            return skill.Id;
+        }
+        catch (OtomoException ex) when (ex.ErrorCode == "invalid_skill")
+        {
+            warnings.Add($"Skill '{name}' in the package is not valid ({ex.Message}); it was left out.");
+            return null;
+        }
+    }
+
     private async Task<ModelRef?> ResolveModelAsync(ModelRefYaml? model, string what, List<string> warnings, CancellationToken ct)
     {
         if (model is null || string.IsNullOrWhiteSpace(model.ModelId))

@@ -12,6 +12,8 @@
   <ItemGroup>
     <!-- Built-in agent templates (spec 05 §6.6): agent packages read through the import path. -->
     <EmbeddedResource Include="AgentTemplates/**/*" LogicalName="AgentTemplates/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- Built-in skills (spec 12 §6), seeded read-only; scripts get their executable bit back from their path. -->
+    <EmbeddedResource Include="../../sandbox/skills/*/**/*" LogicalName="BuiltInSkills/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Otomo.Persistence/Otomo.Persistence.csproj" />

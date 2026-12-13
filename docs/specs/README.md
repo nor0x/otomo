@@ -24,7 +24,7 @@ Read first, in this order:
 | 09 | [Sandboxes](09-sandboxes.md) | M2 | 02, 03, 05, 07 | `SB` | Done |
 | 10 | [Browser](10-browser.md) | M6 | 06, 09, 15 | `BR` | Not started |
 | 11 | [Knowledge (RAG + GraphRAG)](11-knowledge.md) | M4 | 02, 04, 06, 07 | `KN` | Not started |
-| 12 | [Skills](12-skills.md) | M3 | 02, 05, 06, 09 | `SK` | Not started |
+| 12 | [Skills](12-skills.md) | M3 | 02, 05, 06, 09 | `SK` | Done |
 | 13 | [MCP](13-mcp.md) | M3 | 02, 05, 06, 09, 15 | `MC` | Not started |
 | 14 | [Output types & artifacts](14-outputs-artifacts.md) | M5 | 02, 05, 06, 09, 12 | `OT` | Not started |
 | 15 | [Human in the loop](15-human-in-the-loop.md) | M3 | 02, 03, 05, 06, 07 | `HL` | Done |

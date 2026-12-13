@@ -37,8 +37,10 @@ public static class RuntimeServiceCollectionExtensions
         services.TryAddSingleton<UpdatePlanTool>();
         services.TryAddSingleton<WaitTool>();
         services.TryAddSingleton<AskUserTool>();
+        services.TryAddSingleton<LoadSkillTool>();
         services.TryAddSingleton<WebFetchTool>();
         services.AddSingleton<IToolProvider, BuiltinToolProvider>();
+        services.AddSingleton<IToolProvider, SkillToolProvider>();
         services.TryAddScoped<IToolRegistry, ToolRegistry>();
 
         services.TryAddScoped<IContextBuilder>(sp => new ContextBuilder(sp.GetRequiredService<TimeProvider>(), sp.GetService<IFileService>()));

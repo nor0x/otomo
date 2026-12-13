@@ -21,6 +21,7 @@ public interface IRuntimeStore
 
     Task<IReadOnlyList<KnowledgeBase>> GetKnowledgeBasesAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct);
 
+    /// <summary>The enabled skills among <paramref name="ids"/>, by name (spec 12).</summary>
     Task<IReadOnlyList<Skill>> GetSkillsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct);
 
     Task<OutputType?> GetOutputTypeAsync(Guid id, CancellationToken ct);

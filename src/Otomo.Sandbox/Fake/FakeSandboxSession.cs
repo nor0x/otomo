@@ -47,6 +47,9 @@ public sealed class FakeSandboxSession : ISandboxSession
     /// <summary>Every exec request, in order.</summary>
     public ConcurrentQueue<ExecRequest> ExecCalls { get; } = new();
 
+    /// <summary>Every archive upload: the destination and the entry names, in order.</summary>
+    public ConcurrentQueue<(string Path, IReadOnlyList<string> Entries)> ArchiveUploads { get; } = new();
+
     public ConcurrentQueue<ProcessStartSpec> ProcessCalls { get; } = new();
 
     /// <summary>Listening ports reported by <see cref="ListPortsAsync"/>; preview requests to them get a small HTML page.</summary>
@@ -106,6 +109,9 @@ public sealed class FakeSandboxSession : ISandboxSession
     public bool FileExists(string path) => _nodes.TryGetValue(Resolve(path), out var n) && !n.IsDir;
 
     public string ReadText(string path) => Encoding.UTF8.GetString(Get(Resolve(path)).Data);
+
+    /// <summary>The Unix mode of a file or folder.</summary>
+    public int ModeOf(string path) => Get(Resolve(path)).Mode;
 
     // ---- ISandboxSession -------------------------------------------------------------------------------------------
 
@@ -447,6 +453,7 @@ public sealed class FakeSandboxSession : ISandboxSession
                 staged.Add((target, new Node(false, buffer.ToArray(), (int)entry.Mode, _time.GetUtcNow(), null)));
             }
         }
+        ArchiveUploads.Enqueue((path, [.. staged.Select(e => e.Path)]));
         AddDirectory(dest);
         foreach (var (target, node) in staged)
         {
