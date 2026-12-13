@@ -141,11 +141,22 @@ public sealed class InMemoryProviderStore : IProviderStore
     /// <summary>Like a database: callers get copies, not the stored rows.</summary>
     private static ModelInfo Copy(ModelInfo m) => new()
     {
-        ConnectionId = m.ConnectionId, ModelId = m.ModelId, DisplayName = m.DisplayName, ContextWindow = m.ContextWindow,
-        MaxOutputTokens = m.MaxOutputTokens, SupportsTools = m.SupportsTools, SupportsVision = m.SupportsVision,
-        SupportsReasoning = m.SupportsReasoning, IsEmbedding = m.IsEmbedding, EmbeddingDimensions = m.EmbeddingDimensions,
-        InputPricePerMTokMicroUsd = m.InputPricePerMTokMicroUsd, OutputPricePerMTokMicroUsd = m.OutputPricePerMTokMicroUsd,
-        CachedInputPricePerMTokMicroUsd = m.CachedInputPricePerMTokMicroUsd, Source = m.Source, Hidden = m.Hidden, FetchedAt = m.FetchedAt,
+        ConnectionId = m.ConnectionId,
+        ModelId = m.ModelId,
+        DisplayName = m.DisplayName,
+        ContextWindow = m.ContextWindow,
+        MaxOutputTokens = m.MaxOutputTokens,
+        SupportsTools = m.SupportsTools,
+        SupportsVision = m.SupportsVision,
+        SupportsReasoning = m.SupportsReasoning,
+        IsEmbedding = m.IsEmbedding,
+        EmbeddingDimensions = m.EmbeddingDimensions,
+        InputPricePerMTokMicroUsd = m.InputPricePerMTokMicroUsd,
+        OutputPricePerMTokMicroUsd = m.OutputPricePerMTokMicroUsd,
+        CachedInputPricePerMTokMicroUsd = m.CachedInputPricePerMTokMicroUsd,
+        Source = m.Source,
+        Hidden = m.Hidden,
+        FetchedAt = m.FetchedAt,
     };
 }
 

@@ -44,44 +44,44 @@ public sealed class RedactingEnricher : ILogEventEnricher
         switch (value)
         {
             case StructureValue structure:
-            {
-                var changed = false;
-                var properties = new List<LogEventProperty>(structure.Properties.Count);
-                foreach (var property in structure.Properties)
                 {
-                    if (IsSensitive(property.Name))
+                    var changed = false;
+                    var properties = new List<LogEventProperty>(structure.Properties.Count);
+                    foreach (var property in structure.Properties)
                     {
-                        changed = true;
-                        continue;
+                        if (IsSensitive(property.Name))
+                        {
+                            changed = true;
+                            continue;
+                        }
+                        var inner = Clean(property.Value);
+                        changed |= !ReferenceEquals(inner, property.Value);
+                        properties.Add(ReferenceEquals(inner, property.Value) ? property : new LogEventProperty(property.Name, inner));
                     }
-                    var inner = Clean(property.Value);
-                    changed |= !ReferenceEquals(inner, property.Value);
-                    properties.Add(ReferenceEquals(inner, property.Value) ? property : new LogEventProperty(property.Name, inner));
+                    return changed ? new StructureValue(properties, structure.TypeTag) : structure;
                 }
-                return changed ? new StructureValue(properties, structure.TypeTag) : structure;
-            }
             case DictionaryValue dictionary:
-            {
-                var changed = false;
-                var elements = new List<KeyValuePair<ScalarValue, LogEventPropertyValue>>(dictionary.Elements.Count);
-                foreach (var (key, element) in dictionary.Elements)
                 {
-                    if (key.Value is string name && IsSensitive(name))
+                    var changed = false;
+                    var elements = new List<KeyValuePair<ScalarValue, LogEventPropertyValue>>(dictionary.Elements.Count);
+                    foreach (var (key, element) in dictionary.Elements)
                     {
-                        changed = true;
-                        continue;
+                        if (key.Value is string name && IsSensitive(name))
+                        {
+                            changed = true;
+                            continue;
+                        }
+                        var inner = Clean(element);
+                        changed |= !ReferenceEquals(inner, element);
+                        elements.Add(new(key, inner));
                     }
-                    var inner = Clean(element);
-                    changed |= !ReferenceEquals(inner, element);
-                    elements.Add(new(key, inner));
+                    return changed ? new DictionaryValue(elements) : dictionary;
                 }
-                return changed ? new DictionaryValue(elements) : dictionary;
-            }
             case SequenceValue sequence:
-            {
-                var items = sequence.Elements.Select(Clean).ToList();
-                return items.Where((item, i) => !ReferenceEquals(item, sequence.Elements[i])).Any() ? new SequenceValue(items) : sequence;
-            }
+                {
+                    var items = sequence.Elements.Select(Clean).ToList();
+                    return items.Where((item, i) => !ReferenceEquals(item, sequence.Elements[i])).Any() ? new SequenceValue(items) : sequence;
+                }
             default:
                 return value;
         }
