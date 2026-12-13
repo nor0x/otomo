@@ -52,12 +52,12 @@ test('composer: slash commands, @ mentions, attachments, steer, queue and stop',
 	// Slash menu: filters as you type; commands of later milestones say so.
 	await composer.fill('/');
 	await expect(menu.getByRole('option')).toHaveCount(8);
-	await composer.pressSequentially('te');
+	await composer.pressSequentially('tr');
 	await expect(menu.getByRole('option')).toHaveCount(1);
-	await expect(menu.getByRole('option')).toContainText('/terminal');
-	await expect(menu.getByRole('option')).toContainText('Coming in M2');
+	await expect(menu.getByRole('option')).toContainText('/trace');
+	await expect(menu.getByRole('option')).toContainText('Coming in M7');
 	await composer.press('Enter');
-	await expect(page.getByText('/terminal comes with milestone M2.')).toBeVisible();
+	await expect(page.getByText('/trace comes with milestone M7.')).toBeVisible();
 	await expect(composer).toHaveValue('');
 
 	// Esc closes the menu.

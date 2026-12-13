@@ -31,7 +31,7 @@
 	import { cn } from '#lib/utils.ts';
 
 	type Props = HTMLButtonAttributes &
-		Pick<HTMLAnchorAttributes, 'href'> & {
+		Pick<HTMLAnchorAttributes, 'href' | 'target' | 'rel'> & {
 			variant?: ButtonVariant;
 			size?: ButtonSize;
 			ref?: HTMLElement | null;

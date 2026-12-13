@@ -16,6 +16,7 @@
 	import SectionInstructions from '#lib/components/agents/section-instructions.svelte';
 	import SectionModel from '#lib/components/agents/section-model.svelte';
 	import SectionTools from '#lib/components/agents/section-tools.svelte';
+	import SectionSandbox from '#lib/components/agents/section-sandbox.svelte';
 	import SectionLimits from '#lib/components/agents/section-limits.svelte';
 	import SectionHistory from '#lib/components/agents/section-history.svelte';
 	import { refreshAgentsOnEvents } from '#lib/components/agents/agent-events.ts';
@@ -323,6 +324,14 @@
 				<SectionTools
 					bind:config={draft.config}
 					sandboxAvailable={visible.includes('sandbox')}
+					errors={allErrors}
+					{warnings}
+				/>
+			{:else if section === 'sandbox'}
+				<SectionSandbox
+					bind:config={draft.config}
+					agentId={agent.id}
+					savedEnabled={agent.currentVersion.config.sandbox.enabled}
 					errors={allErrors}
 					{warnings}
 				/>

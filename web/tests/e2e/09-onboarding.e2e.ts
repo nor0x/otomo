@@ -33,14 +33,14 @@ test('onboarding: provider, sandbox check, first agent and its chat', async ({ p
 	await page.screenshot({ path: info.outputPath('onboarding-provider.png') });
 	await page.getByRole('button', { name: 'Next' }).click();
 
-	// 2. The e2e server runs without a sandbox provider: the wizard says so and explains.
+	// 2. The e2e server runs the fake sandbox engine (spec 09 §9.1): the wizard reports it ready. The missing and
+	// disabled guidance is the same component as Settings → Sandbox engine.
 	await expect(step).toHaveAttribute('data-step', '2');
 	const sandbox = page.getByTestId('sandbox-status');
-	await expect(sandbox).toHaveAttribute('data-status', 'disabled');
-	await expect(sandbox).toContainText('Sandboxes are turned off on this server.');
-	await expect(sandbox).toContainText('can still chat');
+	await expect(sandbox).toHaveAttribute('data-status', 'available');
+	await expect(sandbox).toContainText('The sandbox engine is ready.');
 	await page.getByRole('button', { name: 'Check again' }).click();
-	await expect(sandbox).toHaveAttribute('data-status', 'disabled');
+	await expect(sandbox).toHaveAttribute('data-status', 'available');
 	await page.getByRole('button', { name: 'Back' }).click();
 	await expect(step).toHaveAttribute('data-step', '1');
 	await page.getByRole('button', { name: 'Next' }).click();

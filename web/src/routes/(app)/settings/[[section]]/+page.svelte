@@ -1,5 +1,10 @@
 <script lang="ts">
+	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
+	import Card from '#lib/components/ui/card.svelte';
+	import EngineStatus from '#lib/components/sandbox/engine-status.svelte';
+	import TemplatesSettings from '#lib/components/sandbox/templates-settings.svelte';
+	import { session } from '#lib/state/session.svelte.ts';
 	import PageHeader from '#lib/components/common/page-header.svelte';
 	import DiagnosticsTasks from '#lib/components/settings/diagnostics-tasks.svelte';
 	import AppearanceSettings from '#lib/components/settings/appearance-settings.svelte';
@@ -11,6 +16,12 @@
 	const sections: { id: string; href: string; label: MessageKey }[] = [
 		{ id: 'appearance', href: '/settings', label: 'settings.appearance' },
 		{ id: 'providers', href: '/settings/providers', label: 'settings.providers' },
+		{ id: 'sandbox-engine', href: '/settings/sandbox-engine', label: 'settings.sandboxEngine' },
+		{
+			id: 'sandbox-templates',
+			href: '/settings/sandbox-templates',
+			label: 'settings.sandboxTemplates'
+		},
 		{ id: 'diagnostics', href: '/settings/diagnostics', label: 'settings.diagnostics' },
 		// Not a section: reopens the onboarding wizard (spec 19 §6.4).
 		{ id: 'onboarding', href: '/onboarding', label: 'settings.onboarding' }
@@ -44,6 +55,20 @@
 	<div class="flex min-w-0 flex-1 flex-col gap-4">
 		{#if current === 'providers'}
 			<ProvidersSettings />
+		{:else if current === 'sandbox-engine'}
+			<Card class="flex flex-col gap-4 p-5" data-testid="engine-settings">
+				<div class="flex flex-col gap-1">
+					<h2 class="text-base font-semibold">{t('settings.sandboxEngine')}</h2>
+					<p class="text-sm text-muted-foreground">{t('sandbox.engine.body')}</p>
+				</div>
+				<EngineStatus
+					status={session.meta?.features.sandbox ?? 'unavailable'}
+					details
+					onchecked={() => invalidateAll()}
+				/>
+			</Card>
+		{:else if current === 'sandbox-templates'}
+			<TemplatesSettings />
 		{:else if current === 'diagnostics'}
 			<DiagnosticsTasks />
 		{:else}

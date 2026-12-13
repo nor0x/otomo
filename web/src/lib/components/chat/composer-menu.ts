@@ -50,8 +50,8 @@ export const builtinCommands: SlashCommand[] = [
 	{ name: 'stop', description: 'chat.command.stop' },
 	{ name: 'plan', description: 'chat.command.plan' },
 	{ name: 'settings', description: 'chat.command.settings' },
-	{ name: 'terminal', description: 'chat.command.terminal', later: 'M2' },
-	{ name: 'files', description: 'chat.command.files', later: 'M2' },
+	{ name: 'terminal', description: 'chat.command.terminal' },
+	{ name: 'files', description: 'chat.command.files' },
 	{ name: 'artifacts', description: 'chat.command.artifacts', later: 'M5' },
 	{ name: 'trace', description: 'chat.command.trace', later: 'M7' }
 ];
