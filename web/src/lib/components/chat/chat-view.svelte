@@ -17,6 +17,7 @@
 	import AgentAvatar from '#lib/components/agents/agent-avatar.svelte';
 	import EmptyState from '#lib/components/common/empty-state.svelte';
 	import { useHub } from '#lib/realtime/hub.svelte.ts';
+	import { shell } from '#lib/state/shell.svelte.ts';
 	import { ThreadStore } from '#lib/state/thread.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
 	import { newRequestId } from '#lib/utils.ts';
@@ -156,6 +157,10 @@
 				break;
 			case 'settings':
 				void goto(`/agents/${agentId}/settings`);
+				break;
+			case 'terminal':
+			case 'files':
+				shell.openSandbox(agentId, cmd.name);
 				break;
 		}
 	}

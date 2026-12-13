@@ -10,6 +10,7 @@
 	import BottomTabs from './bottom-tabs.svelte';
 	import CommandPalette from './command-palette.svelte';
 	import RightPanel from './right-panel.svelte';
+	import RightPanelContent from './right-panel-content.svelte';
 	import ShortcutsDialog from './shortcuts-dialog.svelte';
 	import Sidebar from './sidebar.svelte';
 	import { handleShortcut } from './shortcuts.ts';
@@ -96,9 +97,9 @@
 	bind:open={() => panelSheetOpen, (v) => (shell.rightPanelOpen = v)}
 	side={mobile.current ? 'bottom' : 'right'}
 	title={t('shell.rightPanel')}
-	class="p-4"
+	class="flex h-[85vh] flex-col p-4"
 >
-	<p class="text-sm text-muted-foreground">{t('shell.rightPanelEmpty')}</p>
+	<RightPanelContent />
 </Dialog>
 
 <CommandPalette />

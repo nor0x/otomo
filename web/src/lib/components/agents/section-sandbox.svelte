@@ -1,0 +1,132 @@
+<script lang="ts">
+	import { SquareTerminal } from '@lucide/svelte';
+	import { createQuery } from '@tanstack/svelte-query';
+	import IssueList from './issue-list.svelte';
+	import NumberField from './number-field.svelte';
+	import { issuesFor, type AgentConfig, type ConfigIssue } from '#lib/api/agents.ts';
+	import { listSandboxTemplates, queryKeys, sandboxOfAgent } from '#lib/api/sandboxes.ts';
+	import SandboxPanel from '#lib/components/sandbox/sandbox-panel.svelte';
+	import Button from '#lib/components/ui/button.svelte';
+	import Label from '#lib/components/ui/label.svelte';
+	import { t } from '#lib/i18n/t.ts';
+
+	// Agent editor → Sandbox & browser (spec 05 §7 item 10, spec 09 §7): the sandbox switch, template, resources
+	// and idle suspend, plus the sandbox's status and actions once it exists. Browser settings come with spec 10.
+
+	let {
+		config = $bindable(),
+		agentId,
+		savedEnabled,
+		errors = [],
+		warnings = []
+	}: {
+		config: AgentConfig;
+		agentId: string;
+		/** Whether the saved version has the sandbox on (the row exists only then). */
+		savedEnabled: boolean;
+		errors?: ConfigIssue[];
+		warnings?: ConfigIssue[];
+	} = $props();
+
+	const templates = createQuery(() => ({
+		queryKey: queryKeys.templates,
+		queryFn: listSandboxTemplates
+	}));
+	const sandbox = createQuery(() => ({
+		queryKey: queryKeys.sandboxes(agentId),
+		queryFn: () => sandboxOfAgent(agentId),
+		enabled: savedEnabled
+	}));
+
+	const messages = (field: string) => issuesFor(errors, field).map((i) => i.message);
+</script>
+
+<div class="flex flex-col gap-6" data-testid="section-sandbox">
+	<label class="flex items-start gap-3">
+		<input
+			type="checkbox"
+			class="mt-1 accent-primary"
+			bind:checked={config.sandbox.enabled}
+			data-testid="sandbox-enabled"
+		/>
+		<span class="flex flex-col">
+			<span class="text-sm font-medium">{t('agents.sandbox.enabled')}</span>
+			<span class="text-xs text-muted-foreground">{t('agents.sandbox.enabledHelp')}</span>
+		</span>
+	</label>
+	<IssueList issues={issuesFor(errors, 'sandbox.enabled')} />
+
+	{#if config.sandbox.enabled}
+		<div class="flex flex-col gap-1.5">
+			<Label for="agent-sandbox-template">{t('agents.sandbox.template')}</Label>
+			<select
+				id="agent-sandbox-template"
+				class="h-9 rounded-md border border-input bg-surface px-3 text-sm shadow-xs"
+				value={config.sandbox.templateId ?? ''}
+				onchange={(e) => (config.sandbox.templateId = e.currentTarget.value || null)}
+			>
+				<option value="">{t('agents.sandbox.defaultTemplate')}</option>
+				{#each templates.data ?? [] as template (template.id)}
+					<option value={template.id}>{template.name}</option>
+				{/each}
+			</select>
+			<p class="text-xs text-muted-foreground">
+				{t('agents.sandbox.templateHelp')}
+				<a href="/settings/sandbox-templates" class="underline">{t('settings.sandboxTemplates')}</a>
+			</p>
+			<IssueList issues={issuesFor(errors, 'sandbox.templateId')} />
+		</div>
+
+		<fieldset class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+			<legend class="mb-3 text-sm font-medium">{t('agents.sandbox.resources')}</legend>
+			<NumberField
+				id="agent-sandbox-cpu"
+				label={t('agents.sandbox.cpu')}
+				bind:value={config.sandbox.resources.cpuLimit}
+				min={0.25}
+				max={64}
+				step="any"
+				errors={messages('sandbox.resources.cpuLimit')}
+			/>
+			<NumberField
+				id="agent-sandbox-memory"
+				label={t('agents.sandbox.memory')}
+				bind:value={config.sandbox.resources.memoryMb}
+				min={256}
+				max={262144}
+				errors={messages('sandbox.resources.memoryMb')}
+			/>
+			<NumberField
+				id="agent-sandbox-pids"
+				label={t('agents.sandbox.pids')}
+				bind:value={config.sandbox.resources.pidsLimit}
+				min={64}
+				max={65536}
+				errors={messages('sandbox.resources.pidsLimit')}
+			/>
+			<NumberField
+				id="agent-sandbox-idle"
+				label={t('agents.sandbox.idle')}
+				hint={t('agents.sandbox.idleHelp')}
+				bind:value={config.sandbox.idleSuspendMinutes}
+				min={1}
+				max={10080}
+				errors={messages('sandbox.idleSuspendMinutes')}
+			/>
+		</fieldset>
+		<p class="text-xs text-muted-foreground">{t('agents.sandbox.resourcesHelp')}</p>
+	{/if}
+	<IssueList issues={issuesFor(warnings, 'sandbox')} warning />
+
+	{#if savedEnabled && sandbox.data}
+		<section class="flex flex-col gap-3 border-t pt-4">
+			<div class="flex items-center justify-between gap-2">
+				<h3 class="text-sm font-medium">{t('agents.sandbox.status')}</h3>
+				<Button size="sm" variant="outline" href="/agents/{agentId}/computer/terminal">
+					<SquareTerminal />{t('chat.header.terminal')}
+				</Button>
+			</div>
+			<SandboxPanel sandboxId={sandbox.data.id} />
+		</section>
+	{/if}
+</div>

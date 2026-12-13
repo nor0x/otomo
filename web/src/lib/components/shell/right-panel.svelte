@@ -3,6 +3,7 @@
 	import { preferences } from '#lib/state/preferences.svelte.ts';
 	import { shell } from '#lib/state/shell.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
+	import RightPanelContent from './right-panel-content.svelte';
 
 	const min = 280;
 	const max = 900;
@@ -70,5 +71,7 @@
 			<X class="size-4" />
 		</button>
 	</div>
-	<p class="p-4 text-sm text-muted-foreground">{t('shell.rightPanelEmpty')}</p>
+	<div class="min-h-0 flex-1 overflow-hidden p-3">
+		<RightPanelContent />
+	</div>
 </aside>

@@ -12,6 +12,7 @@
 		Pin,
 		PinOff,
 		Settings,
+		SquareTerminal,
 		Trash2
 	} from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
@@ -27,8 +28,9 @@
 	import { t } from '#lib/i18n/t.ts';
 	import { exportFileName, threadToMarkdown } from './export.ts';
 
-	// Header buttons and the thread menu (spec 19 §6.3). Computer, Artifacts and Trace come with
-	// specs 09/10 (M2), 14 (M5) and 18 (M7); until then they say so.
+	// Header buttons and the thread menu (spec 19 §6.3). Terminal opens the sandbox terminal beside the chat,
+	// Computer the agent's computer page (spec 09). Artifacts and Trace come with specs 14 (M5) and 18 (M7); until
+	// then they say so.
 
 	let {
 		agentId,
@@ -180,9 +182,18 @@
 		<Button
 			variant="ghost"
 			size="icon"
+			aria-label={t('chat.header.terminal')}
+			title={t('chat.header.terminal')}
+			onclick={() => shell.openSandbox(agentId, 'terminal')}
+		>
+			<SquareTerminal />
+		</Button>
+		<Button
+			variant="ghost"
+			size="icon"
+			href="/agents/{agentId}/computer"
 			aria-label={t('chat.header.computer')}
 			title={t('chat.header.computer')}
-			onclick={() => later(t('chat.header.computer'), 'M2')}
 		>
 			<Monitor />
 		</Button>

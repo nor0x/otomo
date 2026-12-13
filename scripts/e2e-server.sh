@@ -29,7 +29,9 @@ export ASPNETCORE_ENVIRONMENT=Development
 export OTOMO__DATADIR="$DATA"
 export OTOMO__URLS="http://127.0.0.1:$PORT"
 export OTOMO__SPAROOT="$ROOT/web/build"
-export OTOMO__SANDBOX__PROVIDER=None
+# The fake sandbox engine (spec 09 §9.1): sandboxes, terminals and files without Docker. Testing only.
+export OTOMO__SANDBOX__PROVIDER=Docker
+export OTOMO__TESTING__ENABLEFAKESANDBOX=true
 export OTOMO__TESTING__ENABLEFAKEPROVIDER=true
 # Scripted models of the Fake provider: one per file, named after it (spec 19 §10).
 export OTOMO__TESTING__FAKESCRIPTSDIR="$ROOT/web/tests/e2e/scripts"

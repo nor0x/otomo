@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Check, CircleAlert, CircleCheck, Plus, RefreshCw } from '@lucide/svelte';
+	import { Check, Plus } from '@lucide/svelte';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { goto, invalidateAll } from '$app/navigation';
 	import {
@@ -12,6 +12,7 @@
 	import AgentAvatar from '#lib/components/agents/agent-avatar.svelte';
 	import FormField from '#lib/components/common/form-field.svelte';
 	import PageHeader from '#lib/components/common/page-header.svelte';
+	import EngineStatus from '#lib/components/sandbox/engine-status.svelte';
 	import ProviderDialog from '#lib/components/providers/provider-dialog.svelte';
 	import StatusDot from '#lib/components/providers/status-dot.svelte';
 	import Button from '#lib/components/ui/button.svelte';
@@ -45,15 +46,6 @@
 	);
 
 	const sandbox = $derived(data.meta?.features.sandbox ?? 'unavailable');
-	let checking = $state(false);
-	async function checkAgain() {
-		checking = true;
-		try {
-			await invalidateAll();
-		} finally {
-			checking = false;
-		}
-	}
 
 	// A step is checked off only when its goal is met, not when it was skipped.
 	const done = $derived([hasWorkingProvider, sandbox === 'available', false]);
@@ -149,36 +141,7 @@
 		{:else if step === 1}
 			<h3 class="font-semibold">{t('onboarding.sandbox.title')}</h3>
 			<p class="text-sm text-muted-foreground">{t('onboarding.sandbox.body')}</p>
-			<div
-				class="flex items-start gap-3 rounded-md border p-3"
-				data-testid="sandbox-status"
-				data-status={sandbox}
-			>
-				{#if sandbox === 'available'}
-					<CircleCheck class="mt-0.5 size-5 shrink-0 text-status-ok" />
-					<p class="text-sm">{t('onboarding.sandbox.available')}</p>
-				{:else}
-					<CircleAlert class="mt-0.5 size-5 shrink-0 text-status-waiting" />
-					<div class="flex flex-col gap-1 text-sm">
-						<p class="font-medium">
-							{sandbox === 'disabled'
-								? t('onboarding.sandbox.disabled')
-								: t('onboarding.sandbox.missing')}
-						</p>
-						<p class="text-muted-foreground">
-							{sandbox === 'disabled'
-								? t('onboarding.sandbox.disabledHelp')
-								: t('onboarding.sandbox.missingHelp')}
-						</p>
-						<p class="text-muted-foreground">{t('onboarding.sandbox.without')}</p>
-					</div>
-				{/if}
-			</div>
-			<div>
-				<Button variant="outline" disabled={checking} onclick={checkAgain}>
-					<RefreshCw class={cn(checking && 'animate-spin')} />{t('onboarding.sandbox.check')}
-				</Button>
-			</div>
+			<EngineStatus status={sandbox} onchecked={() => invalidateAll()} />
 		{:else}
 			<h3 class="font-semibold">{t('onboarding.agent.title')}</h3>
 			<p class="text-sm text-muted-foreground">{t('onboarding.agent.body')}</p>
