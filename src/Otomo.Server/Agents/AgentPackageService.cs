@@ -64,7 +64,12 @@ public sealed class AgentPackageService(OtomoDbContext db, AgentService agents)
                 Kind = config.Harness.Kind,
                 ExternalCli = cli is null ? null : new ExternalCliYaml
                 {
-                    Cli = cli.Cli, Model = cli.Model, CliVersion = cli.CliVersion, Auth = cli.Auth, PermissionMode = cli.PermissionMode, ExtraArgs = [.. cli.ExtraArgs],
+                    Cli = cli.Cli,
+                    Model = cli.Model,
+                    CliVersion = cli.CliVersion,
+                    Auth = cli.Auth,
+                    PermissionMode = cli.PermissionMode,
+                    ExtraArgs = [.. cli.ExtraArgs],
                 },
             },
             Tools = new ToolsYaml { EnabledBuiltins = [.. config.Tools.EnabledBuiltins], Overrides = new(config.Tools.Overrides) },
@@ -73,7 +78,9 @@ public sealed class AgentPackageService(OtomoDbContext db, AgentService agents)
                 .Select(m => new McpYaml { Name = mcpNames[m.McpServerId], AllowedTools = m.AllowedTools?.ToList() })],
             Knowledge = new KnowledgeYaml
             {
-                AutoRetrieve = config.Knowledge.AutoRetrieve, AutoRetrieveTopK = config.Knowledge.AutoRetrieveTopK, AllowWrite = config.Knowledge.AllowWrite,
+                AutoRetrieve = config.Knowledge.AutoRetrieve,
+                AutoRetrieveTopK = config.Knowledge.AutoRetrieveTopK,
+                AllowWrite = config.Knowledge.AllowWrite,
             },
             OutputType = outputType?.Name,
             Sandbox = new SandboxYaml
@@ -82,20 +89,27 @@ public sealed class AgentPackageService(OtomoDbContext db, AgentService agents)
                 Template = template?.Name,
                 Resources = new ResourcesYaml
                 {
-                    CpuLimit = config.Sandbox.Resources.CpuLimit, MemoryMb = config.Sandbox.Resources.MemoryMb,
-                    DiskGb = config.Sandbox.Resources.DiskGb, PidsLimit = config.Sandbox.Resources.PidsLimit,
+                    CpuLimit = config.Sandbox.Resources.CpuLimit,
+                    MemoryMb = config.Sandbox.Resources.MemoryMb,
+                    DiskGb = config.Sandbox.Resources.DiskGb,
+                    PidsLimit = config.Sandbox.Resources.PidsLimit,
                 },
                 IdleSuspendMinutes = config.Sandbox.IdleSuspendMinutes,
             },
             Browser = new BrowserYaml { Mode = config.Browser.Mode },
             Approval = new ApprovalYaml
             {
-                Mode = config.Approval.Mode, Allow = [.. config.Approval.Allow], Block = [.. config.Approval.Block],
-                AutoApproverModel = Model(config.Approval.AutoApproverModel), TimeoutMinutes = config.Approval.TimeoutMinutes,
+                Mode = config.Approval.Mode,
+                Allow = [.. config.Approval.Allow],
+                Block = [.. config.Approval.Block],
+                AutoApproverModel = Model(config.Approval.AutoApproverModel),
+                TimeoutMinutes = config.Approval.TimeoutMinutes,
             },
             Context = new ContextYaml
             {
-                CompactAtPercent = config.Context.CompactAtPercent, KeepRecentTurns = config.Context.KeepRecentTurns, MaxToolResultChars = config.Context.MaxToolResultChars,
+                CompactAtPercent = config.Context.CompactAtPercent,
+                KeepRecentTurns = config.Context.KeepRecentTurns,
+                MaxToolResultChars = config.Context.MaxToolResultChars,
             },
             Limits = new LimitsYaml { MaxSteps = config.Limits.MaxSteps, MaxDurationMinutes = config.Limits.MaxDurationMinutes, MaxCostUsd = config.Limits.MaxCostUsd },
             Delegation = new DelegationYaml { Enabled = config.Delegation.Enabled, AllowedAgents = [.. delegateSlugs.Order(StringComparer.Ordinal)], MaxDepth = config.Delegation.MaxDepth },
@@ -123,8 +137,13 @@ public sealed class AgentPackageService(OtomoDbContext db, AgentService agents)
             SandboxTemplate = includeTemplate && template is { IsBuiltIn: false }
                 ? new SandboxTemplateYaml
                 {
-                    Name = template.Name, Description = template.Description, BaseImage = template.BaseImage, DockerfileFragment = template.DockerfileFragment,
-                    SetupScript = template.SetupScript, StartupScript = template.StartupScript, EnvVars = new(template.EnvVars),
+                    Name = template.Name,
+                    Description = template.Description,
+                    BaseImage = template.BaseImage,
+                    DockerfileFragment = template.DockerfileFragment,
+                    SetupScript = template.SetupScript,
+                    StartupScript = template.StartupScript,
+                    EnvVars = new(template.EnvVars),
                     Repos = [.. template.Repos.Select(r => new RepoYaml { Url = r.Url, Branch = r.Branch, Path = r.Path })],
                 }
                 : null,
@@ -239,7 +258,12 @@ public sealed class AgentPackageService(OtomoDbContext db, AgentService agents)
             }
             cli = new ExternalCliConfig
             {
-                Cli = c.Cli, Model = c.Model, CliVersion = c.CliVersion, Auth = auth, PermissionMode = c.PermissionMode, ExtraArgs = [.. c.ExtraArgs ?? []],
+                Cli = c.Cli,
+                Model = c.Model,
+                CliVersion = c.CliVersion,
+                Auth = auth,
+                PermissionMode = c.PermissionMode,
+                ExtraArgs = [.. c.ExtraArgs ?? []],
             };
         }
 

@@ -90,16 +90,16 @@ public sealed class ContextGoldenTests
     private static RunContext Run(FixtureThread thread, Guid runId, AgentConfig? config = null, Func<RunContext, RunContext>? more = null)
     {
         var context = new RunContext
-            {
-                RunId = runId,
-                ThreadId = ThreadId,
-                Agent = new Agent { Name = "Researcher" },
-                Config = config ?? new AgentConfig(),
-                Workspace = new Workspace { Name = "Acme" },
-                UserName = "Robin",
-                Model = new ModelInfo { ModelId = Model.ModelId, ContextWindow = 128_000, SupportsTools = true },
-                Entries = thread.Entries,
-            };
+        {
+            RunId = runId,
+            ThreadId = ThreadId,
+            Agent = new Agent { Name = "Researcher" },
+            Config = config ?? new AgentConfig(),
+            Workspace = new Workspace { Name = "Acme" },
+            UserName = "Robin",
+            Model = new ModelInfo { ModelId = Model.ModelId, ContextWindow = 128_000, SupportsTools = true },
+            Entries = thread.Entries,
+        };
         return more is null ? context : more(context);
     }
 
