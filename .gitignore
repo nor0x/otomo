@@ -26,3 +26,6 @@ web/playwright-report/
 .vscode/*
 !.vscode/extensions.json
 .DS_Store
+
+# Build outputs of scripts
+artifacts/

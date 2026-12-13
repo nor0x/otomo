@@ -1,8 +1,22 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!--
+    otomo-sandboxd: the daemon inside each sandbox (spec 09 §5.2). Native AOT, no project references: it shares only the
+    wire contracts with the server, linked as source (spec 00 §3).
+  -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AssemblyName>otomo-sandboxd</AssemblyName>
+    <RootNamespace>Otomo.Sandboxd</RootNamespace>
     <PublishAot>true</PublishAot>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <EventSourceSupport>false</EventSourceSupport>
+    <StripSymbols>true</StripSymbols>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsAotCompatible>true</IsAotCompatible>
+    <!-- Every endpoint is a plain RequestDelegate: no parameter binding to generate. -->
+    <EnableRequestDelegateGenerator>false</EnableRequestDelegateGenerator>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Otomo.Sandbox/Contracts/SandboxdContracts.cs" Link="Contracts/SandboxdContracts.cs" />
+  </ItemGroup>
 </Project>
