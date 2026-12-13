@@ -16,8 +16,10 @@ using Otomo.Core.Entities;
 using Otomo.Durable;
 using Otomo.Durable.EntityFrameworkCore;
 using Otomo.Persistence;
+using Otomo.Persistence.Startup;
 using Otomo.Providers;
 using Otomo.Runtime;
+using Otomo.Runtime.Skills;
 using Otomo.Server.Agents;
 using Otomo.Server.Api;
 using Otomo.Server.Auth;
@@ -29,6 +31,7 @@ using Otomo.Server.Providers;
 using Otomo.Server.Realtime;
 using Otomo.Server.Runtime;
 using Otomo.Server.Sandboxes;
+using Otomo.Server.Skills;
 using Scalar.AspNetCore;
 
 namespace Otomo.Server;
@@ -89,6 +92,9 @@ public static class OtomoServer
         services.AddScoped<AgentService>();
         services.AddScoped<Otomo.Runtime.Inputs.IApprovalRuleStore, ApprovalRuleStore>();
         services.AddScoped<AgentPackageService>();
+        services.AddScoped<SkillService>();
+        services.AddScoped<ISeedContributor, BuiltInSkillSeed>();
+        services.AddScoped<ISkillContent>(sp => sp.GetRequiredService<SkillService>());
         services.AddScoped<AgentTemplates>();
 
         // Sandboxes (spec 09)
@@ -263,6 +269,7 @@ public static class OtomoServer
         app.MapRunEndpoints();
         app.MapInputRequestEndpoints();
         app.MapApprovalTestEndpoints();
+        app.MapSkillEndpoints();
         app.MapNotificationEndpoints();
         app.MapNotificationSettingsEndpoints();
         app.MapSandboxTemplateEndpoints();

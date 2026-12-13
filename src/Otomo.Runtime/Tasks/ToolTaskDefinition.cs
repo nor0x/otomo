@@ -12,6 +12,7 @@ using Otomo.Durable;
 using Otomo.Runtime.Approvals;
 using Otomo.Runtime.Inputs;
 using Otomo.Runtime.Projections;
+using Otomo.Runtime.Skills;
 using Otomo.Runtime.Tools;
 using Otomo.Runtime.Tools.Builtin;
 using Otomo.Sandbox;
@@ -428,6 +429,9 @@ public sealed class ToolTaskDefinition(IOptions<RuntimeOptions> options, ILogger
                 ?? throw new OtomoException("sandbox_unavailable", "This server has no sandbox provider.", 503);
             var session = await manager.GetSessionAsync(ctx.State.AgentId, ct);
             await SandboxUploads.SyncAsync(session, ctx.Services, ctx.State.ThreadId, ct);
+            // Skills are synced before the run's tools use the sandbox (spec 12 §6); unchanged skills cost one manifest read.
+            var version = await ctx.Services.GetRequiredService<IRuntimeStore>().GetAgentVersionAsync(ctx.State.AgentVersionId, ct);
+            await SkillSync.SyncAsync(session, ctx.Services, version?.Config.SkillIds ?? [], ct);
             return session;
         }
 

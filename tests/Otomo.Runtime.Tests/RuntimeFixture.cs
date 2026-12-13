@@ -210,7 +210,10 @@ internal sealed class FakeRuntimeStore : IRuntimeStore
     public Task<IReadOnlyList<KnowledgeBase>> GetKnowledgeBasesAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<KnowledgeBase>>([]);
 
-    public Task<IReadOnlyList<Skill>> GetSkillsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) => Task.FromResult<IReadOnlyList<Skill>>([]);
+    public ConcurrentDictionary<Guid, Skill> Skills { get; } = new();
+
+    public Task<IReadOnlyList<Skill>> GetSkillsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Skill>>([.. Skills.Values.Where(s => ids.Contains(s.Id) && s.Enabled).OrderBy(s => s.Name, StringComparer.Ordinal)]);
 
     public Task<OutputType?> GetOutputTypeAsync(Guid id, CancellationToken ct) => Task.FromResult<OutputType?>(null);
 

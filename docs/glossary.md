@@ -87,6 +87,9 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **Model ref** | `ModelRef` | `{ connectionId, modelId }`. Identifies one model on one connection. |
 | **Secret** | `Secret` | An encrypted value (API key, token, password). Referenced by ID, never shown in full after creation. |
 | **Skill** | `Skill` | A folder in the Agent Skills format: `SKILL.md` (frontmatter `name`, `description`) plus optional scripts and resources (D11). |
+| **Built-in skill** | `SkillSource.BuiltIn` | A read-only skill shipped with the server (`sandbox/skills/`), seeded into every workspace; "Duplicate" makes an editable copy (spec 12 §6). |
+| **Skills index** | | The context section that lists an agent's enabled skills by name and description; the model calls `load_skill` to read one (spec 12 §5.2). |
+| **Skill sync** | `SkillSync` | Copying an agent's skills into its sandbox at `~/.otomo/skills/<name>/`, driven by a manifest of content hashes (spec 12 §6). |
 | **MCP server** | `McpServer` | A Model Context Protocol server definition: transport `Stdio` (runs in the sandbox) or `Http` (remote). |
 | **Knowledge base** | `KnowledgeBase` | A collection of documents indexed for retrieval. Maps to one LiteGraph graph. Attachable to many agents. |
 | **Knowledge document** | `KnowledgeDocument` | One uploaded or fetched source file in a knowledge base. |

@@ -6,6 +6,7 @@ using Otomo.Core;
 using Otomo.Core.Abstractions;
 using Otomo.Core.Entities;
 using Otomo.Persistence;
+using Otomo.Runtime.Skills;
 using Otomo.Sandbox;
 using Otomo.Sandbox.Bridge;
 using Otomo.Sandbox.Docker;
@@ -329,6 +330,7 @@ public sealed partial class SandboxManager(
             {
                 LogSetupDone(template.Revision);
             }
+            await SyncSkillsAsync(scope, db, session, agent.CurrentVersionId, ct);
             if (runtime.Started)
             {
                 // Every start (§6.3 step 7); a container that was already running (server restart) keeps its processes.
@@ -426,6 +428,24 @@ public sealed partial class SandboxManager(
         }
     }
 
+    /// <summary>Skills into <c>~/.otomo/skills</c> (spec 12 §6); a failure is logged and retried when a tool next uses the sandbox.</summary>
+    private async Task SyncSkillsAsync(AsyncServiceScope scope, OtomoDbContext db, ISandboxSession session, Guid? versionId, CancellationToken ct)
+    {
+        var skillIds = (await db.AgentVersions.AsNoTracking().Where(v => v.Id == versionId).Select(v => v.Config).FirstOrDefaultAsync(ct))?.SkillIds ?? [];
+        try
+        {
+            var result = await SkillSync.SyncAsync(session, scope.ServiceProvider, skillIds, ct);
+            if (result.Uploaded.Count + result.Removed.Count > 0)
+            {
+                LogSkillsSynced(result.Uploaded.Count, result.Removed.Count);
+            }
+        }
+        catch (OtomoException ex)
+        {
+            LogSkillSyncFailed(ex.ErrorCode);
+        }
+    }
+
     private static async Task<Sandbox> FindAsync(OtomoDbContext db, Guid sandboxId, CancellationToken ct) =>
         await db.Sandboxes.FirstOrDefaultAsync(s => s.Id == sandboxId, ct)
         ?? throw OtomoException.NotFound("sandbox_not_found", "The sandbox does not exist.");
@@ -480,6 +500,12 @@ public sealed partial class SandboxManager(
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Sandbox setup for revision {Revision} finished")]
     private partial void LogSetupDone(string revision);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Synced skills into the sandbox: {Uploaded} uploaded, {Removed} removed")]
+    private partial void LogSkillsSynced(int uploaded, int removed);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Skill sync into the sandbox failed ({ErrorCode}); it is retried when a tool uses the sandbox")]
+    private partial void LogSkillSyncFailed(string errorCode);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Sandbox running from image {ImageTag} (container {ContainerId})")]
     private partial void LogRunning(string imageTag, string? containerId);

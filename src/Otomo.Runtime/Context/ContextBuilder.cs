@@ -101,8 +101,9 @@ public sealed partial class ContextBuilder(TimeProvider time, IFileService? file
         }
         if (run.Skills.Count > 0)
         {
+            // Spec 12 §5.2: an index only; the model loads a skill's instructions with load_skill when it needs them.
             var skills = string.Join('\n', run.Skills.Select(s => $"- {s.Name}: {s.Description}"));
-            Section(sb, "Skills", skills + "\n\nCall load_skill with a skill's name to use it.");
+            Section(sb, "Skills", "You have these skills. Before doing a task that matches one, call load_skill with its name.\n" + skills);
         }
         return sb.ToString().TrimEnd();
     }

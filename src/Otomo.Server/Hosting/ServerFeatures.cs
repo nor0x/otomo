@@ -27,7 +27,7 @@ public static class ServerFeatures
             // The browser reports "available" once spec 10 implements it.
             Browser: sandbox == Disabled ? Disabled : Unavailable,
             Knowledge: Unavailable,
-            Skills: Unavailable,
+            Skills: Available,
             Mcp: Unavailable,
             OutputTypes: Unavailable,
             ExternalCli: Unavailable,

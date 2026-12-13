@@ -3,7 +3,7 @@ tools: web_fetch, update_plan
 toolMode: AutoChatToolMode
 temperature: 0.3
 maxOutputTokens: 2000
-estimatedTokens: 565
+estimatedTokens: 572
 
 === system
 # otomo
@@ -44,9 +44,8 @@ Answer in at most three sentences.
 
 # Skills
 
+You have these skills. Before doing a task that matches one, call load_skill with its name.
 - census: Look up census data
-
-Call load_skill with a skill's name to use it.
 
 === user
 Find the population of Vienna.

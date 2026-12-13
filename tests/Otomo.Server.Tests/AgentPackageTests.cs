@@ -93,7 +93,10 @@ public sealed class AgentPackageTests
         config.Model.ReasoningEffort.ShouldBe(ReasoningEffort.Medium);
         config.Tools.EnabledBuiltins.ShouldBe(["shell", "read_file", "write_file", "web_fetch", "publish_artifact"]);
         config.Tools.Overrides["shell"].ShouldBe(ToolApprovalOverride.AlwaysAsk);
-        config.SkillIds.ShouldBeEmpty();
+        // The embedded skill is imported (spec 12) and attached.
+        var skill = (await client.GetFromJsonAsync<List<SkillSummaryDto>>("/api/skills", OtomoJson.Options, Ct))!.Where(s => s.Source != SkillSource.BuiltIn).ShouldHaveSingleItem();
+        (skill.Name, skill.Source).ShouldBe(("pdf-report", SkillSource.Uploaded));
+        config.SkillIds.ShouldBe([skill.Id]);
         config.McpServers.ShouldBeEmpty();
         config.OutputTypeId.ShouldBeNull();
         config.Sandbox.Enabled.ShouldBeTrue();
@@ -104,14 +107,18 @@ public sealed class AgentPackageTests
         config.Limits.MaxSteps.ShouldBe(50);
 
         result.Warnings.ShouldContain(w => w.Contains("Anthropic") && w.Contains("claude-sonnet-5-5"));
-        result.Warnings.ShouldContain(w => w.Contains("Skill 'pdf-report' is embedded"));
+        result.Warnings.ShouldContain(w => w.Contains("Skill 'pdf-report' was imported"));
         result.Warnings.ShouldContain(w => w.Contains("MCP server 'github'"));
         result.Warnings.ShouldContain(w => w.Contains("Output type 'research-report'"));
         result.Warnings.ShouldContain(w => w.Contains("Sandbox template 'research-tools'"));
         result.Warnings.ShouldContain(w => w.Contains("no sandbox provider"));
 
-        // Importing again keeps the old agent and suffixes the slug.
-        (await GetAgentAsync(client, (await ImportOkAsync(client, ZipFolder(FixtureDir("research"), "research"))).AgentId)).Slug.ShouldBe("research-2");
+        // Importing again keeps the old agent and suffixes the slug; the existing skill is reused.
+        var again = await ImportOkAsync(client, ZipFolder(FixtureDir("research"), "research"));
+        var second = await GetAgentAsync(client, again.AgentId);
+        second.Slug.ShouldBe("research-2");
+        second.CurrentVersion.Config.SkillIds.ShouldBe([skill.Id]);
+        again.Warnings.ShouldContain(w => w.Contains("Skill 'pdf-report' already exists here"));
     }
 
     [Fact]
