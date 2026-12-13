@@ -18,7 +18,7 @@ public sealed record ThreadActivity(Guid ThreadId, DateTimeOffset At);
 public sealed record RunCreated(Guid RunId, Guid AgentId, Guid AgentVersionId, Guid ThreadId, Guid SubmissionId, RunOrigin Origin, Guid? ParentRunId);
 
 /// <summary>The run task's <c>start</c> phase ran: status <c>Running</c>, one more active run for the agent.</summary>
-public sealed record RunStarted(Guid RunId, Guid AgentVersionId, DateTimeOffset At);
+public sealed record RunStarted(Guid RunId, Guid AgentVersionId, DateTimeOffset At, string? TraceId = null);
 
 /// <summary>A non-terminal status change (<c>Running</c> ↔ <c>WaitingForInput</c>).</summary>
 public sealed record RunStatusChanged(Guid RunId, RunStatus Status);

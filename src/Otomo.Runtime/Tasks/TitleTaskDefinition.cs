@@ -30,10 +30,10 @@ public sealed class TitleTaskDefinition(ILogger<TitleTaskDefinition> log) : Task
 
     public override string InitialPhase => "title";
 
-    public override IReadOnlyDictionary<string, PhaseHandler<TitleState>> Phases => field ??= new Dictionary<string, PhaseHandler<TitleState>>
+    public override IReadOnlyDictionary<string, PhaseHandler<TitleState>> Phases => field ??= RuntimeLogScope.Wrap(new Dictionary<string, PhaseHandler<TitleState>>
     {
         ["title"] = TitleAsync,
-    };
+    }, log, s => new() { [RuntimeLogScope.AgentId] = s.AgentId, [RuntimeLogScope.ThreadId] = s.ThreadId });
 
     private async Task<PhaseOutcome<TitleState>> TitleAsync(TaskContext<TitleState> ctx, CancellationToken ct)
     {

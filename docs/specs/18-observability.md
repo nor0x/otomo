@@ -69,13 +69,39 @@ Trace, usage record, log event (glossary). Every run has a root activity `otomo.
 
 | ID | Task | Acceptance criteria |
 |---|---|---|
-| OB-01 | Serilog setup, file/console sinks, scopes, redaction | Logs carry `AgentId`/`RunId` inside runs; redaction test |
-| OB-02 | `DatabaseLogSink` with batching and retention job | 10,000 log events/s do not block request threads (bounded channel, drop-oldest with a counter) |
-| OB-03 | OpenTelemetry wiring, activity sources, meters, OTLP export option, `Run.TraceId` | Spans visible with an in-memory exporter; trace ID stored on the run |
+| OB-01 ✅ | Serilog setup, file/console sinks, scopes, redaction | Logs carry `AgentId`/`RunId` inside runs; redaction test |
+| OB-02 ✅ | `DatabaseLogSink` with batching and retention job | 10,000 log events/s do not block request threads (bounded channel, drop-oldest with a counter) |
+| OB-03 ✅ | OpenTelemetry wiring, activity sources, meters, OTLP export option, `Run.TraceId` | Spans visible with an in-memory exporter; trace ID stored on the run |
 | OB-04 | `GET /api/runs/{id}/trace` builder | Golden test from a scripted run with tools, approval and fallback |
 | OB-05 | Usage endpoints | Aggregation tests on SQLite and PostgreSQL |
 | OB-06 | Diagnostics endpoint + bundle | Bundle contains no secret values (test) |
 | OB-07 | UI: run trace, logs, usage, diagnostics | Playwright on fixture data |
+
+### 9.1 Implementation notes
+
+Clarifications made while implementing; they do not change the behavior above.
+
+- **Logging setup** (`Otomo.Server/Observability`):
+  - Console and file use the levels of `Serilog:MinimumLevel` (a level, or `Default` + `Override`) over otomo's defaults (`Information`; `Microsoft.AspNetCore`, `Microsoft.EntityFrameworkCore` and `System.Net.Http.HttpClient` at `Warning`). The other `Serilog:*` keys are read with `ReadFrom.Configuration`; the `Logging:LogLevel` section is not used.
+  - The logger lets every level of `Otomo.Runtime`, `Otomo.Sandbox` and `Otomo.Knowledge` through, so the database sink can keep them; console and file still filter them by the configured levels.
+  - The file sink writes compact JSON to `DataDir/logs/otomo-<date>.log`, one file per day, 14 kept.
+  - Every `ILogEventSink` registered in the services is added to the logger (the database sink; tests add collecting sinks).
+- **Scopes:** every phase of `otomo.run`, `otomo.tool` and `otomo.title` (and their `OnAbortAsync`) runs in a scope with `WorkspaceId`, `AgentId`, `ThreadId`, `RunId` (not for titles) and `ToolCallId` (tool calls) (`RuntimeLogScope`). Scope values become properties of every log line written meanwhile, whatever its category.
+- **Database sink** (`DatabaseLogSink`, `DatabaseLogWriter`):
+  - `Emit` only filters and puts the event into a bounded queue (`Otomo:Logging:DatabaseQueueCapacity`, default 10,000; drop-oldest). Dropped events are counted (`DatabaseLogSink.Dropped`, metric `otomo.logs.dropped` on the meter `Otomo.Server`).
+  - The writer starts writing once migrations are applied, in batches of `Otomo:Logging:DatabaseBatchSize` (default 500), and flushes the queue on shutdown (5 s at most). A batch that fails is dropped and reported to Serilog's self log; events written by the writer's own database calls are not stored.
+  - The logger's minimum level is the lower of the console level and `DatabaseMinimumLevel`, so the database gets `Information` even when the console shows only warnings.
+  - Columns: `WorkspaceId`, `AgentId`, `RunId`, `SandboxId`, `TraceId` come from the scope properties of the same name (`TraceId` falls back to the current activity's trace); `Category` is the source context; `Message` is the rendered message; all other properties go to `Properties` as a JSON object.
+- **Retention** (`Retention.RunAsync`, run by `RetentionService` after startup and then daily): log events without a workspace follow the default workspace's `RetentionDays`.
+- **Traces** (`RuntimeTelemetry`, `OtomoTelemetry`):
+  - `Run.TraceId` was already part of spec 02's schema and the `Initial` migrations, so OB-03 needed no migration.
+  - The `start` phase starts `otomo.run` as the root of a new trace and keeps its trace and span IDs in the run state; `RunStarted` projects the trace ID onto the run. Without a listener the IDs are generated anyway, so logs can still name the trace.
+  - Each `generate` phase is an `otomo.step` span, the `compact` phase an `otomo.compact` span (model-call spans of `Otomo.Models` nest under them), each tool call's `execute`/`resume` an `otomo.tool` span. They are parented by the stored IDs, not by the current activity, so a run stays one trace across phases, sleeps and tool tasks. The harness's own `durable.phase` spans stay in their own traces.
+  - `otomo.run` ends when the run is finalized in the same process. After a restart its children still carry the trace ID, but the root span itself is not exported.
+  - The run and tool scopes also carry `TraceId`.
+  - Tracing and metrics always run in process (with ASP.NET Core and HttpClient instrumentation, `/health` excluded). With `Otomo:Telemetry:OtlpEndpoint` set, it becomes `OTEL_EXPORTER_OTLP_ENDPOINT` (unless that is set) and traces, metrics and logs go to OTLP (`UseOtlpExporter`); logs reach OpenTelemetry through Serilog's provider forwarding.
+- **Metrics:** `otomo.runs.active` (gauge: runs with a phase in this process that have not ended), `otomo.runs.duration` (s, by `otomo.run.status`), `otomo.tool.calls` (by `gen_ai.tool.name`, `otomo.tool.status`), `otomo.model.tokens` (meter `Otomo.Models`, by `gen_ai.request.model`, `direction` = `input` / `output` / `cached_input`, `otomo.purpose`), `otomo.model.cost_usd`, `otomo.logs.dropped`. `otomo.sandbox.running` comes with spec 09.
+- **Redaction** (`RedactingEnricher`) applies to all sinks, not only the database: properties whose name contains `token`, `secret`, `password`, `apikey`, `api_key` or `api-key` are dropped, also inside destructured objects and dictionaries. Names ending in `Tokens` or `TokenCount` (token counts such as `InputTokens`) are kept.
 
 ## 10. Tests
 

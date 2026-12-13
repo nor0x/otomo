@@ -34,13 +34,32 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
 
     public override string InitialPhase => "start";
 
-    public override IReadOnlyDictionary<string, PhaseHandler<RunState>> Phases => field ??= new Dictionary<string, PhaseHandler<RunState>>
+    public override IReadOnlyDictionary<string, PhaseHandler<RunState>> Phases => field ??= RuntimeLogScope.Wrap(new Dictionary<string, PhaseHandler<RunState>>
     {
         ["start"] = StartAsync,
         ["generate"] = GenerateAsync,
         ["tools"] = ToolsAsync,
         ["compact"] = CompactAsync,
         ["finish"] = FinishAsync,
+    }.ToDictionary(p => p.Key, p => Tracked(p.Value)), log, ScopeOf);
+
+    /// <summary>Counts the run as active (<c>otomo.runs.active</c>) while its phases run in this process.</summary>
+    private static PhaseHandler<RunState> Tracked(PhaseHandler<RunState> handler) => (ctx, ct) =>
+    {
+        if (!ctx.State.Finalized)
+        {
+            RuntimeTelemetry.MarkActive(ctx.State.RunId);
+        }
+        return handler(ctx, ct);
+    };
+
+    /// <summary>The log scope of the run's phases (spec 18 §5.1).</summary>
+    internal static Dictionary<string, object?> ScopeOf(RunState s) => new()
+    {
+        [RuntimeLogScope.AgentId] = s.AgentId,
+        [RuntimeLogScope.RunId] = s.RunId,
+        [RuntimeLogScope.ThreadId] = s.ThreadId,
+        [RuntimeLogScope.TraceId] = s.TraceId,
     };
 
     /// <summary>The state of a new run (also used for queued messages when they start).</summary>
@@ -65,6 +84,12 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
     {
         var s = ctx.State;
         var started = ctx.Time.GetUtcNow();
+        s.StartedAt ??= started;
+        if (s.TraceId is null)
+        {
+            (s.TraceId, s.SpanId) = RuntimeTelemetry.StartRun(s.RunId, s.AgentId, s.ThreadId, s.Origin);
+        }
+        using var scope = log.BeginScope(new Dictionary<string, object?> { [RuntimeLogScope.TraceId] = s.TraceId });
         var store = ctx.Services.GetRequiredService<IRuntimeStore>();
         var storage = ctx.Services.GetRequiredService<IDurableStorage>();
         var agent = await store.GetAgentAsync(s.AgentId, ct);
@@ -83,7 +108,7 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
                 s.RunId, started);
         }
         ctx.Tx.SetStateDoc(s.ThreadId, ThreadDocs.AgentVersion, new AgentVersionDoc(version.Id, version.Number));
-        ctx.Tx.Project(new RunStarted(s.RunId, version.Id, started));
+        ctx.Tx.Project(new RunStarted(s.RunId, version.Id, started, s.TraceId));
         ThreadEvents.EmitRunStatus(ctx.Tx, new RunStatusEventData(s.RunId, s.ThreadId, s.AgentId, RunStatus.Running));
         if (await storage.GetConversationAsync(s.ThreadId, ct) is { } conversation)
         {
@@ -101,6 +126,9 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
         var started = ctx.Time.GetUtcNow();
         var store = ctx.Services.GetRequiredService<IRuntimeStore>();
         var storage = ctx.Services.GetRequiredService<IDurableStorage>();
+        using var activity = RuntimeTelemetry.StartChild("otomo.step", s.TraceId, s.SpanId);
+        activity?.SetTag("otomo.run.id", s.RunId.ToString());
+        activity?.SetTag("otomo.step.index", s.StepIndex);
 
         // 1. A step that a crash or an error interrupted: seal its entry as aborted, mark the step failed.
         if (ctx.IsRerun || s.CurrentStepId is not null)
@@ -133,6 +161,7 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
             return FailRun(ctx, started, RunErrors.ProviderUnavailable, "No model of this agent is available right now.");
         }
         var model = models[s.ModelAttempt];
+        activity?.SetTag("gen_ai.request.model", model.ModelId);
 
         // 4. Context; compact first when it is too long.
         var inbox = await storage.GetStateDocAsync(s.ThreadId, ThreadDocs.Inbox, ct);
@@ -215,6 +244,8 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
         catch (ModelCallException ex)
         {
             await writer.DisposeAsync();
+            activity?.SetStatus(System.Diagnostics.ActivityStatusCode.Error, ex.Kind.ToString());
+            activity?.SetTag("error.type", ex.Kind.ToString());
             return await OnModelErrorAsync(ctx, started, ex, models, entryId, writer.Seq, Payload(AssistantMessageState.Aborted, []), ct);
         }
         catch
@@ -245,6 +276,10 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
                 JsonElement.Parse(call.ArgumentsJson), call.TaskId));
             ThreadEvents.EmitToolCallStatus(ctx.Tx, s.ThreadId, new ToolCallStatusEventData(call.ToolCallId, s.RunId, ToolCallStatus.Pending));
         }
+        activity?.SetTag("gen_ai.usage.input_tokens", usage?.InputTokenCount ?? 0);
+        activity?.SetTag("gen_ai.usage.output_tokens", usage?.OutputTokenCount ?? 0);
+        activity?.SetTag("gen_ai.response.finish_reasons", finishReason);
+        activity?.SetTag("otomo.tool_calls", stepCalls.Count);
         s.InputTokens += usage?.InputTokenCount ?? 0;
         s.OutputTokens += usage?.OutputTokenCount ?? 0;
         s.CachedInputTokens += usage?.CachedInputTokenCount ?? 0;
@@ -353,6 +388,8 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
                 AgentVersionId = s.AgentVersionId,
                 ToolName = call.Name,
                 ArgumentsJson = call.ArgumentsJson,
+                TraceId = s.TraceId,
+                ParentSpanId = s.SpanId,
             }, new StartTaskOptions(TaskId: call.TaskId, ConversationId: s.ThreadId));
             calls[i] = call with { Started = true };
             started.Add(call.TaskId);
@@ -369,6 +406,8 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
         var started = ctx.Time.GetUtcNow();
         var store = ctx.Services.GetRequiredService<IRuntimeStore>();
         var storage = ctx.Services.GetRequiredService<IDurableStorage>();
+        using var activity = RuntimeTelemetry.StartChild("otomo.compact", s.TraceId, s.SpanId);
+        activity?.SetTag("otomo.run.id", s.RunId.ToString());
         var version = await store.GetAgentVersionAsync(s.AgentVersionId, ct);
         if (version is null)
         {
@@ -575,6 +614,8 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
                 notification.NotificationId, notification.Kind, notification.Title, notification.Body, notification.Route, now, null));
         }
         s.Finalized = true;
+        RuntimeTelemetry.EndRun(s.RunId, outcome.Status, outcome.ErrorCode, s.StartedAt is { } at ? now - at : null,
+            s.InputTokens, s.OutputTokens, s.CostMicroUsd);
     }
 
     // ---------- cancel / unexpected failure ----------
@@ -587,6 +628,7 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
         {
             return;
         }
+        using var scope = RuntimeLogScope.Begin(log, ctx, ScopeOf);
         var now = ctx.Time.GetUtcNow();
         var storage = ctx.Services.GetRequiredService<IDurableStorage>();
         SealOpen(ctx.Tx, s, await OpenEntriesAsync(ctx, storage, ct), now);

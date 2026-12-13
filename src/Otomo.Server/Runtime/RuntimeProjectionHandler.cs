@@ -90,6 +90,7 @@ internal sealed class RuntimeProjectionHandler(TimeProvider time, AgentStatusCha
                 run.Status = RunStatus.Running;
                 run.StartedAt ??= c.At;
                 run.AgentVersionId = c.AgentVersionId;
+                run.TraceId ??= c.TraceId;
                 break;
 
             case RunStatusChanged c when await db.Runs.FindAsync([c.RunId], ct) is { } run:
