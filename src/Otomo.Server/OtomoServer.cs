@@ -22,6 +22,7 @@ using Otomo.Server.Api;
 using Otomo.Server.Auth;
 using Otomo.Server.Endpoints;
 using Otomo.Server.Hosting;
+using Otomo.Server.Observability;
 using Otomo.Server.Providers;
 using Otomo.Server.Realtime;
 using Otomo.Server.Runtime;
@@ -54,6 +55,8 @@ public static class OtomoServer
         var builder = WebApplication.CreateBuilder(args);
         CommandLine.Apply(builder.Configuration, args, host);
         builder.WebHost.UseUrls((builder.Configuration["Otomo:Urls"] ?? new OtomoServerOptions().Urls).Split(';'));
+        builder.AddOtomoLogging(writeFiles: !IsGeneratingOpenApiDocument);
+        builder.AddOtomoTelemetry();
         AddServices(builder);
         return builder;
     }
@@ -154,6 +157,16 @@ public static class OtomoServer
         if (!IsGeneratingOpenApiDocument)
         {
             services.AddHostedService<StartupService>();
+        }
+
+        // Logs in the database (spec 18 OB-02). The writer starts early, so it stops late and stores the last events.
+        services.AddOptions<OtomoLoggingOptions>().Bind(builder.Configuration.GetSection(OtomoLoggingOptions.Section));
+        if (!IsGeneratingOpenApiDocument)
+        {
+            services.AddSingleton<DatabaseLogSink>();
+            services.AddSingleton<Serilog.Core.ILogEventSink>(sp => sp.GetRequiredService<DatabaseLogSink>());
+            services.AddHostedService<DatabaseLogWriter>();
+            services.AddHostedService<RetentionService>();
         }
 
         // Durable harness (spec 07), after StartupService so the database is migrated before the scheduler starts.

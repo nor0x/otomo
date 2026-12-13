@@ -227,6 +227,44 @@ public sealed class PipelineTests
     }
 
     [Fact]
+    public async Task Usage_is_counted_in_the_model_meters()
+    {
+        var measurements = new System.Collections.Concurrent.ConcurrentBag<(string Name, double Value, string? Direction, object? Model)>();
+        using var listener = new System.Diagnostics.Metrics.MeterListener();
+        listener.InstrumentPublished = (instrument, l) =>
+        {
+            if (instrument.Meter.Name == ModelTelemetry.Name)
+            {
+                l.EnableMeasurementEvents(instrument);
+            }
+        };
+        void Add(System.Diagnostics.Metrics.Instrument i, double v, ReadOnlySpan<KeyValuePair<string, object?>> tags)
+        {
+            string? direction = null;
+            object? model = null;
+            foreach (var (key, value) in tags)
+            {
+                direction = key == "direction" ? value as string : direction;
+                model = key == "gen_ai.request.model" ? value : model;
+            }
+            measurements.Add((i.Name, v, direction, model));
+        }
+        listener.SetMeasurementEventCallback<long>((i, v, tags, _) => Add(i, v, tags));
+        listener.SetMeasurementEventCallback<double>((i, v, tags, _) => Add(i, v, tags));
+        listener.Start();
+        await using var host = ProviderTestHost.Create(settings: new() { ["Otomo:Testing:EnableFakeProvider"] = "true" });
+        var connection = await host.AddConnectionAsync(ProviderKind.Fake, apiKey: null);
+        host.AddModel(connection.Id, FakeProviderAdapter.EchoModel, inputPrice: 3_000_000, outputPrice: 15_000_000, cachedPrice: 300_000);
+        var chat = await host.ChatAsync(connection, FakeProviderAdapter.EchoModel, new ModelCallContext(ModelPurpose.Chat, Guid.NewGuid(), Guid.NewGuid()));
+
+        await chat.GetResponseAsync(new string('x', 4_000), cancellationToken: Ct);
+
+        measurements.ShouldContain(m => m.Name == "otomo.model.tokens" && m.Direction == "input" && m.Value == 1000 && Equals(m.Model, "echo"));
+        measurements.ShouldContain(m => m.Name == "otomo.model.tokens" && m.Direction == "output" && m.Value == 1000);
+        measurements.ShouldContain(m => m.Name == "otomo.model.cost_usd" && Math.Abs(m.Value - 0.018) < 1e-9);
+    }
+
+    [Fact]
     public void Cost_bills_cached_tokens_at_the_cached_price_and_is_null_without_prices()
     {
         var model = new ModelInfo { InputPricePerMTokMicroUsd = 3_000_000, OutputPricePerMTokMicroUsd = 15_000_000, CachedInputPricePerMTokMicroUsd = 300_000 };

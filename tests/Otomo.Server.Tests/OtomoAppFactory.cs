@@ -38,8 +38,7 @@ public sealed class OtomoAppFactory : WebApplicationFactory<Program>
         builder.UseEnvironment("Development");
         builder.UseSetting("Otomo:DataDir", _dataDir);
         builder.UseSetting("Otomo:Sandbox:Provider", "None");
-        builder.UseSetting("Logging:LogLevel:Default", "Warning");
-        builder.UseSetting("Logging:LogLevel:Otomo", "Warning");
+        builder.UseSetting("Serilog:MinimumLevel:Default", "Warning");
         foreach (var (key, value) in Settings)
         {
             builder.UseSetting(key, value);

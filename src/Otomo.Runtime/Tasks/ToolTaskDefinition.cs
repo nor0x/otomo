@@ -40,6 +40,11 @@ public sealed class ToolTaskState
 
     /// <summary>The result is committed; <c>OnAbortAsync</c> has nothing left to do.</summary>
     public bool Done { get; set; }
+
+    /// <summary>The run's trace and root span (spec 18): the tool's span is their child.</summary>
+    public string? TraceId { get; set; }
+
+    public string? ParentSpanId { get; set; }
 }
 
 /// <summary>
@@ -59,11 +64,21 @@ public sealed class ToolTaskDefinition(IOptions<RuntimeOptions> options, ILogger
 
     public override string InitialPhase => "gate";
 
-    public override IReadOnlyDictionary<string, PhaseHandler<ToolTaskState>> Phases => field ??= new Dictionary<string, PhaseHandler<ToolTaskState>>
+    public override IReadOnlyDictionary<string, PhaseHandler<ToolTaskState>> Phases => field ??= RuntimeLogScope.Wrap(new Dictionary<string, PhaseHandler<ToolTaskState>>
     {
         ["gate"] = GateAsync,
         ["execute"] = ExecuteAsync,
         ["resume"] = ResumeAsync,
+    }, log, ScopeOf);
+
+    /// <summary>The log scope of the tool call's phases (spec 18 §5.1).</summary>
+    internal static Dictionary<string, object?> ScopeOf(ToolTaskState s) => new()
+    {
+        [RuntimeLogScope.AgentId] = s.AgentId,
+        [RuntimeLogScope.RunId] = s.RunId,
+        [RuntimeLogScope.ThreadId] = s.ThreadId,
+        [RuntimeLogScope.ToolCallId] = s.ToolCallId,
+        [RuntimeLogScope.TraceId] = s.TraceId,
     };
 
     // ---------- gate ----------
@@ -95,6 +110,7 @@ public sealed class ToolTaskDefinition(IOptions<RuntimeOptions> options, ILogger
     private async Task<PhaseOutcome<ToolTaskState>> ExecuteAsync(TaskContext<ToolTaskState> ctx, CancellationToken ct)
     {
         var s = ctx.State;
+        using var activity = StartSpan(s, ctx.IsRerun);
         var (config, tool) = await ResolveAsync(ctx, ct);
         if (s.ExecutionStarted && tool?.Descriptor.Replay != ToolReplay.Safe)
         {
@@ -154,6 +170,8 @@ public sealed class ToolTaskDefinition(IOptions<RuntimeOptions> options, ILogger
     private async Task<PhaseOutcome<ToolTaskState>> ResumeAsync(TaskContext<ToolTaskState> ctx, CancellationToken ct)
     {
         var s = ctx.State;
+        using var activity = StartSpan(s, rerun: false);
+        activity?.SetTag("otomo.tool.resumed", true);
         var (config, tool) = await ResolveAsync(ctx, ct);
         if (tool is not ISleepingTool sleeping || config is null)
         {
@@ -168,6 +186,7 @@ public sealed class ToolTaskDefinition(IOptions<RuntimeOptions> options, ILogger
     public override ValueTask OnAbortAsync(TaskContext<ToolTaskState> ctx, AbortReason reason, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
+        using var scope = RuntimeLogScope.Begin(log, ctx, ScopeOf);
         if (!ctx.State.Done)
         {
             var result = reason == AbortReason.Cancelled
@@ -179,6 +198,21 @@ public sealed class ToolTaskDefinition(IOptions<RuntimeOptions> options, ILogger
     }
 
     // ---------- helpers ----------
+
+    /// <summary>The <c>otomo.tool</c> span (spec 18 §5.2), a child of the run's root span.</summary>
+    private static System.Diagnostics.Activity? StartSpan(ToolTaskState s, bool rerun)
+    {
+        var activity = RuntimeTelemetry.StartChild("otomo.tool", s.TraceId, s.ParentSpanId);
+        activity?.SetTag("gen_ai.operation.name", "execute_tool");
+        activity?.SetTag("gen_ai.tool.name", s.ToolName);
+        activity?.SetTag("gen_ai.tool.call.id", s.ToolCallId.ToString());
+        activity?.SetTag("otomo.run.id", s.RunId.ToString());
+        if (rerun)
+        {
+            activity?.SetTag("otomo.rerun", true);
+        }
+        return activity;
+    }
 
     private static PhaseOutcome<ToolTaskState> Finish(TaskContext<ToolTaskState> ctx, ToolResult result)
     {
@@ -196,6 +230,15 @@ public sealed class ToolTaskDefinition(IOptions<RuntimeOptions> options, ILogger
         var entry = ThreadEvents.AppendEntry(ctx.Tx, s.ThreadId, EntryTypes.ToolResult, payload, s.RunId, now);
         var status = StatusOf(result.Status);
         var preview = Preview(payload);
+        RuntimeTelemetry.CountToolCall(s.ToolName, status);
+        if (System.Diagnostics.Activity.Current is { OperationName: "otomo.tool" } span)
+        {
+            span.SetTag("otomo.tool.status", status.ToString());
+            if (status == ToolCallStatus.Failed)
+            {
+                span.SetStatus(System.Diagnostics.ActivityStatusCode.Error, result.Content.Count > 0 ? result.Content[0].Text : null);
+            }
+        }
         ctx.Tx.Project(seqs => new ToolCallChanged(s.ToolCallId, status, now, preview, seqs.Of(entry)));
         ThreadEvents.EmitToolCallStatus(ctx.Tx, s.ThreadId, new ToolCallStatusEventData(s.ToolCallId, s.RunId, status));
         s.Done = true;
