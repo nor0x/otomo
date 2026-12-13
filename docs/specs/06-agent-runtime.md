@@ -303,7 +303,7 @@ Untrusted content (tool results, fetched pages, files) is wrapped in delimiters 
 | RT-09 ✅ | Cancellation and limits | Test: cancel during streaming seals the entry as aborted and cancels tools |
 | RT-10 ✅ | `compact` phase + `compaction` entry handling in context | Test: long fixture thread triggers compaction and the next context starts with the summary |
 | RT-11 ✅ | Built-in tools: `update_plan`, `wait`, `web_fetch` (SSRF guard) | Tests incl. blocked `http://127.0.0.1` and DNS-rebinding style hostname resolving to a private IP |
-| RT-12 | File and shell tools on top of the sandbox client (after 09 `SB-05`) — **blocked on spec 09 `SB-05`** (no sandbox client yet; nothing was built for it) | Tests with `FakeSandboxProvider` |
+| RT-12 ✅ | File and shell tools on top of the sandbox client (after 09 `SB-05`) | Tests with `FakeSandboxProvider` |
 | RT-13 ✅ | `TitleTask`, notifications on completion/failure | Thread gets a title after the first run |
 | RT-14 ✅ | Run endpoints: get, cancel, retry, list by agent | Integration tests |
 
@@ -342,13 +342,19 @@ Clarifications made while implementing; they do not change the behavior above.
 - **Tools:**
   - The gate's `Ask` decision results in `approval_unavailable` until spec 15 (HL-04).
   - Output contracts are not validated yet (spec 14), and knowledge is not retrieved automatically yet (spec 11).
-  - Attachments are not copied into the sandbox until SB-05; the context names their sandbox path.
+  - Attachments are copied into the sandbox at `uploads/<file name>` (relative to the workspace; folders in the name are dropped) whenever a tool gets the sandbox (`IToolHost.GetSandboxAsync`); files already there with the same size are kept. The context names that path.
   - `toolCall.progress` (`{ toolCallId, runId, message }`, `thread:<id>`) is published directly, not through the outbox (see spec 03 §5.7).
   - Tool timeouts and active time use the injected `TimeProvider`.
 - **`web_fetch`:**
   - Resolves names itself and blocks the host if *any* resolved address is private, loopback, link-local, CGNAT, benchmark, multicast or reserved (IPv4-mapped included). It connects only to the checked addresses, with no proxy, and follows at most 5 redirects, each checked again.
   - Error codes: `invalid_url`, `blocked_destination`, `fetch_timeout`, `fetch_failed`, `response_too_large`, `unsupported_content_type`, `html_conversion_unavailable`.
   - HTML is converted with xberg.
+- **File and shell tools** (RT-12):
+  - Sandbox errors (`file_not_found`, `ambiguous`, `not_found`, `cwd_not_found`, `sandbox_unavailable`, ...) become error results with sandboxd's error code, so the model can react.
+  - `read_file`: `offset` is the first line (1-based) and `limit` a number of lines; files are read up to 10 MB; files with a NUL byte in the first 8 KB return `binary_file`. A partial read ends with `[lines a–b of n]`.
+  - `shell`: stdout is cut to `MaxToolResultChars` and stderr to half of that, keeping the **end** (`[truncated: N earlier characters]` first), since errors and results come last; `timedOut` is added when the timeout killed the command. The tool timeout is 62 minutes, so sandboxd's command timeout (max 3600 s) always answers first. `background = true` returns `{ processId, pid, stdoutPath, stderrPath }` (`~/.otomo/proc/<processId>/stdout`).
+  - `list_files` prints folders with `/` and files with their size, relative to the listed folder; `search_files` prints `path:line: text`. Both note truncation with a hint to narrow the query.
+  - `write_file`'s and `edit_file`'s approval key is the path; `shell`'s is the command.
 - **Notifications:** a failed run always notifies the workspace's members. A completed run notifies them when it was not started by a user, or when it was active for at least 1 minute.
 - **Agent status:** the projection recomputes `AgentRuntimeState` and marks the agent. `AgentStatusBroadcaster` publishes `agent.status` after commits; each marked agent is published on two consecutive commit notifications, so the event always reflects the committed state.
 - **Thread endpoints:**

@@ -369,7 +369,7 @@ public sealed partial class ContextBuilder(TimeProvider time, IFileService? file
         }
         if (run.SandboxAvailable)
         {
-            return new TextContent($"[Attachment {file.FileName} ({file.MimeType}, {file.SizeBytes} bytes) is in the sandbox at uploads/{file.FileName}]");
+            return new TextContent($"[Attachment {file.FileName} ({file.MimeType}, {file.SizeBytes} bytes) is in the sandbox at {Tools.Builtin.SandboxUploads.PathFor(file)}]");
         }
         if (IsText(file.MimeType) && file.SizeBytes <= MaxInlineAttachmentBytes && files is not null)
         {
