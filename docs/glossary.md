@@ -62,6 +62,11 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 |---|---|---|
 | **Sandbox** | `Sandbox` | An agent's isolated computer: a container plus a persistent volume, managed by a sandbox provider. |
 | **Sandbox template** | `SandboxTemplate` | A reusable recipe: base image, Dockerfile fragment, setup scripts, env vars, secret references, repos to clone. |
+| **Template revision** | `SandboxTemplate.Revision` | A hash of everything in a template that changes the sandbox (image, scripts, env vars, secret variables, repos). A new revision means a new template image, "update available" on existing sandboxes, and one more run of the setup script after rebuild (spec 09 §9.1). |
+| **Sandbox engine** | `SandboxEngine` | The container engine the sandbox provider talks to (Docker, or Podman's Docker API), with its detected status `available`, `disabled` or `unavailable` (Settings → Sandbox engine). |
+| **Install identity** | `SandboxTokenStore.InstanceId` | A random ID of one otomo installation, set as a label on its containers, volumes, networks and images, so two installations on one engine never touch each other's sandboxes (spec 09 §9.1). |
+| **Port preview** | | A port that a program in the sandbox listens on, opened through otomo at `/api/sandboxes/{id}/ports/{port}/` with `Content-Security-Policy: sandbox` (spec 09 §6.7). |
+| **Computer page** | | `/agents/[id]/computer`: an agent's sandbox status and actions with its terminal, files and ports (and the live view with spec 10). |
 | **Sandbox provider** | `ISandboxProvider` | The swappable backend that runs sandboxes (`Docker` in v1). |
 | **sandboxd** | `otomo-sandboxd` | The daemon inside each sandbox. Exposes exec, files, PTY, ports and browser control to the server over HTTP and WebSocket, with token auth. |
 | **Host bridge** | | A WebSocket the server keeps open to sandboxd so processes in the sandbox can call otomo at `OTOMO_BRIDGE_URL` (otomo MCP server, `otomo` helper), authenticated as the agent, never as the user (spec 09 §5.4). |
