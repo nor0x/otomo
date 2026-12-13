@@ -18,10 +18,10 @@ Read first, in this order:
 | 03 | [Server API, realtime & auth](03-api-realtime-auth.md) | M0 | 01, 02 | `API` | In progress (M0 tasks done) |
 | 04 | [Model providers](04-model-providers.md) | M1 | 02, 03 | `MP` | Done |
 | 05 | [Agent definition & configuration](05-agent-definition.md) | M1 | 02, 03, 04 | `AG` | Done |
-| 06 | [Native agent runtime](06-agent-runtime.md) | M1 | 02–05, 07 | `RT` | In progress (all but RT-12, blocked on 09 `SB-05`) |
+| 06 | [Native agent runtime](06-agent-runtime.md) | M1 | 02–05, 07 | `RT` | Done |
 | 07 | [Durable harness](07-durable-harness.md) | M1 | 01, 02 | `DH` | Done |
 | 08 | [External CLI agents (subscriptions)](08-external-harness.md) | M8 | 05, 06, 07, 09, 13, 15 | `EH` | Not started |
-| 09 | [Sandboxes](09-sandboxes.md) | M2 | 02, 03, 05, 07 | `SB` | Not started |
+| 09 | [Sandboxes](09-sandboxes.md) | M2 | 02, 03, 05, 07 | `SB` | Done |
 | 10 | [Browser](10-browser.md) | M6 | 06, 09, 15 | `BR` | Not started |
 | 11 | [Knowledge (RAG + GraphRAG)](11-knowledge.md) | M4 | 02, 04, 06, 07 | `KN` | Not started |
 | 12 | [Skills](12-skills.md) | M3 | 02, 05, 06, 09 | `SK` | Not started |
@@ -46,7 +46,7 @@ Each milestone ends with something usable.
 |---|---|---|
 | **M0 Foundation** ✅ | 01; 02; 03 (`API-01`–`API-10`, `API-12`); 19 (`UI-01`–`UI-06`); 22 (`DP-03` CI, `DP-10`) | `./scripts/dev.sh` runs server + SPA; setup, login, empty app shell, live connection indicator; CI green |
 | **M1 First agent chat** ✅ | 04; 05; 07; 06 (`RT-01`–`RT-11`, `RT-13`, `RT-14`); 18 (`OB-01`–`OB-03`); 19 (`UI-07`–`UI-13`) | Create an agent from a template, chat with streaming answers, `web_fetch`, plan, cancel, crash-safe runs |
-| **M2 Sandbox & terminal** | 09; 06 `RT-12` | Agents get a container: shell and file tools, terminal fallback, file browser, templates with setup scripts |
+| **M2 Sandbox & terminal** ✅ | 09; 06 `RT-12` | Agents get a container: shell and file tools, terminal fallback, file browser, templates with setup scripts |
 | **M3 Tooling** | 15; 12; 13 | Approvals and questions in chat and inbox, notifications, skills, MCP servers, otomo's own MCP endpoint |
 | **M4 Knowledge** | 11 | Knowledge bases with GraphRAG, search tool, auto-retrieval, graph explorer |
 | **M5 Outputs** | 14 | Output types incl. Word/Excel/PowerPoint/PDF/charts, artifact panel and gallery |
