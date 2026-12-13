@@ -17,6 +17,7 @@ using Otomo.Durable;
 using Otomo.Durable.EntityFrameworkCore;
 using Otomo.Persistence;
 using Otomo.Providers;
+using Otomo.Runtime;
 using Otomo.Server.Agents;
 using Otomo.Server.Api;
 using Otomo.Server.Auth;
@@ -26,7 +27,7 @@ using Otomo.Server.Observability;
 using Otomo.Server.Providers;
 using Otomo.Server.Realtime;
 using Otomo.Server.Runtime;
-using Otomo.Runtime;
+using Otomo.Server.Sandboxes;
 using Scalar.AspNetCore;
 
 namespace Otomo.Server;
@@ -87,6 +88,9 @@ public static class OtomoServer
         services.AddScoped<AgentService>();
         services.AddScoped<AgentPackageService>();
         services.AddScoped<AgentTemplates>();
+
+        // Sandboxes (spec 09)
+        services.AddOtomoSandboxes(builder.Configuration);
 
         // API conventions
         services.AddProblemDetails(o => o.CustomizeProblemDetails = Problems.Customize);
@@ -199,6 +203,7 @@ public static class OtomoServer
         services.AddHostedService<ParentProcessWatcher>();
         services.AddHostedService<BlobGarbageCollectionService>();
         services.AddHostedService<ModelCatalogRefreshService>();
+        services.AddOtomoSandboxWorkers();
     }
 
     public static WebApplication Build(WebApplicationBuilder builder)
@@ -243,6 +248,8 @@ public static class OtomoServer
         app.MapAgentEndpoints();
         app.MapThreadEndpoints();
         app.MapRunEndpoints();
+        app.MapSandboxTemplateEndpoints();
+        app.MapSandboxEndpoints();
         app.MapDiagnosticsEndpoints();
         app.MapInternalEndpoints();
         app.MapHub<EventsHub>(EventsHub.Path, o => o.Transports = HttpTransportType.WebSockets);
@@ -260,6 +267,7 @@ public static class OtomoServer
         return token.StartsWith(OtomoAuth.EmbeddedTokenPrefix, StringComparison.Ordinal) ? OtomoAuth.EmbeddedScheme : OtomoAuth.DeviceScheme;
     }
 
-    private static bool IsAllowedOrigin(string origin, string[]? configured) =>
+    /// <summary>Native app origins and <c>Otomo:Cors:AllowedOrigins</c> (also used for WebSocket origin checks).</summary>
+    internal static bool IsAllowedOrigin(string origin, string[]? configured) =>
         NativeOrigins.Concat(configured ?? []).Contains(origin.TrimEnd('/'), StringComparer.OrdinalIgnoreCase);
 }
