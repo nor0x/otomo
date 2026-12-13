@@ -1,5 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <PackageReference Include="Docker.DotNet" />
+  </ItemGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Otomo.Sandbox.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../Otomo.Core/Otomo.Core.csproj" />
   </ItemGroup>
 </Project>
