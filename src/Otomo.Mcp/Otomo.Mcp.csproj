@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <PackageReference Include="ModelContextProtocol" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../Otomo.Core/Otomo.Core.csproj" />
     <ProjectReference Include="../Otomo.Sandbox/Otomo.Sandbox.csproj" />
   </ItemGroup>

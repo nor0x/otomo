@@ -5,6 +5,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 PORT="${OTOMO_E2E_PORT:-5290}"
 MOCK_PORT="${OTOMO_E2E_MOCK_PORT:-5291}"
+MCP_PORT="${OTOMO_E2E_MCP_PORT:-5292}"
 DATA="$(mktemp -d -t otomo-e2e-XXXXXX)"
 PIDS=()
 cleanup() {
@@ -21,8 +22,8 @@ if [[ "${OTOMO_E2E_SKIP_BUILD:-0}" != "1" ]]; then
   dotnet build tests/Otomo.MockProvider --nologo -v quiet
 fi
 
-# An OpenAI-compatible mock provider the tests connect to (spec 04 MP-10).
-dotnet run --project tests/Otomo.MockProvider --no-build --no-launch-profile -- "http://127.0.0.1:$MOCK_PORT" &
+# An OpenAI-compatible mock provider the tests connect to (spec 04 MP-10), plus the HTTP MCP fixture (spec 13 MC-09).
+dotnet run --project tests/Otomo.MockProvider --no-build --no-launch-profile -- "http://127.0.0.1:$MOCK_PORT" "$MCP_PORT" &
 PIDS+=($!)
 
 export ASPNETCORE_ENVIRONMENT=Development

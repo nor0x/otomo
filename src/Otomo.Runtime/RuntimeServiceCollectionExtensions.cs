@@ -9,6 +9,7 @@ using Otomo.Runtime.Tasks;
 using Otomo.Runtime.Threads;
 using Otomo.Runtime.Tools;
 using Otomo.Runtime.Tools.Builtin;
+using Otomo.Runtime.Tools.Mcp;
 
 namespace Otomo.Runtime;
 
@@ -31,6 +32,8 @@ public static class RuntimeServiceCollectionExtensions
         services.TryAddScoped<IAutoApprover, ModelAutoApprover>();
         services.TryAddScoped<IApprovalGate, PolicyApprovalGate>();
         services.TryAddSingleton<InputWaiters>();
+        services.TryAddSingleton<InProcessInputs>();
+        services.TryAddScoped<IMcpElicitation, McpElicitation>();
         services.TryAddScoped<IInputRequestService, InputRequestService>();
         services.TryAddSingleton<IHostResolver, DnsHostResolver>();
 
@@ -41,6 +44,7 @@ public static class RuntimeServiceCollectionExtensions
         services.TryAddSingleton<WebFetchTool>();
         services.AddSingleton<IToolProvider, BuiltinToolProvider>();
         services.AddSingleton<IToolProvider, SkillToolProvider>();
+        services.AddScoped<IToolProvider, McpToolProvider>();
         services.TryAddScoped<IToolRegistry, ToolRegistry>();
 
         services.TryAddScoped<IContextBuilder>(sp => new ContextBuilder(sp.GetRequiredService<TimeProvider>(), sp.GetService<IFileService>()));

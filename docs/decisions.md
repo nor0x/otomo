@@ -163,3 +163,14 @@ Why a sidecar and not in-process: referencing the ASP.NET Core shared framework 
 **Decision.** In M1 the overview is a fixed layout built from endpoints that exist: an agent grid with live status (`GET /api/agents` and `agent.status` events) and a "Running now" list (the active runs of running agents, refreshed by `run.status`). No widget framework or preference is built for it. Spec 20 `ST-04` turns these two sections into the `agentGrid` and `runningNow` widgets and makes the layout configurable; spec 17 `OR-07` adds the remaining card details (sandbox state, quick actions) and the other sections.
 
 **Consequences.** The M1 overview cannot be customized. Its two sections are written as separate components so they can become widgets without a rewrite.
+
+---
+
+## D19 — otomo's MCP server is stateless
+*Status: accepted, 2026-12-13*
+
+**Context.** Spec 13 §6.5 says `/mcp` uses stateful sessions. The MCP protocol revision 2026-07-28 removed Streamable HTTP sessions, and the C# SDK now defaults to stateless servers. Agents reach `/mcp` through the host bridge, which forwards single request/response pairs.
+
+**Decision.** Both entry points of otomo's MCP server (users at `/mcp`, agents through the bridge) run stateless Streamable HTTP: each POST is handled on its own, with the caller's identity picking the tool set. otomo's tools never send requests to the client; approvals and questions block inside the tool call and are answered in otomo's UI.
+
+**Consequences.** No session affinity or session store is needed, and the bridge needs no long-lived streams (`GET` and `DELETE /mcp` return `405`). Tools that would need server-to-client requests (sampling, elicitation from otomo to the client) cannot be added without revisiting this. otomo as an MCP *client* still supports stateful servers, which elicitation needs.

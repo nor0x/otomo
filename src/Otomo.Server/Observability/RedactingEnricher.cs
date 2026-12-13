@@ -11,7 +11,7 @@ namespace Otomo.Server.Observability;
 /// </summary>
 public sealed class RedactingEnricher : ILogEventEnricher
 {
-    private static readonly string[] Markers = ["token", "secret", "password", "apikey", "api_key", "api-key", "privatekey", "private_key", "authorization", "vapid"];
+    private static readonly string[] Markers = ["token", "secret", "password", "apikey", "api_key", "api-key", "privatekey", "private_key", "authorization", "vapid", "verifier", "oauthcode", "authcode"];
 
     public static bool IsSensitive(string name)
     {

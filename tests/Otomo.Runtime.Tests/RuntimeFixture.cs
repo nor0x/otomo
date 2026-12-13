@@ -217,6 +217,11 @@ internal sealed class FakeRuntimeStore : IRuntimeStore
 
     public Task<OutputType?> GetOutputTypeAsync(Guid id, CancellationToken ct) => Task.FromResult<OutputType?>(null);
 
+    public ConcurrentDictionary<Guid, McpServer> McpServers { get; } = new();
+
+    public Task<IReadOnlyList<McpServer>> GetMcpServersAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<McpServer>>([.. McpServers.Values.Where(s => ids.Contains(s.Id)).OrderBy(s => s.Name, StringComparer.Ordinal)]);
+
     public ConcurrentDictionary<Guid, InputRequest> InputRequests { get; } = new();
 
     public Task<InputRequest?> GetInputRequestAsync(Guid id, CancellationToken ct) =>

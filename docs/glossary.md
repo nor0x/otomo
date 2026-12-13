@@ -91,6 +91,10 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **Skills index** | | The context section that lists an agent's enabled skills by name and description; the model calls `load_skill` to read one (spec 12 §5.2). |
 | **Skill sync** | `SkillSync` | Copying an agent's skills into its sandbox at `~/.otomo/skills/<name>/`, driven by a manifest of content hashes (spec 12 §6). |
 | **MCP server** | `McpServer` | A Model Context Protocol server definition: transport `Stdio` (runs in the sandbox) or `Http` (remote). |
+| **MCP client pool** | `IMcpClientPool` | The server's live MCP sessions, one per agent and server; idle sessions close after 10 minutes, and a changed definition or secret reconnects (spec 13 §6.2). |
+| **Elicitation** | | A request from an MCP server, during a tool call, for information from the user; it becomes an input request (`Question`, source `mcp_elicitation`) and the call waits for the answer (spec 13 §6.4). |
+| **otomo MCP server** | `OtomoMcpServer` | otomo's own MCP endpoint `/mcp`: users (device token or cookie) get workspace tools; agents reach it through the host bridge, get only their own tools, and their calls pass the approval gate (spec 13 §6.5). |
+| **In-process input request** | `InProcessInputs` | An input request whose asker waits in the server process instead of a sleeping durable task (elicitation, bridge calls); a server restart ends the wait (spec 13 §9.1). |
 | **Knowledge base** | `KnowledgeBase` | A collection of documents indexed for retrieval. Maps to one LiteGraph graph. Attachable to many agents. |
 | **Knowledge document** | `KnowledgeDocument` | One uploaded or fetched source file in a knowledge base. |
 | **Chunk** | | A retrievable text span of a knowledge document, stored as a LiteGraph node with a vector. |

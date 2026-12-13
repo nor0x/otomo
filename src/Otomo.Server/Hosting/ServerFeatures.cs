@@ -28,7 +28,7 @@ public static class ServerFeatures
             Browser: sandbox == Disabled ? Disabled : Unavailable,
             Knowledge: Unavailable,
             Skills: Available,
-            Mcp: Unavailable,
+            Mcp: Available,
             OutputTypes: Unavailable,
             ExternalCli: Unavailable,
             Approvals: Available,

@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.WebSockets;
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Otomo.Core;
@@ -186,6 +187,32 @@ public sealed class SandboxdClient : ISandboxSession
     {
         ArgumentNullException.ThrowIfNull(pathAndQuery);
         return ConnectWebSocketAsync($"v1/proxy/{port.ToString(CultureInfo.InvariantCulture)}/{pathAndQuery.TrimStart('/')}", subProtocols, ct);
+    }
+
+    public async Task<WebSocket> ConnectStdioAsync(StdioSpec spec, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(spec);
+        var path = new StringBuilder("v1/stdio?command=").Append(Q(spec.Command));
+        foreach (var arg in spec.Args)
+        {
+            path.Append("&args=").Append(Q(arg));
+        }
+        if (spec.Cwd is not null)
+        {
+            path.Append("&cwd=").Append(Q(spec.Cwd));
+        }
+        var socket = await ConnectWebSocketAsync(path.ToString(), [], ct);
+        try
+        {
+            var start = JsonSerializer.SerializeToUtf8Bytes(new StdioStart(new Dictionary<string, string>(spec.Env)), Json.StdioStart);
+            await socket.SendAsync(start, WebSocketMessageType.Text, endOfMessage: true, ct);
+            return socket;
+        }
+        catch
+        {
+            socket.Dispose();
+            throw;
+        }
     }
 
     /// <summary>Health checks and the bridge connection are otomo's own traffic: they do not keep a sandbox from going idle.</summary>
