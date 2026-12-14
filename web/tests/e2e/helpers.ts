@@ -42,7 +42,15 @@ export async function scriptedAgent(
 	request: APIRequestContext,
 	name: string,
 	script: string,
-	options: { approvals?: boolean; builtins?: string[]; sandbox?: boolean } = {}
+	options: {
+		approvals?: boolean;
+		builtins?: string[];
+		sandbox?: boolean;
+		/** Turns on the sandbox and the browser in this mode (spec 10). */
+		browser?: 'Headless' | 'Headful';
+		/** Gives the workspace-control tools (spec 17). */
+		workspaceControl?: boolean;
+	} = {}
 ): Promise<{ id: string; slug: string }> {
 	const connectionId = await fakeConnection(request);
 	return json<{ id: string; slug: string }>(
@@ -55,7 +63,9 @@ export async function scriptedAgent(
 					model: { primary: { connectionId, modelId: script } },
 					tools: { enabledBuiltins: options.builtins ?? ['ask_user', 'update_plan', 'web_fetch'] },
 					approval: { mode: options.approvals ? 'Ask' : 'Never' },
-					...(options.sandbox ? { sandbox: { enabled: true } } : {})
+					...(options.sandbox || options.browser ? { sandbox: { enabled: true } } : {}),
+					...(options.browser ? { browser: { mode: options.browser } } : {}),
+					...(options.workspaceControl ? { workspaceControl: { enabled: true } } : {})
 				}
 			}
 		})

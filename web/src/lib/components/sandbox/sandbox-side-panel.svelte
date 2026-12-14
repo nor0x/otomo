@@ -2,6 +2,7 @@
 	import { Maximize2 } from '@lucide/svelte';
 	import { shell, type SandboxPanelTab } from '#lib/state/shell.svelte.ts';
 	import type { Sandbox } from '#lib/api/sandboxes.ts';
+	import BrowserView from '#lib/components/browser/browser-view.svelte';
 	import { t } from '#lib/i18n/t.ts';
 	import { cn } from '#lib/utils.ts';
 	import AgentSandbox from './agent-sandbox.svelte';
@@ -9,11 +10,11 @@
 	import TerminalTabs from './terminal-tabs.svelte';
 
 	// The right panel's sandbox view (spec 19 §6.3 "Terminal fallback"): `/terminal`, `/files` and the chat header
-	// open it beside the chat.
+	// open it beside the chat; the browser tab is the live view as a chat side panel (spec 10 §7).
 
 	let { agentId, tab }: { agentId: string; tab: SandboxPanelTab } = $props();
 
-	const tabs: SandboxPanelTab[] = ['terminal', 'files'];
+	const tabs: SandboxPanelTab[] = ['terminal', 'files', 'browser'];
 </script>
 
 <div class="flex h-full min-h-0 flex-col gap-2" data-testid="sandbox-side-panel">
@@ -46,6 +47,8 @@
 		{#snippet children(sandbox: Sandbox)}
 			{#if tab === 'terminal'}
 				<TerminalTabs sandboxId={sandbox.id} class="min-h-0 flex-1" />
+			{:else if tab === 'browser'}
+				<BrowserView {agentId} sandboxId={sandbox.id} class="min-h-0 flex-1" />
 			{:else}
 				<FileBrowser sandboxId={sandbox.id} class="min-h-0 flex-1" />
 			{/if}

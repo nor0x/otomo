@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { getAgent, queryKeys } from '#lib/api/agents.ts';
 	import PageHeader from '#lib/components/common/page-header.svelte';
+	import BrowserView from '#lib/components/browser/browser-view.svelte';
 	import AgentSandbox from '#lib/components/sandbox/agent-sandbox.svelte';
 	import FileBrowser from '#lib/components/sandbox/file-browser.svelte';
 	import PortsList from '#lib/components/sandbox/ports-list.svelte';
@@ -13,10 +14,10 @@
 	import { t } from '#lib/i18n/t.ts';
 	import { cn } from '#lib/utils.ts';
 
-	// The agent's computer (spec 19 §5 route table, spec 09 §7): sandbox status and actions, terminal, files and
-	// ports. The browser live view comes with spec 10.
+	// The agent's computer (spec 19 §5 route table, spec 09 §7, spec 10 §7): sandbox status and actions, terminal,
+	// files, ports and the browser live view.
 
-	const tabs = ['terminal', 'files', 'ports'] as const;
+	const tabs = ['terminal', 'files', 'ports', 'browser'] as const;
 	type Tab = (typeof tabs)[number];
 
 	const agentId = $derived(page.params.id ?? '');
@@ -66,6 +67,8 @@
 				<TerminalTabs sandboxId={sandbox.id} class="min-h-96 flex-1" />
 			{:else if tab === 'files'}
 				<FileBrowser sandboxId={sandbox.id} class="min-h-96 flex-1" />
+			{:else if tab === 'browser'}
+				<BrowserView {agentId} sandboxId={sandbox.id} class="min-h-96 flex-1" />
 			{:else}
 				<PortsList sandboxId={sandbox.id} />
 			{/if}
