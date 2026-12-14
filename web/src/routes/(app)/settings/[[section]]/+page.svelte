@@ -6,6 +6,7 @@
 	import TemplatesSettings from '#lib/components/sandbox/templates-settings.svelte';
 	import { session } from '#lib/state/session.svelte.ts';
 	import PageHeader from '#lib/components/common/page-header.svelte';
+	import DiagnosticsOverview from '#lib/components/settings/diagnostics-overview.svelte';
 	import DiagnosticsTasks from '#lib/components/settings/diagnostics-tasks.svelte';
 	import AppearanceSettings from '#lib/components/settings/appearance-settings.svelte';
 	import GeneralSettings from '#lib/components/settings/general-settings.svelte';
@@ -105,6 +106,7 @@
 		{:else if current === 'sandbox-templates'}
 			<TemplatesSettings />
 		{:else if current === 'diagnostics'}
+			<DiagnosticsOverview />
 			<DiagnosticsTasks />
 		{:else if current === 'appearance'}
 			<AppearanceSettings />

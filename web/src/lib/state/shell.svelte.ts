@@ -23,11 +23,18 @@ class ShellState {
 		this.panel = { kind: 'artifacts', threadId, artifactId, versionId };
 		this.rightPanelOpen = true;
 	}
+
+	/** Opens the right panel with the trace of a thread's runs (spec 18 §7): the newest, or `runId`. */
+	openTrace(agentId: string, threadId: string | null, runId?: string) {
+		this.panel = { kind: 'trace', agentId, threadId, runId: runId ?? null };
+		this.rightPanelOpen = true;
+	}
 }
 
 export type SandboxPanelTab = 'terminal' | 'files' | 'browser';
 export type RightPanelContent =
 	| { kind: 'sandbox'; agentId: string; tab: SandboxPanelTab }
-	| { kind: 'artifacts'; threadId: string | null; artifactId?: string; versionId?: string };
+	| { kind: 'artifacts'; threadId: string | null; artifactId?: string; versionId?: string }
+	| { kind: 'trace'; agentId: string; threadId: string | null; runId: string | null };
 
 export const shell = new ShellState();

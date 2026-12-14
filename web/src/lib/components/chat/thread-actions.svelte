@@ -12,6 +12,7 @@
 		Pencil,
 		Pin,
 		PinOff,
+		ScrollText,
 		Settings,
 		SquareTerminal,
 		Trash2
@@ -30,8 +31,9 @@
 	import { exportFileName, threadToMarkdown } from './export.ts';
 
 	// Header buttons and the thread menu (spec 19 §6.3). Terminal opens the sandbox terminal beside the chat,
-	// Computer the agent's computer page (spec 09), Artifacts the thread's artifacts beside the chat (spec 14). Trace
-	// comes with spec 18 (M7); until then it says so.
+	// Computer the agent's computer page (spec 09), Artifacts the thread's artifacts beside the chat (spec 14), Trace
+	// the trace of the thread's runs beside the chat (spec 18). The menu also has Trace (the header hides its buttons
+	// on narrow screens) and the agent's logs.
 
 	let {
 		agentId,
@@ -52,10 +54,6 @@
 	let busy = $state(false);
 
 	const thread = $derived(store?.thread ?? null);
-
-	function later(feature: string, milestone: string) {
-		toast.info(t('chat.header.later', { feature, milestone }));
-	}
 
 	async function act(action: () => Promise<unknown>, done?: string): Promise<boolean> {
 		busy = true;
@@ -140,6 +138,16 @@
 					},
 					{ label: t('chat.thread.rename'), icon: Pencil, onselect: onrename },
 					{
+						label: t('chat.header.trace'),
+						icon: ListTree,
+						onselect: () => shell.openTrace(agentId, thread?.id ?? null)
+					},
+					{
+						label: t('chat.thread.logs'),
+						icon: ScrollText,
+						onselect: () => void goto(`/agents/${agentId}/logs`)
+					},
+					{
 						label: t('chat.thread.export'),
 						icon: Download,
 						onselect: () => void exportMarkdown()
@@ -221,7 +229,8 @@
 			size="icon"
 			aria-label={t('chat.header.trace')}
 			title={t('chat.header.trace')}
-			onclick={() => later(t('chat.header.trace'), 'M7')}
+			onclick={() => shell.openTrace(agentId, thread?.id ?? null)}
+			data-testid="thread-trace"
 		>
 			<ListTree />
 		</Button>

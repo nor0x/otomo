@@ -40,8 +40,6 @@ export type BuiltinCommand =
 export interface SlashCommand {
 	name: BuiltinCommand;
 	description: MessageKey;
-	/** Milestone of the spec that builds it; the command shows a notice until then. */
-	later?: string;
 }
 
 /** Built-in commands; the user's own commands (prompt templates, spec 20) come from the server. */
@@ -53,7 +51,7 @@ export const builtinCommands: SlashCommand[] = [
 	{ name: 'terminal', description: 'chat.command.terminal' },
 	{ name: 'files', description: 'chat.command.files' },
 	{ name: 'artifacts', description: 'chat.command.artifacts' },
-	{ name: 'trace', description: 'chat.command.trace', later: 'M7' }
+	{ name: 'trace', description: 'chat.command.trace' }
 ];
 
 export function matchCommands(query: string): SlashCommand[] {

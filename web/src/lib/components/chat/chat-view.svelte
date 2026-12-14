@@ -178,10 +178,6 @@
 	}
 
 	function command(cmd: SlashCommand) {
-		if (cmd.later) {
-			toast.info(t('chat.command.comingIn', { command: `/${cmd.name}`, milestone: cmd.later }));
-			return;
-		}
 		switch (cmd.name) {
 			case 'new':
 				void goto(`/agents/${agentId}/threads/new`);
@@ -203,6 +199,9 @@
 				break;
 			case 'artifacts':
 				shell.openArtifacts(store?.threadId ?? null);
+				break;
+			case 'trace':
+				shell.openTrace(agentId, store?.threadId ?? null);
 				break;
 		}
 	}
