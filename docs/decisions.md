@@ -204,3 +204,46 @@ Why a sidecar and not in-process: referencing the ASP.NET Core shared framework 
 
 **Consequences.** Most v5 specs are also valid v6 specs; a spec that uses a property v6 removed fails schema validation, and the agent gets feedback and retries. If the owner prefers v5, the schema file and the contract text are the only server changes, and the web pins vega-lite 5 with vega-embed 6.
 
+---
+
+## D22 — `browser_upload` for file inputs
+*Status: accepted, 2026-12-14 (the owner's choice during M6)*
+
+**Context.** Spec 10 §6.3 said uploads go through `browser_act` with `action = upload` (`setInputFiles`), but the tool table has no `browser_act` tool and `/v1/browser/act` did not list `upload`.
+
+**Decision.** A separate tool `browser_upload { ref, paths[] }` (risk External, replay Interrupted, approval key = the first path). `/v1/browser/act` gains `action = upload` with `paths`; every path must be inside `/home/agent`. Spec 10 §5.1, §5.2 and §6.3 say so.
+
+**Consequences.** Approval rules can name upload paths, for example `browser_upload(/home/agent/workspace/public/*)`. An upload is never replayed silently after a crash.
+
+---
+
+## D23 — Browser approval keys are URL hosts
+*Status: accepted, 2026-12-14 (the owner's choice during M6)*
+
+**Context.** Spec 10 makes the host of the URL the approval key of `browser_navigate`, so rules like `browser_navigate(*.github.com)` work. `browser_tabs` and `browser_download` can also open URLs.
+
+**Decision.** `browser_navigate`, `browser_tabs` and `browser_download` all use the lowercase host of their URL (`IdnHost`) as the approval key, so `browser_*(*.evil.com)` blocks all three. Calls without a URL (a tab list, a download by element ref) have no key, so only rules on the tool itself apply to them.
+
+**Consequences.** Host rules cover the addresses the agent asks for, not where a page sends the browser by itself (redirects, followed links, scripts); the user guide says so. Navigation by the driving user from the live view's URL bar is the user's own action and does not go through the agent's approval rules.
+
+---
+
+## D24 — "Show last screenshot" takes a fresh screenshot
+*Status: accepted, 2026-12-14 (the owner's choice during M6)*
+
+**Context.** Spec 10 §7 gives headless agents a "Show last screenshot" action but does not say where the screenshot comes from.
+
+**Decision.** `GET /api/sandboxes/{id}/browser/screenshot` takes a fresh screenshot of the active tab (PNG, `no-store`). It needs no lease, never starts the sandbox or the browser, and answers `409 browser_not_running` when the browser does not run. Nothing is stored.
+
+**Consequences.** The picture is always current; there is no screenshot history beyond the agent's own `browser_screenshot` results in the chat.
+
+---
+
+## D25 — Warn about the browser together with workspace control or delegation now
+*Status: accepted, 2026-12-14 (the owner's choice during M6)*
+
+**Context.** Spec 10 §8 asks the UI to warn when the browser is turned on for an agent with `WorkspaceControl` or delegation. Those features come with M7 (spec 17), but their config fields (`workspaceControl.enabled`, `delegation.enabled`) already exist.
+
+**Decision.** The agent config validator adds the warning `browser_with_powerful_tools` on `browser.mode` when the mode is not `Off` and either field is on. The agent editor shows it under the browser mode.
+
+**Consequences.** The warning works as soon as M7 makes those fields do something; nothing else in M6 depends on M7.

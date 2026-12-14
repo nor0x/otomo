@@ -69,15 +69,18 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **Sandbox engine** | `SandboxEngine` | The container engine the sandbox provider talks to (Docker, or Podman's Docker API), with its detected status `available`, `disabled` or `unavailable` (Settings → Sandbox engine). |
 | **Install identity** | `SandboxTokenStore.InstanceId` | A random ID of one otomo installation, set as a label on its containers, volumes, networks and images, so two installations on one engine never touch each other's sandboxes (spec 09 §9.1). |
 | **Port preview** | | A port that a program in the sandbox listens on, opened through otomo at `/api/sandboxes/{id}/ports/{port}/` with `Content-Security-Policy: sandbox` (spec 09 §6.7). |
-| **Computer page** | | `/agents/[id]/computer`: an agent's sandbox status and actions with its terminal, files and ports (and the live view with spec 10). |
+| **Computer page** | | `/agents/[id]/computer`: an agent's sandbox status and actions with its terminal, files, ports and browser live view. |
 | **Sandbox provider** | `ISandboxProvider` | The swappable backend that runs sandboxes (`Docker` in v1). |
 | **sandboxd** | `otomo-sandboxd` | The daemon inside each sandbox. Exposes exec, files, PTY, ports and browser control to the server over HTTP and WebSocket, with token auth. |
 | **Host bridge** | | A WebSocket the server keeps open to sandboxd so processes in the sandbox can call otomo at `OTOMO_BRIDGE_URL` (otomo MCP server, `otomo` helper), authenticated as the agent, never as the user (spec 09 §5.4). |
 | **Sandbox status** | `SandboxStatus` | `None`, `Provisioning`, `Running`, `Suspended`, `Stopped`, `Failed`, `Deleting`. |
 | **Terminal** | | An interactive PTY session in a sandbox, shown in the UI with xterm.js. The chat's "fallback to terminal". |
 | **Browser** | | Chromium inside the sandbox, driven by Playwright. Mode `Off`, `Headless` or `Headful`. |
+| **Browser service** | `otomo-browser` | The small Node service in the full image that drives Chromium with Playwright (over a pipe, no debugging port) and listens only on a Unix socket for sandboxd (spec 10 §5.1). |
+| **Element ref** | | An ID like `e12` that a browser snapshot (`[ref=e12]`) gives an element of the page; the action tools take it instead of a CSS selector. Refs belong to the latest snapshot (spec 10 §9.1). |
 | **Live view** | | The streamed screen of a headful sandbox desktop in the UI. |
-| **Driver lease** | | The rule that only one actor (agent or human) controls a browser at a time. Human takeover blocks agent actions. |
+| **Driver lease** | `IBrowserLeaseService` | The rule that only one actor (agent or human) controls a browser at a time. Human takeover blocks agent actions. |
+| **Driver** | `BrowserDriver` | Who holds an agent's driver lease: `None`, `Agent` (during a browser tool call) or `User` (after "Take control", until "Give control back" or 10 minutes without input, the **idle release**). |
 
 ## Capabilities
 
