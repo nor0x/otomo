@@ -30,7 +30,8 @@ public sealed record InputRequestDto(
     Guid? AnsweredByUserId,
     DateTimeOffset CreatedAt,
     DateTimeOffset? ExpiresAt,
-    DateTimeOffset? AnsweredAt);
+    DateTimeOffset? AnsweredAt,
+    string? DelegatedByAgentName = null);
 
 /// <summary><c>response</c> is a <c>QuestionResponse</c> or <c>ApprovalResponse</c> (spec 15 §4).</summary>
 public sealed record AnswerInputRequest(JsonElement Response);
@@ -113,7 +114,8 @@ internal static class InputRequestEndpoints
         return ToDto(row, await NamesAsync(db, [row], ct));
     }
 
-    private sealed record Names(Dictionary<Guid, string> Agents, Dictionary<Guid, string> Threads);
+    /// <summary><c>DelegatedBy</c>: run ID → the name of the agent whose run started it (spec 17 §6.2 step 9).</summary>
+    private sealed record Names(Dictionary<Guid, string> Agents, Dictionary<Guid, string> Threads, Dictionary<Guid, string> DelegatedBy);
 
     private static async Task<Names> NamesAsync(OtomoDbContext db, IReadOnlyList<InputRequest> rows, CancellationToken ct)
     {
@@ -121,10 +123,18 @@ internal static class InputRequestEndpoints
         var threadIds = rows.Select(r => r.ThreadId).Distinct().ToList();
         var agents = await db.Agents.AsNoTracking().Where(a => agentIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.Name, ct);
         var threads = await db.Threads.AsNoTracking().Where(t => threadIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Title, ct);
-        return new Names(agents, threads);
+        var runIds = rows.Select(r => r.RunId).Distinct().ToList();
+        var delegatedBy = await (
+            from child in db.Runs.AsNoTracking()
+            where runIds.Contains(child.Id) && child.ParentRunId != null
+            join parent in db.Runs.AsNoTracking() on child.ParentRunId equals parent.Id
+            join agent in db.Agents.AsNoTracking() on parent.AgentId equals agent.Id
+            select new { child.Id, agent.Name }).ToDictionaryAsync(x => x.Id, x => x.Name, ct);
+        return new Names(agents, threads, delegatedBy);
     }
 
     private static InputRequestDto ToDto(InputRequest r, Names names) => new(
         r.Id, r.AgentId, names.Agents.GetValueOrDefault(r.AgentId, ""), r.ThreadId, names.Threads.GetValueOrDefault(r.ThreadId, ""), r.RunId,
-        r.ToolCallId, r.Kind, r.Status, r.Payload, r.Response, r.AnsweredByUserId, r.CreatedAt, r.ExpiresAt, r.AnsweredAt);
+        r.ToolCallId, r.Kind, r.Status, r.Payload, r.Response, r.AnsweredByUserId, r.CreatedAt, r.ExpiresAt, r.AnsweredAt,
+        names.DelegatedBy.GetValueOrDefault(r.RunId));
 }

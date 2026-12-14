@@ -255,6 +255,9 @@ public static class OtomoServer
         services.AddScoped<IRuntimeStore, EfRuntimeStore>();
         services.AddScoped<IProjectionHandler<OtomoDbContext>, RuntimeProjectionHandler>();
         services.AddScoped<ThreadService>();
+        // Orchestration (spec 17)
+        services.AddScoped<Orchestration.DelegationDirectory>();
+        services.AddScoped<Otomo.Runtime.Tools.IToolProvider, Orchestration.DelegationToolProvider>();
         services.AddSingleton<AgentStatusChanges>();
         services.AddSingleton<AgentStatusBroadcaster>();
         services.AddSingleton<IOutboxListener>(sp => sp.GetRequiredService<AgentStatusBroadcaster>());
@@ -323,6 +326,7 @@ public static class OtomoServer
         app.MapAgentEndpoints();
         app.MapThreadEndpoints();
         app.MapRunEndpoints();
+        app.MapWorkspaceEndpoints();
         app.MapInputRequestEndpoints();
         app.MapApprovalTestEndpoints();
         app.MapSkillEndpoints();
