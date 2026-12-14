@@ -174,3 +174,23 @@ Why a sidecar and not in-process: referencing the ASP.NET Core shared framework 
 **Decision.** Both entry points of otomo's MCP server (users at `/mcp`, agents through the bridge) run stateless Streamable HTTP: each POST is handled on its own, with the caller's identity picking the tool set. otomo's tools never send requests to the client; approvals and questions block inside the tool call and are answered in otomo's UI.
 
 **Consequences.** No session affinity or session store is needed, and the bridge needs no long-lived streams (`GET` and `DELETE /mcp` return `405`). Tools that would need server-to-client requests (sampling, elicitation from otomo to the client) cannot be added without revisiting this. otomo as an MCP *client* still supports stateful servers, which elicitation needs.
+
+---
+
+## D20 — Knowledge graph writes within LiteGraph's limits
+*Status: proposed, 2026-12-13 (needs the owner's review; implemented this way in M4)*
+
+**Context.** Spec 11 §5 asks `IKnowledgeGraphStore.ReplaceDocumentAsync` to "delete by tag + insert, one transaction". Checking LiteGraph 10.3.3 at implementation time (spec 11 §4.1) found:
+- Graph transactions support create, update, upsert and delete of nodes, edges, tags and vectors, but there is no delete-by-tag operation. Deleting a node in a transaction removes its edges, tags and vectors.
+- A transaction takes at most 10,000 operations (`TransactionRequestBuilder.WithMaxOperations`). A document writes about three operations per chunk (node, `HAS_CHUNK`, `NEXT`), so documents with more than about 3,300 chunks (about 2.5 million tokens) do not fit in one transaction.
+- Vectors written inside a transaction update the SQLite HNSW index (HnswLite) about ten times slower than a bulk insert (`Vector.CreateMany`): about 24 ms against 2–7 ms per vector for 384–1,536 dimensions on a laptop.
+- Node GUIDs are unique across graphs.
+
+**Decision.**
+1. Delete by tag reads the document's tagged nodes and relation edges right before the transaction, and deletes them in it, together with the inserts. Only the document's own ingestion task writes a document's nodes (reingest cancels the running task first), so nothing can add a tagged node in between.
+2. Nodes and edges are written in one transaction when they fit in 10,000 operations. Bigger changes run as consecutive transactions in order (deletes first, nodes before their edges). The document is not `Ready` until `finalize`, and a rerun of the `write` phase starts again by deleting everything tagged with the document.
+3. Vectors are bulk-inserted right after the transaction that created their nodes. Until then the new chunks are found by keyword search only. A crash in between reruns the `write` phase, which deletes the nodes (and any vectors) and writes them again.
+4. The SQLite HNSW index uses `M = 12`, `EfConstruction = 96`, `Ef = 64` instead of LiteGraph's defaults (16/200/50) to keep ingestion fast. On PostgreSQL, pgvector searches in the database and LiteGraph's index setting is not used.
+5. Reindexing writes new node IDs into the new graph (node GUIDs cannot repeat across graphs). Entity nodes get an ID derived from the graph, the entity type and the normalized name, so the same entity resolves to the same node on every rerun.
+
+**Consequences.** A reingested document is briefly missing from vector search while its new vectors are written, and a very large document is replaced in several steps. If LiteGraph adds delete-by-tag or larger transactions, the store can use them without changing its contract. If the owner rejects this, the alternative is to refuse documents over the transaction limit (`document_too_large`) and accept the slower vector writes inside the transaction.

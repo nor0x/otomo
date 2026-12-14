@@ -99,6 +99,10 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **Knowledge document** | `KnowledgeDocument` | One uploaded or fetched source file in a knowledge base. |
 | **Chunk** | | A retrievable text span of a knowledge document, stored as a LiteGraph node with a vector. |
 | **Entity** | | A named thing (person, organization, concept) extracted from chunks, stored as a LiteGraph node. Entities are linked by relation edges (GraphRAG). |
+| **Ingestion task** | `KnowledgeIngestTaskDefinition` | The durable task `otomo.knowledge.ingest` that turns one knowledge document into graph nodes: extract, chunk, embed, write, graph, finalize (spec 11 §6.1). |
+| **Document extractor** | `IDocumentExtractor` | The one in-process xberg wrapper that turns documents (PDF, DOCX, HTML, ...) into markdown or text with size, time and archive limits; used by ingestion and `web_fetch` (spec 11 §9.1). |
+| **Public HTTP fetcher** | `PublicHttpFetcher` | The server's SSRF-guarded http(s) client for content named by agents or users (`web_fetch`, knowledge "Add URL"): every connection's resolved address must be public (spec 11 §9.1). |
+| **Auto-retrieval** | | Knowledge search with the latest user message before a model call, injected as delimited `<knowledge>` blocks (spec 11 §6.3). |
 | **Output type** | `OutputType` | A definition of what an agent must produce: kind, prompt contract, optional template, validator, renderer. |
 | **Output delivery** | `OutputDelivery` | How the result is handed over: `Message` (in the final answer) or `Artifact` (published files) (spec 14 §4). |
 | **Agent package** | | A zip/folder (`agent.yaml`, `instructions.md`, optional skills/output type/template) that exports or imports an agent without secrets (spec 05 §5.2). |
