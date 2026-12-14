@@ -102,18 +102,26 @@ public sealed class ShellTool : SandboxTool
             var dir = $"~/.otomo/proc/{process.ProcessId}";
             return ToolResult.Json(new ShellBackgroundResult(process.ProcessId, process.Pid, $"{dir}/stdout", $"{dir}/stderr"));
         }
-        var timeout = Int(args, "timeoutSeconds") ?? SandboxdApi.DefaultExecTimeoutSeconds;
-        var max = MaxChars(invocation);
+        return await ExecAsync(session, command, cwd, Int(args, "timeoutSeconds"), MaxChars(invocation), ct);
+    }
+
+    /// <summary>
+    /// Runs a command with <c>ExecAsync</c> and returns the <c>shell</c> result: <c>{ exitCode, stdout, stderr, durationMs,
+    /// truncated }</c>, the output cut to <paramref name="maxChars"/> (also used by <c>exec_in_agent_sandbox</c>, spec 17 §6.3).
+    /// </summary>
+    public static async Task<ToolResult> ExecAsync(ISandboxSession session, string command, string? cwd, int? timeoutSeconds, int maxChars, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(session);
         var result = await session.ExecAsync(new ExecRequest
         {
             Command = command,
             Cwd = cwd,
-            TimeoutSeconds = timeout,
+            TimeoutSeconds = timeoutSeconds ?? SandboxdApi.DefaultExecTimeoutSeconds,
             // Bytes ≥ characters; the text is cut to characters below.
-            MaxOutputBytes = Math.Min(SandboxdApi.DefaultMaxOutputBytes, max * 4),
+            MaxOutputBytes = Math.Min(SandboxdApi.DefaultMaxOutputBytes, maxChars * 4),
         }, ct);
-        var stdout = Tail(result.Stdout, max);
-        var stderr = Tail(result.Stderr, max / 2);
+        var stdout = Tail(result.Stdout, maxChars);
+        var stderr = Tail(result.Stderr, maxChars / 2);
         var truncated = result.Truncated || stdout.Length != result.Stdout.Length || stderr.Length != result.Stderr.Length;
         return ToolResult.Json(new ShellResult(result.ExitCode, stdout, stderr, result.DurationMs, truncated, result.TimedOut ? true : null));
     }

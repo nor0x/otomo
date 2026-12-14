@@ -55,6 +55,12 @@ public sealed record ToolDescriptor(
     /// <summary>The approval default of the tool's source, e.g. <c>McpServer.DefaultApproval</c> (spec 15 §6.1 rule 3).</summary>
     public ToolApprovalOverride DefaultApproval { get; init; } = ToolApprovalOverride.Inherit;
 
+    /// <summary>
+    /// Agents' calls always ask, in every approval mode and over allow lists and overrides, like workspace-control tools
+    /// (spec 15 §6.1 rule 2; <c>exec_in_agent_sandbox</c>, spec 17 §5.2). Block lists still deny first.
+    /// </summary>
+    public bool AlwaysAsk { get; init; }
+
     /// <summary>The approval key of a call (null when the tool has none or the arguments do not give one).</summary>
     public string? KeyOf(JsonElement arguments)
     {
@@ -147,6 +153,15 @@ public sealed record ToolSleep(DateTimeOffset? Until, IReadOnlyList<SignalWait> 
     public ToolResult? Result { get; init; }
 
     public static ToolSleep Finished(ToolResult result) => new(null, []) { Result = result };
+}
+
+/// <summary>
+/// A tool that explains its calls on the approval card (<c>ApprovalPayload.Summary</c>), e.g. which agents a call involves
+/// (spec 17 §6.3). Null leaves the card to the tool name and arguments.
+/// </summary>
+public interface IApprovalSummary
+{
+    ValueTask<string?> SummarizeAsync(ToolInvocation invocation, CancellationToken ct);
 }
 
 /// <summary>Why a sleeping tool woke: <c>Signals</c> are the signals that woke it, empty when its timer did.</summary>

@@ -55,6 +55,9 @@ public sealed record ApprovalPayload
     /// <summary>Why the user is asked, e.g. "Policy: ask before write tools."</summary>
     public string Reason { get; init; } = "";
 
+    /// <summary>What the call does in words, from the tool (e.g. which agents it involves, spec 17 §6.3); null when the tool gives none.</summary>
+    public string? Summary { get; init; }
+
     /// <summary>
     /// The allow patterns that "Approve for this thread" and "Always allow" add: the exact tool name, or <c>tool(key)</c>
     /// with the exact key (one per part of a shell command).
