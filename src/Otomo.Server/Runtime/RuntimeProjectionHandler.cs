@@ -238,7 +238,10 @@ internal sealed class RuntimeProjectionHandler(TimeProvider time, AgentStatusCha
                 break;
 
             default:
-                await Knowledge.KnowledgeProjections.TryApplyAsync(change, db, ct);
+                if (!await Artifacts.ArtifactProjections.TryApplyAsync(change, db, ct))
+                {
+                    await Knowledge.KnowledgeProjections.TryApplyAsync(change, db, ct);
+                }
                 break;
         }
     }

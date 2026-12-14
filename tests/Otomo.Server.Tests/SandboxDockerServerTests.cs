@@ -15,6 +15,7 @@ namespace Otomo.Server.Tests;
 /// host bridge, relays a terminal and previews a port with the CSP sandbox header.
 /// </summary>
 [Trait("Category", "Docker")]
+[Collection(DockerServerCollection.Name)]
 public sealed class SandboxDockerServerTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -29,7 +30,8 @@ public sealed class SandboxDockerServerTests
             ["Otomo:Sandbox:Provider"] = "Docker",
             ["Otomo:Sandbox:BaseImage"] = image,
             ["Otomo:Sandbox:SharedNetwork"] = network,
-        });
+        })
+        { UseSystemClock = true };
         var (_, token, _) = await app.DeviceClientAsync();
         using var client = app.CreateClient();
         client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);

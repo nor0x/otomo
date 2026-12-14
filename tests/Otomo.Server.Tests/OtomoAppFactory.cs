@@ -28,6 +28,12 @@ public sealed class OtomoAppFactory : WebApplicationFactory<Program>
     /// <summary>Starts at the real current time so cookie lifetimes behave normally.</summary>
     public FakeTimeProvider Clock { get; } = new(DateTimeOffset.UtcNow);
 
+    /// <summary>
+    /// Registers the system clock instead of <see cref="Clock"/>. For tests against a real container engine: its waits
+    /// (sandboxd health, retries) use <see cref="TimeProvider"/> delays that the fake clock never ends.
+    /// </summary>
+    public bool UseSystemClock { get; set; }
+
     public string DataDir => _dataDir;
 
     /// <summary>Extra service registrations, set before the first client is created.</summary>
@@ -46,7 +52,7 @@ public sealed class OtomoAppFactory : WebApplicationFactory<Program>
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<TimeProvider>();
-            services.AddSingleton<TimeProvider>(Clock);
+            services.AddSingleton(UseSystemClock ? TimeProvider.System : Clock);
             ExtraServices?.Invoke(services);
         });
     }

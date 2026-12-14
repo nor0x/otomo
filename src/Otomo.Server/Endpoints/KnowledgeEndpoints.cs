@@ -313,7 +313,7 @@ internal static class KnowledgeEndpoints
         k.Id, k.Name, k.Description, k.EmbeddingModel, k.EmbeddingDimensions, k.PendingEmbeddingModel, k.PendingEmbeddingDimensions,
         k.Chunking, k.GraphExtraction, k.Status, k.DocumentCount, k.ChunkCount, usedBy, k.CreatedAt, k.UpdatedAt);
 
-    private static KnowledgeDocumentDto ToDto(KnowledgeDocument d, FileObject? file) => new(
+    internal static KnowledgeDocumentDto ToDto(KnowledgeDocument d, FileObject? file) => new(
         d.Id, d.KnowledgeBaseId, d.Title, d.SourceKind, d.SourceUri, d.FileId == Guid.Empty ? null : d.FileId, file?.FileName, file?.MimeType, file?.SizeBytes,
         d.Status, d.ErrorMessage, d.ChunkCount, d.IndexedAt, d.CreatedAt, d.UpdatedAt);
 

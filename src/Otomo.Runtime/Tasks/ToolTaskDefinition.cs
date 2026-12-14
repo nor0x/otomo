@@ -430,8 +430,11 @@ public sealed class ToolTaskDefinition(IOptions<RuntimeOptions> options, ILogger
             var session = await manager.GetSessionAsync(ctx.State.AgentId, ct);
             await SandboxUploads.SyncAsync(session, ctx.Services, ctx.State.ThreadId, ct);
             // Skills are synced before the run's tools use the sandbox (spec 12 §6); unchanged skills cost one manifest read.
-            var version = await ctx.Services.GetRequiredService<IRuntimeStore>().GetAgentVersionAsync(ctx.State.AgentVersionId, ct);
-            await SkillSync.SyncAsync(session, ctx.Services, version?.Config.SkillIds ?? [], ct);
+            var store = ctx.Services.GetRequiredService<IRuntimeStore>();
+            var version = await store.GetAgentVersionAsync(ctx.State.AgentVersionId, ct);
+            await SkillSync.SyncAsync(session, ctx.Services, version is null ? [] : await Outputs.EffectiveSkills.IdsAsync(store, version.Config, ct), ct);
+            // The output type's template too (spec 14 §5.3); an unchanged template costs one manifest read.
+            await Outputs.TemplateSync.SyncAsync(session, ctx.Services, version?.Config, ct);
             return session;
         }
 

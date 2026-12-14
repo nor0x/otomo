@@ -36,7 +36,12 @@ public sealed partial class KnowledgeService(
     public const int MaxTitleLength = 300;
     public const int MaxUrlLength = 2000;
 
-    public async Task<KnowledgeDocument> AddFileAsync(Guid knowledgeBaseId, Guid fileId, string? title, CancellationToken ct)
+    public Task<KnowledgeDocument> AddFileAsync(Guid knowledgeBaseId, Guid fileId, string? title, CancellationToken ct) =>
+        AddFileAsync(knowledgeBaseId, fileId, title, KnowledgeSourceKind.Upload, null, ct);
+
+    /// <summary>A stored file as a document; <paramref name="sourceKind"/> <c>Artifact</c> for "Add to knowledge base" (spec 14 §5.5).</summary>
+    public async Task<KnowledgeDocument> AddFileAsync(
+        Guid knowledgeBaseId, Guid fileId, string? title, KnowledgeSourceKind sourceKind, string? sourceUri, CancellationToken ct)
     {
         var kb = await GetBaseAsync(knowledgeBaseId, ct);
         var file = await files.GetAsync(fileId, ct);
@@ -50,7 +55,8 @@ public sealed partial class KnowledgeService(
         {
             KnowledgeBaseId = kb.Id,
             Title = Cut(name.Length == 0 ? file.FileName : name, MaxTitleLength),
-            SourceKind = KnowledgeSourceKind.Upload,
+            SourceKind = sourceKind,
+            SourceUri = sourceUri,
             FileId = file.Id,
             ContentHash = file.BlobHash,
         }, autoTitle, ct);
@@ -180,7 +186,7 @@ public sealed partial class KnowledgeService(
 
     // ---- helpers ---------------------------------------------------------------------------------------------------
 
-    private async Task<KnowledgeBase> GetBaseAsync(Guid id, CancellationToken ct) =>
+    internal async Task<KnowledgeBase> GetBaseAsync(Guid id, CancellationToken ct) =>
         await db.KnowledgeBases.AsNoTracking().FirstOrDefaultAsync(k => k.Id == id, ct)
         ?? throw OtomoException.NotFound("knowledge_base_not_found", "The knowledge base does not exist.");
 

@@ -6,6 +6,8 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Prompts/*.md" LogicalName="Otomo.Runtime.Prompts.%(Filename)%(Extension)" />
+    <!-- The JSON schema of vega-lite 6.5.0 (web/node_modules/vega-lite/build/vega-lite-schema.json), for Chart output (spec 14 §5.2). -->
+    <EmbeddedResource Include="Outputs/vega-lite-v6.schema.json" LogicalName="Otomo.Runtime.Outputs.vega-lite-v6.schema.json" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Otomo.Runtime.Tests" />

@@ -110,6 +110,17 @@ public sealed class FakeSandboxSession : ISandboxSession
         _nodes[full] = new Node(false, content, Convert.ToInt32(mode, 8), _time.GetUtcNow(), null);
     }
 
+    /// <summary>A symbolic link: <see cref="StatAsync"/> reports it as <c>symlink</c> and archives contain it as a link entry.</summary>
+    public void AddSymlink(string path, string target)
+    {
+        var full = Resolve(path);
+        EnsureParents(full);
+        _nodes[full] = new Node(false, [], Convert.ToInt32("777", 8), _time.GetUtcNow(), target);
+    }
+
+    /// <summary>Replaces <see cref="DownloadArchiveAsync"/> for a path (return null to use the normal archive), e.g. a crafted tar.</summary>
+    public Func<string, Stream?>? OnDownloadArchive { get; set; }
+
     public void AddDirectory(string path)
     {
         var full = Resolve(path);
@@ -414,6 +425,10 @@ public sealed class FakeSandboxSession : ISandboxSession
         Begin();
         var full = Resolve(path);
         var node = Get(full);
+        if (OnDownloadArchive?.Invoke(full) is { } crafted)
+        {
+            return Task.FromResult(crafted);
+        }
         var stream = new MemoryStream();
         using (var writer = new TarWriter(stream, TarEntryFormat.Pax, leaveOpen: true))
         {
@@ -422,6 +437,11 @@ public sealed class FakeSandboxSession : ISandboxSession
                 : [(Path.GetFileName(full), node)];
             foreach (var (name, item) in items)
             {
+                if (item.LinkTarget is { } target)
+                {
+                    writer.WriteEntry(new PaxTarEntry(TarEntryType.SymbolicLink, name) { LinkName = target, Mode = (UnixFileMode)item.Mode });
+                    continue;
+                }
                 var entry = new PaxTarEntry(item.IsDir ? TarEntryType.Directory : TarEntryType.RegularFile, item.IsDir ? name + "/" : name)
                 {
                     Mode = (UnixFileMode)item.Mode,
@@ -668,7 +688,7 @@ public sealed class FakeSandboxSession : ISandboxSession
     }
 
     private static FileStat Stat(string full, Node node) =>
-        new(full, node.IsDir ? FileTypes.Dir : FileTypes.File, node.IsDir ? 0 : node.Data.Length, "0" + Convert.ToString(node.Mode, 8).PadLeft(3, '0'), node.Modified);
+        new(full, node.LinkTarget is not null ? FileTypes.Symlink : node.IsDir ? FileTypes.Dir : FileTypes.File, node.IsDir ? 0 : node.Data.Length, "0" + Convert.ToString(node.Mode, 8).PadLeft(3, '0'), node.Modified);
 
     public static string Resolve(string? path)
     {

@@ -11,6 +11,7 @@ using Otomo.Durable;
 using Otomo.Persistence;
 using Otomo.Runtime;
 using Otomo.Runtime.Approvals;
+using Otomo.Runtime.Artifacts;
 using Otomo.Runtime.Inputs;
 using Otomo.Runtime.Tools;
 using Otomo.Sandbox.Bridge;
@@ -68,6 +69,12 @@ public static class OtomoMcpServer
 
     private static JsonElement Schema(string json) => JsonElement.Parse(json);
 
+    /// <summary><c>publish_artifact</c> for external agents (spec 14 §5.1): the native tool's arguments; files come from the agent's sandbox.</summary>
+    internal static readonly OtomoMcpTool PublishArtifactTool = new(
+        "publish_artifact",
+        "Publishes files or folders from your sandbox workspace (paths), or text (content), as an otomo artifact; with artifactId, a new version.",
+        Schema(ArtifactPublisher.Schema), ToolRisk.ReadOnly, ForAgents: true, PublishArtifactAsync);
+
     private static readonly OtomoMcpTool[] Tools =
     [
         // Agent identity
@@ -84,6 +91,7 @@ public static class OtomoMcpServer
               "required": ["question"]
             }
             """), ToolRisk.ReadOnly, ForAgents: true, AskUserAsync),
+        PublishArtifactTool,
 
         // User identity
         new("list_agents", "Lists the agents of the workspace with their status.",
@@ -160,9 +168,9 @@ public static class OtomoMcpServer
             var services = request.Services ?? throw new InvalidOperationException("The MCP server has no services.");
             try
             {
-                if (caller is OtomoMcpCaller.Agent a && await GateAsync(services, a, tool, arguments, ct) is { } refused)
+                if (caller is OtomoMcpCaller.Agent a && await GateAgentCallAsync(services, a, tool, arguments, ct) is { } refused)
                 {
-                    return refused;
+                    return Error(refused.Code, refused.Message);
                 }
                 var value = await tool.Run(new OtomoMcpCall(services, caller, arguments), ct);
                 var json = JsonSerializer.SerializeToElement(value, OtomoJson.Options);
@@ -182,7 +190,7 @@ public static class OtomoMcpServer
     /// The approval gate for agent identities (spec 15 §6.1, D16): block lists and the policy apply as for native calls.
     /// "Ask" becomes an approval request in the bound run's thread, or a refusal when the call belongs to no run.
     /// </summary>
-    private static async Task<CallToolResult?> GateAsync(IServiceProvider services, OtomoMcpCaller.Agent caller, OtomoMcpTool tool, JsonElement arguments, CancellationToken ct)
+    internal static async Task<GateRefusal?> GateAgentCallAsync(IServiceProvider services, OtomoMcpCaller.Agent caller, OtomoMcpTool tool, JsonElement arguments, CancellationToken ct)
     {
         var store = services.GetRequiredService<IRuntimeStore>();
         var agent = await store.GetAgentAsync(caller.Identity.AgentId, ct) ?? throw OtomoException.NotFound("agent_not_found", "The agent does not exist.");
@@ -201,11 +209,11 @@ public static class OtomoMcpServer
             case GateDecision.Allow:
                 return null;
             case GateDecision.Deny deny:
-                return Error("denied", $"Denied by your approval policy: {deny.Reason}");
+                return new GateRefusal("denied", $"Denied by your approval policy: {deny.Reason}");
         }
         if (run is null)
         {
-            return Error("approval_required", $"This call needs the user's approval ({decision.Reason}), but it is not part of one of your runs.");
+            return new GateRefusal("approval_required", $"This call needs the user's approval ({decision.Reason}), but it is not part of one of your runs.");
         }
         var payload = new ApprovalPayload
         {
@@ -220,8 +228,10 @@ public static class OtomoMcpServer
             new InputRequestDraft(agent.Id, agent.Name, run.ThreadId, run.Id, null, InputRequestKind.Approval, payload, null, null), InputTimeout, ct);
         var approved = answer is { AnsweredBy: InputAnsweredBy.User }
             && answer.Response.Deserialize<ApprovalResponse>(OtomoJson.Options)?.Decision == ApprovalChoice.Approve;
-        return approved ? null : Error("rejected", answer is null ? "The approval request expired." : "The user did not approve the call.");
+        return approved ? null : new GateRefusal("rejected", answer is null ? "The approval request expired." : "The user did not approve the call.");
     }
+
+    internal sealed record GateRefusal(string Code, string Message);
 
     /// <summary>The run an agent's call belongs to: one of its own runs that is still active, or none.</summary>
     public static async Task<Guid?> ResolveRunAsync(OtomoDbContext db, BridgeIdentity identity, string? header, CancellationToken ct)
@@ -294,6 +304,14 @@ public static class OtomoMcpServer
         var response = answer.Response.Deserialize<QuestionResponse>(OtomoJson.Options);
         var selected = response?.SelectedOptionIds?.Select(id => options?.FirstOrDefault(x => x.Id == id)?.Label ?? id).ToArray();
         return new { answered = true, text = response?.Text, selected };
+    }
+
+    private static async Task<object> PublishArtifactAsync(OtomoMcpCall call, CancellationToken ct)
+    {
+        var caller = (OtomoMcpCaller.Agent)call.Caller;
+        var request = ArtifactPublisher.Parse(call.Arguments);
+        var outcome = await Artifacts.SandboxPublishing.PublishAsync(call.Services, caller.Identity.AgentId, caller.RunId, request, ct);
+        return new { outcome.Result.ArtifactId, outcome.Result.VersionNumber, outcome.Result.Url, message = outcome.Summary };
     }
 
     // ---- user tools -------------------------------------------------------------------------------------------------

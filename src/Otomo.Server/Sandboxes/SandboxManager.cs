@@ -431,7 +431,9 @@ public sealed partial class SandboxManager(
     /// <summary>Skills into <c>~/.otomo/skills</c> (spec 12 §6); a failure is logged and retried when a tool next uses the sandbox.</summary>
     private async Task SyncSkillsAsync(AsyncServiceScope scope, OtomoDbContext db, ISandboxSession session, Guid? versionId, CancellationToken ct)
     {
-        var skillIds = (await db.AgentVersions.AsNoTracking().Where(v => v.Id == versionId).Select(v => v.Config).FirstOrDefaultAsync(ct))?.SkillIds ?? [];
+        var config = await db.AgentVersions.AsNoTracking().Where(v => v.Id == versionId).Select(v => v.Config).FirstOrDefaultAsync(ct);
+        var output = config?.OutputTypeId is { } outputTypeId ? await db.OutputTypes.AsNoTracking().FirstOrDefaultAsync(o => o.Id == outputTypeId, ct) : null;
+        var skillIds = config is null ? [] : Otomo.Runtime.Outputs.EffectiveSkills.IdsOf(config, output);
         try
         {
             var result = await SkillSync.SyncAsync(session, scope.ServiceProvider, skillIds, ct);
@@ -443,6 +445,18 @@ public sealed partial class SandboxManager(
         catch (OtomoException ex)
         {
             LogSkillSyncFailed(ex.ErrorCode);
+        }
+        try
+        {
+            var templates = await Otomo.Runtime.Outputs.TemplateSync.SyncAsync(session, scope.ServiceProvider, config, ct);
+            if (templates.Uploaded.Count + templates.Removed.Count > 0)
+            {
+                LogTemplatesSynced(templates.Uploaded.Count, templates.Removed.Count);
+            }
+        }
+        catch (OtomoException ex)
+        {
+            LogTemplateSyncFailed(ex.ErrorCode);
         }
     }
 
@@ -506,6 +520,12 @@ public sealed partial class SandboxManager(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Skill sync into the sandbox failed ({ErrorCode}); it is retried when a tool uses the sandbox")]
     private partial void LogSkillSyncFailed(string errorCode);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Synced output templates into the sandbox: {Uploaded} uploaded, {Removed} removed")]
+    private partial void LogTemplatesSynced(int uploaded, int removed);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Output template sync into the sandbox failed ({ErrorCode}); it is retried when a tool uses the sandbox")]
+    private partial void LogTemplateSyncFailed(string errorCode);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Sandbox running from image {ImageTag} (container {ContainerId})")]
     private partial void LogRunning(string imageTag, string? containerId);

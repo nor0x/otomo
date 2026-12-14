@@ -32,7 +32,7 @@ public static class ServerFeatures
             Knowledge: extraction ? Available : Unavailable,
             Skills: Available,
             Mcp: Available,
-            OutputTypes: Unavailable,
+            OutputTypes: Available,
             ExternalCli: Unavailable,
             Approvals: Available,
             Delegation: Unavailable);

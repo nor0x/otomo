@@ -3,6 +3,7 @@ using Otomo.Core;
 using Otomo.Core.Agents;
 using Otomo.Core.Entities;
 using Otomo.Persistence;
+using Otomo.Server.Outputs;
 using Otomo.Server.Skills;
 
 namespace Otomo.Server.Agents;
@@ -19,11 +20,11 @@ public sealed record AgentImportResult(Agent Agent, IReadOnlyList<string> Warnin
 
 /// <summary>
 /// Exports agents as packages and imports packages by resolving names (spec 05 §5.2). Skills are matched by name; an
-/// embedded skill that does not exist here is imported (spec 12). Output types and sandbox templates are matched by name
-/// to existing items; creating them from the package belongs to the specs that own them (09, 14) and is skipped with a
-/// warning until then.
+/// embedded skill that does not exist here is imported (spec 12), and so is an embedded output type (spec 14). Sandbox
+/// templates are matched by name to existing items; creating them from the package belongs to spec 09 and is skipped
+/// with a warning until then.
 /// </summary>
-public sealed class AgentPackageService(OtomoDbContext db, AgentService agents, SkillService skillService)
+public sealed class AgentPackageService(OtomoDbContext db, AgentService agents, SkillService skillService, OutputTypeService outputTypes)
 {
     // Export
 
@@ -216,11 +217,13 @@ public sealed class AgentPackageService(OtomoDbContext db, AgentService agents, 
         if (!string.IsNullOrWhiteSpace(m.OutputType))
         {
             outputTypeId = await db.OutputTypes.AsNoTracking().Where(o => o.Name == m.OutputType).Select(o => (Guid?)o.Id).FirstOrDefaultAsync(ct);
-            if (outputTypeId is null)
+            if (outputTypeId is null && package.OutputType is { } embedded && embedded.Name == m.OutputType)
             {
-                warnings.Add(package.OutputType?.Name == m.OutputType
-                    ? $"Output type '{m.OutputType}' is embedded in the package, but this server cannot import output types yet; none is set."
-                    : $"Output type '{m.OutputType}' does not exist here; none is set.");
+                outputTypeId = await ImportOutputTypeAsync(embedded, warnings, ct);
+            }
+            else if (outputTypeId is null)
+            {
+                warnings.Add($"Output type '{m.OutputType}' does not exist here; none is set.");
             }
             else if (package.OutputType?.Name == m.OutputType)
             {
@@ -407,5 +410,27 @@ public sealed class AgentPackageService(OtomoDbContext db, AgentService agents, 
             ? $"No {model.ProviderKind} connection here offers {model.ModelId}; the agent uses the workspace default model."
             : $"No {model.ProviderKind} connection here offers the {what} {model.ModelId}; it was left out.");
         return null;
+    }
+
+    /// <summary>Creates an embedded custom output type (with the default validation for its kind); a broken one is skipped with a warning.</summary>
+    private async Task<Guid?> ImportOutputTypeAsync(OutputTypeYaml embedded, List<string> warnings, CancellationToken ct)
+    {
+        try
+        {
+            var validation = new OutputValidation
+            {
+                Delivery = Core.Outputs.OutputKinds.NeedsArtifactDelivery(embedded.Kind) || embedded.Kind == OutputKind.Custom ? OutputDelivery.Artifact : OutputDelivery.Message,
+                ValidateJsonSchema = embedded.Kind == OutputKind.Json && !string.IsNullOrWhiteSpace(embedded.JsonSchema),
+            };
+            var created = await outputTypes.CreateAsync(
+                new OutputTypeSettings(embedded.Name, embedded.Kind, embedded.Description, embedded.Contract, embedded.JsonSchema, null, validation), ct);
+            warnings.Add($"Output type '{embedded.Name}' was imported from the package.");
+            return created.Id;
+        }
+        catch (OtomoException ex)
+        {
+            warnings.Add($"Output type '{embedded.Name}' could not be imported ({ex.Message}); none is set.");
+            return null;
+        }
     }
 }

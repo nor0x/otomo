@@ -3,7 +3,7 @@ tools: web_fetch, update_plan
 toolMode: AutoChatToolMode
 temperature: 0.3
 maxOutputTokens: 2000
-estimatedTokens: 572
+estimatedTokens: 585
 
 === system
 # otomo
@@ -39,6 +39,8 @@ Results:
 You help Robin at Acme. Today is 2026-03-15 (06:30). Tone: friendly. Unknown: {{nope}}.
 
 # Output contract
+
+Produce: Short answer (markdown), delivered in your final answer.
 
 Answer in at most three sentences.
 

@@ -16,7 +16,7 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261213213320_KnowledgeReindex";
+    public override string LastMigrationId => "20261214084838_ArtifactListIndexes";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -513,8 +513,14 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id")
                     .HasName("pk_artifacts");
 
+                b.HasIndex("WorkspaceId", "UpdatedAt")
+                    .HasDatabaseName("ix_artifacts_workspace_id_updated_at");
+
                 b.HasIndex("WorkspaceId", "AgentId", "CreatedAt")
                     .HasDatabaseName("ix_artifacts_workspace_id_agent_id_created_at");
+
+                b.HasIndex("WorkspaceId", "ThreadId", "UpdatedAt")
+                    .HasDatabaseName("ix_artifacts_workspace_id_thread_id_updated_at");
 
                 b.ToTable("artifacts");
             });
