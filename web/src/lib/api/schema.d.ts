@@ -964,6 +964,198 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/knowledge-bases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Knowledge_List"];
+        put?: never;
+        post: operations["Knowledge_Create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/knowledge-bases/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Knowledge_Get"];
+        put: operations["Knowledge_Update"];
+        post?: never;
+        delete: operations["Knowledge_Delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/knowledge-bases/{id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Knowledge_ListDocuments"];
+        put?: never;
+        post: operations["Knowledge_Upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/knowledge-bases/{id}/documents/url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Knowledge_AddUrl"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/knowledge-bases/{id}/documents/text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Knowledge_AddText"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/knowledge-bases/{id}/documents/{docId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Knowledge_GetDocument"];
+        put?: never;
+        post?: never;
+        delete: operations["Knowledge_DeleteDocument"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/knowledge-bases/{id}/documents/{docId}/reingest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Knowledge_Reingest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/knowledge-bases/{id}/documents/{docId}/chunks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Knowledge_Chunks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/knowledge-bases/{id}/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Knowledge_Search"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/knowledge-bases/{id}/graph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Knowledge_Graph"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/knowledge-bases/{id}/graph/entities/{entityId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Knowledge_Entity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/knowledge-bases/{id}/reindex": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Knowledge_Reindex"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/mcp-servers": {
         parameters: {
             query?: never;
@@ -1512,6 +1704,13 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AddKnowledgeTextRequest: {
+            title: string;
+            markdown: string;
+        };
+        AddKnowledgeUrlRequest: {
+            url: string;
+        };
         AgentAppearance: {
             emoji?: string;
             /** @description Hex color, e.g. `#6366f1`. */
@@ -1704,6 +1903,21 @@ export interface components {
             ok: boolean;
             error: null | string;
         };
+        /** @description Spec 11 §4. */
+        ChunkingSettings: {
+            /**
+             * Format: int32
+             * @default 800
+             */
+            targetTokens: number;
+            /**
+             * Format: int32
+             * @default 100
+             */
+            overlapTokens: number;
+            /** @default true */
+            splitOnHeadings: boolean;
+        };
         ContextSettings: {
             /** Format: int32 */
             compactAtPercent?: number;
@@ -1720,6 +1934,15 @@ export interface components {
             appearance?: null | components["schemas"]["AgentAppearance"];
             config?: null | components["schemas"]["AgentConfig"];
             templateKey?: null | string;
+        };
+        CreateKnowledgeBaseRequest: {
+            name: string;
+            description: null | string;
+            embeddingModel: null | components["schemas"]["ModelRef"];
+            /** Format: int32 */
+            embeddingDimensions: null | number;
+            chunking: null | components["schemas"]["ChunkingSettings"];
+            graphExtraction: null | components["schemas"]["GraphExtractionSettings"];
         };
         /** @description A browser's `PushSubscription.toJSON()`. */
         CreatePushSubscription: {
@@ -1761,6 +1984,11 @@ export interface components {
         /** @description A page of a list (spec 03 §5.2): `{ items, nextCursor }`. */
         CursorPageOfInputRequestDto: {
             items: components["schemas"]["InputRequestDto"][];
+            nextCursor: null | string;
+        };
+        /** @description A page of a list (spec 03 §5.2): `{ items, nextCursor }`. */
+        CursorPageOfKnowledgeDocumentDto: {
+            items: components["schemas"]["KnowledgeDocumentDto"][];
             nextCursor: null | string;
         };
         /** @description A page of a list (spec 03 §5.2): `{ items, nextCursor }`. */
@@ -1840,6 +2068,23 @@ export interface components {
         };
         /** @enum {unknown} */
         DurableTaskStatus: "Pending" | "Running" | "Sleeping" | "Completed" | "Failed" | "Cancelled";
+        /** @description A relation of an entity, as search results and the explorer show it. */
+        EntityRelationSummary: {
+            type: string;
+            target: string;
+            description: null | string;
+        };
+        /** @description An entity related to a query (graph retrieval). */
+        EntitySummary: {
+            /** Format: uuid */
+            knowledgeBaseId: string;
+            /** Format: uuid */
+            entityId: string;
+            name: string;
+            type: string;
+            description: string;
+            relations: components["schemas"]["EntityRelationSummary"][];
+        };
         EntriesPageDto: {
             items: components["schemas"]["EntryDto"][];
             hasMore: boolean;
@@ -1902,6 +2147,12 @@ export interface components {
         };
         /** @enum {unknown} */
         FileOrigin: "ChatUpload" | "ToolOutput" | "Artifact" | "Knowledge" | "Skill" | "Avatar";
+        /** @description Spec 11 §4. */
+        GraphExtractionSettings: {
+            enabled?: boolean;
+            model?: null | components["schemas"]["ModelRef"];
+            entityTypes?: string[];
+        };
         HarnessConfig: {
             kind?: components["schemas"]["HarnessKind"];
             externalCli?: null | components["schemas"]["ExternalCliConfig"];
@@ -1921,6 +2172,7 @@ export interface components {
         };
         /** Format: binary */
         IFormFile: string;
+        IFormFileCollection: components["schemas"]["IFormFile"][];
         ImportAgentResultDto: {
             /** Format: uuid */
             agentId: string;
@@ -1962,6 +2214,162 @@ export interface components {
         /** @enum {unknown} */
         InputRequestStatus: "Pending" | "Answered" | "Expired" | "Cancelled";
         JsonElement: unknown;
+        KnowledgeBaseDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description: string;
+            embeddingModel: components["schemas"]["ModelRef"];
+            /** Format: int32 */
+            embeddingDimensions: number;
+            pendingEmbeddingModel: null | components["schemas"]["ModelRef"];
+            /** Format: int32 */
+            pendingEmbeddingDimensions: null | number;
+            chunking: components["schemas"]["ChunkingSettings"];
+            graphExtraction: components["schemas"]["GraphExtractionSettings"];
+            status: components["schemas"]["KnowledgeBaseStatus"];
+            /** Format: int32 */
+            documentCount: number;
+            /** Format: int32 */
+            chunkCount: number;
+            usedBy: string[];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        /** @enum {unknown} */
+        KnowledgeBaseStatus: "Ready" | "Indexing" | "NeedsReindex" | "Error";
+        KnowledgeChunkDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            index: number;
+            text: string;
+            headings: string[];
+            /** Format: int32 */
+            page: null | number;
+            /** Format: int32 */
+            tokenCount: number;
+            /** Format: int32 */
+            charStart: number;
+            /** Format: int32 */
+            charEnd: number;
+        };
+        KnowledgeDocumentDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            knowledgeBaseId: string;
+            title: string;
+            sourceKind: components["schemas"]["KnowledgeSourceKind"];
+            sourceUri: null | string;
+            /** Format: uuid */
+            fileId: null | string;
+            fileName: null | string;
+            mimeType: null | string;
+            /** Format: int64 */
+            sizeBytes: null | number;
+            status: components["schemas"]["KnowledgeDocumentStatus"];
+            errorMessage: null | string;
+            /** Format: int32 */
+            chunkCount: number;
+            /** Format: date-time */
+            indexedAt: null | string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        /** @enum {unknown} */
+        KnowledgeDocumentStatus: "Pending" | "Extracting" | "Chunking" | "Embedding" | "ExtractingGraph" | "Ready" | "Failed";
+        KnowledgeEntityChunkDto: {
+            /** Format: uuid */
+            chunkId: string;
+            /** Format: uuid */
+            documentId: string;
+            documentTitle: null | string;
+            text: string;
+            /** Format: int32 */
+            page: null | number;
+            headings: string[];
+        };
+        KnowledgeEntityDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            type: string;
+            description: string;
+            /** Format: int32 */
+            mentionCount: number;
+            relations: components["schemas"]["KnowledgeRelationDto"][];
+            chunks: components["schemas"]["KnowledgeEntityChunkDto"][];
+        };
+        KnowledgeGraphDto: {
+            nodes: components["schemas"]["KnowledgeGraphNodeDto"][];
+            edges: components["schemas"]["KnowledgeGraphEdgeDto"][];
+            truncated: boolean;
+        };
+        KnowledgeGraphEdgeDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            source: string;
+            /** Format: uuid */
+            target: string;
+            type: string;
+            description: null | string;
+            /** Format: double */
+            weight: number;
+        };
+        KnowledgeGraphNodeDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            type: string;
+            description: string;
+            /** Format: int32 */
+            mentionCount: number;
+        };
+        /** @description A chunk that matched a query. */
+        KnowledgeHit: {
+            /** Format: uuid */
+            knowledgeBaseId: string;
+            knowledgeBaseName: string;
+            /** Format: uuid */
+            documentId: string;
+            documentTitle: string;
+            /** Format: uuid */
+            chunkId: string;
+            text: string;
+            /** Format: double */
+            score: number;
+            /** Format: int32 */
+            page: null | number;
+            headings: string[];
+        };
+        KnowledgeRelationDto: {
+            /** Format: uuid */
+            id: string;
+            type: string;
+            description: null | string;
+            /** Format: double */
+            weight: number;
+            outgoing: boolean;
+            /** Format: uuid */
+            entityId: string;
+            entityName: string;
+        };
+        KnowledgeSearchRequest: {
+            query: string;
+            /** Format: int32 */
+            topK: null | number;
+            mode: null | components["schemas"]["RetrievalMode"];
+        };
+        KnowledgeSearchResult: {
+            hits: components["schemas"]["KnowledgeHit"][];
+            entities: components["schemas"]["EntitySummary"][];
+        };
         KnowledgeSettings: {
             knowledgeBaseIds?: string[];
             autoRetrieve?: boolean;
@@ -1969,6 +2377,8 @@ export interface components {
             autoRetrieveTopK?: number;
             allowWrite?: boolean;
         };
+        /** @enum {unknown} */
+        KnowledgeSourceKind: "Upload" | "Url" | "Artifact" | "AgentWritten";
         LoginRequest: {
             email: string;
             password: string;
@@ -2346,6 +2756,8 @@ export interface components {
             /** Format: int32 */
             removed: number;
         };
+        /** @enum {unknown} */
+        RetrievalMode: "Auto" | "Vector" | "Keyword" | "Graph" | null;
         RetryRunDto: {
             /** Format: uuid */
             runId: string;
@@ -2775,6 +3187,15 @@ export interface components {
             slug: string;
             description?: null | string;
             appearance?: null | components["schemas"]["AgentAppearance"];
+        };
+        UpdateKnowledgeBaseRequest: {
+            name: string;
+            description: null | string;
+            embeddingModel: null | components["schemas"]["ModelRef"];
+            /** Format: int32 */
+            embeddingDimensions: null | number;
+            chunking: null | components["schemas"]["ChunkingSettings"];
+            graphExtraction: null | components["schemas"]["GraphExtractionSettings"];
         };
         UpdateSkillRequest: {
             description: string;
@@ -5618,6 +6039,652 @@ export interface operations {
         responses: {
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Knowledge_List: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeBaseDto"][];
+                };
+            };
+        };
+    };
+    Knowledge_Create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateKnowledgeBaseRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeBaseDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"] | components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Knowledge_Get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeBaseDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Knowledge_Update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateKnowledgeBaseRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeBaseDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"] | components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Knowledge_Delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Knowledge_ListDocuments: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["KnowledgeDocumentStatus"];
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPageOfKnowledgeDocumentDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Knowledge_Upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["IFormFileCollection"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeDocumentDto"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Knowledge_AddUrl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddKnowledgeUrlRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeDocumentDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"] | components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Knowledge_AddText: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddKnowledgeTextRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeDocumentDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"] | components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Knowledge_GetDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                docId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeDocumentDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Knowledge_DeleteDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                docId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Knowledge_Reingest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                docId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeDocumentDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Knowledge_Chunks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                docId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeChunkDto"][];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Knowledge_Search: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnowledgeSearchRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeSearchResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"] | components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Knowledge_Graph: {
+        parameters: {
+            query?: {
+                entity?: string;
+                depth?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeGraphDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Knowledge_Entity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                entityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeEntityDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Knowledge_Reindex: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeBaseDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

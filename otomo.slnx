@@ -20,6 +20,7 @@
     <Project Path="tests/Otomo.TestKit/Otomo.TestKit.csproj" />
     <Project Path="tests/Otomo.Core.Tests/Otomo.Core.Tests.csproj" />
     <Project Path="tests/Otomo.Durable.Tests/Otomo.Durable.Tests.csproj" />
+    <Project Path="tests/Otomo.Knowledge.Tests/Otomo.Knowledge.Tests.csproj" />
     <Project Path="tests/Otomo.MockProvider/Otomo.MockProvider.csproj" />
     <Project Path="tests/Otomo.Persistence.Tests/Otomo.Persistence.Tests.csproj" />
     <Project Path="tests/Otomo.Providers.Tests/Otomo.Providers.Tests.csproj" />

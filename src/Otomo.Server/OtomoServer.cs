@@ -26,6 +26,7 @@ using Otomo.Server.Api;
 using Otomo.Server.Auth;
 using Otomo.Server.Endpoints;
 using Otomo.Server.Hosting;
+using Otomo.Server.Knowledge;
 using Otomo.Server.Mcp;
 using Otomo.Server.Notifications;
 using Otomo.Server.Observability;
@@ -136,6 +137,9 @@ public static class OtomoServer
 
         // Sandboxes (spec 09)
         services.AddOtomoSandboxes(builder.Configuration);
+
+        // Knowledge (spec 11)
+        services.AddOtomoKnowledge(builder.Configuration);
 
         // API conventions
         services.AddProblemDetails(o => o.CustomizeProblemDetails = Problems.Customize);
@@ -307,6 +311,7 @@ public static class OtomoServer
         app.MapInputRequestEndpoints();
         app.MapApprovalTestEndpoints();
         app.MapSkillEndpoints();
+        app.MapKnowledgeEndpoints();
         app.MapMcpServerEndpoints();
         app.MapMcp("/mcp");
         app.MapNotificationEndpoints();

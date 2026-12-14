@@ -28,6 +28,9 @@ public sealed class MockHttpServer : IAsyncDisposable
 
     public ConcurrentQueue<ReceivedRequest> Requests { get; } = new();
 
+    /// <summary>Custom answers per request path (recorded like the others); they take precedence over <see cref="StatusFor"/>.</summary>
+    public ConcurrentDictionary<string, Func<HttpContext, Task>> Handlers { get; } = new(StringComparer.Ordinal);
+
     /// <summary>The status code per request path; others get 200.</summary>
     public ConcurrentDictionary<string, int> StatusFor { get; } = new(StringComparer.Ordinal);
 
@@ -52,6 +55,11 @@ public sealed class MockHttpServer : IAsyncDisposable
                 headers["Content-Type"] = type;
             }
             server.Requests.Enqueue(new ReceivedRequest(http.Request.Method, http.Request.Path.Value ?? "/", http.Request.QueryString.Value ?? "", headers, buffer.ToArray()));
+            if (server.Handlers.TryGetValue(http.Request.Path.Value ?? "/", out var handler))
+            {
+                await handler(http);
+                return;
+            }
             http.Response.StatusCode = server.StatusFor.GetValueOrDefault(http.Request.Path.Value ?? "/", StatusCodes.Status200OK);
             await http.Response.WriteAsync("{}", http.RequestAborted);
         });

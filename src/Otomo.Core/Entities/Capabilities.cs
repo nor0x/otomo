@@ -51,6 +51,16 @@ public class KnowledgeBase : WorkspaceEntity, IConcurrencyStamped
     public ChunkingSettings Chunking { get; set; } = new();
     public GraphExtractionSettings GraphExtraction { get; set; } = new();
     public KnowledgeBaseStatus Status { get; set; } = KnowledgeBaseStatus.Ready;
+
+    /// <summary>The embedding model chosen after creation; the graph keeps <see cref="EmbeddingModel"/> until a reindex swaps it in (spec 11 §6.4).</summary>
+    public ModelRef? PendingEmbeddingModel { get; set; }
+    public int? PendingEmbeddingDimensions { get; set; }
+
+    /// <summary>The graph a running reindex fills; it replaces <see cref="GraphId"/> when the reindex finishes.</summary>
+    public Guid? PendingGraphId { get; set; }
+
+    /// <summary>The running reindex task.</summary>
+    public Guid? ReindexTaskId { get; set; }
     public int DocumentCount { get; set; }
     public int ChunkCount { get; set; }
     public int ConcurrencyStamp { get; set; }

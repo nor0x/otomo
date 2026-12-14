@@ -21,6 +21,11 @@ public interface IRuntimeStore
 
     Task<IReadOnlyList<KnowledgeBase>> GetKnowledgeBasesAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct);
 
+    /// <summary>All documents of a knowledge base, oldest first (for reindexing).</summary>
+    Task<IReadOnlyList<KnowledgeDocument>> ListKnowledgeDocumentsAsync(Guid knowledgeBaseId, CancellationToken ct);
+
+    Task<KnowledgeDocument?> GetKnowledgeDocumentAsync(Guid documentId, CancellationToken ct);
+
     /// <summary>The enabled skills among <paramref name="ids"/>, by name (spec 12).</summary>
     Task<IReadOnlyList<Skill>> GetSkillsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct);
 

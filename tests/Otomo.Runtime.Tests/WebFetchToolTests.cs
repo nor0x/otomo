@@ -2,9 +2,12 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Otomo.Core;
 using Otomo.Core.Agents;
+using Otomo.Knowledge;
+using Otomo.Knowledge.Extraction;
 using Otomo.Runtime.Tools;
 using Otomo.Runtime.Tools.Builtin;
 using Otomo.TestKit;
@@ -86,15 +89,26 @@ public sealed class WebFetchToolTests
         }
     }
 
-    private static WebFetchTool Tool(IHostResolver? resolver = null, bool allowPrivate = false, long maxBytes = 10 * 1024 * 1024) =>
-        new(Options.Create(new RuntimeOptions { WebFetch = new WebFetchOptions { AllowPrivateNetworks = allowPrivate, MaxBytes = maxBytes } }),
-            resolver ?? new TableResolver(), TestClock.Create());
+    private sealed class OwnedTool(WebFetchTool tool, PublicHttpFetcher fetcher) : IDisposable
+    {
+        public WebFetchTool Tool => tool;
 
-    private static async Task<ToolResult> FetchAsync(WebFetchTool tool, object args)
+        public void Dispose() => fetcher.Dispose();
+    }
+
+    private static OwnedTool Tool(IHostResolver? resolver = null, bool allowPrivate = false, long maxBytes = 10 * 1024 * 1024)
+    {
+        var options = Options.Create(new RuntimeOptions { WebFetch = new WebFetchOptions { AllowPrivateNetworks = allowPrivate, MaxBytes = maxBytes } });
+        var fetcher = new PublicHttpFetcher(options, resolver ?? new TableResolver(), TestClock.Create());
+        var extractor = new XbergDocumentExtractor(Options.Create(new KnowledgeOptions()), NullLogger<XbergDocumentExtractor>.Instance);
+        return new OwnedTool(new WebFetchTool(options, fetcher, extractor), fetcher);
+    }
+
+    private static async Task<ToolResult> FetchAsync(OwnedTool tool, object args)
     {
         var invocation = new ToolInvocation(Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(),
             new AgentConfig(), JsonSerializer.SerializeToElement(args), null!);
-        return await tool.ExecuteAsync(invocation, Ct);
+        return await tool.Tool.ExecuteAsync(invocation, Ct);
     }
 
     private static string Text(ToolResult result) => string.Join("\n", result.Content.Select(c => c.Text));

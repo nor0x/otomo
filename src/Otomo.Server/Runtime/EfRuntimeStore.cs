@@ -33,6 +33,12 @@ internal sealed class EfRuntimeStore(OtomoDbContext db, TimeProvider time, IMcpC
     public async Task<IReadOnlyList<KnowledgeBase>> GetKnowledgeBasesAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
         await db.KnowledgeBases.AsNoTracking().Where(k => ids.Contains(k.Id)).OrderBy(k => k.Name).ToListAsync(ct);
 
+    public async Task<IReadOnlyList<KnowledgeDocument>> ListKnowledgeDocumentsAsync(Guid knowledgeBaseId, CancellationToken ct) =>
+        await db.KnowledgeDocuments.AsNoTracking().Where(d => d.KnowledgeBaseId == knowledgeBaseId).OrderBy(d => d.CreatedAt).ThenBy(d => d.Id).ToListAsync(ct);
+
+    public async Task<KnowledgeDocument?> GetKnowledgeDocumentAsync(Guid documentId, CancellationToken ct) =>
+        await db.KnowledgeDocuments.AsNoTracking().FirstOrDefaultAsync(d => d.Id == documentId, ct);
+
     public async Task<IReadOnlyList<Skill>> GetSkillsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
         await db.Skills.AsNoTracking().Where(s => ids.Contains(s.Id) && s.Enabled).OrderBy(s => s.Name).ToListAsync(ct);
 
