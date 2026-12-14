@@ -44,7 +44,19 @@ public static class OtomoTelemetry
             .ConfigureResource(r => r.AddService(ServiceName, serviceVersion: ServerInfo.Version))
             .WithTracing(t => t
                 .AddSource(ActivitySources)
-                .AddAspNetCoreInstrumentation(o => o.Filter = context => !context.Request.Path.StartsWithSegments("/health"))
+                .AddAspNetCoreInstrumentation(o =>
+                {
+                    o.Filter = context => !context.Request.Path.StartsWithSegments("/health");
+                    // A webhook URL carries its token (spec 16 §8): the span keeps the path without it.
+                    o.EnrichWithHttpRequest = (activity, request) =>
+                    {
+                        if (request.Path.StartsWithSegments("/api/hooks"))
+                        {
+                            activity.SetTag("url.path", Endpoints.WebhookEndpoints.Redact(request.Path.ToString()));
+                            activity.DisplayName = Endpoints.WebhookEndpoints.Redact(activity.DisplayName);
+                        }
+                    };
+                })
                 .AddHttpClientInstrumentation())
             .WithMetrics(m => m
                 .AddMeter(Meters)

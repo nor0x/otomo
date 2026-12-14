@@ -329,6 +329,7 @@ public static class OtomoServer
         app.MapKnowledgeEndpoints();
         app.MapOutputTypeEndpoints();
         app.MapJobEndpoints();
+        app.MapWebhookEndpoints();
         app.MapArtifactEndpoints();
         app.MapMcpServerEndpoints();
         app.MapMcp("/mcp");

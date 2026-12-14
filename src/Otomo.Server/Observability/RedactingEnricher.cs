@@ -7,7 +7,8 @@ namespace Otomo.Server.Observability;
 /// Drops properties named like <c>*token*</c>, <c>*secret*</c>, <c>*password*</c>, <c>*apikey*</c>, <c>*privatekey*</c>,
 /// <c>*authorization*</c> or <c>*vapid*</c> from every log
 /// event, also inside destructured objects and dictionaries (spec 18 §6). Token counts (<c>InputTokens</c>,
-/// <c>OutputTokenCount</c>, ...) are numbers, not secrets, and stay.
+/// <c>OutputTokenCount</c>, ...) are numbers, not secrets, and stay. The token in a webhook URL (<c>/api/hooks/…</c>) is
+/// replaced by <c>***</c> in every string value.
 /// </summary>
 public sealed class RedactingEnricher : ILogEventEnricher
 {
@@ -83,6 +84,9 @@ public sealed class RedactingEnricher : ILogEventEnricher
                     var items = sequence.Elements.Select(Clean).ToList();
                     return items.Where((item, i) => !ReferenceEquals(item, sequence.Elements[i])).Any() ? new SequenceValue(items) : sequence;
                 }
+            case ScalarValue { Value: string text } when text.Contains("/api/hooks/", StringComparison.OrdinalIgnoreCase):
+                // Webhook URLs carry their token in the path (spec 16 §8).
+                return new ScalarValue(Endpoints.WebhookEndpoints.Redact(text));
             default:
                 return value;
         }
