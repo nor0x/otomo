@@ -9,7 +9,7 @@ class ShellState {
 	/** What the right panel shows; null = the empty panel. */
 	panel = $state<RightPanelContent | null>(null);
 
-	/** Opens the right panel with an agent's sandbox terminal or files (spec 19 §6.3, spec 09 §7). */
+	/** Opens the right panel with an agent's sandbox terminal, files or browser (spec 19 §6.3, spec 09 §7, spec 10 §7). */
 	openSandbox(agentId: string, tab: SandboxPanelTab) {
 		this.panel = { kind: 'sandbox', agentId, tab };
 		this.rightPanelOpen = true;
@@ -25,7 +25,7 @@ class ShellState {
 	}
 }
 
-export type SandboxPanelTab = 'terminal' | 'files';
+export type SandboxPanelTab = 'terminal' | 'files' | 'browser';
 export type RightPanelContent =
 	| { kind: 'sandbox'; agentId: string; tab: SandboxPanelTab }
 	| { kind: 'artifacts'; threadId: string | null; artifactId?: string; versionId?: string };

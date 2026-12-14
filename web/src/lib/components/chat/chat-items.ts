@@ -1,5 +1,6 @@
 import type {
 	AssistantMessagePayload,
+	FileRef,
 	InputResponsePayload,
 	ThreadEntry,
 	ToolCallStatus,
@@ -285,6 +286,34 @@ export function formatDuration(ms: number): string {
 	if (s < 60) return `${s < 10 ? s.toFixed(1) : Math.round(s)} s`;
 	const m = Math.floor(s / 60);
 	return `${m} min ${Math.round(s % 60)} s`;
+}
+
+/**
+ * The page a browser tool worked on (spec 10 §7): the URL from its result ("Page: … — <url> (tab …)", "Screenshot
+ * of <url> saved as …"), else the `url` argument; null for other tools or before there is one.
+ */
+export function browserUrl(
+	call: Pick<ToolCallView, 'name' | 'argumentsJson' | 'result'>
+): string | null {
+	if (!call.name.startsWith('browser_')) return null;
+	const text = call.result?.content.find((c) => c.type === 'text')?.text ?? '';
+	const page =
+		/^Page: .* — (\S+) \(tab [^)]*\)$/m.exec(text) ?? /^Screenshot of (\S+) saved as /m.exec(text);
+	if (page) return page[1];
+	try {
+		const args: unknown = JSON.parse(call.argumentsJson || '{}');
+		const url = args && typeof args === 'object' ? (args as Record<string, unknown>).url : null;
+		return typeof url === 'string' && url ? url : null;
+	} catch {
+		return null;
+	}
+}
+
+/** The images of a tool result (screenshots), for thumbnails on the card. */
+export function resultImages(result: ToolResultPayload | null): FileRef[] {
+	return (result?.content ?? [])
+		.filter((c) => c.type === 'image' && c.file?.mimeType.startsWith('image/'))
+		.map((c) => c.file as FileRef);
 }
 
 /** The text of a tool result for the expanded card. */

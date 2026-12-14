@@ -5,13 +5,15 @@
 	import NumberField from './number-field.svelte';
 	import { issuesFor, type AgentConfig, type ConfigIssue } from '#lib/api/agents.ts';
 	import { listSandboxTemplates, queryKeys, sandboxOfAgent } from '#lib/api/sandboxes.ts';
+	import ResetProfileButton from '#lib/components/browser/reset-profile-button.svelte';
 	import SandboxPanel from '#lib/components/sandbox/sandbox-panel.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Label from '#lib/components/ui/label.svelte';
 	import { t } from '#lib/i18n/t.ts';
 
-	// Agent editor → Sandbox & browser (spec 05 §7 item 10, spec 09 §7): the sandbox switch, template, resources
-	// and idle suspend, plus the sandbox's status and actions once it exists. Browser settings come with spec 10.
+	// Agent editor → Sandbox & browser (spec 05 §7 item 10, spec 09 §7, spec 10 §7–8): the sandbox switch, template,
+	// resources and idle suspend, the browser mode (it runs in the sandbox), plus the sandbox's status and actions once
+	// it exists.
 
 	let {
 		config = $bindable(),
@@ -39,6 +41,12 @@
 	}));
 
 	const messages = (field: string) => issuesFor(errors, field).map((i) => i.message);
+	const browserModes = ['Off', 'Headless', 'Headful'] as const;
+	const browserMode = $derived(config.browser?.mode ?? 'Off');
+
+	function setBrowserMode(mode: (typeof browserModes)[number]) {
+		config.browser = { ...config.browser, mode };
+	}
 </script>
 
 <div class="flex flex-col gap-6" data-testid="section-sandbox">
@@ -115,6 +123,36 @@
 			/>
 		</fieldset>
 		<p class="text-xs text-muted-foreground">{t('agents.sandbox.resourcesHelp')}</p>
+
+		<fieldset class="flex flex-col gap-2" data-testid="browser-mode">
+			<legend class="mb-1 text-sm font-medium">{t('agents.browser.mode')}</legend>
+			{#each browserModes as mode (mode)}
+				<label class="flex items-start gap-3">
+					<input
+						type="radio"
+						name="agent-browser-mode"
+						class="mt-1 accent-primary"
+						value={mode}
+						checked={browserMode === mode}
+						onchange={() => setBrowserMode(mode)}
+					/>
+					<span class="flex flex-col">
+						<span class="text-sm">{t(`agents.browser.${mode}`)}</span>
+						<span class="text-xs text-muted-foreground">{t(`agents.browser.${mode}Help`)}</span>
+					</span>
+				</label>
+			{/each}
+			<IssueList issues={issuesFor(errors, 'browser')} />
+			<div data-testid="browser-warnings">
+				<IssueList issues={issuesFor(warnings, 'browser')} warning />
+			</div>
+			{#if savedEnabled && sandbox.data}
+				<div class="flex flex-wrap items-center gap-3 pt-1">
+					<ResetProfileButton sandboxId={sandbox.data.id} />
+					<span class="text-xs text-muted-foreground">{t('browser.reset.help')}</span>
+				</div>
+			{/if}
+		</fieldset>
 	{/if}
 	<IssueList issues={issuesFor(warnings, 'sandbox')} warning />
 

@@ -4,6 +4,7 @@
 		ArchiveRestore,
 		Download,
 		FileBox,
+		Globe,
 		ListTree,
 		Monitor,
 		MoreHorizontal,
@@ -187,6 +188,15 @@
 			onclick={() => shell.openSandbox(agentId, 'terminal')}
 		>
 			<SquareTerminal />
+		</Button>
+		<Button
+			variant="ghost"
+			size="icon"
+			aria-label={t('chat.header.browser')}
+			title={t('chat.header.browser')}
+			onclick={() => shell.openSandbox(agentId, 'browser')}
+		>
+			<Globe />
 		</Button>
 		<Button
 			variant="ghost"

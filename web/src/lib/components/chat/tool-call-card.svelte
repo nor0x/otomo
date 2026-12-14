@@ -20,13 +20,16 @@
 		X
 	} from '@lucide/svelte';
 	import type { Component } from 'svelte';
+	import { getConnection } from '#lib/api/client.ts';
 	import { t } from '#lib/i18n/t.ts';
 	import { cn } from '#lib/utils.ts';
 	import {
+		browserUrl,
 		citationSource,
 		formatDuration,
 		knowledgeCitations,
 		prettyArguments,
+		resultImages,
 		resultText,
 		summarizeArguments,
 		type ToolCallView
@@ -49,8 +52,12 @@
 		ask_user: MessageCircleQuestion,
 		knowledge_search: BookOpen
 	};
-	const Icon = $derived(icons[call.name] ?? Wrench);
-	const summary = $derived(summarizeArguments(call.name, call.argumentsJson));
+	const Icon = $derived(icons[call.name] ?? (call.name.startsWith('browser_') ? Globe : Wrench));
+	// Browser tools show the page they worked on (spec 10 §7).
+	const pageUrl = $derived(browserUrl(call));
+	const summary = $derived(pageUrl ?? summarizeArguments(call.name, call.argumentsJson));
+	const images = $derived(resultImages(call.result));
+	const fileUrl = (id: string) => `${getConnection().baseUrl}/api/files/${id}`;
 	const busy = $derived(call.status === 'Running' || call.status === 'AwaitingApproval');
 	// knowledge_search lists its hits by title (spec 11 §7).
 	const hits = $derived(call.name === 'knowledge_search' ? knowledgeCitations(call.result) : []);
@@ -101,6 +108,20 @@
 			<span class="sr-only">{t(`chat.tool.status.${call.status}`)}</span>
 		</span>
 	</button>
+	{#if images.length}
+		<div class="flex flex-wrap gap-2 px-3 pb-2 pl-9" data-testid="tool-images">
+			{#each images as image (image.fileId)}
+				<a href={fileUrl(image.fileId)} target="_blank" rel="noopener noreferrer">
+					<img
+						src={fileUrl(image.fileId)}
+						alt={pageUrl ? t('chat.tool.screenshotOf', { url: pageUrl }) : image.fileName}
+						class="max-h-40 max-w-64 rounded-md border object-cover"
+						loading="lazy"
+					/>
+				</a>
+			{/each}
+		</div>
+	{/if}
 	{#if hits.length}
 		<ol class="flex flex-col gap-0.5 px-3 pb-2 pl-9 text-xs" data-testid="knowledge-hits">
 			{#each hits as hit (hit.n)}

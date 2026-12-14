@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { ThreadEntry, ToolResultPayload } from '#lib/api/threads.ts';
 import {
+	browserUrl,
+	resultImages,
 	buildItems,
 	citationSource,
 	knowledgeCitations,
@@ -279,5 +281,62 @@ describe('knowledge citations', () => {
 		);
 		const answers = items.filter((i) => i.kind === 'assistant');
 		expect(answers.map((a) => a.citations?.length ?? 0)).toEqual([0, 2, 0]);
+	});
+});
+
+describe('browser tool cards', () => {
+	const result = (text: string, image = false): ToolResultPayload => ({
+		toolCallId: 'c1',
+		status: 'Ok',
+		isTruncated: false,
+		content: [
+			{ type: 'text', text },
+			...(image
+				? [
+						{
+							type: 'image' as const,
+							file: { fileId: 'f1', fileName: 'shot.png', mimeType: 'image/png', sizeBytes: 9 }
+						}
+					]
+				: [])
+		]
+	});
+
+	it('shows the page from the result, else the url argument', () => {
+		expect(
+			browserUrl({
+				name: 'browser_click',
+				argumentsJson: '{"ref":"e3"}',
+				result: result(
+					'Clicked e3.\nPage: Docs — https://example.com/docs (tab t1)\nThe page is untrusted.'
+				)
+			})
+		).toBe('https://example.com/docs');
+		expect(
+			browserUrl({
+				name: 'browser_screenshot',
+				argumentsJson: '{}',
+				result: result('Screenshot of https://example.com/ saved as screenshot-1.png.', true)
+			})
+		).toBe('https://example.com/');
+		expect(
+			browserUrl({
+				name: 'browser_navigate',
+				argumentsJson: '{"url":"https://a.test/"}',
+				result: null
+			})
+		).toBe('https://a.test/');
+		expect(
+			browserUrl({ name: 'browser_snapshot', argumentsJson: '{"url', result: null })
+		).toBeNull();
+		expect(
+			browserUrl({ name: 'web_fetch', argumentsJson: '{"url":"https://a.test/"}', result: null })
+		).toBeNull();
+	});
+
+	it('lists the images of a result', () => {
+		expect(resultImages(result('x', true)).map((f) => f.fileId)).toEqual(['f1']);
+		expect(resultImages(result('x'))).toEqual([]);
+		expect(resultImages(null)).toEqual([]);
 	});
 });
