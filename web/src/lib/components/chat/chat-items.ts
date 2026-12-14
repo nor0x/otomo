@@ -25,7 +25,14 @@ export interface ToolCallView {
 
 export type ChatItem =
 	| { kind: 'user'; key: string; entry: ThreadEntry }
-	| { kind: 'assistant'; key: string; entry: ThreadEntry; payload: AssistantMessagePayload }
+	| {
+			kind: 'assistant';
+			key: string;
+			entry: ThreadEntry;
+			payload: AssistantMessagePayload;
+			/** The hits of the run's latest knowledge_search before this message, for `[n]` citations. */
+			citations?: KnowledgeCitation[];
+	  }
 	| { kind: 'tool'; key: string; call: ToolCallView }
 	| { kind: 'tool-group'; key: string; calls: ToolCallView[] }
 	| { kind: 'notice'; key: string; entry: ThreadEntry }
@@ -59,6 +66,7 @@ export function buildItems(
 		}
 	}
 	const items: ChatItem[] = [];
+	const citationsByRun = new Map<string, KnowledgeCitation[]>();
 	for (const entry of entries) {
 		const key = entry.placeholder ? `p${entry.seq}` : entry.id;
 		switch (entry.type) {
@@ -72,9 +80,21 @@ export function buildItems(
 					payload.reasoning ||
 					(entry.state === 'Streaming' && !payload.toolCalls.length)
 				)
-					items.push({ kind: 'assistant', key, entry, payload });
+					items.push({
+						kind: 'assistant',
+						key,
+						entry,
+						payload,
+						citations: citationsByRun.get(entry.runId ?? '')
+					});
 				payload.toolCalls.forEach((ref, index) => {
 					const id = ref.toolCallId || `${key}:${index}`;
+					if (ref.name === 'knowledge_search') {
+						const hits = knowledgeCitations(
+							(results.get(id)?.payload as ToolResultPayload | undefined) ?? null
+						);
+						if (hits.length) citationsByRun.set(entry.runId ?? '', hits);
+					}
 					items.push({
 						kind: 'tool',
 						key: `tool:${id}`,
@@ -287,4 +307,57 @@ export function prettyArguments(argumentsJson: string): string {
 	} catch {
 		return argumentsJson;
 	}
+}
+
+/** A hit of a knowledge_search result as the agent saw it (spec 11 §5.1); `n` is what the agent cites as `[n]`. */
+export interface KnowledgeCitation {
+	n: number;
+	title: string;
+	knowledgeBase: string;
+	page: number | null;
+	headings: string[];
+	text: string;
+	score: number;
+}
+
+/** The hits of a knowledge_search result (JSON content with `results`), or none. */
+export function knowledgeCitations(result: ToolResultPayload | null): KnowledgeCitation[] {
+	if (!result || result.status !== 'Ok') return [];
+	for (const content of result.content) {
+		let value: unknown = content.type === 'json' ? content.json : null;
+		if (content.type === 'text' && content.text?.trimStart().startsWith('{')) {
+			try {
+				value = JSON.parse(content.text);
+			} catch {
+				value = null;
+			}
+		}
+		const hits = (value as { results?: unknown } | null)?.results;
+		if (!Array.isArray(hits)) continue;
+		return hits
+			.filter((h): h is Record<string, unknown> => !!h && typeof h === 'object')
+			.map((h) => ({
+				n: typeof h.n === 'number' ? h.n : 0,
+				title: typeof h.title === 'string' ? h.title : '',
+				knowledgeBase: typeof h.knowledgeBase === 'string' ? h.knowledgeBase : '',
+				page: typeof h.page === 'number' ? h.page : null,
+				headings: Array.isArray(h.headings)
+					? h.headings.filter((x): x is string => typeof x === 'string')
+					: [],
+				text: typeof h.text === 'string' ? h.text : '',
+				score: typeof h.score === 'number' ? h.score : 0
+			}))
+			.filter((h) => h.n > 0);
+	}
+	return [];
+}
+
+/** "Base / Title, p. 3 › Heading" of a citation. */
+export function citationSource(citation: KnowledgeCitation): string {
+	let source = citation.knowledgeBase
+		? `${citation.knowledgeBase} / ${citation.title}`
+		: citation.title;
+	if (citation.page != null) source += `, p. ${citation.page}`;
+	if (citation.headings.length) source += ` › ${citation.headings.join(' › ')}`;
+	return source;
 }

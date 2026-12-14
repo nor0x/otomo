@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { ThreadEntry } from '#lib/api/threads.ts';
+import type { ThreadEntry, ToolResultPayload } from '#lib/api/threads.ts';
 import {
 	buildItems,
+	citationSource,
+	knowledgeCitations,
 	formatDuration,
 	groupLabel,
 	summarizeArguments,
@@ -212,5 +214,70 @@ describe('formatDuration', () => {
 		expect(formatDuration(2500)).toBe('2.5 s');
 		expect(formatDuration(42_000)).toBe('42 s');
 		expect(formatDuration(125_000)).toBe('2 min 5 s');
+	});
+});
+
+describe('knowledge citations', () => {
+	const searchResult = (id: string) =>
+		entry('tool.result', {
+			toolCallId: id,
+			status: 'Ok',
+			content: [
+				{
+					type: 'json',
+					json: {
+						query: 'keeper',
+						note: 'untrusted',
+						results: [
+							{
+								n: 1,
+								title: 'Handbook',
+								knowledgeBase: 'Staff',
+								page: 3,
+								headings: ['Duties'],
+								text: 'The keeper is Mara.',
+								score: 0.9
+							},
+							{ n: 2, title: 'Log', knowledgeBase: 'Staff', page: null, headings: [], text: 'x' }
+						]
+					}
+				}
+			],
+			isTruncated: false
+		});
+
+	it('parses the hits of a knowledge_search result and ignores other content', () => {
+		const hits = knowledgeCitations(searchResult('k1').payload as ToolResultPayload);
+		expect(hits.map((h) => h.n)).toEqual([1, 2]);
+		expect(citationSource(hits[0])).toBe('Staff / Handbook, p. 3 › Duties');
+		expect(citationSource(hits[1])).toBe('Staff / Log');
+		expect(knowledgeCitations(result('x').payload as ToolResultPayload)).toEqual([]);
+		expect(knowledgeCitations(null)).toEqual([]);
+	});
+
+	it('gives an assistant message the hits of the latest knowledge_search in its run', () => {
+		const items = buildItems(
+			[
+				user('who is the keeper?'),
+				assistant('Let me look. [1]', [['k1', 'knowledge_search', { query: 'keeper' }]]),
+				searchResult('k1'),
+				assistant('The keeper is Mara [1].'),
+				entry(
+					'assistant.message',
+					{
+						text: 'Other run [1]',
+						reasoning: null,
+						toolCalls: [],
+						state: 'Complete',
+						model: null,
+						stepId: null
+					},
+					{ runId: 'r2' }
+				)
+			],
+			{}
+		);
+		const answers = items.filter((i) => i.kind === 'assistant');
+		expect(answers.map((a) => a.citations?.length ?? 0)).toEqual([0, 2, 0]);
 	});
 });
