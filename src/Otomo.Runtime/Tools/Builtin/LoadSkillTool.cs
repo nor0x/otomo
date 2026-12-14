@@ -7,13 +7,18 @@ using Otomo.Runtime.Skills;
 
 namespace Otomo.Runtime.Tools.Builtin;
 
-/// <summary>Offers <c>load_skill</c> to agents with skills (spec 12 §5.1).</summary>
-public sealed class SkillToolProvider(LoadSkillTool loadSkill) : IToolProvider
+/// <summary>Offers <c>load_skill</c> to agents with skills, the output type's skill included (spec 12 §5.1, spec 14 §3).</summary>
+public sealed class SkillToolProvider(LoadSkillTool loadSkill, IRuntimeStore? store = null) : IToolProvider
 {
-    public ValueTask<IReadOnlyList<IAgentTool>> GetToolsAsync(ToolProviderContext ctx, CancellationToken ct)
+    public async ValueTask<IReadOnlyList<IAgentTool>> GetToolsAsync(ToolProviderContext ctx, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
-        return ValueTask.FromResult<IReadOnlyList<IAgentTool>>(ctx.Config.SkillIds.Length > 0 ? [loadSkill] : []);
+        if (ctx.Config.SkillIds.Length > 0)
+        {
+            return [loadSkill];
+        }
+        var ids = store is null ? [] : await Outputs.EffectiveSkills.IdsAsync(store, ctx.Config, ct);
+        return ids.Length > 0 ? [loadSkill] : [];
     }
 }
 
@@ -65,7 +70,8 @@ public sealed class LoadSkillTool : IAgentTool
         }
 
         var services = invocation.Host.Services;
-        var skills = await services.GetRequiredService<IRuntimeStore>().GetSkillsAsync(invocation.Config.SkillIds, ct);
+        var store = services.GetRequiredService<IRuntimeStore>();
+        var skills = await store.GetSkillsAsync(await Outputs.EffectiveSkills.IdsAsync(store, invocation.Config, ct), ct);
         var skill = skills.FirstOrDefault(s => s.Name == name);
         if (skill is null)
         {

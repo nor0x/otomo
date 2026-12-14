@@ -121,6 +121,7 @@ public static class OtomoServer
         services.AddScoped<McpDiscoveryService>();
         // otomo's own MCP server (spec 13 §6.5): users at /mcp, agents through the sandbox host bridge.
         services.AddSingleton<Otomo.Sandbox.Bridge.IBridgeRoute, McpBridgeRoute>();
+        services.AddSingleton<Otomo.Sandbox.Bridge.IBridgeRoute, Artifacts.PublishBridgeRoute>();
         services.AddMcpServer().WithHttpTransport(o =>
         {
             o.Stateless = true;
@@ -133,6 +134,14 @@ public static class OtomoServer
         });
         services.AddScoped<ISeedContributor, BuiltInSkillSeed>();
         services.AddScoped<ISkillContent>(sp => sp.GetRequiredService<SkillService>());
+
+        // Output types and artifacts (spec 14)
+        services.AddScoped<Outputs.OutputTypeService>();
+        services.AddScoped<Artifacts.ArtifactService>();
+        services.AddScoped<Otomo.Runtime.Outputs.IOutputTemplateContent, Outputs.OutputTemplateContent>();
+        services.AddScoped<ISeedContributor, Outputs.BuiltInOutputTypeSeed>();
+        services.AddScoped<Otomo.Runtime.Artifacts.IArtifactStore, Artifacts.EfArtifactStore>();
+        services.AddOptions<Otomo.Runtime.Artifacts.ArtifactOptions>().Bind(builder.Configuration.GetSection(Otomo.Runtime.Artifacts.ArtifactOptions.Section));
         services.AddScoped<AgentTemplates>();
 
         // Sandboxes (spec 09)
@@ -312,6 +321,8 @@ public static class OtomoServer
         app.MapApprovalTestEndpoints();
         app.MapSkillEndpoints();
         app.MapKnowledgeEndpoints();
+        app.MapOutputTypeEndpoints();
+        app.MapArtifactEndpoints();
         app.MapMcpServerEndpoints();
         app.MapMcp("/mcp");
         app.MapNotificationEndpoints();

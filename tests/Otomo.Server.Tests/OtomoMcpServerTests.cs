@@ -84,7 +84,7 @@ public sealed class OtomoMcpServerTests
         await using (var agent = await ConnectAsync(bridge))
         {
             (await agent.ListToolsAsync(cancellationToken: Ct)).Select(t => t.Name).ShouldBe(OtomoMcpServer.ToolNames(agent: true), ignoreOrder: true);
-            OtomoMcpServer.ToolNames(agent: true).ShouldBe(["get_agent_status", "ask_user"], ignoreOrder: true);
+            OtomoMcpServer.ToolNames(agent: true).ShouldBe(["get_agent_status", "ask_user", "publish_artifact"], ignoreOrder: true);
             var status = await agent.CallToolAsync("get_agent_status", cancellationToken: Ct);
             (status.IsError ?? false).ShouldBeFalse(Text(status));
             Text(status).ShouldContain(agentId.ToString());
@@ -199,6 +199,64 @@ public sealed class OtomoMcpServerTests
             var again = await WaitForPendingAsync(app, InputRequestKind.Approval);
             await client.PostAsJsonAsync($"/api/input-requests/{again.Id}/answer", new { response = new { decision = "reject" } }, OtomoJson.Options, Ct);
             (await second).IsError.ShouldBe(true);
+        }
+    }
+
+    [Fact]
+    public async Task External_agents_publish_through_mcp_and_otomo_publish_and_block_lists_apply()
+    {
+        var models = new ScriptedModels();
+        await using var app = SandboxTestApp.Create(models);
+        var client = await app.AuthenticatedClientAsync();
+        await AddConnectionAsync(app);
+        var agentId = await CreateAgentAsync(client, SandboxTestApp.SandboxConfig(), "Cli");
+        var session = (Otomo.Sandbox.Fake.FakeSandboxSession)await app.Manager().GetSessionAsync(agentId, Ct);
+        session.AddFile("out/report.md", "# Report");
+        session.AddFile("out/chart.vl.json", "{}");
+
+        using var bridge = BridgeClient(app, agentId);
+        await using (var agent = await ConnectAsync(bridge))
+        {
+            var result = await agent.CallToolAsync("publish_artifact",
+                new Dictionary<string, object?> { ["title"] = "Report", ["kind"] = "markdown", ["paths"] = new[] { "out/report.md" } }, cancellationToken: Ct);
+            (result.IsError ?? false).ShouldBeFalse(Text(result));
+            Text(result).ShouldContain("\"versionNumber\":1");
+            var escape = await agent.CallToolAsync("publish_artifact",
+                new Dictionary<string, object?> { ["title"] = "x", ["kind"] = "markdown", ["paths"] = new[] { "/etc/passwd" } }, cancellationToken: Ct);
+            Text(escape).ShouldStartWith("Error (invalid_path)");
+        }
+
+        // otomo publish: the kind follows the extension, the title the file name.
+        var published = await bridge.PostAsJsonAsync("/bridge/v1/publish", new { path = "/home/agent/workspace/out/chart.vl.json", title = "" }, Ct);
+        published.StatusCode.ShouldBe(HttpStatusCode.OK, await published.Content.ReadAsStringAsync(Ct));
+        (await published.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("versionNumber").GetInt32().ShouldBe(1);
+        var outside = await bridge.PostAsJsonAsync("/bridge/v1/publish", new { path = "/home/agent/.bashrc" }, Ct);
+        (await outside.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("errorCode").GetString().ShouldBe("invalid_path");
+        await using (var db = app.CreateDbContext())
+        {
+            var artifacts = await db.Artifacts.OrderBy(a => a.CreatedAt).ToListAsync(Ct);
+            artifacts.Select(a => (a.Title, a.Kind, a.ThreadId)).ShouldBe([("Report", OutputKind.Markdown, (Guid?)null), ("chart.vl.json", OutputKind.Chart, null)]);
+        }
+
+        // A block list stops publishing in every mode, auto-approve included.
+        var blocked = await CreateAgentAsync(client, SandboxTestApp.SandboxConfig() with
+        {
+            Approval = new ApprovalPolicy { Mode = ApprovalMode.Auto, Block = ["publish_artifact"] },
+        }, "Blocked");
+        var blockedSession = (Otomo.Sandbox.Fake.FakeSandboxSession)await app.Manager().GetSessionAsync(blocked, Ct);
+        blockedSession.AddFile("x.md", "# x");
+        using var blockedBridge = BridgeClient(app, blocked);
+        await using (var agent = await ConnectAsync(blockedBridge))
+        {
+            var denied = await agent.CallToolAsync("publish_artifact",
+                new Dictionary<string, object?> { ["title"] = "x", ["kind"] = "markdown", ["paths"] = new[] { "x.md" } }, cancellationToken: Ct);
+            Text(denied).ShouldStartWith("Error (denied)");
+        }
+        var deniedBridge = await blockedBridge.PostAsJsonAsync("/bridge/v1/publish", new { path = "x.md" }, Ct);
+        deniedBridge.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        await using (var db = app.CreateDbContext())
+        {
+            (await db.Artifacts.CountAsync(a => a.AgentId == blocked, Ct)).ShouldBe(0);
         }
     }
 

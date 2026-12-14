@@ -101,9 +101,9 @@ public sealed partial class ContextBuilder(TimeProvider time, IFileService? file
         Section(sb, "otomo", PromptTexts.Preamble);
         Section(sb, "Environment", Environment(run, now));
         Section(sb, "Instructions", RenderVariables(run.Config.Instructions, Variables(run, now)));
-        if (run.OutputType is { } output && !string.IsNullOrWhiteSpace(output.Contract))
+        if (run.OutputType is { } output)
         {
-            Section(sb, "Output contract", output.Contract.Trim());
+            Section(sb, "Output contract", Outputs.OutputContract.Render(output));
         }
         if (run.Skills.Count > 0)
         {

@@ -22,6 +22,9 @@ public sealed class ArtifactConfiguration() : WorkspaceEntityConfiguration<Artif
     {
         builder.Property(e => e.Title).HasMaxLength(200);
         builder.HasIndex(e => new { e.WorkspaceId, e.AgentId, e.CreatedAt });
+        // The gallery and the chat panel list newest first (spec 14 §5.5).
+        builder.HasIndex(e => new { e.WorkspaceId, e.UpdatedAt });
+        builder.HasIndex(e => new { e.WorkspaceId, e.ThreadId, e.UpdatedAt });
     }
 }
 

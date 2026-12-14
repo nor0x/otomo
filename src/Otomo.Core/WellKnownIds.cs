@@ -22,4 +22,18 @@ public static class WellKnownIds
         ["vega-lite-chart"] = new("01900000-0000-7000-8000-000000000205"),
         ["web-app"] = new("01900000-0000-7000-8000-000000000206"),
     };
+
+    /// <summary>Built-in output types (spec 14 §4.1) by key.</summary>
+    public static IReadOnlyDictionary<string, Guid> BuiltInOutputTypes { get; } = new Dictionary<string, Guid>(StringComparer.Ordinal)
+    {
+        ["markdown"] = new("01900000-0000-7000-8000-000000000301"),
+        ["json"] = new("01900000-0000-7000-8000-000000000302"),
+        ["chart"] = new("01900000-0000-7000-8000-000000000303"),
+        ["html"] = new("01900000-0000-7000-8000-000000000304"),
+        ["code"] = new("01900000-0000-7000-8000-000000000305"),
+        ["pdf"] = new("01900000-0000-7000-8000-000000000306"),
+        ["docx"] = new("01900000-0000-7000-8000-000000000307"),
+        ["xlsx"] = new("01900000-0000-7000-8000-000000000308"),
+        ["pptx"] = new("01900000-0000-7000-8000-000000000309"),
+    };
 }

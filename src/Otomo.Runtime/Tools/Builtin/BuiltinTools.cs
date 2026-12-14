@@ -27,12 +27,12 @@ public static class BuiltinTools
 
 /// <summary>
 /// The built-in tools owned by spec 06: <c>update_plan</c>, <c>wait</c>, <c>web_fetch</c> and the file and shell tools on
-/// top of the sandbox client (RT-12), and <c>ask_user</c> (spec 15). <c>publish_artifact</c> comes with spec 14.
+/// top of the sandbox client (RT-12), <c>ask_user</c> (spec 15) and <c>publish_artifact</c> (spec 14).
 /// </summary>
 public sealed class BuiltinToolProvider(UpdatePlanTool updatePlan, WaitTool wait, WebFetchTool webFetch, AskUserTool askUser) : IToolProvider
 {
     private readonly IReadOnlyList<IAgentTool> _tools =
-        [askUser, updatePlan, wait, webFetch, new ShellTool(), new ReadFileTool(), new WriteFileTool(), new EditFileTool(), new ListFilesTool(), new SearchFilesTool()];
+        [askUser, updatePlan, wait, webFetch, new PublishArtifactTool(), new ShellTool(), new ReadFileTool(), new WriteFileTool(), new EditFileTool(), new ListFilesTool(), new SearchFilesTool()];
 
     public ValueTask<IReadOnlyList<IAgentTool>> GetToolsAsync(ToolProviderContext ctx, CancellationToken ct) => ValueTask.FromResult(_tools);
 }

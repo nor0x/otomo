@@ -5,16 +5,20 @@ using System.Text.Json.Nodes;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Otomo.Core;
+using Otomo.Core.Abstractions;
 using Otomo.Core.Agents;
 using Otomo.Core.Entities;
 using Otomo.Core.Entries;
 using Otomo.Durable;
 using Otomo.Providers;
 using Otomo.Providers.Pipeline;
+using Otomo.Runtime.Artifacts;
 using Otomo.Runtime.Context;
 using Otomo.Runtime.Knowledge;
 using Otomo.Runtime.Notifications;
+using Otomo.Runtime.Outputs;
 using Otomo.Runtime.Projections;
 
 namespace Otomo.Runtime.Tasks;
@@ -542,12 +546,17 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
         var storage = ctx.Services.GetRequiredService<IDurableStorage>();
         var outcome = s.Outcome ?? new RunOutcome(RunStatus.Completed);
 
-        // Output validation (spec 14) plugs in here once output types exist.
-
         // A steering message that arrived after the last model call: answer it in this run.
         var inbox = await storage.GetStateDocAsync(s.ThreadId, ThreadDocs.Inbox, ct);
         if (outcome.Status == RunStatus.Completed && inbox is not null && (EntryJson.Read<InboxDoc>(inbox.Value)?.EntryIds.Count ?? 0) > 0)
         {
+            return PhaseOutcome<RunState>.Next("generate", s);
+        }
+
+        // The output type's checks (spec 14 §5.2): feedback and another model call while retries are left.
+        if (outcome.Status == RunStatus.Completed && await CheckOutputAsync(ctx, storage, now, ct))
+        {
+            Track(ctx, now);
             return PhaseOutcome<RunState>.Next("generate", s);
         }
         // Written with the expected version, so a message steered or queued concurrently makes this commit retry.
@@ -563,6 +572,91 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
         }
         // Failed runs end as completed tasks too: the run row carries the failure (§9.1).
         return PhaseOutcome<RunState>.Complete(s, JsonSerializer.SerializeToNode(new { status = outcome.Status, errorCode = outcome.ErrorCode }, ctx.Json));
+    }
+
+    /// <summary>
+    /// Validates the run's output against the agent's output type (spec 14 §5.2, spec 06 §6.1). Returns true when the model
+    /// gets feedback and another turn. When the retries are used up, the run completes with a warning notice. A Message
+    /// output that passes is published as an artifact with <see cref="OutputValidation.AutoPublishMessage"/>: a new
+    /// version of the thread's latest artifact of this output type, or a new artifact.
+    /// </summary>
+    private static async Task<bool> CheckOutputAsync(TaskContext<RunState> ctx, IDurableStorage storage, DateTimeOffset now, CancellationToken ct)
+    {
+        var s = ctx.State;
+        var services = ctx.Services;
+        var store = services.GetRequiredService<IRuntimeStore>();
+        var config = (await store.GetAgentVersionAsync(s.AgentVersionId, ct))?.Config;
+        if (config?.OutputTypeId is not { } outputTypeId || await store.GetOutputTypeAsync(outputTypeId, ct) is not { } type
+            || services.GetService<IOutputValidator>() is not { } validator)
+        {
+            return false;
+        }
+        var artifacts = services.GetService<IArtifactStore>();
+        var entries = await RunContextLoader.ReadEntriesAsync(storage, s.ThreadId, 0, ct);
+        var finalText = entries.Where(e => e.RunId == s.RunId && e.Type == EntryTypes.AssistantMessage)
+            .Select(e => EntryJson.Read<AssistantMessagePayload>(e.Payload)?.Text).LastOrDefault(t => !string.IsNullOrWhiteSpace(t)) ?? "";
+        var published = artifacts is null ? [] : await artifacts.GetPublishedByRunAsync(s.RunId, ct);
+        var result = await validator.ValidateAsync(new OutputValidationContext(type, finalText, published), ct);
+        if (!result.Ok)
+        {
+            var feedback = result.Feedback ?? "The output does not match the output type.";
+            if (s.OutputValidationAttempts < Math.Clamp(type.Validation.MaxRetries, 0, 5))
+            {
+                s.OutputValidationAttempts++;
+                ThreadEvents.AppendEntry(ctx.Tx, s.ThreadId, EntryTypes.Notice, new NoticePayload(NoticeLevel.Warning, "output_invalid", feedback), s.RunId, now);
+                return true;
+            }
+            ThreadEvents.AppendEntry(ctx.Tx, s.ThreadId, EntryTypes.Notice, new NoticePayload(NoticeLevel.Warning, "output_invalid_final",
+                $"The output did not pass the checks of the output type \"{type.Name}\" after {s.OutputValidationAttempts + 1} attempt(s). Last check: {feedback}"), s.RunId, now);
+            return false;
+        }
+        if (type.Validation.Delivery == OutputDelivery.Message && type.Validation.AutoPublishMessage && result.Output is { } output && artifacts is not null)
+        {
+            await AutoPublishAsync(ctx, artifacts, type, output, now, ct);
+        }
+        return false;
+    }
+
+    private static async Task AutoPublishAsync(
+        TaskContext<RunState> ctx, IArtifactStore artifacts, OutputType type, ExtractedOutput output, DateTimeOffset now, CancellationToken ct)
+    {
+        var s = ctx.State;
+        var existing = await artifacts.FindLatestInThreadAsync(s.ThreadId, type.Id, ct);
+        if (existing is not null && (existing.Kind != output.Kind || existing.AgentId != s.AgentId))
+        {
+            existing = null;
+        }
+        var thread = await ctx.Services.GetRequiredService<IRuntimeStore>().GetThreadAsync(s.ThreadId, ct);
+        var title = existing?.Title ?? AutoTitle(output, thread?.Title, type.Name);
+        var request = new PublishRequest(title, output.Kind, [], output.Content, output.FileName, existing?.Id, null);
+        var options = ctx.Services.GetRequiredService<IOptions<ArtifactOptions>>().Value;
+        var blobs = ctx.Services.GetRequiredService<IBlobStore>();
+        PreparedVersion prepared;
+        try
+        {
+            prepared = await ctx.MemoAsync("output:publish", c => ArtifactPublisher.PrepareAsync(request, existing,
+                _ => throw new OtomoException("sandbox_unavailable", "Auto-publish needs no sandbox."), blobs, options, c, autoPublished: true), ct);
+        }
+        catch (OtomoException ex)
+        {
+            ThreadEvents.AppendEntry(ctx.Tx, s.ThreadId, EntryTypes.Notice,
+                new NoticePayload(NoticeLevel.Warning, "output_publish_failed", $"The output could not be saved as an artifact ({ex.ErrorCode})."), s.RunId, now);
+            return;
+        }
+        ArtifactPublisher.Commit(ctx.Tx, prepared, new PublishContext(s.AgentId, s.ThreadId, s.RunId, type.Id), (existing?.LatestVersionNumber ?? 0) + 1, now);
+    }
+
+    /// <summary>The title of an auto-published artifact: the markdown's first heading, else the thread's title, else the output type's name.</summary>
+    internal static string AutoTitle(ExtractedOutput output, string? threadTitle, string typeName)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        string? title = null;
+        if (output.Kind == OutputKind.Markdown)
+        {
+            title = output.Content.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("# ", StringComparison.Ordinal))?[2..].Trim();
+        }
+        title = !string.IsNullOrWhiteSpace(title) ? title : !string.IsNullOrWhiteSpace(threadTitle) ? threadTitle : typeName;
+        return title.Length > ArtifactPublisher.MaxTitleLength ? title[..ArtifactPublisher.MaxTitleLength] : title;
     }
 
     /// <summary>

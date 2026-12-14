@@ -43,6 +43,8 @@ public static class RuntimeServiceCollectionExtensions
         services.TryAddSingleton<PublicHttpFetcher>();
         services.TryAddSingleton<KnowledgeGraphLocks>();
         services.AddOptions<KnowledgeOptions>();
+        services.AddOptions<Artifacts.ArtifactOptions>();
+        services.TryAddScoped<Outputs.IOutputValidator, Outputs.OutputValidator>();
         services.TryAddSingleton<IDocumentExtractor, XbergDocumentExtractor>();
 
         services.TryAddSingleton<UpdatePlanTool>();
@@ -51,7 +53,7 @@ public static class RuntimeServiceCollectionExtensions
         services.TryAddSingleton<LoadSkillTool>();
         services.TryAddSingleton<WebFetchTool>();
         services.AddSingleton<IToolProvider, BuiltinToolProvider>();
-        services.AddSingleton<IToolProvider, SkillToolProvider>();
+        services.AddScoped<IToolProvider, SkillToolProvider>();
         services.TryAddSingleton<KnowledgeSearchTool>();
         services.TryAddSingleton<KnowledgeAddTool>();
         services.AddSingleton<IToolProvider, KnowledgeToolProvider>();
@@ -66,6 +68,7 @@ public static class RuntimeServiceCollectionExtensions
         services.AddDurableTask<ToolTaskDefinition, ToolTaskState>();
         services.AddDurableTask<TitleTaskDefinition, TitleState>();
         services.AddDurableTask<KnowledgeIngestTaskDefinition, KnowledgeIngestState>();
+        services.AddDurableTask<Artifacts.ArtifactPreviewTaskDefinition, Artifacts.ArtifactPreviewState>();
         services.AddDurableTask<KnowledgeReindexTaskDefinition, KnowledgeReindexState>();
         return services;
     }
