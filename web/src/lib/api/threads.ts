@@ -83,6 +83,15 @@ export interface CompactionPayload {
 	replacesThroughSeq: number;
 }
 
+/** A delegation to another agent (spec 17 §6.2 step 5): links the child run and thread. */
+export interface DelegationPayload {
+	childAgentId: string;
+	childThreadId: string;
+	childRunId: string;
+	mode: 'Wait' | 'Async';
+	task?: string | null;
+}
+
 export interface PayloadByType {
 	'user.message': UserMessagePayload;
 	'assistant.message': AssistantMessagePayload;
@@ -92,6 +101,7 @@ export interface PayloadByType {
 	notice: NoticePayload;
 	error: ErrorPayload;
 	compaction: CompactionPayload;
+	delegation: DelegationPayload;
 }
 
 /** An entry in the thread store; `placeholder` marks one created from deltas before its `entry.appended`. */

@@ -1,16 +1,35 @@
 <script lang="ts">
-	import { Bot, MessageSquarePlus, Plus } from '@lucide/svelte';
+	import { Bot, Box, MessageSquarePlus, Plus, Square } from '@lucide/svelte';
+	import { toast } from 'svelte-sonner';
+	import { ApiError } from '#lib/api/errors.ts';
+	import { cancelRun, type Run } from '#lib/api/threads.ts';
+	import { runsOfAgent } from '#lib/api/workspace.ts';
 	import AgentAvatar from '#lib/components/agents/agent-avatar.svelte';
 	import AgentStatus from '#lib/components/agents/agent-status.svelte';
 	import EmptyState from '#lib/components/common/empty-state.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Card from '#lib/components/ui/card.svelte';
 	import { t } from '#lib/i18n/t.ts';
+	import { ago } from '#lib/time.ts';
 	import type { LiveAgent } from './live-agents.svelte.ts';
 
-	// The agent grid of the overview (D18; becomes the `agentGrid` widget with spec 20).
+	// The agent grid of the overview (D18, spec 17 §7; becomes the `agentGrid` widget with spec 20): status, current
+	// activity, pending inputs, sandbox state, last activity and quick actions (open chat, new thread, stop all runs).
 
-	let { agents, loading }: { agents: LiveAgent[]; loading: boolean } = $props();
+	let { agents, runs, loading }: { agents: LiveAgent[]; runs: Run[]; loading: boolean } = $props();
+
+	let stopping = $state<Record<string, boolean>>({});
+
+	async function stopAll(agent: LiveAgent) {
+		stopping[agent.id] = true;
+		try {
+			await Promise.all(runsOfAgent(runs, agent.id).map((run) => cancelRun(run.id)));
+		} catch (error) {
+			toast.error(error instanceof ApiError ? error.title : t('chat.composer.stopFailed'));
+		} finally {
+			stopping[agent.id] = false;
+		}
+	}
 </script>
 
 <section aria-labelledby="overview-agents" class="flex flex-col gap-3">
@@ -46,6 +65,7 @@
 								<span
 									class="ml-auto rounded-full bg-status-waiting px-2 py-0.5 text-xs font-medium text-black"
 									title={t('overview.pendingInputs', { count: agent.pendingInputCount })}
+									data-testid="agent-pending"
 								>
 									{agent.pendingInputCount}
 								</span>
@@ -63,6 +83,21 @@
 								{agent.description}
 							{/if}
 						</p>
+						{#if agent.sandboxStatus || agent.lastActivityAt}
+							<p class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+								{#if agent.sandboxStatus}
+									<span class="inline-flex items-center gap-1" data-testid="agent-sandbox">
+										<Box class="size-3.5" />
+										{t(`sandbox.status.${agent.sandboxStatus}`)}
+									</span>
+								{/if}
+								{#if agent.lastActivityAt}
+									<span data-testid="agent-last-activity">
+										{t('overview.lastActivity', { time: ago(agent.lastActivityAt) })}
+									</span>
+								{/if}
+							</p>
+						{/if}
 						<div class="mt-auto flex items-center gap-2">
 							<Button href="/agents/{agent.id}" variant="outline" size="sm">
 								{t('overview.openChat')}
@@ -76,6 +111,19 @@
 							>
 								<MessageSquarePlus />
 							</Button>
+							{#if runsOfAgent(runs, agent.id).length}
+								<Button
+									variant="ghost"
+									size="sm"
+									class="ml-auto"
+									disabled={stopping[agent.id]}
+									aria-label={t('overview.stopAllOf', { name: agent.name })}
+									title={t('overview.stopAll')}
+									onclick={() => stopAll(agent)}
+								>
+									<Square class="fill-current" />
+								</Button>
+							{/if}
 						</div>
 					</Card>
 				</li>

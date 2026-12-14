@@ -22,6 +22,7 @@
 	import SectionKnowledge from '#lib/components/agents/section-knowledge.svelte';
 	import SectionOutput from '#lib/components/agents/section-output.svelte';
 	import SectionLimits from '#lib/components/agents/section-limits.svelte';
+	import SectionDelegation from '#lib/components/agents/section-delegation.svelte';
 	import SectionHistory from '#lib/components/agents/section-history.svelte';
 	import SectionJobs from '#lib/components/agents/section-jobs.svelte';
 	import { refreshAgentsOnEvents } from '#lib/components/agents/agent-events.ts';
@@ -352,6 +353,13 @@
 					bind:config={draft.config}
 					agentId={agent.id}
 					savedEnabled={agent.currentVersion.config.sandbox.enabled}
+					errors={allErrors}
+					{warnings}
+				/>
+			{:else if section === 'delegation'}
+				<SectionDelegation
+					bind:config={draft.config}
+					agentId={agent.id}
 					errors={allErrors}
 					{warnings}
 				/>

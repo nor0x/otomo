@@ -232,6 +232,9 @@
 							? t('input.approval.titleWithAgent', { agent: agentName, tool: approval.toolName })
 							: t('input.approval.title', { tool: approval.toolName })}
 					</p>
+					{#if approval.summary}
+						<p class="text-sm" data-testid="approval-summary">{approval.summary}</p>
+					{/if}
 					<p class="text-xs text-muted-foreground">{approval.reason}</p>
 				</div>
 				<span

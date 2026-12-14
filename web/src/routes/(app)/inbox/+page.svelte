@@ -96,6 +96,11 @@
 				<li class="flex flex-col gap-1.5" data-testid="inbox-item">
 					<div class="flex items-center gap-2 text-xs text-muted-foreground">
 						<span class="font-medium text-foreground">{request.agentName}</span>
+						{#if request.delegatedByAgentName}
+							<span class="shrink-0" data-testid="delegated-by">
+								{t('inbox.delegatedBy', { agent: request.delegatedByAgentName })}
+							</span>
+						{/if}
 						<span aria-hidden="true">·</span>
 						<a
 							href="/agents/{request.agentId}/threads/{request.threadId}"

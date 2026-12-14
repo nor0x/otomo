@@ -50,6 +50,8 @@ export async function scriptedAgent(
 		browser?: 'Headless' | 'Headful';
 		/** Gives the workspace-control tools (spec 17). */
 		workspaceControl?: boolean;
+		/** Lets it delegate to any agent (spec 17). */
+		delegation?: boolean;
 	} = {}
 ): Promise<{ id: string; slug: string }> {
 	const connectionId = await fakeConnection(request);
@@ -65,7 +67,8 @@ export async function scriptedAgent(
 					approval: { mode: options.approvals ? 'Ask' : 'Never' },
 					...(options.sandbox || options.browser ? { sandbox: { enabled: true } } : {}),
 					...(options.browser ? { browser: { mode: options.browser } } : {}),
-					...(options.workspaceControl ? { workspaceControl: { enabled: true } } : {})
+					...(options.workspaceControl ? { workspaceControl: { enabled: true } } : {}),
+					...(options.delegation ? { delegation: { enabled: true } } : {})
 				}
 			}
 		})
