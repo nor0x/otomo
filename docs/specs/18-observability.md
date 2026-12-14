@@ -75,7 +75,7 @@ Trace, usage record, log event (glossary). Every run has a root activity `otomo.
 | OB-04 | `GET /api/runs/{id}/trace` builder | Golden test from a scripted run with tools, approval and fallback |
 | OB-05 | Usage endpoints | Aggregation tests on SQLite and PostgreSQL |
 | OB-06 | Diagnostics endpoint + bundle | Bundle contains no secret values (test) |
-| OB-07 | UI: run trace, logs, usage, diagnostics | Playwright on fixture data |
+| OB-07 | UI: run trace, logs, usage, diagnostics; also wires the dashboard's `usage` widget (spec 20 §9.1: `web/src/lib/components/home/widgets/usage-widget.svelte` shows "available with spec 18" until then) | Playwright on fixture data |
 
 ### 9.1 Implementation notes
 
