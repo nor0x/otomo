@@ -190,3 +190,6 @@ public sealed record TaskQuery(
     int Limit = 100);
 
 public sealed record CleanupResult(int Memos, int Signals, int OutboxRows);
+
+/// <summary>What <see cref="DurableHarness.GetSchedulerStatsAsync"/> reports.</summary>
+public sealed record SchedulerStats(int RunningPhases, int MaxConcurrency, IReadOnlyDictionary<DurableTaskStatus, int> TasksByStatus);
