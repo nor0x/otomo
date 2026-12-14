@@ -339,6 +339,10 @@ The sandboxd token is stored in `DataDir/sandboxes/<id>/token` (mode 0600), neve
 | Chunking | `ChunkingSettingsJson` | spec 11 §4 |
 | GraphExtraction | `GraphExtractionSettingsJson` | `Enabled`, `Model: ModelRef?`, `EntityTypes[]` |
 | Status | enum `KnowledgeBaseStatus` | `Ready`, `Indexing`, `NeedsReindex`, `Error` |
+| PendingEmbeddingModel | `ModelRef` JSON? | model chosen after creation; used from the next reindex on (spec 11 §6.4) |
+| PendingEmbeddingDimensions | int? | dimensions of the pending model |
+| PendingGraphId | Guid? | the graph a running reindex fills |
+| ReindexTaskId | Guid? | the running reindex task |
 | DocumentCount, ChunkCount | int | denormalized |
 | ConcurrencyStamp | int | |
 

@@ -341,7 +341,7 @@ Clarifications made while implementing; they do not change the behavior above.
 - **Compaction:** the `thread.compaction` doc (`{ entryId, replacesThroughSeq }`) points at the latest `compaction` entry. Context loading starts after `replacesThroughSeq`. The summary call is memoized by its cut seq.
 - **Tools:**
   - The gate's `Ask` decision results in `approval_unavailable` until spec 15 (HL-04).
-  - Output contracts are not validated yet (spec 14), and knowledge is not retrieved automatically yet (spec 11).
+  - Output contracts are not validated yet (spec 14). Knowledge is retrieved automatically since spec 11 (KN-07), memoized per step as `knowledge:<stepIndex>`.
   - Attachments are copied into the sandbox at `uploads/<file name>` (relative to the workspace; folders in the name are dropped) whenever a tool gets the sandbox (`IToolHost.GetSandboxAsync`); files already there with the same size are kept. The context names that path.
   - `toolCall.progress` (`{ toolCallId, runId, message }`, `thread:<id>`) is published directly, not through the outbox (see spec 03 §5.7).
   - Tool timeouts and active time use the injected `TimeProvider`.
