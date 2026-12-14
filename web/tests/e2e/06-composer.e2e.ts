@@ -49,16 +49,18 @@ test('composer: slash commands, @ mentions, attachments, steer, queue and stop',
 	const composer = page.getByLabel('Message', { exact: true });
 	const menu = page.getByTestId('composer-menu');
 
-	// Slash menu: filters as you type; commands of later milestones say so.
+	// Slash menu: filters as you type; /trace opens the trace beside the chat (spec 18).
 	await composer.fill('/');
 	await expect(menu.getByRole('option')).toHaveCount(8);
 	await composer.pressSequentially('tr');
 	await expect(menu.getByRole('option')).toHaveCount(1);
 	await expect(menu.getByRole('option')).toContainText('/trace');
-	await expect(menu.getByRole('option')).toContainText('Coming in M7');
 	await composer.press('Enter');
-	await expect(page.getByText('/trace comes with milestone M7.')).toBeVisible();
+	const panel = page.getByTestId('right-panel');
+	await expect(panel.getByTestId('trace-panel')).toContainText('Send a message to see its trace');
 	await expect(composer).toHaveValue('');
+	await panel.getByRole('button', { name: 'Close' }).click();
+	await expect(panel.getByTestId('trace-panel')).toBeHidden();
 
 	// Esc closes the menu.
 	await composer.fill('/');

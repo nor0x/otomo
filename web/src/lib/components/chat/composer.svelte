@@ -236,11 +236,6 @@
 							<span class="min-w-0 flex-1 truncate text-muted-foreground">
 								{t(option.command.description)}
 							</span>
-							{#if option.command.later}
-								<span class="text-xs text-muted-foreground">
-									{t('chat.command.later', { milestone: option.command.later })}
-								</span>
-							{/if}
 						{:else if option.kind === 'user'}
 							<span class="font-mono font-medium">/{option.command.name}</span>
 							<span class="min-w-0 flex-1 truncate text-muted-foreground">
