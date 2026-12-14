@@ -26,7 +26,7 @@ Read first, in this order:
 | 11 | [Knowledge (RAG + GraphRAG)](11-knowledge.md) | M4 | 02, 04, 06, 07 | `KN` | Done |
 | 12 | [Skills](12-skills.md) | M3 | 02, 05, 06, 09 | `SK` | Done |
 | 13 | [MCP](13-mcp.md) | M3 | 02, 05, 06, 09, 15 | `MC` | Done |
-| 14 | [Output types & artifacts](14-outputs-artifacts.md) | M5 | 02, 05, 06, 09, 12 | `OT` | Not started |
+| 14 | [Output types & artifacts](14-outputs-artifacts.md) | M5 | 02, 05, 06, 09, 12 | `OT` | Done |
 | 15 | [Human in the loop](15-human-in-the-loop.md) | M3 | 02, 03, 05, 06, 07 | `HL` | Done |
 | 16 | [Jobs & automations](16-jobs-automations.md) | M7 | 02, 05, 06, 07, 15 | `JB` | Not started |
 | 17 | [Orchestration & workspace status](17-orchestration.md) | M7 | 05, 06, 07, 09, 13, 15 | `OR` | Not started |
@@ -49,7 +49,7 @@ Each milestone ends with something usable.
 | **M2 Sandbox & terminal** ✅ | 09; 06 `RT-12` | Agents get a container: shell and file tools, terminal fallback, file browser, templates with setup scripts |
 | **M3 Tooling** ✅ | 15; 12; 13 | Approvals and questions in chat and inbox, notifications, skills, MCP servers, otomo's own MCP endpoint |
 | **M4 Knowledge** ✅ | 11 | Knowledge bases with GraphRAG, search tool, auto-retrieval, graph explorer |
-| **M5 Outputs** | 14 | Output types incl. Word/Excel/PowerPoint/PDF/charts, artifact panel and gallery |
+| **M5 Outputs** ✅ | 14 | Output types incl. Word/Excel/PowerPoint/PDF/charts, artifact panel and gallery |
 | **M6 Browser** | 10 | Headless/headful browser tools, live view with takeover |
 | **M7 Automation & orchestration** | 16; 17; 20; 18 (rest) | Jobs, delegation, workspace control, dashboard customization, backups, usage and traces |
 | **M8 Subscriptions** | 08 | Claude Code / Codex agents running in sandboxes |

@@ -194,3 +194,13 @@ Why a sidecar and not in-process: referencing the ASP.NET Core shared framework 
 5. Reindexing writes new node IDs into the new graph (node GUIDs cannot repeat across graphs). Entity nodes get an ID derived from the graph, the entity type and the normalized name, so the same entity resolves to the same node on every rerun.
 
 **Consequences.** A reingested document is briefly missing from vector search while its new vectors are written, and a very large document is replaced in several steps. If LiteGraph adds delete-by-tag or larger transactions, the store can use them without changing its contract. If the owner rejects this, the alternative is to refuse documents over the transaction limit (`document_too_large`) and accept the slower vector writes inside the transaction.
+
+## D21 — Vega-Lite v6 for charts
+*Status: proposed, 2026-12-14 (needs the owner's review; implemented this way in M5)*
+
+**Context.** D14 picks Vega-Lite for the `Chart` output kind, and spec 14 names "Vega-Lite v5" in the built-in Chart contract and for the bundled validation schema. At implementation time the current releases are Vega-Lite 6.5.0, Vega 6.4.2 and vega-embed 7.5.0; v5 receives no new releases. Vega-Lite v6 specs differ from v5 mainly in removed deprecated properties, and the v6 schema is the one models are pointed to by `$schema` in current documentation.
+
+**Decision.** Charts use Vega-Lite v6: the built-in Chart contract asks for a v6 spec (`"$schema": "https://vega.github.io/schema/vega-lite/v6.json"`), the server validates against the bundled v6 schema, and the web renders with vega-embed 7 (lazily loaded, expression interpreter instead of `eval`). Spec 14 §9.1 records this.
+
+**Consequences.** Most v5 specs are also valid v6 specs; a spec that uses a property v6 removed fails schema validation, and the agent gets feedback and retries. If the owner prefers v5, the schema file and the contract text are the only server changes, and the web pins vega-lite 5 with vega-embed 6.
+

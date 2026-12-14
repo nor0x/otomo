@@ -105,9 +105,14 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **Auto-retrieval** | | Knowledge search with the latest user message before a model call, injected as delimited `<knowledge>` blocks (spec 11 §6.3). |
 | **Output type** | `OutputType` | A definition of what an agent must produce: kind, prompt contract, optional template, validator, renderer. |
 | **Output delivery** | `OutputDelivery` | How the result is handed over: `Message` (in the final answer) or `Artifact` (published files) (spec 14 §4). |
+| **Output contract** | | The system-prompt section an output type adds: kind, delivery, its contract text with `{{template.path}}` filled in, and for `Artifact` delivery the instruction to call `publish_artifact` (spec 14 §6). |
+| **Output template** | `TemplateSync` | A zip attached to an output type (`TemplateFileId`), synced into the sandbox at `~/.otomo/templates/<slug>/` before runs, like skills (spec 14 §5.3). The slug comes from the output type's name. |
+| **Output validator** | `IOutputValidator` | Checks a run's result against its output type in `RunTask.finish`; on failure the run gets feedback and another try, up to `MaxRetries` (spec 14 §5.2). |
+| **Auto-publish** | | For `Message` delivery with `AutoPublishMessage`: the output extracted from the final answer is published as an artifact, a new version per run in the same thread (spec 14 §9.1). |
 | **Agent package** | | A zip/folder (`agent.yaml`, `instructions.md`, optional skills/output type/template) that exports or imports an agent without secrets (spec 05 §5.2). |
 | **Agent template** | | A built-in agent package offered in the "New agent" gallery (spec 05 §6.6). |
 | **Artifact** | `Artifact` | A produced deliverable (markdown, code, chart, PDF, docx, ...) with versions (`ArtifactVersion`) and stored files. |
+| **Artifact preview** | `ArtifactPreviewTaskDefinition` | A PDF made from a Word, Excel or PowerPoint artifact version with LibreOffice inside the agent's sandbox (`otomo.artifact.preview`), stored as `PreviewFileId` (spec 14 §5.4). |
 | **Job** | `Job` | An automation: an agent, a prompt template, one or more **triggers**, and a target thread policy. |
 | **Trigger** | `JobTrigger` | What starts a job: `Cron`, `Webhook`, `Manual`. |
 | **Job run** | `JobRun` | One execution of a job. Links to the run it started. |
