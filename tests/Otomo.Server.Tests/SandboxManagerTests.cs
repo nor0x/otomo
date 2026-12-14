@@ -227,12 +227,14 @@ public sealed class SandboxManagerTests
             using var client = app.CreateWebClient();
             var meta = await client.GetFromJsonAsync<MetaDto>("/api/meta", OtomoJson.Options, Ct);
             meta!.Features.Sandbox.ShouldBe("available");
-            meta.Features.Browser.ShouldBe("unavailable");
+            // The browser runs in the sandbox (spec 10): it is available with it.
+            meta.Features.Browser.ShouldBe("available");
 
             app.Provider().EngineStatus = new EngineStatus("Docker", EngineStatus.Unavailable, Error: "socket missing");
             await app.Services.GetRequiredService<SandboxEngine>().RefreshAsync(Ct);
             meta = await client.GetFromJsonAsync<MetaDto>("/api/meta", OtomoJson.Options, Ct);
             meta!.Features.Sandbox.ShouldBe("unavailable");
+            meta.Features.Browser.ShouldBe("unavailable");
         }
         await using (var app = new OtomoAppFactory())
         {

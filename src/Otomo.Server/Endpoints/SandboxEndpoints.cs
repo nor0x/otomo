@@ -116,6 +116,8 @@ internal static partial class SandboxEndpoints
             .Produces(StatusCodes.Status200OK, contentType: "application/x-tar")
             .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
+        MapBrowserEndpoints(app, sandboxes);
+
         // Port preview (§6.7): any method, HTTP and WebSocket. Not in the OpenAPI document: it serves the app's own API.
         sandboxes.Map("/{id:guid}/ports/{port:int}/{**path}", PreviewAsync).ExcludeFromDescription();
 

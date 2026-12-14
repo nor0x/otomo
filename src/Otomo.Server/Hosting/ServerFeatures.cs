@@ -27,8 +27,8 @@ public static class ServerFeatures
             : Unavailable;
         return new FeaturesDto(
             Sandbox: sandbox,
-            // The browser reports "available" once spec 10 implements it.
-            Browser: sandbox == Disabled ? Disabled : Unavailable,
+            // The browser runs in the sandbox (spec 10); whether an agent's image has one shows when its sandbox runs.
+            Browser: sandbox,
             Knowledge: extraction ? Available : Unavailable,
             Skills: Available,
             Mcp: Available,

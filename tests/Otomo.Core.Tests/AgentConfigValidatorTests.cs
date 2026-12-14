@@ -114,6 +114,33 @@ public sealed class AgentConfigValidatorTests
         result.Warnings.ShouldHaveSingleItem().Code.ShouldBe("sandbox_unavailable");
     }
 
+    [Theory]
+    [InlineData(true, false, "control the workspace.")]
+    [InlineData(false, true, "delegate to other agents.")]
+    [InlineData(true, true, "control the workspace and delegate to other agents.")]
+    public void A_browser_on_an_agent_with_workspace_control_or_delegation_is_a_warning(bool control, bool delegation, string powers)
+    {
+        var browser = Valid with
+        {
+            Sandbox = new SandboxSettings { Enabled = true },
+            Browser = new BrowserSettings { Mode = BrowserMode.Headless },
+        };
+        Validate(browser).Warnings.ShouldBeEmpty();
+
+        var result = Validate(browser with
+        {
+            WorkspaceControl = new WorkspaceControlSettings { Enabled = control },
+            Delegation = new DelegationSettings { Enabled = delegation },
+        });
+
+        result.IsValid.ShouldBeTrue();
+        var warning = result.Warnings.ShouldHaveSingleItem();
+        (warning.Field, warning.Code).ShouldBe(("browser.mode", "browser_with_powerful_tools"));
+        warning.Message.ShouldContain("logins");
+        warning.Message.ShouldContain(powers.TrimEnd('.'));
+        Validate(browser with { Browser = new BrowserSettings(), WorkspaceControl = new WorkspaceControlSettings { Enabled = true } }).Warnings.ShouldBeEmpty();
+    }
+
     [Fact]
     public void External_cli_needs_its_settings()
     {
