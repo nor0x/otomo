@@ -69,7 +69,9 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
     };
 
     /// <summary>The state of a new run (also used for queued messages when they start).</summary>
-    public static RunState NewState(Guid runId, Guid threadId, Guid agentId, Guid agentVersionId, Guid submissionId, RunOrigin origin, Guid? userId, Guid? parentRunId) =>
+    public static RunState NewState(
+        Guid runId, Guid threadId, Guid agentId, Guid agentVersionId, Guid submissionId, RunOrigin origin, Guid? userId, Guid? parentRunId,
+        Guid? jobRunId = null, Guid? outputTypeId = null) =>
         new()
         {
             RunId = runId,
@@ -80,9 +82,20 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
             Origin = origin,
             UserId = userId,
             ParentRunId = parentRunId,
+            JobRunId = jobRunId,
+            OutputTypeId = outputTypeId,
         };
 
-    public static StartTaskOptions StartOptions(Guid runId, Guid threadId) => new(TaskId: runId, ConversationId: threadId);
+    /// <summary>A job's run is a child of its job run task (D26).</summary>
+    public static StartTaskOptions StartOptions(Guid runId, Guid threadId, Guid? parentTaskId = null) =>
+        new(TaskId: runId, ConversationId: threadId, ParentTaskId: parentTaskId);
+
+    /// <summary>The agent version's config with the run's output type override applied (spec 16 §6.4).</summary>
+    public static AgentConfig EffectiveConfig(AgentConfig config, Guid? outputTypeId)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        return outputTypeId is null ? config : config with { OutputTypeId = outputTypeId };
+    }
 
     // ---------- start ----------
 
@@ -148,7 +161,7 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
         {
             return FailRun(ctx, started, RunErrors.AgentNotFound, "The agent of this thread no longer exists.");
         }
-        var config = version.Config;
+        var config = EffectiveConfig(version.Config, s.OutputTypeId);
 
         // 2. Limits (§6.4).
         if (LimitExceeded(s, config.Limits) is { } limit)
@@ -393,6 +406,7 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
                 ThreadId = s.ThreadId,
                 AgentId = s.AgentId,
                 AgentVersionId = s.AgentVersionId,
+                OutputTypeId = s.OutputTypeId,
                 ToolName = call.Name,
                 ArgumentsJson = call.ArgumentsJson,
                 TraceId = s.TraceId,
@@ -585,7 +599,7 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
         var s = ctx.State;
         var services = ctx.Services;
         var store = services.GetRequiredService<IRuntimeStore>();
-        var config = (await store.GetAgentVersionAsync(s.AgentVersionId, ct))?.Config;
+        var config = (await store.GetAgentVersionAsync(s.AgentVersionId, ct))?.Config is { } stored ? EffectiveConfig(stored, s.OutputTypeId) : null;
         if (config?.OutputTypeId is not { } outputTypeId || await store.GetOutputTypeAsync(outputTypeId, ct) is not { } type
             || services.GetService<IOutputValidator>() is not { } validator)
         {
@@ -678,8 +692,10 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
         if (queue.Count > 0)
         {
             var next = queue[0];
-            tx.StartTask(this, NewState(next.RunId, s.ThreadId, s.AgentId, s.AgentVersionId, next.SubmissionId, next.Origin, next.UserId, next.ParentRunId),
-                StartOptions(next.RunId, s.ThreadId));
+            tx.StartTask(this,
+                NewState(next.RunId, s.ThreadId, s.AgentId, s.AgentVersionId, next.SubmissionId, next.Origin, next.UserId, next.ParentRunId,
+                    next.JobRunId, next.OutputTypeId),
+                StartOptions(next.RunId, s.ThreadId, next.ParentTaskId));
             tx.SetStateDoc(s.ThreadId, ThreadDocs.ActiveRun, new ActiveRunDoc(next.RunId));
         }
         else

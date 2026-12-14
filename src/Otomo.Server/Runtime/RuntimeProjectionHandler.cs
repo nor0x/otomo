@@ -74,6 +74,7 @@ internal sealed class RuntimeProjectionHandler(TimeProvider time, AgentStatusCha
                     SubmissionId = c.SubmissionId,
                     Origin = c.Origin,
                     ParentRunId = c.ParentRunId,
+                    JobRunId = c.JobRunId,
                     Status = RunStatus.Queued,
                     DurableTaskId = c.RunId,
                 });
@@ -238,7 +239,8 @@ internal sealed class RuntimeProjectionHandler(TimeProvider time, AgentStatusCha
                 break;
 
             default:
-                if (!await Artifacts.ArtifactProjections.TryApplyAsync(change, db, ct))
+                if (!await Artifacts.ArtifactProjections.TryApplyAsync(change, db, ct)
+                    && !await Jobs.JobProjections.TryApplyAsync(change, db, ct))
                 {
                     await Knowledge.KnowledgeProjections.TryApplyAsync(change, db, ct);
                 }

@@ -73,7 +73,7 @@ public sealed class CommitBuilder
             Kind = def.Name,
             KindVersion = def.Version,
             ConversationId = options?.ConversationId,
-            ParentTaskId = parent,
+            ParentTaskId = parent ?? options?.ParentTaskId,
             Status = DurableTaskStatus.Pending,
             Phase = def.InitialPhase,
             State = DurableJson.ToRequiredNode(state, _json),

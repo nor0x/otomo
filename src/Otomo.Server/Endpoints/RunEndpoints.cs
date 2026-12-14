@@ -12,6 +12,7 @@ using Otomo.Durable;
 using Otomo.Persistence;
 using Otomo.Runtime;
 using Otomo.Runtime.Projections;
+using Otomo.Runtime.Threads;
 using Otomo.Server.Api;
 using Otomo.Server.Runtime;
 
@@ -106,8 +107,22 @@ internal static class RunEndpoints
         var reason = string.IsNullOrWhiteSpace(request?.Reason) ? "Cancelled by the user." : request.Reason.Trim();
         if (await harness.GetTaskAsync(id, ct) is null)
         {
-            await CancelQueuedAsync(run, harness, storage, time, ct);
-            return TypedResults.Accepted((string?)null);
+            if (await QueuedRuns.CancelAsync(harness, storage, time, run.ThreadId, run.Id, run.AgentId, ct))
+            {
+                return TypedResults.Accepted((string?)null);
+            }
+            if (await harness.GetTaskAsync(id, ct) is null)
+            {
+                // Neither queued nor started: end the stale row.
+                var now = time.GetUtcNow();
+                await harness.CommitAsync(tx =>
+                {
+                    tx.Project(new RunFinished(run.Id, RunStatus.Cancelled, now, null, null, 0, 0, 0, 0, 0));
+                    ThreadEvents.EmitRunStatus(tx, new RunStatusEventData(run.Id, run.ThreadId, run.AgentId, RunStatus.Cancelled));
+                }, ct);
+                return TypedResults.Accepted((string?)null);
+            }
+            // It started at the same moment: cancel its task.
         }
         return await harness.CancelTaskAsync(id, reason, ct) switch
         {
@@ -115,30 +130,6 @@ internal static class RunEndpoints
             CancelResult.AlreadyTerminal => throw OtomoException.Conflict("run_finished", "The run has already ended."),
             _ => throw OtomoException.NotFound("run_not_found", "The run does not exist."),
         };
-    }
-
-    private static async Task CancelQueuedAsync(Run run, DurableHarness harness, IDurableStorage storage, TimeProvider time, CancellationToken ct)
-    {
-        for (var attempt = 1; ; attempt++)
-        {
-            var doc = await storage.GetStateDocAsync(run.ThreadId, ThreadDocs.Queue, ct);
-            var items = doc is null ? [] : EntryJson.Read<QueueDoc>(doc.Value)?.Items ?? [];
-            var now = time.GetUtcNow();
-            try
-            {
-                await harness.CommitAsync(tx =>
-                {
-                    tx.SetStateDoc(run.ThreadId, ThreadDocs.Queue, new QueueDoc([.. items.Where(i => i.RunId != run.Id)]), doc?.Version ?? 0);
-                    tx.Project(new RunFinished(run.Id, RunStatus.Cancelled, now, null, null, 0, 0, 0, 0, 0));
-                    ThreadEvents.EmitRunStatus(tx, new RunStatusEventData(run.Id, run.ThreadId, run.AgentId, RunStatus.Cancelled));
-                }, ct);
-                return;
-            }
-            catch (DurableCommitException ex) when (ex.Failure == CommitFailure.StateDocConflict && attempt < 3)
-            {
-                // The queue changed at the same moment; read it again.
-            }
-        }
     }
 
     /// <summary>Submits the user message that started the run again, queued behind any active run.</summary>

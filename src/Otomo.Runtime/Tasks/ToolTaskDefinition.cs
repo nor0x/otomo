@@ -41,6 +41,9 @@ public sealed class ToolTaskState
     public Guid AgentId { get; set; }
     public Guid AgentVersionId { get; set; }
 
+    /// <summary>The run's output type override (a job's, spec 16 §6.4).</summary>
+    public Guid? OutputTypeId { get; set; }
+
     /// <summary>What a sleeping tool asked to keep until it wakes.</summary>
     public JsonElement? SleepData { get; set; }
 
@@ -367,8 +370,9 @@ public sealed class ToolTaskDefinition(IOptions<RuntimeOptions> options, ILogger
         {
             return (null, null);
         }
-        var tools = await ctx.Services.GetRequiredService<IToolRegistry>().ResolveAsync(s.AgentId, version.Config, ct);
-        return (version.Config, tools.Find(s.ToolName));
+        var config = RunTaskDefinition.EffectiveConfig(version.Config, s.OutputTypeId);
+        var tools = await ctx.Services.GetRequiredService<IToolRegistry>().ResolveAsync(s.AgentId, config, ct);
+        return (config, tools.Find(s.ToolName));
     }
 
     private static ToolInvocation Invocation(TaskContext<ToolTaskState> ctx, AgentConfig config, JsonElement arguments)
@@ -432,9 +436,10 @@ public sealed class ToolTaskDefinition(IOptions<RuntimeOptions> options, ILogger
             // Skills are synced before the run's tools use the sandbox (spec 12 §6); unchanged skills cost one manifest read.
             var store = ctx.Services.GetRequiredService<IRuntimeStore>();
             var version = await store.GetAgentVersionAsync(ctx.State.AgentVersionId, ct);
-            await SkillSync.SyncAsync(session, ctx.Services, version is null ? [] : await Outputs.EffectiveSkills.IdsAsync(store, version.Config, ct), ct);
+            var config = version is null ? null : RunTaskDefinition.EffectiveConfig(version.Config, ctx.State.OutputTypeId);
+            await SkillSync.SyncAsync(session, ctx.Services, config is null ? [] : await Outputs.EffectiveSkills.IdsAsync(store, config, ct), ct);
             // The output type's template too (spec 14 §5.3); an unchanged template costs one manifest read.
-            await Outputs.TemplateSync.SyncAsync(session, ctx.Services, version?.Config, ct);
+            await Outputs.TemplateSync.SyncAsync(session, ctx.Services, config, ct);
             return session;
         }
 

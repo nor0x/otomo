@@ -23,7 +23,7 @@ public sealed class RunContextLoader(
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(version);
         ArgumentNullException.ThrowIfNull(agent);
-        var config = version.Config;
+        var config = RunTaskDefinition.EffectiveConfig(version.Config, run.OutputTypeId);
         var (entries, compaction) = await ReadHistoryAsync(run.ThreadId, ct);
         var queue = await ReadDocAsync<QueueDoc>(run.ThreadId, ThreadDocs.Queue, ct);
         var plan = await ReadDocAsync<PlanDoc>(run.ThreadId, ThreadDocs.Plan, ct);
