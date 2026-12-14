@@ -91,13 +91,34 @@ Token: 32 random bytes, base64url; only its SHA-256 is stored. Requests: max 1 M
 
 | ID | Task | Acceptance criteria |
 |---|---|---|
-| JB-01 | Job/trigger CRUD endpoints, validation, cron preview, render preview | Integration tests |
-| JB-02 | Template renderer with built-in variables and JSON dot paths | Unit tests |
-| JB-03 | `IJobService.TriggerAsync` with idempotency and concurrency policies | Tests for Skip/Queue/Allow and duplicate occurrence keys |
-| JB-04 | `otomo.job.cron` task incl. DST and missed-occurrence handling | `FakeTimeProvider` tests across a DST change |
-| JB-05 | `otomo.job.run` task: thread policy, output override, retries, timeout | Tests with `FakeChatClient` |
-| JB-06 | Webhook endpoint with token auth, limits, delivery-ID idempotency | Integration tests |
-| JB-07 | UI: jobs list, editor, cron builder, webhook panel, run now, history | Playwright: create a daily job, run now, see the thread |
+| JB-01 ✅ | Job/trigger CRUD endpoints, validation, cron preview, render preview | Integration tests |
+| JB-02 ✅ | Template renderer with built-in variables and JSON dot paths | Unit tests |
+| JB-03 ✅ | `IJobService.TriggerAsync` with idempotency and concurrency policies | Tests for Skip/Queue/Allow and duplicate occurrence keys |
+| JB-04 ✅ | `otomo.job.cron` task incl. DST and missed-occurrence handling | `FakeTimeProvider` tests across a DST change |
+| JB-05 ✅ | `otomo.job.run` task: thread policy, output override, retries, timeout | Tests with `FakeChatClient` |
+| JB-06 ✅ | Webhook endpoint with token auth, limits, delivery-ID idempotency | Integration tests |
+| JB-07 ✅ | UI: jobs list, editor, cron builder, webhook panel, run now, history | Playwright: create a daily job, run now, see the thread |
+
+### 9.1 Implementation notes
+
+Clarifications made while implementing spec 16. None changes the behavior above unless it names a decision.
+
+- **Run link (D26).** A job run's run is started through `ThreadSubmissionRouter` with `ParentTaskId` = the job run task, so it is a child task and `durable.child` wakes the job run. When the run is queued behind the thread's active run (fixed thread), it has no task yet; cancelling a queued run signals the job run with `otomo.run.ended` (key = run id). The job's output type override travels in the submission (`OutputTypeId`) into the run state and the tool state (`RunTaskDefinition.EffectiveConfig`); `Run.JobRunId` links the run to its job run, and artifact auto-publish uses the override too.
+- **Request ID (D27).** `requestId = job:<jobRunId N>:<attempt>`, not `job:<jobId>:<occurrenceKey>:<attempt>`: the occurrence key may be up to 200 characters (`webhook:<delivery>`), the job run ID is already unique per occurrence.
+- **Occurrence keys.** Cron: the scheduled UTC instant (`yyyy-MM-ddTHH:mm:ssZ`); manual: `manual:<requestId>`; webhook: `webhook:<X-Otomo-Delivery>` (at most 190 characters, else `400 invalid_delivery_id`), or `webhook:<new id>` without the header. Keys are 1–200 characters.
+- **Job slots (D28).** `TriggerAsync` reads and writes the job's `job.slots` state doc (running and waiting job run IDs) with its version in the same commit as the job run, so two triggers of one job never decide on the same state. The doc is read before the duplicate check: a parallel trigger of the same occurrence then fails with a version conflict and finds the existing job run on the next round, and the unique `(JobId, OccurrenceKey)` index stays a backstop. Stale entries (ended tasks, job runs no longer queued) are dropped on every read. A queued job run (`Queue`) has no task until the active one ends and starts it.
+- **Skipped runs.** A disabled or archived job or a disabled or archived agent records `JobRun(Skipped)` with the reason as `ErrorMessage`; `Skip` while busy records "Another run of this job was still active.". The task checks job and agent again when it starts (a queued run whose job was disabled meanwhile is skipped).
+- **Retries** reuse the attempt's thread (a new-thread-per-run job keeps one thread per occurrence). The timeout counts per attempt from its start; a timed-out attempt cancels its run and fails the job run without a retry. `JobFailed` is sent once, when the job run fails for good; the run's own `RunFailed` notifications (spec 15) are unchanged.
+- **Thread title** is `<job name> · <yyyy-MM-dd>` in the workspace time zone.
+- **Cron tasks.** Disabling or archiving a job ends its cron tasks like disabling a trigger; enabling starts new ones. A cron task ends by itself when its trigger is no longer its own (`DurableTaskId` points to another task), so a replaced task never fires twice. A changed workspace time zone takes effect when a trigger is next saved (spec 20 owns workspace settings).
+- **Missed occurrences** fire once at the latest scheduled instant before now, with `trigger.missed = true` (shown as "fired late" in the history).
+- **Webhooks (D29).** The entry point uses the request's workspace context; triggers and job runs are found only through the job, never with `IgnoreQueryFilters()`. Every enabled webhook trigger of an enabled, unarchived job is compared by SHA-256 in constant time; wrong tokens, unknown, disabled or archived jobs and triggers, and other workspaces' jobs all answer the same `404 not_found`. The body is read with a 1 MB cap (`413 payload_too_large`, also when the host does not enforce the limit); JSON (`application/json`, `+json`) is kept as JSON (`400 invalid_payload` when invalid), form bodies (urlencoded or multipart, files ignored) become an object whose repeated fields are arrays, anything else a string. The rate limit (`429 rate_limited`) is a fixed window of 60 per minute per job ID, counted before the token check. The payload is stored in `JobRun.Input` and rendered with `{{payload}}`; the first delivery of a delivery ID wins. The webhook URL uses `Otomo:PublicBaseUrl` when set, else the request's origin.
+- **No token in logs or traces.** The exception handler logs the path with the token replaced by `***`, the Serilog enricher redacts `/api/hooks/<jobId>/<token>` in every string property, and the ASP.NET Core span gets the redacted `url.path` and name.
+- **Payload rendering.** `{{payload}}` is the whole body as indented JSON (or the text) in `<webhook_payload>…</webhook_payload>`; `{{payload.a.b}}` is the value at that path in `<webhook_payload path="a.b">`. A `</webhook_payload` inside the payload is written as `<\/webhook_payload` so it cannot close the block. Each block is cut at 20,000 characters with `[truncated: N more characters]`.
+- **Extra endpoints.** `POST /api/jobs/{id}/archive` and `…/unarchive`; `POST /api/jobs/render-preview` (draft template and name, for the editor before the job is saved); `GET /api/jobs/{id}/runs/{jobRunId}`; `GET /api/jobs` also takes `archived`. `POST /api/jobs/{id}/run` works without a manual trigger (a disabled job records a skipped run); with an enabled manual trigger the job run carries its ID. The run endpoints answer `JobRunDto` with the summed cost of all attempts.
+- **Manual "Run now"** asks for the placeholders that are not built-ins (`runVariables` of the job); the dialog creates one request ID per opening.
+- **`IJobService`** also has `TriggerAsync(JobOccurrence)` (with the trigger ID) and `CancelAsync(jobId, jobRunId)`. Task states carry more than §5 lists (job ID, thread ID, agent ID, attempt start, outcome).
+- **UI.** The agent editor has a "Jobs" section listing the agent's jobs with a "New job" link (the agent page itself opens the latest thread). The cron builder's time zone field left empty means the workspace's zone; the preview names the zone it used.
 
 ## 10. Tests
 
