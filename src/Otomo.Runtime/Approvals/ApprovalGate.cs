@@ -81,10 +81,14 @@ public sealed class PolicyApprovalGate(IAutoApprover autoApprover, ILogger<Polic
             return new GateDecision.Deny($"Blocked by rule {blocked.Rule}", blocked.Rule);
         }
 
-        // 2. Workspace-control tools always ask when an agent calls them.
+        // 2. Workspace-control tools (and tools marked AlwaysAsk) always ask when an agent calls them.
         if (tool.Source == ToolSource.Workspace && ctx.Caller is CallerIdentity.Agent)
         {
             return new GateDecision.Ask("Workspace-control tools always need your approval.");
+        }
+        if (tool.AlwaysAsk && ctx.Caller is CallerIdentity.Agent)
+        {
+            return new GateDecision.Ask("This tool always needs your approval.");
         }
 
         // 3. Per-tool override, else the source's default (an MCP server's DefaultApproval).

@@ -105,6 +105,22 @@ public sealed class ApprovalGateTests
         decision.ShouldBeOfType<GateDecision.Allow>();
     }
 
+    [Theory]
+    [InlineData(ApprovalMode.Never)]
+    [InlineData(ApprovalMode.Auto)]
+    public async Task Rule2_tools_that_always_ask_ask_agents_over_allow_lists_and_overrides_but_blocks_still_deny(ApprovalMode mode)
+    {
+        var (gate, approver) = Gate();
+        var exec = Tool("exec_in_agent_sandbox", ToolRisk.Destructive, shell: true) with { AlwaysAsk = true };
+        var policy = new ApprovalPolicy { Mode = mode, Allow = ["exec_in_agent_sandbox"], Block = ["exec_in_agent_sandbox(rm *)"] };
+        var overrides = new Dictionary<string, ToolApprovalOverride> { ["exec_in_agent_sandbox"] = ToolApprovalOverride.NeverAsk };
+        (await gate.EvaluateAsync(Context(exec, "npm test", policy, overrides: overrides), Ct)).ShouldBeOfType<GateDecision.Ask>();
+        (await gate.EvaluateAsync(Context(exec, "rm -rf /", policy, overrides: overrides), Ct)).ShouldBeOfType<GateDecision.Deny>();
+        (await gate.EvaluateAsync(Context(exec, "npm test", policy with { Mode = ApprovalMode.Never }, new CallerIdentity.User(Guid.CreateVersion7())), Ct))
+            .ShouldBeOfType<GateDecision.Allow>();
+        approver.Calls.ShouldBe(0);
+    }
+
     // Rule 3: per-tool override, else the source's default
 
     [Fact]

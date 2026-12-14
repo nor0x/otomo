@@ -70,7 +70,8 @@ public sealed record InputResponsePayload(Guid InputRequestId, JsonElement Respo
 
 public sealed record ArtifactPublishedPayload(Guid ArtifactId, Guid ArtifactVersionId, string Title, OutputKind Kind);
 
-public sealed record DelegationPayload(Guid ChildAgentId, Guid ChildThreadId, Guid ChildRunId, DelegationMode Mode);
+/// <summary>A delegation to another agent (spec 17 §6.2 step 5); <c>Task</c> is the delegated task, cut for the card.</summary>
+public sealed record DelegationPayload(Guid ChildAgentId, Guid ChildThreadId, Guid ChildRunId, DelegationMode Mode, string? Task = null);
 
 public sealed record CompactionPayload(string Summary, long ReplacesThroughSeq);
 
