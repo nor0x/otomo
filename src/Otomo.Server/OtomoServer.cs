@@ -258,6 +258,7 @@ public static class OtomoServer
         // Orchestration (spec 17)
         services.AddScoped<Orchestration.DelegationDirectory>();
         services.AddScoped<Otomo.Runtime.Tools.IToolProvider, Orchestration.DelegationToolProvider>();
+        services.AddSingleton<Otomo.Runtime.Tools.IToolProvider, Orchestration.WorkspaceControlToolProvider>();
         services.AddSingleton<AgentStatusChanges>();
         services.AddSingleton<AgentStatusBroadcaster>();
         services.AddSingleton<IOutboxListener>(sp => sp.GetRequiredService<AgentStatusBroadcaster>());
