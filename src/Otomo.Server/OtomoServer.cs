@@ -144,6 +144,12 @@ public static class OtomoServer
         services.AddOptions<Otomo.Runtime.Artifacts.ArtifactOptions>().Bind(builder.Configuration.GetSection(Otomo.Runtime.Artifacts.ArtifactOptions.Section));
         services.AddScoped<AgentTemplates>();
 
+        // Jobs (spec 16)
+        services.AddScoped<Jobs.JobManagementService>();
+        services.AddScoped<Jobs.IJobScheduler, Jobs.JobScheduler>();
+        services.AddScoped<Otomo.Runtime.Jobs.IJobStore, Jobs.EfJobStore>();
+        services.AddOptions<Otomo.Runtime.Jobs.JobOptions>().Bind(builder.Configuration.GetSection(Otomo.Runtime.Jobs.JobOptions.Section));
+
         // Sandboxes (spec 09)
         services.AddOtomoSandboxes(builder.Configuration);
 
@@ -322,6 +328,7 @@ public static class OtomoServer
         app.MapSkillEndpoints();
         app.MapKnowledgeEndpoints();
         app.MapOutputTypeEndpoints();
+        app.MapJobEndpoints();
         app.MapArtifactEndpoints();
         app.MapMcpServerEndpoints();
         app.MapMcp("/mcp");

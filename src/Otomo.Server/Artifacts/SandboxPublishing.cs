@@ -31,6 +31,14 @@ internal static class SandboxPublishing
         var agent = await db.Agents.AsNoTracking().FirstOrDefaultAsync(a => a.Id == agentId, ct)
             ?? throw OtomoException.NotFound("agent_not_found", "The agent does not exist.");
         var config = (await services.GetRequiredService<IRuntimeStore>().GetAgentVersionAsync(agent.CurrentVersionId, ct))?.Config;
+        // A job's run publishes for the job's output type override (spec 16 §6.4).
+        var jobOutputTypeId = run?.JobRunId is { } jobRunId
+            ? await (from r in db.JobRuns.AsNoTracking()
+                     join j in db.Jobs.AsNoTracking() on r.JobId equals j.Id
+                     where r.Id == jobRunId
+                     select j.OutputTypeId).FirstOrDefaultAsync(ct)
+            : null;
+        config = config is null ? null : Otomo.Runtime.Tasks.RunTaskDefinition.EffectiveConfig(config, jobOutputTypeId);
         Guid? outputTypeId = null;
         if (config?.OutputTypeId is { } typeId && await db.OutputTypes.AsNoTracking().AnyAsync(o => o.Id == typeId && o.Kind == request.Kind, ct))
         {

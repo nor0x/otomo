@@ -167,7 +167,11 @@ public sealed record ClaimBatch(IReadOnlyList<ClaimedTask> Tasks)
     public static readonly ClaimBatch Empty = new([]);
 }
 
-public sealed record StartTaskOptions(Guid? TaskId = null, Guid? ConversationId = null, int Priority = 100);
+/// <summary>
+/// How a task starts. <paramref name="ParentTaskId"/> makes it the child of a task other than the committing one (D26): the
+/// parent gets <see cref="BuiltinSignals.Child"/> when it ends and cancelling the parent cancels it.
+/// </summary>
+public sealed record StartTaskOptions(Guid? TaskId = null, Guid? ConversationId = null, int Priority = 100, Guid? ParentTaskId = null);
 
 public sealed record SubmissionRequest(string RequestId, string Type, JsonObject Payload);
 

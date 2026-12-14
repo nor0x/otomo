@@ -66,21 +66,22 @@ public sealed class ThreadSubmissionRouter(IRuntimeStore store, RunTaskDefinitio
         }
 
         var created = ThreadEvents.AppendEntry(tx, threadId, EntryTypes.UserMessage, message, runId, now);
-        tx.Project(new RunCreated(runId, agent.Id, agent.CurrentVersionId, threadId, submission.Id, origin, input.ParentRunId));
+        tx.Project(new RunCreated(runId, agent.Id, agent.CurrentVersionId, threadId, submission.Id, origin, input.ParentRunId, input.JobRunId));
         ThreadEvents.EmitRunStatus(tx, new RunStatusEventData(runId, threadId, agent.Id, RunStatus.Queued));
         ThreadEvents.EmitThreadUpdated(tx, thread, lastEntryAt: now);
         if (activeRunId is { } running)
         {
             var queue = await ctx.Reader.GetStateDocAsync(threadId, ThreadDocs.Queue, ct);
             var items = queue is null ? [] : EntryJson.Read<QueueDoc>(queue.Value)?.Items ?? [];
-            items.Add(new QueuedRun(runId, submission.Id, created.EntryId, origin, input.UserId, input.ParentRunId));
+            items.Add(new QueuedRun(runId, submission.Id, created.EntryId, origin, input.UserId, input.ParentRunId, input.ParentTaskId, input.JobRunId, input.OutputTypeId));
             tx.SetStateDoc(threadId, ThreadDocs.Queue, new QueueDoc(items), queue?.Version ?? 0);
             return new RouteDecision.Attached(running);
         }
 
         tx.StartTask(runTask,
-            RunTaskDefinition.NewState(runId, threadId, agent.Id, agent.CurrentVersionId, submission.Id, origin, input.UserId, input.ParentRunId),
-            RunTaskDefinition.StartOptions(runId, threadId));
+            RunTaskDefinition.NewState(runId, threadId, agent.Id, agent.CurrentVersionId, submission.Id, origin, input.UserId, input.ParentRunId,
+                input.JobRunId, input.OutputTypeId),
+            RunTaskDefinition.StartOptions(runId, threadId, input.ParentTaskId));
         tx.SetStateDoc(threadId, ThreadDocs.ActiveRun, new ActiveRunDoc(runId));
         return new RouteDecision.StartTask(runId);
     }

@@ -15,7 +15,7 @@ public sealed record ThreadChanged(Guid ThreadId, string? Title = null, bool? Pi
 /// <summary>An entry was appended to the thread (sets <c>LastEntryAt</c>).</summary>
 public sealed record ThreadActivity(Guid ThreadId, DateTimeOffset At);
 
-public sealed record RunCreated(Guid RunId, Guid AgentId, Guid AgentVersionId, Guid ThreadId, Guid SubmissionId, RunOrigin Origin, Guid? ParentRunId);
+public sealed record RunCreated(Guid RunId, Guid AgentId, Guid AgentVersionId, Guid ThreadId, Guid SubmissionId, RunOrigin Origin, Guid? ParentRunId, Guid? JobRunId = null);
 
 /// <summary>The run task's <c>start</c> phase ran: status <c>Running</c>, one more active run for the agent.</summary>
 public sealed record RunStarted(Guid RunId, Guid AgentVersionId, DateTimeOffset At, string? TraceId = null);

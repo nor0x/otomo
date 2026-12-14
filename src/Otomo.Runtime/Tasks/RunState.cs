@@ -62,6 +62,12 @@ public sealed class RunState
     /// <summary>When the <c>start</c> phase ran (spec 18: run duration).</summary>
     public DateTimeOffset? StartedAt { get; set; }
 
+    /// <summary>The job run this run belongs to (spec 16).</summary>
+    public Guid? JobRunId { get; set; }
+
+    /// <summary>A job's output type override; the run uses it instead of the agent's (spec 16 §6.4, D26).</summary>
+    public Guid? OutputTypeId { get; set; }
+
     /// <summary>W3C trace ID of the run's root activity <c>otomo.run</c> (spec 18 §3); also <c>Run.TraceId</c>.</summary>
     public string? TraceId { get; set; }
 

@@ -72,6 +72,12 @@ public static class RuntimeServiceCollectionExtensions
         services.AddDurableTask<KnowledgeIngestTaskDefinition, KnowledgeIngestState>();
         services.AddDurableTask<Artifacts.ArtifactPreviewTaskDefinition, Artifacts.ArtifactPreviewState>();
         services.AddDurableTask<KnowledgeReindexTaskDefinition, KnowledgeReindexState>();
+
+        // Jobs (spec 16); the host registers IJobStore.
+        services.TryAddScoped<Jobs.IJobService, Jobs.JobService>();
+        services.AddOptions<Jobs.JobOptions>();
+        services.AddDurableTask<Jobs.JobRunTaskDefinition, Jobs.JobRunState>();
+        services.AddDurableTask<Jobs.JobCronTaskDefinition, Jobs.JobCronState>();
         return services;
     }
 }
