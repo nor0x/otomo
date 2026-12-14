@@ -119,6 +119,13 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **Job** | `Job` | An automation: an agent, a prompt template, one or more **triggers**, and a target thread policy. |
 | **Trigger** | `JobTrigger` | What starts a job: `Cron`, `Webhook`, `Manual`. |
 | **Job run** | `JobRun` | One execution of a job. Links to the run it started. |
+| **Occurrence key** | `JobRun.OccurrenceKey` | What makes one start of a job unique: the UTC instant of a cron occurrence, the webhook's `X-Otomo-Delivery` ID (or a new ID), or `manual:<requestId>`. A job never has two job runs with the same key (spec 16 §3). |
+| **Prompt template** | `JobTemplate` | A job's prompt with `{{name}}` placeholders and no logic; built-in variables, run variables and `{{payload}}` (spec 16 §4). |
+| **Thread policy** | `JobThreadPolicy` | Where a job run talks to its agent: `NewThreadPerRun` or `FixedThread`. |
+| **Concurrency policy** | `JobConcurrencyPolicy` | What a new job run does while another run of the same job is active: `Skip`, `Queue` or `Allow`. |
+| **Job slots** | `JobSlotsDoc` | The durable state doc `job.slots` of a job: its active and waiting job runs. Every trigger and every end of a job run changes it with a version check, so concurrency decisions never race (spec 16 §9.1). |
+| **Missed occurrence** | | A cron occurrence that passed while the server was down. On wake, a trigger more than `MissedFireWindowMinutes` late fires once with `trigger.missed = true` and skips older ones (spec 16 §6.1). |
+| **Webhook token** | `JobTrigger.WebhookTokenHash` | The 32 random bytes (base64url) in a webhook trigger's URL. Only its SHA-256 is stored; the URL is shown once and can be rotated (spec 16 §6.2). |
 | **Workspace-control tools** | | Tools (and an MCP server) that let agents manage otomo itself: create agents, edit jobs, change layout. Always gated by approval. |
 | **Layout** | `LayoutConfig` | The user's customizable UI arrangement (pinned panels, dashboard widgets), stored as JSON. |
 | **Slash command** | `SlashCommand` | A chat shortcut. Built-in (`/new`, `/terminal`, ...) or user-defined (a prompt template). |
