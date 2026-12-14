@@ -1,0 +1,1 @@
+{ "key": "layout", "expectPath": "/sidebar/pinnedAgentIds/0", "value": { "version": 1, "sidebar": { "pinnedAgentIds": ["not-a-guid"] } } }

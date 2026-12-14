@@ -1,9 +1,11 @@
+import { getCodeTheme } from './code-theme.ts';
 import { sanitizeSvg } from './render.ts';
 
 // Lazy enhancements of rendered markdown (spec 19 §5.1): Shiki highlighting, KaTeX math, Mermaid diagrams.
 // The libraries load on first use. Highlighted code is cached, so a block that renders again is swapped in
 // synchronously (no flash of plain code).
 
+// Cache keys include the code theme, so a block highlighted in another theme is highlighted again.
 const highlighted = new Map<string, string>();
 const pending = new Map<string, Promise<string | null>>();
 
@@ -11,7 +13,7 @@ type Shiki = typeof import('shiki');
 let shiki: Promise<Shiki> | undefined;
 
 function keyOf(lang: string, code: string): string {
-	return `${lang}\u0000${code}`;
+	return `${getCodeTheme()}\u0000${lang}\u0000${code}`;
 }
 
 async function highlight(lang: string, code: string): Promise<string | null> {
@@ -20,16 +22,22 @@ async function highlight(lang: string, code: string): Promise<string | null> {
 	if (cached) return cached;
 	let job = pending.get(key);
 	if (!job) {
+		const theme = getCodeTheme();
 		job = (async () => {
 			shiki ??= import('shiki');
 			const { codeToHtml, bundledLanguages } = await shiki;
 			const language = lang in bundledLanguages ? lang : 'text';
 			try {
-				const html = await codeToHtml(code, {
-					lang: language,
-					themes: { light: 'github-light', dark: 'github-dark' },
-					defaultColor: false
-				});
+				const html = await codeToHtml(
+					code,
+					theme === 'github'
+						? {
+								lang: language,
+								themes: { light: 'github-light', dark: 'github-dark' },
+								defaultColor: false
+							}
+						: { lang: language, theme }
+				);
 				highlighted.set(key, html);
 				return html;
 			} catch {

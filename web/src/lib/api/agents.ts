@@ -388,7 +388,7 @@ export function listTemplates(): Promise<AgentTemplate[]> {
 	return unwrap(api.GET('/api/agent-templates'));
 }
 
-function authHeaders(): Headers {
+export function authHeaders(): Headers {
 	const connection = getConnection();
 	const headers = new Headers({ 'X-Otomo-Client': connection.client });
 	if (connection.token) headers.set('Authorization', `Bearer ${connection.token}`);

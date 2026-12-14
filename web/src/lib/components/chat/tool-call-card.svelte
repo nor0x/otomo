@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { preferences } from '#lib/state/preferences.svelte.ts';
 	import {
 		Ban,
 		BookOpen,
@@ -37,7 +38,9 @@
 
 	let { call, nested = false }: { call: ToolCallView; nested?: boolean } = $props();
 
-	let open = $state(false);
+	// Detailed tool cards (chat preference, spec 20) start expanded.
+	let toggled = $state<boolean | null>(null);
+	const open = $derived(toggled ?? preferences.chat.toolCards === 'detailed');
 
 	const icons: Record<string, Component> = {
 		shell: SquareTerminal,
@@ -73,7 +76,7 @@
 		type="button"
 		class="flex w-full min-w-0 items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-muted/50"
 		aria-expanded={open}
-		onclick={() => (open = !open)}
+		onclick={() => (toggled = !open)}
 	>
 		<ChevronRight
 			class={cn(

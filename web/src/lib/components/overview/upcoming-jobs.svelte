@@ -8,15 +8,17 @@
 
 	// Upcoming jobs on the overview (spec 17 §7): the next scheduled job runs of the workspace.
 
-	let { jobs, agents }: { jobs: JobNextRun[]; agents: LiveAgent[] } = $props();
+	let { jobs, agents, title }: { jobs: JobNextRun[]; agents: LiveAgent[]; title?: string } =
+		$props();
+	const headingId = $props.id();
 
 	const names = $derived(new Map(agents.map((a) => [a.id, a.name])));
 	const format = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 </script>
 
-<section aria-labelledby="overview-jobs" class="flex flex-col gap-3">
-	<h2 id="overview-jobs" class="flex min-h-8 items-center text-sm font-semibold">
-		{t('overview.upcomingJobs')}
+<section aria-labelledby={headingId} class="flex flex-col gap-3">
+	<h2 id={headingId} class="flex min-h-8 items-center text-sm font-semibold">
+		{title || t('overview.upcomingJobs')}
 	</h2>
 	<Card class="p-1" data-testid="upcoming-jobs">
 		{#if !jobs.length}

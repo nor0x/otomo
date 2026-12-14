@@ -1,0 +1,21 @@
+{
+  "key": "layout",
+  "value": {
+    "version": 1,
+    "sidebar": { "items": ["overview", "inbox", "agents", "jobs"], "pinnedAgentIds": ["0193b2a0-0000-7000-8000-000000000001"], "collapsed": true },
+    "home": {
+      "widgets": [
+        { "id": "w1", "type": "agentGrid", "size": "full" },
+        { "id": "w2", "type": "inbox", "size": "md" },
+        { "id": "w3", "type": "runningNow", "size": "md" },
+        { "id": "w4", "type": "upcomingJobs", "size": "sm" },
+        { "id": "w5", "type": "usage", "size": "sm", "options": { "range": "7d" } },
+        { "id": "w6", "type": "pinnedArtifacts", "size": "lg", "options": { "limit": 6 } },
+        { "id": "w7", "type": "artifact", "size": "lg", "title": "Daily report", "options": { "artifactId": "0193b2a0-0000-7000-8000-000000000002" } },
+        { "id": "w8", "type": "markdown", "size": "md", "options": { "content": "## Notes" } },
+        { "id": "w9", "type": "quickPrompt", "size": "md", "options": { "agentId": "0193b2a0-0000-7000-8000-000000000003", "placeholder": "Ask the researcher…" } },
+        { "id": "w10", "type": "jobStatus", "size": "sm", "options": { "jobId": "0193b2a0-0000-7000-8000-000000000004", "count": 5 } }
+      ]
+    }
+  }
+}

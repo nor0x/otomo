@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -31,6 +32,9 @@ internal static class AuthEndpoints
             .AllowAnonymous().RequireRateLimiting(RateLimits.Auth).WithValidation()
             .WithName("Auth_Login").ProducesProblem(StatusCodes.Status401Unauthorized);
         auth.MapPost("/logout", LogoutAsync).WithName("Auth_Logout");
+        auth.MapPost("/confirm", ConfirmAsync)
+            .RequireRateLimiting(RateLimits.Auth).WithValidation()
+            .WithName("Auth_Confirm").ProducesProblem(StatusCodes.Status401Unauthorized);
         auth.MapPost("/token", CreateTokenAsync)
             .AllowAnonymous().RequireRateLimiting(RateLimits.Auth).WithValidation()
             .WithName("Auth_Token").ProducesProblem(StatusCodes.Status401Unauthorized);
@@ -106,6 +110,36 @@ internal static class AuthEndpoints
             await signIn.SignOutAsync();
         }
         return TypedResults.NoContent();
+    }
+
+    /// <summary>
+    /// Fresh authentication (D35): checks the signed-in user's password (rate limited, counts towards lockout) and marks
+    /// the session fresh for 10 minutes — the cookie is re-issued with the confirmation time, a device is remembered.
+    /// </summary>
+    private static async Task<Ok<AuthConfirmedDto>> ConfirmAsync(
+        ConfirmRequest request, HttpContext http, UserManager<User> users, SignInManager<User> signIn, Reauthentication reauthentication)
+    {
+        var user = await RequireUserAsync(http, users);
+        if (http.User.GetAuthKind() != "embedded")
+        {
+            var result = await signIn.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: true);
+            if (!result.Succeeded)
+            {
+                throw result.IsLockedOut
+                    ? new OtomoException("locked_out", "Too many wrong passwords. Try again in a few minutes.", 429)
+                    : new OtomoException("invalid_credentials", "The password is wrong.", 401);
+            }
+            if (http.User.GetAuthKind() == "device" && http.User.GetDeviceId() is { } device)
+            {
+                reauthentication.ConfirmDevice(device);
+            }
+            else
+            {
+                var current = await http.AuthenticateAsync(IdentityConstants.ApplicationScheme);
+                await signIn.SignInWithClaimsAsync(user, current.Properties ?? new AuthenticationProperties(), [reauthentication.ClaimForNow()]);
+            }
+        }
+        return TypedResults.Ok(new AuthConfirmedDto(reauthentication.WindowFromNow()));
     }
 
     private static async Task<Ok<DeviceTokenDto>> CreateTokenAsync(

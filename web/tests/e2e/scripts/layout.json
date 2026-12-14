@@ -1,0 +1,35 @@
+{
+	"description": "Spec 20 ST-05: an agent with workspace control adds a notes widget and collapses the sidebar.",
+	"turns": [
+		{
+			"text": ["I'll add your notes to the dashboard."],
+			"toolCalls": [
+				{
+					"name": "update_layout",
+					"arguments": {
+						"patch": {
+							"sidebar": { "collapsed": true },
+							"home": {
+								"widgets": [
+									{ "id": "agents", "type": "agentGrid", "size": "full" },
+									{
+										"id": "notes",
+										"type": "markdown",
+										"size": "md",
+										"title": "Standup",
+										"options": { "content": "## Agenda" }
+									}
+								]
+							}
+						}
+					}
+				}
+			],
+			"usage": { "inputTokens": 100, "outputTokens": 40 }
+		},
+		{
+			"text": ["Done: your dashboard has the notes now."],
+			"usage": { "inputTokens": 150, "outputTokens": 10 }
+		}
+	]
+}

@@ -15,6 +15,9 @@ public interface IJobScheduler
 
     /// <summary>After the job was enabled, disabled, archived or unarchived, or before it is deleted.</summary>
     Task SyncJobAsync(Guid jobId, CancellationToken ct, bool deleting = false);
+
+    /// <summary>After the workspace time zone changed: reschedules every active cron trigger that has no zone of its own (spec 20 ST-01).</summary>
+    Task SyncWorkspaceZoneAsync(CancellationToken ct);
 }
 
 /// <summary>
@@ -44,6 +47,21 @@ internal sealed class JobScheduler(OtomoDbContext db, DurableHarness harness, Jo
         foreach (var trigger in await db.JobTriggers.AsNoTracking().Where(t => t.JobId == jobId && t.Kind == JobTriggerKind.Cron).ToListAsync(ct))
         {
             await SyncAsync(job, trigger, deleting, ct);
+        }
+    }
+
+    public async Task SyncWorkspaceZoneAsync(CancellationToken ct)
+    {
+        // Triggers are reached through the filtered jobs (D29).
+        var affected = await (
+            from j in db.Jobs.AsNoTracking()
+            where j.Enabled && j.ArchivedAt == null
+            join t in db.JobTriggers.AsNoTracking() on j.Id equals t.JobId
+            where t.Enabled && t.Kind == JobTriggerKind.Cron && (t.TimeZone == null || t.TimeZone == "")
+            select new { Job = j, Trigger = t }).ToListAsync(ct);
+        foreach (var item in affected)
+        {
+            await SyncAsync(item.Job, item.Trigger, deleting: false, ct);
         }
     }
 

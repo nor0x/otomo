@@ -8,6 +8,13 @@
 	import PageHeader from '#lib/components/common/page-header.svelte';
 	import DiagnosticsTasks from '#lib/components/settings/diagnostics-tasks.svelte';
 	import AppearanceSettings from '#lib/components/settings/appearance-settings.svelte';
+	import GeneralSettings from '#lib/components/settings/general-settings.svelte';
+	import ChatSettings from '#lib/components/settings/chat-settings.svelte';
+	import LayoutSettings from '#lib/components/settings/layout-settings.svelte';
+	import SlashCommandsSettings from '#lib/components/settings/slash-commands-settings.svelte';
+	import SecretsSettings from '#lib/components/settings/secrets-settings.svelte';
+	import BackupSettings from '#lib/components/settings/backup-settings.svelte';
+	import AboutSettings from '#lib/components/settings/about-settings.svelte';
 	import NotificationSettings from '#lib/components/settings/notification-settings.svelte';
 	import ProvidersSettings from '#lib/components/providers/providers-settings.svelte';
 	import McpServersSettings from '#lib/components/mcp/mcp-servers-settings.svelte';
@@ -16,14 +23,20 @@
 	import { t, type MessageKey } from '#lib/i18n/t.ts';
 	import { cn } from '#lib/utils.ts';
 
-	// Sections live at /settings/<section>; /settings shows appearance.
+	// Sections live at /settings/<section> in the order of spec 20 §6.1; /settings shows General.
 	const allSections: { id: string; href: string; label: MessageKey; mcp?: boolean }[] = [
-		{ id: 'appearance', href: '/settings', label: 'settings.appearance' },
+		{ id: 'general', href: '/settings', label: 'settings.general' },
+		{ id: 'appearance', href: '/settings/appearance', label: 'settings.appearance' },
+		{ id: 'chat', href: '/settings/chat', label: 'settings.chat' },
+		{ id: 'layout', href: '/settings/layout', label: 'settings.layout' },
 		{ id: 'notifications', href: '/settings/notifications', label: 'settings.notifications' },
 		{ id: 'providers', href: '/settings/providers', label: 'settings.providers' },
 		{ id: 'mcp', href: '/settings/mcp', label: 'settings.mcp', mcp: true },
 		{ id: 'other-apps', href: '/settings/other-apps', label: 'settings.otherApps', mcp: true },
 		{ id: 'output-types', href: '/settings/output-types', label: 'settings.outputTypes' },
+		{ id: 'slash-commands', href: '/settings/slash-commands', label: 'settings.commands' },
+		{ id: 'secrets', href: '/settings/secrets', label: 'settings.secrets' },
+		{ id: 'backup', href: '/settings/backup', label: 'settings.backup' },
 		{ id: 'sandbox-engine', href: '/settings/sandbox-engine', label: 'settings.sandboxEngine' },
 		{
 			id: 'sandbox-templates',
@@ -31,6 +44,7 @@
 			label: 'settings.sandboxTemplates'
 		},
 		{ id: 'diagnostics', href: '/settings/diagnostics', label: 'settings.diagnostics' },
+		{ id: 'about', href: '/settings/about', label: 'settings.about' },
 		// Not a section: reopens the onboarding wizard (spec 19 §6.4).
 		{ id: 'onboarding', href: '/onboarding', label: 'settings.onboarding' }
 	];
@@ -40,7 +54,7 @@
 		allSections.filter((s) => !s.mcp || session.meta?.features.mcp === 'available')
 	);
 
-	const current = $derived(sections.find((s) => s.id === page.params.section)?.id ?? 'appearance');
+	const current = $derived(sections.find((s) => s.id === page.params.section)?.id ?? 'general');
 </script>
 
 <PageHeader title={t('settings.title')} />
@@ -92,8 +106,22 @@
 			<TemplatesSettings />
 		{:else if current === 'diagnostics'}
 			<DiagnosticsTasks />
-		{:else}
+		{:else if current === 'appearance'}
 			<AppearanceSettings />
+		{:else if current === 'chat'}
+			<ChatSettings />
+		{:else if current === 'layout'}
+			<LayoutSettings />
+		{:else if current === 'slash-commands'}
+			<SlashCommandsSettings />
+		{:else if current === 'secrets'}
+			<SecretsSettings />
+		{:else if current === 'backup'}
+			<BackupSettings />
+		{:else if current === 'about'}
+			<AboutSettings />
+		{:else}
+			<GeneralSettings />
 		{/if}
 	</div>
 </div>

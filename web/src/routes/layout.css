@@ -11,6 +11,7 @@
 	--accent-hue: 265;
 	--radius: 0.625rem;
 	--density: 1;
+	--chat-width: 48rem;
 
 	--background: oklch(0.99 0 0);
 	--foreground: oklch(0.2 0.01 var(--accent-hue));

@@ -51,13 +51,20 @@ public sealed class DataProtectionSecretStore(
 
     public async Task<string> RevealAsync(Guid secretId, string purpose, CancellationToken ct)
     {
-        var secret = await FindAsync(secretId, ct);
+        var secret = await FindAsync(secretId, ct, tracking: false);
         var value = Encoding.UTF8.GetString(_protector.Unprotect(secret.CipherText));
         var now = time.GetUtcNow();
         if (secret.LastUsedAt is null || now - secret.LastUsedAt >= LastUsedDebounce)
         {
+            // A plain update: reveals run in parallel and must not trip the secret's concurrency stamp (its ETag).
+            await db.Secrets.Where(s => s.Id == secretId).ExecuteUpdateAsync(u => u.SetProperty(s => s.LastUsedAt, now), ct);
             secret.LastUsedAt = now;
-            await db.SaveChangesAsync(ct);
+            if (db.Secrets.Local.FirstOrDefault(s => s.Id == secretId) is { } tracked)
+            {
+                var lastUsed = db.Entry(tracked).Property(s => s.LastUsedAt);
+                lastUsed.OriginalValue = now;
+                lastUsed.CurrentValue = now;
+            }
         }
         logger.LogInformation("Revealed secret {SecretName} for {Purpose}", secret.Name, purpose);
         return value;
@@ -99,8 +106,8 @@ public sealed class DataProtectionSecretStore(
         return usages;
     }
 
-    private async Task<Secret> FindAsync(Guid secretId, CancellationToken ct) =>
-        await db.Secrets.FirstOrDefaultAsync(s => s.Id == secretId, ct)
+    private async Task<Secret> FindAsync(Guid secretId, CancellationToken ct, bool tracking = true) =>
+        await (tracking ? db.Secrets : db.Secrets.AsNoTracking()).FirstOrDefaultAsync(s => s.Id == secretId, ct)
         ?? throw OtomoException.NotFound("secret_not_found", $"Secret {secretId} does not exist.");
 
     private void SetValue(Secret secret, string value)

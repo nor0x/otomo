@@ -59,11 +59,21 @@ public sealed record ApprovalPayload
     public string? Summary { get; init; }
 
     /// <summary>
+    /// The document before and after the call, from tools that change one (e.g. <c>update_layout</c>, spec 20 §6.2, D34);
+    /// null for other tools. Computed when the approval is asked; the call itself applies its arguments to the document as
+    /// it is when it runs.
+    /// </summary>
+    public ApprovalPreview? Preview { get; init; }
+
+    /// <summary>
     /// The allow patterns that "Approve for this thread" and "Always allow" add: the exact tool name, or <c>tool(key)</c>
     /// with the exact key (one per part of a shell command).
     /// </summary>
     public string[] RememberPatterns { get; init; } = [];
 }
+
+/// <summary>A before/after view of the document a call changes (D34). <c>Kind</c> names the document, e.g. <c>layout</c>.</summary>
+public sealed record ApprovalPreview(string Kind, JsonElement Before, JsonElement After);
 
 public sealed record QuestionResponse
 {

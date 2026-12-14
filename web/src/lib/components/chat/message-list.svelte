@@ -79,9 +79,9 @@
 		data-testid="message-list"
 	>
 		{#if top}
-			<div class="sticky top-0 z-10 mx-auto max-w-3xl px-4 pt-3">{@render top()}</div>
+			<div class="sticky top-0 z-10 mx-auto max-w-(--chat-width) px-4 pt-3">{@render top()}</div>
 		{/if}
-		<div bind:this={content} class="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6">
+		<div bind:this={content} class="mx-auto flex max-w-(--chat-width) flex-col gap-4 px-4 py-6">
 			{#if loadingOlder}
 				<div class="flex justify-center text-muted-foreground">
 					<LoaderCircle class="size-4 animate-spin" />

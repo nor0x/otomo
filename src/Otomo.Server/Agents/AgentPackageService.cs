@@ -160,6 +160,40 @@ public sealed class AgentPackageService(OtomoDbContext db, AgentService agents, 
         ArgumentNullException.ThrowIfNull(package);
         ArgumentNullException.ThrowIfNull(options);
         var m = package.Manifest;
+        var (config, warnings) = await BuildConfigAsync(package, ct);
+
+        var name = options.Name ?? m.Name;
+        // A name chosen at import time (templates, renamed imports) names the slug too; otherwise the package's slug is kept.
+        var slugBase = options.Name is null && m.Slug is { } s && AgentService.IsValidSlug(s) ? s : AgentService.Slugify(name);
+        var slug = options.Slug is not null
+            ? await agents.RequireFreeSlugAsync(options.Slug, null, ct)
+            : await agents.UniqueSlugAsync(slugBase, null, ct);
+        var appearance = options.Appearance
+            ?? new AgentAppearance { Emoji = m.Appearance?.Emoji ?? new AgentAppearance().Emoji, Color = m.Appearance?.Color ?? new AgentAppearance().Color };
+        var agent = await agents.CreateAsync(new AgentDraft(
+            name, slug, options.Description ?? m.Description ?? "", appearance, config, options.SourceTemplateKey,
+            options.SourceTemplateKey is null ? "Imported from a package" : $"Created from template {options.SourceTemplateKey}"), ct);
+        return new AgentImportResult(agent, warnings);
+    }
+
+    /// <summary>
+    /// Saves the package's configuration as a new version of an existing agent (spec 20 §6.5, workspace import with
+    /// <c>overwrite=true</c>); names are resolved as for a new agent. Name, slug and appearance stay.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> UpdateFromPackageAsync(Agent agent, AgentPackage package, string changeNote, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(agent);
+        ArgumentNullException.ThrowIfNull(package);
+        var (config, warnings) = await BuildConfigAsync(package, ct);
+        agent.Description = package.Manifest.Description ?? agent.Description;
+        await agents.SaveConfigAsync(agent, config, changeNote, ct);
+        return warnings;
+    }
+
+    /// <summary>The package's configuration with its names resolved here, validated (<c>422</c> on errors), and the warnings.</summary>
+    private async Task<(AgentConfig Config, List<string> Warnings)> BuildConfigAsync(AgentPackage package, CancellationToken ct)
+    {
+        var m = package.Manifest;
         var warnings = new List<string>();
         var defaults = new AgentConfig();
 
@@ -351,19 +385,7 @@ public sealed class AgentPackageService(OtomoDbContext db, AgentService agents, 
         var validation = await agents.ValidateAsync(config, ct);
         validation.ThrowIfInvalid();
         warnings.AddRange(validation.Warnings.Select(w => w.Message));
-
-        var name = options.Name ?? m.Name;
-        // A name chosen at import time (templates, renamed imports) names the slug too; otherwise the package's slug is kept.
-        var slugBase = options.Name is null && m.Slug is { } s && AgentService.IsValidSlug(s) ? s : AgentService.Slugify(name);
-        var slug = options.Slug is not null
-            ? await agents.RequireFreeSlugAsync(options.Slug, null, ct)
-            : await agents.UniqueSlugAsync(slugBase, null, ct);
-        var appearance = options.Appearance
-            ?? new AgentAppearance { Emoji = m.Appearance?.Emoji ?? new AgentAppearance().Emoji, Color = m.Appearance?.Color ?? new AgentAppearance().Color };
-        var agent = await agents.CreateAsync(new AgentDraft(
-            name, slug, options.Description ?? m.Description ?? "", appearance, config, options.SourceTemplateKey,
-            options.SourceTemplateKey is null ? "Imported from a package" : $"Created from template {options.SourceTemplateKey}"), ct);
-        return new AgentImportResult(agent, warnings);
+        return (config, warnings);
     }
 
     /// <summary>The first enabled connection of the kind that lists the model; null (workspace default) with a warning otherwise.</summary>

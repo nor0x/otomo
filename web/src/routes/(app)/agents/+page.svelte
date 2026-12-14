@@ -1,10 +1,13 @@
 <script lang="ts">
-	import { Bot, Plus } from '@lucide/svelte';
+	import { Bot, MoreHorizontal, Pin, PinOff, Plus } from '@lucide/svelte';
+	import { toast } from 'svelte-sonner';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import PageHeader from '#lib/components/common/page-header.svelte';
 	import EmptyState from '#lib/components/common/empty-state.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Card from '#lib/components/ui/card.svelte';
+	import Menu from '#lib/components/ui/menu.svelte';
+	import { layout } from '#lib/state/layout.svelte.ts';
 	import AgentAvatar from '#lib/components/agents/agent-avatar.svelte';
 	import AgentStatus from '#lib/components/agents/agent-status.svelte';
 	import { refreshAgentsOnEvents } from '#lib/components/agents/agent-events.ts';
@@ -17,6 +20,14 @@
 		queryFn: () => listAgents(archived)
 	}));
 	refreshAgentsOnEvents(useQueryClient());
+
+	// Pin or unpin an agent in the sidebar (the `layout` preference, spec 20 §6.2).
+	function togglePin(id: string, pin: boolean) {
+		layout.setPinned(id, pin).then(
+			() => toast.success(pin ? t('layout.pinnedToast') : t('layout.unpinnedToast')),
+			() => toast.error(layout.doc.error ?? t('settings.saveFailed'))
+		);
+	}
 </script>
 
 <PageHeader title={t('nav.agents')}>
@@ -41,10 +52,11 @@
 	{:else if agents.data}
 		<ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
 			{#each agents.data as agent (agent.id)}
-				<li>
+				{@const pinned = layout.isPinned(agent.id)}
+				<li class="relative">
 					<a href="/agents/{agent.id}" class="block h-full" data-testid="agent-card">
 						<Card class="flex h-full flex-col gap-3 p-4 transition-colors hover:bg-muted/40">
-							<div class="flex items-center gap-3">
+							<div class="flex items-center gap-3 pr-8">
 								<AgentAvatar appearance={agent.appearance} />
 								<div class="flex min-w-0 flex-col">
 									<span class="truncate font-medium">{agent.name}</span>
@@ -62,6 +74,32 @@
 							</div>
 						</Card>
 					</a>
+					{#if !agent.archivedAt}
+						<!-- Outside the card's link: a button may not sit inside one. -->
+						<div class="absolute top-3 right-3">
+							<Menu
+								items={[
+									{
+										label: pinned ? t('layout.unpin') : t('layout.pin'),
+										icon: pinned ? PinOff : Pin,
+										onselect: () => togglePin(agent.id, !pinned)
+									}
+								]}
+							>
+								{#snippet trigger({ props })}
+									<Button
+										{...props}
+										variant="ghost"
+										size="icon"
+										aria-label={t('agents.actionsOf', { name: agent.name })}
+										data-testid="agent-menu"
+									>
+										<MoreHorizontal />
+									</Button>
+								{/snippet}
+							</Menu>
+						</div>
+					{/if}
 				</li>
 			{/each}
 		</ul>

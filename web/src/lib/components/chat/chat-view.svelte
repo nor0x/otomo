@@ -17,6 +17,13 @@
 	import AgentAvatar from '#lib/components/agents/agent-avatar.svelte';
 	import EmptyState from '#lib/components/common/empty-state.svelte';
 	import { useHub } from '#lib/realtime/hub.svelte.ts';
+	import { listArtifacts } from '#lib/api/artifacts.ts';
+	import {
+		listSlashCommands,
+		slashCommandEvent,
+		slashCommandQueryKeys
+	} from '#lib/api/slash-commands.ts';
+	import { preferences } from '#lib/state/preferences.svelte.ts';
 	import { shell } from '#lib/state/shell.svelte.ts';
 	import { ThreadStore } from '#lib/state/thread.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
@@ -75,11 +82,31 @@
 		queryFn: () => listAgents(false)
 	}));
 
+	// The user's own slash commands for this agent's chats (spec 20 §6.3), refreshed when one changes.
+	const commandsQuery = createQuery(() => ({
+		queryKey: slashCommandQueryKeys.list(agentId),
+		queryFn: () => listSlashCommands(agentId)
+	}));
+	const userCommands = $derived((commandsQuery.data ?? []).filter((c) => c.enabled));
+
 	const items = $derived(store ? buildItems(store.entries, store.toolCalls) : []);
 	const running = $derived(!!store?.activeRun);
 
 	onMount(() => {
 		void store?.start();
+		// Chat preference (spec 20): on wide screens, a chat with artifacts opens with the artifacts panel.
+		if (
+			store &&
+			preferences.chat.rightPanelDefault === 'artifacts' &&
+			window.matchMedia('(min-width: 1024px)').matches
+		) {
+			const id = store.threadId;
+			listArtifacts({ threadId: id }, undefined, 1)
+				.then((page) => {
+					if (page.items.length > 0 && !shell.rightPanelOpen) shell.openArtifacts(id);
+				})
+				.catch(() => {});
+		}
 		// Presence (spec 15 §6.5): no external notification for the thread on screen; a hidden tab is not viewing it.
 		const present = () =>
 			hub.setPresence(store && document.visibilityState === 'visible' ? store.threadId : null);
@@ -91,8 +118,13 @@
 				if (event.data.agentId === agentId) liveStatus = event.data.status;
 			}
 		);
+		const offCommands = hub.on(
+			slashCommandEvent,
+			() => void queryClient.invalidateQueries({ queryKey: slashCommandQueryKeys.all })
+		);
 		return () => {
 			offStatus();
+			offCommands();
 			document.removeEventListener('visibilitychange', present);
 			hub.setPresence(null);
 			store?.dispose();
@@ -310,6 +342,8 @@
 		{running}
 		{attachments}
 		agents={agentsQuery.data ?? []}
+		commands={userCommands}
+		agentName={agent?.name ?? ''}
 		disabled={!!store?.error}
 		onsend={send}
 		onstop={stop}

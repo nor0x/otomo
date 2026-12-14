@@ -29,6 +29,7 @@
 	import Button from '#lib/components/ui/button.svelte';
 	import { t } from '#lib/i18n/t.ts';
 	import { cn } from '#lib/utils.ts';
+	import ApprovalPreview from './approval-preview.svelte';
 	import SchemaForm from './schema-form.svelte';
 
 	/**
@@ -244,7 +245,17 @@
 					{t(`input.risk.${approval.risk}`)}
 				</span>
 			</div>
-			{#if approval.toolName === 'shell' && typeof args.command === 'string'}
+			{#if approval.preview}
+				<ApprovalPreview preview={approval.preview} />
+				<details class="text-xs">
+					<summary class="cursor-pointer text-muted-foreground">
+						{t('approval.preview.patch')}
+					</summary>
+					<pre
+						class="mt-1 max-h-64 overflow-auto rounded-md bg-muted p-2"
+						data-testid="approval-arguments">{JSON.stringify(approval.arguments, null, 2)}</pre>
+				</details>
+			{:else if approval.toolName === 'shell' && typeof args.command === 'string'}
 				<pre
 					class="max-h-64 overflow-auto rounded-md bg-muted p-2 font-mono text-xs"
 					data-testid="approval-command"><span class="text-muted-foreground select-none"
