@@ -39,6 +39,11 @@ public sealed class FakeSandboxSession : ISandboxSession
 
     public Guid SandboxId { get; }
 
+    /// <summary>The scripted browser (spec 10).</summary>
+    public FakeSandboxBrowser Browser { get; } = new();
+
+    ISandboxBrowser ISandboxSession.Browser => Browser;
+
     /// <summary>Called on every session call (the manager's <c>Touch</c>).</summary>
     public Action? OnActivity { get; set; }
 

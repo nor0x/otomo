@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Upload</title></head>
+<body>
+  <h1>Upload a file</h1>
+  <p><label>Attachment <input type="file" id="file" multiple></label></p>
+  <p><button type="button" id="pick">Choose with a dialog</button></p>
+  <p id="chosen" role="status">Nothing chosen</p>
+  <script>
+    const file = document.getElementById('file');
+    file.addEventListener('change', () => {
+      document.getElementById('chosen').textContent = 'Chosen: ' + [...file.files].map((f) => `${f.name} (${f.size} bytes)`).join(', ');
+    });
+    document.getElementById('pick').onclick = () => file.click();
+  </script>
+</body>
+</html>

@@ -42,9 +42,12 @@ public sealed class SandboxdClient : ISandboxSession
         _endpoint = endpoint.AbsoluteUri.EndsWith('/') ? endpoint : new Uri(endpoint.AbsoluteUri + "/");
         _token = token;
         _onActivity = onActivity;
+        Browser = new BrowserClient(this);
     }
 
     public Guid SandboxId { get; }
+
+    public ISandboxBrowser Browser { get; }
 
     public Uri Endpoint => _endpoint;
 
@@ -305,6 +308,48 @@ public sealed class SandboxdClient : ISandboxSession
             }
             throw new OtomoException(error?.ErrorCode ?? "sandbox_error", error?.Message ?? $"sandboxd answered {status}.", status >= 500 ? 502 : status);
         }
+    }
+
+    /// <summary><c>/v1/browser/*</c> and <c>/v1/screen</c> (spec 10 §5.1).</summary>
+    private sealed class BrowserClient(SandboxdClient client) : ISandboxBrowser
+    {
+        public Task<BrowserStartResult> StartAsync(string mode, CancellationToken ct) =>
+            client.PostJsonAsync("v1/browser/start", new BrowserStartRequest(mode), Json.BrowserStartRequest, Json.BrowserStartResult, ct);
+
+        public async Task StopAsync(CancellationToken ct)
+        {
+            using var response = await client.SendAsync(() => new HttpRequestMessage(HttpMethod.Post, "v1/browser/stop"), HttpCompletionOption.ResponseContentRead, ct);
+        }
+
+        public Task<BrowserState> StateAsync(CancellationToken ct) => client.GetJsonAsync("v1/browser/state", Json.BrowserState, ct);
+
+        public Task<BrowserNavigateResult> NavigateAsync(BrowserNavigateRequest request, CancellationToken ct) =>
+            client.PostJsonAsync("v1/browser/navigate", request, Json.BrowserNavigateRequest, Json.BrowserNavigateResult, ct);
+
+        public Task<BrowserSnapshotResult> SnapshotAsync(BrowserSnapshotRequest request, CancellationToken ct) =>
+            client.PostJsonAsync("v1/browser/snapshot", request, Json.BrowserSnapshotRequest, Json.BrowserSnapshotResult, ct);
+
+        public Task<BrowserActResult> ActAsync(BrowserActRequest request, CancellationToken ct) =>
+            client.PostJsonAsync("v1/browser/act", request, Json.BrowserActRequest, Json.BrowserActResult, ct);
+
+        public async Task<byte[]> ScreenshotAsync(BrowserScreenshotRequest request, CancellationToken ct)
+        {
+            using var response = await client.SendAsync(
+                () => new HttpRequestMessage(HttpMethod.Post, "v1/browser/screenshot") { Content = JsonContent.Create(request, Json.BrowserScreenshotRequest) },
+                HttpCompletionOption.ResponseContentRead, ct);
+            return await response.Content.ReadAsByteArrayAsync(ct);
+        }
+
+        public Task<BrowserTabsResult> TabsAsync(BrowserTabsRequest request, CancellationToken ct) =>
+            client.PostJsonAsync("v1/browser/tabs", request, Json.BrowserTabsRequest, Json.BrowserTabsResult, ct);
+
+        public Task<BrowserEvaluateResult> EvaluateAsync(BrowserEvaluateRequest request, CancellationToken ct) =>
+            client.PostJsonAsync("v1/browser/evaluate", request, Json.BrowserEvaluateRequest, Json.BrowserEvaluateResult, ct);
+
+        public Task<BrowserDownloadResult> DownloadAsync(BrowserDownloadRequest request, CancellationToken ct) =>
+            client.PostJsonAsync("v1/browser/download", request, Json.BrowserDownloadRequest, Json.BrowserDownloadResult, ct);
+
+        public Task<WebSocket> ConnectScreenAsync(CancellationToken ct) => client.ConnectWebSocketAsync("v1/screen", [], ct);
     }
 
     private static OtomoException Unavailable(Exception ex) =>

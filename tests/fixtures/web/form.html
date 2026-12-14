@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Contact form</title></head>
+<body>
+  <h1>Contact us</h1>
+  <form id="contact">
+    <p><label>Name <input name="name" required></label></p>
+    <p><label>Email <input type="email" name="email"></label></p>
+    <p>
+      <label for="topic">Topic</label>
+      <select id="topic" name="topic">
+        <option value="question">Question</option>
+        <option value="bug">Bug report</option>
+        <option value="other">Other</option>
+      </select>
+    </p>
+    <p><label>Message <textarea name="message" rows="3"></textarea></label></p>
+    <p><label><input type="checkbox" name="newsletter"> Send me the newsletter</label></p>
+    <p><button type="submit">Send</button></p>
+  </form>
+  <p id="result" role="status"></p>
+  <script>
+    document.getElementById('contact').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const data = new FormData(e.target);
+      document.getElementById('result').textContent =
+        `Sent by ${data.get('name')} about ${data.get('topic')}` + (data.get('newsletter') ? ' (newsletter)' : '');
+    });
+  </script>
+</body>
+</html>

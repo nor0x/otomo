@@ -5,6 +5,7 @@
 !Directory.Packages.props
 !.editorconfig
 !src/Otomo.Sandbox/Contracts/SandboxdContracts.cs
+!src/Otomo.Sandbox/Contracts/ScreenInputCommands.cs
 !src/Otomo.Sandboxd/
 src/Otomo.Sandboxd/bin/
 src/Otomo.Sandboxd/obj/

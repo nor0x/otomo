@@ -1,0 +1,28 @@
+- generic [active] [ref=e1]:
+  - heading "Quarterly sales" [level=1] [ref=e2]
+  - table "Sales by region (thousand EUR)" [ref=e3]:
+    - caption [ref=e4]: Sales by region (thousand EUR)
+    - rowgroup [ref=e5]:
+      - row [ref=e6]:
+        - columnheader "Region" [ref=e7]
+        - columnheader "Q1" [ref=e8]
+        - columnheader "Q2" [ref=e9]
+    - rowgroup [ref=e10]:
+      - row [ref=e11]:
+        - rowheader "North" [ref=e12]
+        - cell "120" [ref=e13]
+        - cell "135" [ref=e14]
+      - row [ref=e15]:
+        - rowheader "South" [ref=e16]
+        - cell "98" [ref=e17]
+        - cell "110" [ref=e18]
+      - row [ref=e19]:
+        - rowheader "West" [ref=e20]
+        - cell "143" [ref=e21]
+        - cell "151" [ref=e22]
+  - paragraph [ref=e23]:
+    - link "Contact us" [ref=e24] [cursor=pointer]:
+      - /url: /form.html
+    - text: ·
+    - link "Open the app" [ref=e25] [cursor=pointer]:
+      - /url: /spa.html

@@ -155,6 +155,149 @@ public sealed record BridgeFrame
     public Dictionary<string, string[]>? Headers { get; init; }
 }
 
+// ---- browser (spec 10 §5.1) -----------------------------------------------------------------------------------------
+// sandboxd forwards /v1/browser/* to the otomo-browser service over a Unix socket. Everything a page returns (titles,
+// snapshots, evaluate results, file names) is untrusted data.
+
+public static class BrowserModes
+{
+    public const string Headless = "headless";
+    public const string Headful = "headful";
+}
+
+public static class BrowserActions
+{
+    public const string Click = "click";
+    public const string Type = "type";
+    public const string Fill = "fill";
+    public const string Press = "press";
+    public const string Select = "select";
+    public const string Hover = "hover";
+    public const string Scroll = "scroll";
+    public const string Check = "check";
+    public const string Upload = "upload";
+}
+
+public static class BrowserApi
+{
+    /// <summary>The browser profile on the sandbox volume (cookies, logins).</summary>
+    public const string ProfilePath = "/home/agent/.otomo/browser/profile";
+
+    /// <summary>Where downloads land, relative to the workspace.</summary>
+    public const string DownloadsFolder = "downloads";
+
+    /// <summary>The virtual display of the headful browser and the live view.</summary>
+    public const int ScreenWidth = 1280;
+    public const int ScreenHeight = 800;
+
+    /// <summary>First byte of a binary frame of <c>GET /v1/screen</c>: a JPEG image follows.</summary>
+    public const byte JpegFrame = 1;
+
+    public const int MaxEvaluateBytes = 100 * 1024;
+    public const int DefaultSnapshotChars = 15_000;
+}
+
+public sealed record BrowserStartRequest(string Mode);
+
+/// <summary><c>Status</c>: <c>started</c> or <c>running</c> (it already ran in that mode).</summary>
+public sealed record BrowserStartResult(string Status);
+
+public sealed record BrowserTab(string Id, string Url, string Title, bool Active);
+
+public sealed record BrowserState(bool Running, string? Mode, BrowserTab[] Tabs);
+
+public sealed record BrowserNavigateRequest
+{
+    public required string Url { get; init; }
+    public string? TabId { get; init; }
+
+    /// <summary><c>load</c> (default), <c>domcontentloaded</c>, <c>networkidle</c> or <c>commit</c>.</summary>
+    public string? WaitUntil { get; init; }
+}
+
+public sealed record BrowserNavigateResult(string Url, string Title, int? Status);
+
+public sealed record BrowserSnapshotRequest
+{
+    public string? TabId { get; init; }
+    public int? MaxChars { get; init; }
+}
+
+/// <summary>An accessibility tree in YAML-like text; interactive nodes carry <c>[ref=eN]</c>.</summary>
+public sealed record BrowserSnapshotResult(string Url, string Title, string? TabId, string Snapshot, bool Truncated);
+
+public sealed record BrowserActRequest
+{
+    public required string Action { get; init; }
+    public string? Ref { get; init; }
+    public string? Text { get; init; }
+    public string? Key { get; init; }
+    public string? Value { get; init; }
+    public string? TabId { get; init; }
+
+    /// <summary>For <c>scroll</c> without a ref: <c>up</c>, <c>down</c>, <c>left</c>, <c>right</c>, and pixels.</summary>
+    public string? Direction { get; init; }
+    public int? Amount { get; init; }
+
+    /// <summary>For <c>upload</c>: files under <c>/home/agent</c>.</summary>
+    public string[]? Paths { get; init; }
+}
+
+/// <summary><c>Ok</c> false: the action could not be done and <c>Note</c> says why (the model can retry with a new ref).</summary>
+public sealed record BrowserActResult(bool Ok, string? Note, string Url, string? TabId);
+
+public sealed record BrowserScreenshotRequest
+{
+    public string? TabId { get; init; }
+    public bool? FullPage { get; init; }
+    public string? Ref { get; init; }
+}
+
+public sealed record BrowserTabsRequest
+{
+    /// <summary><c>new</c>, <c>close</c>, <c>activate</c> or <c>list</c>.</summary>
+    public required string Op { get; init; }
+    public string? TabId { get; init; }
+    public string? Url { get; init; }
+}
+
+public sealed record BrowserTabsResult(BrowserTab[] Tabs);
+
+public sealed record BrowserEvaluateRequest
+{
+    public required string Expression { get; init; }
+    public string? TabId { get; init; }
+}
+
+/// <summary><c>Result</c>: the value as JSON text, cut at 100 KB (<c>Truncated</c>); <c>Error</c> when the page threw.</summary>
+public sealed record BrowserEvaluateResult(bool Ok, string? Result, bool? Truncated, long? TotalBytes, string? Error);
+
+public sealed record BrowserDownloadRequest
+{
+    public string? Ref { get; init; }
+    public string? Url { get; init; }
+    public string? TabId { get; init; }
+}
+
+/// <summary>An absolute path under <c>/home/agent/workspace/downloads/</c>.</summary>
+public sealed record BrowserDownloadResult(string Path, long Size);
+
+/// <summary>
+/// A text frame from the live view client (spec 10 §5.3): <c>mouse</c> (x, y, button, action down|up|move|wheel, deltaY),
+/// <c>key</c> (key, action down|up) or <c>text</c> (text).
+/// </summary>
+public sealed record ScreenInput
+{
+    public required string Type { get; init; }
+    public double? X { get; init; }
+    public double? Y { get; init; }
+    public int? Button { get; init; }
+    public string? Action { get; init; }
+    public double? DeltaY { get; init; }
+    public string? Key { get; init; }
+    public string? Text { get; init; }
+}
+
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web,
     UseStringEnumConverter = true,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
@@ -177,4 +320,21 @@ public sealed record BridgeFrame
 [JsonSerializable(typeof(TerminalControl))]
 [JsonSerializable(typeof(StdioStart))]
 [JsonSerializable(typeof(BridgeFrame))]
+[JsonSerializable(typeof(BrowserStartRequest))]
+[JsonSerializable(typeof(BrowserStartResult))]
+[JsonSerializable(typeof(BrowserState))]
+[JsonSerializable(typeof(BrowserNavigateRequest))]
+[JsonSerializable(typeof(BrowserNavigateResult))]
+[JsonSerializable(typeof(BrowserSnapshotRequest))]
+[JsonSerializable(typeof(BrowserSnapshotResult))]
+[JsonSerializable(typeof(BrowserActRequest))]
+[JsonSerializable(typeof(BrowserActResult))]
+[JsonSerializable(typeof(BrowserScreenshotRequest))]
+[JsonSerializable(typeof(BrowserTabsRequest))]
+[JsonSerializable(typeof(BrowserTabsResult))]
+[JsonSerializable(typeof(BrowserEvaluateRequest))]
+[JsonSerializable(typeof(BrowserEvaluateResult))]
+[JsonSerializable(typeof(BrowserDownloadRequest))]
+[JsonSerializable(typeof(BrowserDownloadResult))]
+[JsonSerializable(typeof(ScreenInput))]
 public sealed partial class SandboxdJsonContext : JsonSerializerContext;
