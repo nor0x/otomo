@@ -106,6 +106,7 @@ export type SectionId =
 	| 'sandbox'
 	| 'delegation'
 	| 'limits'
+	| 'jobs'
 	| 'history';
 
 export const sections: { id: SectionId; feature?: keyof Features }[] = [
@@ -121,6 +122,7 @@ export const sections: { id: SectionId; feature?: keyof Features }[] = [
 	{ id: 'sandbox', feature: 'sandbox' },
 	{ id: 'delegation', feature: 'delegation' },
 	{ id: 'limits' },
+	{ id: 'jobs' },
 	{ id: 'history' }
 ];
 

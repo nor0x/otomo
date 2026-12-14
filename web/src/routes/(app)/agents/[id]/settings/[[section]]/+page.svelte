@@ -23,6 +23,7 @@
 	import SectionOutput from '#lib/components/agents/section-output.svelte';
 	import SectionLimits from '#lib/components/agents/section-limits.svelte';
 	import SectionHistory from '#lib/components/agents/section-history.svelte';
+	import SectionJobs from '#lib/components/agents/section-jobs.svelte';
 	import { refreshAgentsOnEvents } from '#lib/components/agents/agent-events.ts';
 	import {
 		cloneConfig,
@@ -356,10 +357,12 @@
 				/>
 			{:else if section === 'limits'}
 				<SectionLimits bind:config={draft.config} errors={allErrors} />
+			{:else if section === 'jobs'}
+				<SectionJobs agentId={agent.id} />
 			{:else if section === 'history'}
 				<SectionHistory {agent} {dirty} onrestored={apply} />
 			{/if}
-			{#if section !== 'history' && warnings.length}
+			{#if section !== 'history' && section !== 'jobs' && warnings.length}
 				<details class="rounded-md border p-3 text-sm">
 					<summary class="cursor-pointer font-medium">
 						{t('agents.editor.warnings')} ({warnings.length})

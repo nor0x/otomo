@@ -32,6 +32,7 @@ describe('visibleSections', () => {
 			'model',
 			'tools',
 			'limits',
+			'jobs',
 			'history'
 		]);
 		expect(visibleSections(features({ sandbox: 'available', mcp: 'available' }))).toEqual([
@@ -42,6 +43,7 @@ describe('visibleSections', () => {
 			'mcp',
 			'sandbox',
 			'limits',
+			'jobs',
 			'history'
 		]);
 	});
