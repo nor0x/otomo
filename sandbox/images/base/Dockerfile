@@ -21,7 +21,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY global.json Directory.Build.props Directory.Packages.props .editorconfig ./
-COPY src/Otomo.Sandbox/Contracts/SandboxdContracts.cs src/Otomo.Sandbox/Contracts/
+COPY src/Otomo.Sandbox/Contracts/SandboxdContracts.cs src/Otomo.Sandbox/Contracts/ScreenInputCommands.cs src/Otomo.Sandbox/Contracts/
 COPY src/Otomo.Sandboxd/ src/Otomo.Sandboxd/
 RUN case "$TARGETARCH" in amd64) rid=linux-x64; objcopy=x86_64-linux-gnu-objcopy ;; arm64) rid=linux-arm64; objcopy=aarch64-linux-gnu-objcopy ;; *) echo "unsupported $TARGETARCH"; exit 1 ;; esac \
  && extra="" && if [ "$TARGETARCH" != "$BUILDARCH" ]; then extra="-p:ObjCopyName=$objcopy"; fi \

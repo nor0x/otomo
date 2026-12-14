@@ -1,6 +1,6 @@
 // otomo-sandboxd: the daemon inside each sandbox container (spec 09 §5.2). It runs as the sandbox user (`agent`) and
-// gives the otomo server exec, processes, files, terminals, ports and the host bridge over HTTP + WebSocket. Every
-// request on the API listener needs the per-sandbox bearer token.
+// gives the otomo server exec, processes, files, terminals, ports, the host bridge and the browser (spec 10) over HTTP +
+// WebSocket. Every request on the API listener needs the per-sandbox bearer token.
 
 using System.Diagnostics;
 using System.Reflection;
@@ -49,6 +49,8 @@ builder.Services.AddSingleton<TerminalManager>();
 builder.Services.AddSingleton<PortsReader>();
 builder.Services.AddSingleton<PortProxy>();
 builder.Services.AddSingleton<BridgeHost>();
+builder.Services.AddSingleton<BrowserHost>();
+builder.Services.AddSingleton<ScreenHost>();
 
 var app = builder.Build();
 var startedAt = Stopwatch.GetTimestamp();
@@ -83,7 +85,14 @@ v1.MapGet("/ports", c => Http.WriteJsonAsync(c, c.Service<PortsReader>().Read(),
 v1.Map("/proxy/{port:int}/{**path}", c => c.Service<PortProxy>().ForwardAsync(c, int.Parse(c.Route("port"), System.Globalization.CultureInfo.InvariantCulture), c.Request.RouteValues["path"] as string));
 v1.MapGet("/bridge", c => c.Service<BridgeHost>().AcceptServerAsync(c));
 v1.MapGet("/stdio", c => c.Service<ProcessManager>().RunStdioAsync(c));
+BrowserEndpoints.Map(v1);
+ScreenEndpoints.Map(v1);
 
-app.Lifetime.ApplicationStopping.Register(() => app.Services.GetRequiredService<ProcessManager>().Dispose());
+app.Lifetime.ApplicationStopping.Register(() =>
+{
+    app.Services.GetRequiredService<ScreenHost>().Dispose();
+    app.Services.GetRequiredService<BrowserHost>().Dispose();
+    app.Services.GetRequiredService<ProcessManager>().Dispose();
+});
 await app.RunAsync();
 return 0;

@@ -53,7 +53,11 @@ public sealed class SandboxdProcess : IAsyncDisposable
         }
     }
 
-    public static async Task<SandboxdProcess> StartAsync(string[]? capabilities = null, bool bridge = false, CancellationToken ct = default)
+    public static async Task<SandboxdProcess> StartAsync(string[]? capabilities = null, bool bridge = false, CancellationToken ct = default) =>
+        await StartAsync(capabilities, bridge, env: null, ct);
+
+    /// <summary>Starts sandboxd with extra environment variables (e.g. where the browser service lives).</summary>
+    public static async Task<SandboxdProcess> StartAsync(string[]? capabilities, bool bridge, IReadOnlyDictionary<string, string>? env, CancellationToken ct = default)
     {
         // sandboxd is a Linux daemon (setsid, tmux, /proc); the Windows and macOS CI legs skip these tests.
         Assert.SkipUnless(OperatingSystem.IsLinux(), "sandboxd runs on Linux only.");
@@ -82,6 +86,10 @@ public sealed class SandboxdProcess : IAsyncDisposable
             info.ArgumentList.Add(arg);
         }
         info.Environment.Remove("TMUX");
+        foreach (var (key, value) in env ?? new Dictionary<string, string>())
+        {
+            info.Environment[key] = value;
+        }
         if (bridgePort is { } bp)
         {
             info.Environment["OTOMO_BRIDGE_URL"] = $"http://127.0.0.1:{bp}"; // as the provider sets it in containers

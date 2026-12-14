@@ -124,6 +124,46 @@ public interface ISandboxSession
     /// binary frames. The environment goes in the first frame, never in the URL. Disposing the socket kills the process.
     /// </summary>
     Task<WebSocket> ConnectStdioAsync(StdioSpec spec, CancellationToken ct);
+
+    /// <summary>The sandbox browser (spec 10 §5.1): <c>/v1/browser/*</c> and the screen stream.</summary>
+    ISandboxBrowser Browser { get; }
+}
+
+/// <summary>
+/// The browser in a sandbox (spec 10 §5.1). Everything a page returns is untrusted data. Errors are
+/// <see cref="OtomoException"/>s with the service's error code (<c>browser_not_running</c>, <c>browser_unavailable</c>,
+/// <c>invalid_url</c>, …).
+/// </summary>
+public interface ISandboxBrowser
+{
+    /// <summary>Starts the browser in <paramref name="mode"/> (<see cref="BrowserModes"/>); restarts it when the mode differs.</summary>
+    Task<BrowserStartResult> StartAsync(string mode, CancellationToken ct);
+
+    /// <summary>Stops the browser, its service and the display.</summary>
+    Task StopAsync(CancellationToken ct);
+
+    Task<BrowserState> StateAsync(CancellationToken ct);
+
+    Task<BrowserNavigateResult> NavigateAsync(BrowserNavigateRequest request, CancellationToken ct);
+
+    Task<BrowserSnapshotResult> SnapshotAsync(BrowserSnapshotRequest request, CancellationToken ct);
+
+    Task<BrowserActResult> ActAsync(BrowserActRequest request, CancellationToken ct);
+
+    /// <summary>A PNG image.</summary>
+    Task<byte[]> ScreenshotAsync(BrowserScreenshotRequest request, CancellationToken ct);
+
+    Task<BrowserTabsResult> TabsAsync(BrowserTabsRequest request, CancellationToken ct);
+
+    Task<BrowserEvaluateResult> EvaluateAsync(BrowserEvaluateRequest request, CancellationToken ct);
+
+    Task<BrowserDownloadResult> DownloadAsync(BrowserDownloadRequest request, CancellationToken ct);
+
+    /// <summary>
+    /// Opens the screen stream (<c>GET /v1/screen</c>, spec 10 §5.3): binary frames <c>[1][jpeg]</c> from the sandbox,
+    /// text frames with <see cref="ScreenInput"/> to it. The caller relays and disposes it.
+    /// </summary>
+    Task<WebSocket> ConnectScreenAsync(CancellationToken ct);
 }
 
 /// <summary>A process for <see cref="ISandboxSession.ConnectStdioAsync"/>; <c>Env</c> may hold decrypted secrets and is passed only to this process.</summary>
