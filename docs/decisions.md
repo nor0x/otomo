@@ -247,3 +247,47 @@ Why a sidecar and not in-process: referencing the ASP.NET Core shared framework 
 **Decision.** The agent config validator adds the warning `browser_with_powerful_tools` on `browser.mode` when the mode is not `Off` and either field is on. The agent editor shows it under the browser mode.
 
 **Consequences.** The warning works as soon as M7 makes those fields do something; nothing else in M6 depends on M7.
+
+---
+
+## D26 — Job runs start their runs as child tasks through the router
+*Status: accepted, 2026-12-14 (the owner's choice during M7)*
+
+**Context.** Spec 16 §6.4 has the `otomo.job.run` task wait for its run as a child task started "via the router", with the job's output type override passed in the submission. The thread router started runs only as top-level tasks, a run queued behind an active run is started later by that run's `finish`, and the runtime read the output type only from `AgentConfig.OutputTypeId`.
+
+**Decision.** `Otomo.Durable`'s `StartTaskOptions` gains `ParentTaskId`, so a commit outside a task can start a child task. The thread submission payload gains `parentTaskId`, `jobRunId` and `outputTypeId`. The router starts the run with that parent (or keeps the three fields in `thread.queue`, and `finish` starts the queued run with them). The run state and the tool task state carry the output type override, and every place that reads the run's config uses `config with { OutputTypeId = override }`. `Run.JobRunId` is projected. A queued run that is cancelled before it starts never gets a task, so cancelling it sends the signal `otomo.run.ended` (key = run ID) to its parent task; a job run waits for its child or for that signal.
+
+**Consequences.** Cancelling a job run cancels its run (children are cancelled recursively). Delegation (spec 17) can use the same fields. An external CLI agent's run (spec 08) must read the same override.
+
+---
+
+## D27 — Request IDs of job submissions use the job run ID
+*Status: accepted, 2026-12-14 (the owner's choice during M7)*
+
+**Context.** Spec 16 asks for `requestId = job:<jobId>:<occurrenceKey>:<attempt>`. `durable_submissions.request_id` is at most 64 characters, and that ID takes 70 to 270.
+
+**Decision.** Job submissions use `job:<jobRunId as 32 hex digits>:<attempt>` (about 40 characters). The unique index `(JobId, OccurrenceKey)` on `job_runs` makes one job run per occurrence, so one occurrence still never starts twice, and the attempt number keeps retries apart.
+
+**Consequences.** The request ID names the job run, not the occurrence; the job run row names the occurrence.
+
+---
+
+## D28 — The ending job run starts the next queued one
+*Status: accepted, 2026-12-14 (the owner's choice during M7)*
+
+**Context.** Spec 16 §6.3 says a run with the concurrency policy `Queue` "stays `Queued` and starts when the active one ends", without saying which code starts it so that it survives a crash.
+
+**Decision.** Each job has a durable state doc `job.slots` (scope = job ID) with its active and waiting job runs. `TriggerAsync` decides `Skip`, `Queue` or `Allow` against it and writes it with a version check in the same commit that records the job run (and starts its task). A job run's final commit removes it from the doc, moves the oldest waiting job run into it and starts that run's `otomo.job.run` task, all in one atomic commit. Entries whose task has already ended are dropped whenever the doc is written, so a stale entry never blocks the queue.
+
+**Consequences.** A queued job run has no durable task until it starts. Cancelling it removes it from the doc.
+
+---
+
+## D29 — Webhooks find the job through the request's workspace
+*Status: accepted, 2026-12-14 (the owner's choice during M7)*
+
+**Context.** `POST /api/hooks/{jobId}/{token}` has no signed-in user, and `JobTrigger` and `JobRun` are not `WorkspaceEntity` types, so they have no workspace filter of their own.
+
+**Decision.** The webhook request uses the same workspace context as every request (the default workspace in v1, D1), which does not need a user. It loads the job through the filtered `Jobs` set and reaches triggers and runs only through that job. No `IgnoreQueryFilters()`. Every job endpoint does the same, so a job of another workspace answers `404`.
+
+**Consequences.** When otomo gets more than one workspace, webhook URLs need a workspace part (or a resolver counted as scheduler code); until then nothing else is needed.
