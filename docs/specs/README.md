@@ -32,7 +32,7 @@ Read first, in this order:
 | 17 | [Orchestration & workspace status](17-orchestration.md) | M7 | 05, 06, 07, 09, 13, 15 | `OR` | Done |
 | 18 | [Observability & logs](18-observability.md) | M1 (basic), M7 | 02, 03, 04, 06, 07 | `OB` | In progress (M1 tasks `OB-01`–`OB-03` done) |
 | 19 | [Web UI](19-web-ui.md) | M0 (shell), M1+ | 01, 03 | `UI` | In progress (M0 and M1 tasks `UI-01`–`UI-13` done; `UI-12` as a fixed layout, D18) |
-| 20 | [Settings & customization](20-settings-customization.md) | M7 | 02, 03, 19 | `ST` | Not started |
+| 20 | [Settings & customization](20-settings-customization.md) | M7 | 02, 03, 19 | `ST` | Done |
 | 21 | [Native apps (.NET MAUI)](21-native-apps.md) | M9 | 03, 19 | `NA` | Not started |
 | 22 | [Deployment, CI/CD & security](22-deployment-security.md) | M0 (CI), M9 | 01, 03, 09, 21 | `DP` | Not started |
 

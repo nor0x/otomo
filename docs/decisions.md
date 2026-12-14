@@ -335,3 +335,25 @@ Why a sidecar and not in-process: referencing the ASP.NET Core shared framework 
 **Decision.** Users on `/mcp` get the workspace-control tools of spec 17, except `list_agents` and `send_message`, which stay spec 13's tools; user calls are trusted (no approval). Agent identities on the bridge keep spec 13's tools; delegation and workspace-control tools for them come with external-CLI agents in spec 08, through the same approval gate.
 
 **Consequences.** Spec 08 adds the bridge versions (and decides how `wait` delegation blocks there). The bridge's `get_agent_status` keeps its spec 13 meaning until then.
+
+---
+
+## D34 — Approvals can show a document before and after
+*Status: accepted, 2026-12-14 (made while implementing spec 20)*
+
+**Context.** Spec 20 §6.2 has the approval card of `update_layout` show a before/after preview. `ApprovalPayload` (spec 15 §4) carried only the tool name, the exact arguments, a reason and the tool's summary sentence (D32), so a merge patch on the layout could only be shown as raw JSON.
+
+**Decision.** `ApprovalPayload.Preview` is an optional `{ kind, before, after }`: the whole document the call changes, before and after applying its arguments, under a kind that names the document (`layout`). Tools provide it through `IApprovalPreview` (next to `IApprovalSummary`); the runtime computes it once, when it asks for the approval, and stores it with the request. The call still runs its exact arguments on the document as it is when approved, so the preview can be out of date if the document changed in between; `update_layout` saves with the stamp it read, so a change in between surfaces as a conflict instead of being overwritten. When the arguments do not apply (e.g. an invalid patch), the preview is left out and the summary says the call will fail.
+
+**Consequences.** The web card shows the layout as two columns with the changes marked and the patch behind a disclosure; other kinds fall back to two JSON blocks. Other document-changing tools can add previews without changing the payload again.
+
+---
+
+## D35 — Fresh authentication for sensitive actions
+*Status: accepted, 2026-12-14 (made while implementing spec 20)*
+
+**Context.** Spec 20 §7 says a backup download needs "a fresh authentication within 10 minutes (re-enter password, or embedded mode)". otomo signs users in with a cookie (browser), a device token (native apps, spec 03 §5.5) or the embedded token (the desktop app's own server); none of them recorded when the password was last entered, and there was no endpoint to enter it again.
+
+**Decision.** `POST /api/auth/confirm { password }` checks the signed-in user's password with the auth rate limit and Identity lockout (wrong: `401 invalid_credentials`; locked: `429 locked_out`) and marks the session fresh for 10 minutes: a cookie session gets its cookie re-issued with the claim `otomo:auth_confirmed_at` (kept when the security stamp check refreshes the principal); a device token gets an in-memory stamp by device ID (a restart only means asking again). The embedded owner is always fresh. Endpoints that need it answer `403 reauthentication_required` without it; the UI then asks for the password and retries.
+
+**Consequences.** Other sensitive actions can require the same check. Passwordless owners (embedded mode) never see the prompt.
