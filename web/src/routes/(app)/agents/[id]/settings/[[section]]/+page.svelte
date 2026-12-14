@@ -19,6 +19,7 @@
 	import SectionSandbox from '#lib/components/agents/section-sandbox.svelte';
 	import SectionSkills from '#lib/components/agents/section-skills.svelte';
 	import SectionMcp from '#lib/components/agents/section-mcp.svelte';
+	import SectionKnowledge from '#lib/components/agents/section-knowledge.svelte';
 	import SectionLimits from '#lib/components/agents/section-limits.svelte';
 	import SectionHistory from '#lib/components/agents/section-history.svelte';
 	import { refreshAgentsOnEvents } from '#lib/components/agents/agent-events.ts';
@@ -340,6 +341,8 @@
 					errors={allErrors}
 					{warnings}
 				/>
+			{:else if section === 'knowledge'}
+				<SectionKnowledge bind:config={draft.config} errors={allErrors} {warnings} />
 			{:else if section === 'sandbox'}
 				<SectionSandbox
 					bind:config={draft.config}

@@ -1,0 +1,10 @@
+{
+	"description": "Spec 11 KN-10: graph extraction answers with the same entities for every chunk.",
+	"turns": [
+		{
+			"text": [
+				"{\"entities\": [{\"name\": \"Sea otter\", \"type\": \"Concept\", \"description\": \"A marine mammal of the North Pacific that uses stones as tools.\"}, {\"name\": \"North Pacific Ocean\", \"type\": \"Location\", \"description\": \"The ocean along whose coasts sea otters live.\"}, {\"name\": \"Kelp forest\", \"type\": \"Location\", \"description\": \"Underwater forests that shelter sea otter families.\"}], \"relations\": [{\"source\": \"Sea otter\", \"target\": \"North Pacific Ocean\", \"type\": \"LIVES_IN\", \"description\": \"Sea otters live along its coasts.\"}, {\"source\": \"Kelp forest\", \"target\": \"Sea otter\", \"type\": \"SHELTERS\", \"description\": \"Kelp forests shelter sea otter families.\"}]}"
+			]
+		}
+	]
+}

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import {
 		Ban,
+		BookOpen,
 		Check,
 		ChevronRight,
 		CircleDashed,
@@ -22,7 +23,9 @@
 	import { t } from '#lib/i18n/t.ts';
 	import { cn } from '#lib/utils.ts';
 	import {
+		citationSource,
 		formatDuration,
+		knowledgeCitations,
 		prettyArguments,
 		resultText,
 		summarizeArguments,
@@ -43,11 +46,14 @@
 		web_fetch: Globe,
 		update_plan: ListChecks,
 		wait: Clock,
-		ask_user: MessageCircleQuestion
+		ask_user: MessageCircleQuestion,
+		knowledge_search: BookOpen
 	};
 	const Icon = $derived(icons[call.name] ?? Wrench);
 	const summary = $derived(summarizeArguments(call.name, call.argumentsJson));
 	const busy = $derived(call.status === 'Running' || call.status === 'AwaitingApproval');
+	// knowledge_search lists its hits by title (spec 11 §7).
+	const hits = $derived(call.name === 'knowledge_search' ? knowledgeCitations(call.result) : []);
 </script>
 
 <div
@@ -95,6 +101,16 @@
 			<span class="sr-only">{t(`chat.tool.status.${call.status}`)}</span>
 		</span>
 	</button>
+	{#if hits.length}
+		<ol class="flex flex-col gap-0.5 px-3 pb-2 pl-9 text-xs" data-testid="knowledge-hits">
+			{#each hits as hit (hit.n)}
+				<li class="truncate text-muted-foreground" title={citationSource(hit)}>
+					<span class="font-mono">[{hit.n}]</span>
+					{citationSource(hit)}
+				</li>
+			{/each}
+		</ol>
+	{/if}
 	{#if open}
 		<div class="flex flex-col gap-2 border-t px-3 py-2" data-testid="tool-call-details">
 			<div>

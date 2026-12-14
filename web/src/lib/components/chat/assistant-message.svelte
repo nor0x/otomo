@@ -4,12 +4,56 @@
 	import Markdown from '#lib/components/markdown/markdown.svelte';
 	import { t } from '#lib/i18n/t.ts';
 	import { cn } from '#lib/utils.ts';
+	import { citationSource, type KnowledgeCitation } from './chat-items.ts';
+	import { linkCitations } from './citations.ts';
 
-	let { entry, payload }: { entry: ThreadEntry; payload: AssistantMessagePayload } = $props();
+	let {
+		entry,
+		payload,
+		citations = []
+	}: {
+		entry: ThreadEntry;
+		payload: AssistantMessagePayload;
+		citations?: KnowledgeCitation[];
+	} = $props();
 
 	const streaming = $derived(entry.state === 'Streaming');
 	const thinking = $derived(streaming && !payload.text);
 	let reasoningOpen = $state(false);
+
+	// `[n]` citations of knowledge_search hits become buttons that open a preview of the chunk (spec 11 §7).
+	let body: HTMLElement | undefined = $state();
+	let preview = $state<{ citation: KnowledgeCitation; top: number; left: number } | null>(null);
+
+	$effect(() => {
+		const el = body;
+		const known = new Set(citations.map((c) => c.n));
+		if (!el || known.size === 0) return;
+		linkCitations(el, known, t('chat.citation.open'));
+		const observer = new MutationObserver(() => linkCitations(el, known, t('chat.citation.open')));
+		observer.observe(el, { childList: true, subtree: true, characterData: true });
+		const onclick = (event: MouseEvent) => {
+			const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-cite]');
+			if (!button || !el.contains(button)) return;
+			const citation = citations.find((c) => c.n === Number(button.dataset.cite));
+			if (!citation) return;
+			const box = button.getBoundingClientRect();
+			const host = el.getBoundingClientRect();
+			preview =
+				preview?.citation.n === citation.n
+					? null
+					: {
+							citation,
+							top: box.bottom - host.top + 4,
+							left: Math.max(0, box.left - host.left - 16)
+						};
+		};
+		el.addEventListener('click', onclick);
+		return () => {
+			observer.disconnect();
+			el.removeEventListener('click', onclick);
+		};
+	});
 </script>
 
 <article
@@ -44,7 +88,35 @@
 		</div>
 	{/if}
 	{#if payload.text}
-		<Markdown source={payload.text} {streaming} />
+		<div class="relative" bind:this={body}>
+			<Markdown source={payload.text} {streaming} />
+			{#if preview}
+				<div
+					class="absolute z-20 w-96 max-w-[calc(100vw-2rem)] rounded-md border bg-surface p-3 text-sm shadow-lg"
+					style:top="{preview.top}px"
+					style:left="{preview.left}px"
+					role="dialog"
+					aria-label={t('chat.citation.title')}
+					data-testid="citation-preview"
+				>
+					<div class="mb-1 flex items-start justify-between gap-2">
+						<span class="text-xs font-medium">
+							[{preview.citation.n}] {citationSource(preview.citation)}
+						</span>
+						<button
+							type="button"
+							class="text-xs text-muted-foreground hover:text-foreground"
+							onclick={() => (preview = null)}
+						>
+							{t('common.close')}
+						</button>
+					</div>
+					<p class="max-h-60 overflow-y-auto text-xs whitespace-pre-wrap text-muted-foreground">
+						{preview.citation.text}
+					</p>
+				</div>
+			{/if}
+		</div>
 	{:else if streaming && !payload.reasoning}
 		<span class="inline-flex gap-1 py-2" role="status" aria-label={t('chat.reasoning.thinking')}>
 			{#each [0, 150, 300] as delay (delay)}

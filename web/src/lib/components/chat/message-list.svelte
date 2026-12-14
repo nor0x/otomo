@@ -91,7 +91,7 @@
 				{#if item.kind === 'user'}
 					<UserMessage entry={item.entry} />
 				{:else if item.kind === 'assistant'}
-					<AssistantMessage entry={item.entry} payload={item.payload} />
+					<AssistantMessage entry={item.entry} payload={item.payload} citations={item.citations} />
 				{:else if item.kind === 'tool'}
 					<ToolCallCard call={item.call} />
 				{:else if item.kind === 'tool-group'}
