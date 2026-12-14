@@ -28,7 +28,7 @@ Read first, in this order:
 | 13 | [MCP](13-mcp.md) | M3 | 02, 05, 06, 09, 15 | `MC` | Done |
 | 14 | [Output types & artifacts](14-outputs-artifacts.md) | M5 | 02, 05, 06, 09, 12 | `OT` | Done |
 | 15 | [Human in the loop](15-human-in-the-loop.md) | M3 | 02, 03, 05, 06, 07 | `HL` | Done |
-| 16 | [Jobs & automations](16-jobs-automations.md) | M7 | 02, 05, 06, 07, 15 | `JB` | Not started |
+| 16 | [Jobs & automations](16-jobs-automations.md) | M7 | 02, 05, 06, 07, 15 | `JB` | Done |
 | 17 | [Orchestration & workspace status](17-orchestration.md) | M7 | 05, 06, 07, 09, 13, 15 | `OR` | Not started |
 | 18 | [Observability & logs](18-observability.md) | M1 (basic), M7 | 02, 03, 04, 06, 07 | `OB` | In progress (M1 tasks `OB-01`–`OB-03` done) |
 | 19 | [Web UI](19-web-ui.md) | M0 (shell), M1+ | 01, 03 | `UI` | In progress (M0 and M1 tasks `UI-01`–`UI-13` done; `UI-12` as a fixed layout, D18) |
