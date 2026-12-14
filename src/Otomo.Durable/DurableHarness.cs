@@ -75,6 +75,10 @@ public sealed class DurableHarness : IAsyncDisposable
     internal int RunningCount => _running.Count;
     internal IReadOnlyDictionary<DurableTaskStatus, int> CachedCounts => _counts;
 
+    /// <summary>Scheduler statistics for diagnostics: phases running in this process, the concurrency limit, and tasks by status (fresh from the storage).</summary>
+    public async Task<SchedulerStats> GetSchedulerStatsAsync(CancellationToken ct) =>
+        new(RunningCount, Options.MaxConcurrency, await Storage.CountTasksAsync(ct));
+
     // ---------- Conversations ----------
 
     public async Task CreateConversationAsync(Guid conversationId, JsonObject? metadata, CancellationToken ct)

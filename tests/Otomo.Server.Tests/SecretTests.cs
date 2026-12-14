@@ -147,10 +147,16 @@ public sealed class SecretTests
     [Fact]
     public async Task No_get_endpoint_returns_a_secret_value()
     {
-        await using var app = Create(new ScriptedModels());
-        var (client, _) = await SetUpAsync(app);
+        var models = new ScriptedModels();
+        models.Script(Turns.Text("done"));
+        await using var app = Create(models);
+        var (client, agentId) = await SetUpAsync(app);
         var secret = await ReadAsync(
             await SendAsync(client, HttpMethod.Post, "/api/secrets", new { name = "Sweep", value = Value }, null), HttpStatusCode.Created);
+        // A finished run, for its trace (spec 18 OB-04).
+        var thread = await CreateThreadAsync(client, agentId);
+        var runId = (await SubmitAsync(client, thread.Id, "hello")).RunId;
+        await WaitForRunAsync(client, runId, RunStatus.Completed);
 
         // Every GET without path parameters, and the secret's own page; streams are cut off after a moment.
         using var doc = JsonDocument.Parse(await client.GetStringAsync("/openapi/v1.json", Ct));
@@ -158,6 +164,7 @@ public sealed class SecretTests
             .Where(p => p.Value.TryGetProperty("get", out _) && !p.Name.Contains('{', StringComparison.Ordinal))
             .Select(p => p.Name)
             .Append($"/api/secrets/{secret.Id}")
+            .Append($"/api/runs/{runId}/trace")
             .ToList();
         paths.Count.ShouldBeGreaterThan(20);
         foreach (var path in paths)

@@ -14,6 +14,7 @@ using Otomo.Runtime;
 using Otomo.Runtime.Projections;
 using Otomo.Runtime.Threads;
 using Otomo.Server.Api;
+using Otomo.Server.Observability;
 using Otomo.Server.Runtime;
 
 namespace Otomo.Server.Endpoints;
@@ -79,6 +80,7 @@ internal static class RunEndpoints
     {
         var runs = app.MapGroup("/api/runs").WithTags("Runs");
         runs.MapGet("/{id:guid}", GetAsync).WithName("Runs_Get").ProducesProblem(StatusCodes.Status404NotFound);
+        runs.MapGet("/{id:guid}/trace", GetTraceAsync).WithName("Runs_GetTrace").ProducesProblem(StatusCodes.Status404NotFound);
         runs.MapPost("/{id:guid}/cancel", CancelAsync).WithValidation().WithName("Runs_Cancel")
             .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
         runs.MapPost("/{id:guid}/retry", RetryAsync).WithValidation().WithName("Runs_Retry")
@@ -94,6 +96,10 @@ internal static class RunEndpoints
         var calls = await db.ToolCalls.AsNoTracking().Where(c => c.RunId == id).OrderBy(c => c.CreatedAt).ThenBy(c => c.Id).ToListAsync(ct);
         return TypedResults.Ok(ToDto(run, steps, calls));
     }
+
+    /// <summary>The run's trace (spec 18 OB-04): its steps, model calls, tool calls, waits, restarts and errors.</summary>
+    private static async Task<Ok<RunTraceDto>> GetTraceAsync(Guid id, RunTraceService traces, CancellationToken ct) =>
+        TypedResults.Ok(await traces.GetAsync(id, ct));
 
     /// <summary>Cancels a running run (its task and tools), or takes a queued one off the thread's queue.</summary>
     private static async Task<Accepted> CancelAsync(
@@ -150,11 +156,15 @@ internal static class RunEndpoints
     }
 
     private static async Task<Ok<CursorPage<RunDto>>> ListAsync(
-        Guid agentId, RunStatus? status, int? limit, string? cursor, OtomoDbContext db, ThreadService threads, CancellationToken ct)
+        Guid agentId, RunStatus? status, Guid? threadId, int? limit, string? cursor, OtomoDbContext db, ThreadService threads, CancellationToken ct)
     {
         var page = PageRequest.From(limit, cursor);
         await threads.RequireAgentAsync(agentId, ct);
         var query = db.Runs.AsNoTracking().Where(r => r.AgentId == agentId);
+        if (threadId is { } thread)
+        {
+            query = query.Where(r => r.ThreadId == thread);
+        }
         if (status is { } s)
         {
             query = query.Where(r => r.Status == s);

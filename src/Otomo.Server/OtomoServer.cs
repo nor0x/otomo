@@ -154,6 +154,11 @@ public static class OtomoServer
         services.AddScoped<SlashCommands.SlashCommandService>();
         services.AddScoped<Workspaces.WorkspacePackageService>();
         services.AddSingleton<About.AboutService>();
+        services.AddScoped<RunTraceService>();
+        services.AddScoped<UsageReportService>();
+        services.AddScoped<LogQueryService>();
+        services.AddSingleton<ServerUptime>();
+        services.AddScoped<DiagnosticsService>();
         services.AddScoped<Secrets.SecretService>();
         services.AddSingleton<Backups.BackupService>();
         services.AddHostedService<Backups.BackupWorker>();
@@ -312,6 +317,7 @@ public static class OtomoServer
     {
         ArgumentNullException.ThrowIfNull(builder);
         var app = builder.Build();
+        _ = app.Services.GetRequiredService<ServerUptime>(); // uptime counts from here
         var options = app.Services.GetRequiredService<IOptions<OtomoServerOptions>>().Value;
 
         if (options.Proxy.Trusted)
@@ -350,6 +356,8 @@ public static class OtomoServer
         app.MapAgentEndpoints();
         app.MapThreadEndpoints();
         app.MapRunEndpoints();
+        app.MapUsageEndpoints();
+        app.MapLogEndpoints();
         app.MapWorkspaceEndpoints();
         app.MapPreferenceEndpoints();
         app.MapSlashCommandEndpoints();

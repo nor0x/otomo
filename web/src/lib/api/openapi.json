@@ -132,6 +132,14 @@
             }
           },
           {
+            "name": "threadId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "schema": {
@@ -170,6 +178,108 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/logs": {
+      "get": {
+        "tags": [
+          "Logs"
+        ],
+        "description": "Log events of the workspace and of the server, newest first. level is the lowest level shown; q searches message and category.",
+        "operationId": "Logs_List",
+        "parameters": [
+          {
+            "name": "agentId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "runId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "sandboxId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "level",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPageOfLogEventDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3010,6 +3120,47 @@
         }
       }
     },
+    "/api/runs/{id}/trace": {
+      "get": {
+        "tags": [
+          "Runs"
+        ],
+        "operationId": "Runs_GetTrace",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunTraceDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/runs/{id}/cancel": {
       "post": {
         "tags": [
@@ -3144,6 +3295,89 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/usage": {
+      "get": {
+        "tags": [
+          "Usage"
+        ],
+        "description": "Usage over [from, to) (default: the last 30 days), grouped by day, agent, model or purpose, optionally split by agent, model or purpose.",
+        "operationId": "Usage_Get",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "groupBy",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "splitBy",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageReportDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/usage/summary": {
+      "get": {
+        "tags": [
+          "Usage"
+        ],
+        "operationId": "Usage_Summary",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageSummaryDto"
                 }
               }
             }
@@ -10668,6 +10902,49 @@
         }
       }
     },
+    "/api/diagnostics": {
+      "get": {
+        "tags": [
+          "Diagnostics"
+        ],
+        "operationId": "Diagnostics_Get",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagnosticsDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/diagnostics/bundle": {
+      "get": {
+        "tags": [
+          "Diagnostics"
+        ],
+        "operationId": "Diagnostics_Bundle",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/diagnostics/tasks": {
       "get": {
         "tags": [
@@ -12781,6 +13058,28 @@
         },
         "description": "A page of a list (spec 03 §5.2): `{ items, nextCursor }`."
       },
+      "CursorPageOfLogEventDto": {
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LogEventDto"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "A page of a list (spec 03 §5.2): `{ items, nextCursor }`."
+      },
       "CursorPageOfRunDto": {
         "required": [
           "items",
@@ -12934,6 +13233,273 @@
             "format": "uuid"
           },
           "token": {
+            "type": "string"
+          }
+        }
+      },
+      "DiagnosticsCountDto": {
+        "required": [
+          "status",
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "DiagnosticsDatabaseDto": {
+        "required": [
+          "provider",
+          "sizeBytes"
+        ],
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          }
+        },
+        "description": "The database: provider, and its size where it can be measured without provider-specific SQL (the SQLite file)."
+      },
+      "DiagnosticsDto": {
+        "required": [
+          "generatedAt",
+          "startedAt",
+          "uptimeSeconds",
+          "versions",
+          "dataDir",
+          "database",
+          "storage",
+          "sandboxEngine",
+          "sandboxes",
+          "scheduler",
+          "logging"
+        ],
+        "type": "object",
+        "properties": {
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "uptimeSeconds": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "versions": {
+            "$ref": "#/components/schemas/DiagnosticsVersionsDto"
+          },
+          "dataDir": {
+            "type": "string"
+          },
+          "database": {
+            "$ref": "#/components/schemas/DiagnosticsDatabaseDto"
+          },
+          "storage": {
+            "$ref": "#/components/schemas/DiagnosticsStorageDto"
+          },
+          "sandboxEngine": {
+            "$ref": "#/components/schemas/DiagnosticsSandboxEngineDto"
+          },
+          "sandboxes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiagnosticsCountDto"
+            }
+          },
+          "scheduler": {
+            "$ref": "#/components/schemas/DiagnosticsSchedulerDto"
+          },
+          "logging": {
+            "$ref": "#/components/schemas/DiagnosticsLoggingDto"
+          }
+        },
+        "description": "`GET /api/diagnostics` (spec 18 §5.3)."
+      },
+      "DiagnosticsLoggingDto": {
+        "required": [
+          "droppedEvents",
+          "otlpExport",
+          "captureContent"
+        ],
+        "type": "object",
+        "properties": {
+          "droppedEvents": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "otlpExport": {
+            "type": "boolean"
+          },
+          "captureContent": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DiagnosticsSandboxEngineDto": {
+        "required": [
+          "provider",
+          "status",
+          "version",
+          "endpoint",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "endpoint": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "DiagnosticsSchedulerDto": {
+        "required": [
+          "runningPhases",
+          "maxConcurrency",
+          "pending",
+          "running",
+          "sleeping",
+          "completed",
+          "failed",
+          "cancelled"
+        ],
+        "type": "object",
+        "properties": {
+          "runningPhases": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxConcurrency": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pending": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "running": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sleeping": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "completed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cancelled": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "DiagnosticsStorageDto": {
+        "required": [
+          "blobsBytes",
+          "knowledgeBytes",
+          "logsBytes",
+          "backupsBytes"
+        ],
+        "type": "object",
+        "properties": {
+          "blobsBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "knowledgeBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "logsBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "backupsBytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "description": "Sizes of the folders under the data dir; null when a folder is not used (e.g. no knowledge file on PostgreSQL)."
+      },
+      "DiagnosticsVersionsDto": {
+        "required": [
+          "serverVersion",
+          "commit",
+          "apiVersion",
+          "runtime",
+          "operatingSystem",
+          "architecture",
+          "mode"
+        ],
+        "type": "object",
+        "properties": {
+          "serverVersion": {
+            "type": "string"
+          },
+          "commit": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "apiVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "runtime": {
+            "type": "string"
+          },
+          "operatingSystem": {
+            "type": "string"
+          },
+          "architecture": {
+            "type": "string"
+          },
+          "mode": {
             "type": "string"
           }
         }
@@ -14760,6 +15326,85 @@
         },
         "description": "A package's license text, copyright and license URL, as the package ships them."
       },
+      "LogEventDto": {
+        "required": [
+          "id",
+          "timestamp",
+          "level",
+          "category",
+          "message",
+          "exception",
+          "agentId",
+          "runId",
+          "sandboxId",
+          "traceId",
+          "properties"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "level": {
+            "$ref": "#/components/schemas/LogLevelName"
+          },
+          "category": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "exception": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "agentId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "runId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "sandboxId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "traceId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "properties": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          }
+        },
+        "description": "A stored log event (spec 18 §5.3). Message, exception and properties are untrusted text (D16)."
+      },
       "LoginRequest": {
         "required": [
           "email",
@@ -14778,6 +15423,16 @@
             "type": "boolean"
           }
         }
+      },
+      "LogLevelName": {
+        "enum": [
+          "Trace",
+          "Debug",
+          "Information",
+          "Warning",
+          "Error",
+          "Critical"
+        ]
       },
       "McpAuth": {
         "enum": [
@@ -15548,6 +16203,16 @@
           }
         },
         "description": "Manual overrides; null fields keep their value. Saving makes the model's source `Manual`."
+      },
+      "ModelPurpose": {
+        "enum": [
+          "Chat",
+          "Embedding",
+          "GraphExtraction",
+          "Compaction",
+          "Title",
+          "Approval"
+        ]
       },
       "ModelRef": {
         "required": [
@@ -16851,6 +17516,118 @@
             "format": "int64"
           }
         }
+      },
+      "RunTraceDto": {
+        "required": [
+          "run",
+          "agentName",
+          "threadTitle",
+          "traceId",
+          "items",
+          "totals"
+        ],
+        "type": "object",
+        "properties": {
+          "run": {
+            "$ref": "#/components/schemas/RunDto"
+          },
+          "agentName": {
+            "type": "string"
+          },
+          "threadTitle": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "traceId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TraceItemDto"
+            }
+          },
+          "totals": {
+            "$ref": "#/components/schemas/RunTraceTotalsDto"
+          }
+        },
+        "description": "The trace of one run (spec 18 §5.3), built from its rows; no spans are stored (§4)."
+      },
+      "RunTraceTotalsDto": {
+        "required": [
+          "durationMs",
+          "activeMs",
+          "waitingMs",
+          "approvalWaitMs",
+          "inputTokens",
+          "outputTokens",
+          "cachedInputTokens",
+          "costMicroUsd",
+          "steps",
+          "modelCalls",
+          "toolCalls",
+          "restarts"
+        ],
+        "type": "object",
+        "properties": {
+          "durationMs": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "activeMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "waitingMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "approvalWaitMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "inputTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "outputTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cachedInputTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "costMicroUsd": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "steps": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "modelCalls": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "toolCalls": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "restarts": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "description": "Totals of a run: wall-clock duration, the part spent working (phases and tools) and the part spent waiting\n(approvals, questions, queues), and the tokens and cost of all its model calls."
       },
       "SandboxDetailDto": {
         "required": [
@@ -18511,6 +19288,379 @@
           "Workspace"
         ]
       },
+      "TraceErrorDto": {
+        "required": [
+          "code",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "TraceInputDto": {
+        "required": [
+          "inputRequestId",
+          "kind",
+          "status",
+          "toolCallId",
+          "waitMs",
+          "decision"
+        ],
+        "type": "object",
+        "properties": {
+          "inputRequestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/InputRequestKind"
+          },
+          "status": {
+            "$ref": "#/components/schemas/InputRequestStatus"
+          },
+          "toolCallId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "waitMs": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "decision": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "A question or approval of the run; `Decision` is `approve` / `reject` for answered approvals."
+      },
+      "TraceItemDto": {
+        "required": [
+          "id",
+          "kind",
+          "parentId",
+          "depth",
+          "label",
+          "startedAt",
+          "endedAt",
+          "durationMs",
+          "status",
+          "stepIndex",
+          "modelCall",
+          "toolCall",
+          "input",
+          "restart",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TraceItemKind"
+          },
+          "parentId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "depth": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "label": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "durationMs": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "status": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "stepIndex": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "modelCall": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TraceModelCallDto"
+              }
+            ]
+          },
+          "toolCall": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TraceToolCallDto"
+              }
+            ]
+          },
+          "input": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TraceInputDto"
+              }
+            ]
+          },
+          "restart": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TraceRestartDto"
+              }
+            ]
+          },
+          "error": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TraceErrorDto"
+              }
+            ]
+          }
+        },
+        "description": "One row of the waterfall. Rows come in display order: each top-level row is followed by its children\n(`ParentId`, `Depth`). `EndedAt` is null while the row is still open."
+      },
+      "TraceItemKind": {
+        "enum": [
+          "Step",
+          "ModelCall",
+          "ToolCall",
+          "InputRequest",
+          "Restart",
+          "Error"
+        ],
+        "description": "What a row of the run trace's waterfall shows (spec 18 §5.3)."
+      },
+      "TraceModelCallDto": {
+        "required": [
+          "connectionId",
+          "modelId",
+          "purpose",
+          "inputTokens",
+          "outputTokens",
+          "cachedInputTokens",
+          "costMicroUsd",
+          "latencyMs",
+          "finishReason",
+          "fallbackFromModelId"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "modelId": {
+            "type": "string"
+          },
+          "purpose": {
+            "$ref": "#/components/schemas/ModelPurpose"
+          },
+          "inputTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "outputTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cachedInputTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "costMicroUsd": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "latencyMs": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "finishReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fallbackFromModelId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "A model call: a step's generation, or another call the run made (compaction, auto-approval)."
+      },
+      "TraceRestartDto": {
+        "required": [
+          "taskId",
+          "taskKind",
+          "count",
+          "toolCallId"
+        ],
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "taskKind": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "toolCallId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        },
+        "description": "A durable task of the run that was reclaimed after a crash or restart (`Count` times)."
+      },
+      "TraceToolCallDto": {
+        "required": [
+          "toolCallId",
+          "toolName",
+          "source",
+          "status",
+          "arguments",
+          "resultPreview",
+          "resultEntrySeq",
+          "runningAt",
+          "executionMs",
+          "approvalWaitMs",
+          "approvalRequestId",
+          "restartCount"
+        ],
+        "type": "object",
+        "properties": {
+          "toolCallId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "toolName": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ToolSource"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ToolCallStatus"
+          },
+          "arguments": {
+            "$ref": "#/components/schemas/JsonElement"
+          },
+          "resultPreview": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "resultEntrySeq": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "runningAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "executionMs": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "approvalWaitMs": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "approvalRequestId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "restartCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "description": "A tool call; `RunningAt` is when it started to execute, after any approval wait."
+      },
       "UpdateAgentRequest": {
         "required": [
           "name",
@@ -18659,6 +19809,185 @@
               "null",
               "boolean"
             ]
+          }
+        }
+      },
+      "UsageGroupBy": {
+        "enum": [
+          "Day",
+          "Agent",
+          "Model",
+          "Purpose"
+        ],
+        "description": "What usage rows are grouped (or split) by (spec 18 §5.3)."
+      },
+      "UsageReportDto": {
+        "required": [
+          "from",
+          "to",
+          "groupBy",
+          "splitBy",
+          "timeZone",
+          "rows"
+        ],
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "groupBy": {
+            "$ref": "#/components/schemas/UsageGroupBy"
+          },
+          "splitBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UsageGroupBy"
+              }
+            ]
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageRowDto"
+            }
+          }
+        },
+        "description": "A usage report over `[from, to)`; day keys use `TimeZone`."
+      },
+      "UsageRowDto": {
+        "required": [
+          "key",
+          "label",
+          "series",
+          "seriesLabel",
+          "inputTokens",
+          "outputTokens",
+          "cachedInputTokens",
+          "costUsd",
+          "calls"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "series": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "seriesLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "inputTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "outputTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cachedInputTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "costUsd": {
+            "type": "number",
+            "format": "double"
+          },
+          "calls": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "description": "One row of a usage report. `Key` is the local date (`yyyy-MM-dd` in the workspace's time zone), the agent\nID, the model ID or the purpose; `none` for usage without an agent. `Series` is the same for the split.\n`Label` is the agent's name or the model's display name where known."
+      },
+      "UsageSummaryDto": {
+        "required": [
+          "timeZone",
+          "today",
+          "last7Days",
+          "last30Days",
+          "topAgents"
+        ],
+        "type": "object",
+        "properties": {
+          "timeZone": {
+            "type": "string"
+          },
+          "today": {
+            "$ref": "#/components/schemas/UsageTotalsDto"
+          },
+          "last7Days": {
+            "$ref": "#/components/schemas/UsageTotalsDto"
+          },
+          "last30Days": {
+            "$ref": "#/components/schemas/UsageTotalsDto"
+          },
+          "topAgents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageRowDto"
+            }
+          }
+        },
+        "description": "Today, the last 7 and 30 days (each ending now, starting at a local midnight) and the top agents of the last 30 days."
+      },
+      "UsageTotalsDto": {
+        "required": [
+          "from",
+          "inputTokens",
+          "outputTokens",
+          "cachedInputTokens",
+          "costUsd",
+          "calls"
+        ],
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "inputTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "outputTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cachedInputTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "costUsd": {
+            "type": "number",
+            "format": "double"
+          },
+          "calls": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -18961,6 +20290,9 @@
       "name": "Knowledge"
     },
     {
+      "name": "Logs"
+    },
+    {
       "name": "MCP servers"
     },
     {
@@ -19001,6 +20333,9 @@
     },
     {
       "name": "Threads"
+    },
+    {
+      "name": "Usage"
     },
     {
       "name": "Workspace"

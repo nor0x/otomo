@@ -68,6 +68,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Log events of the workspace and of the server, newest first. level is the lowest level shown; q searches message and category. */
+        get: operations["Logs_List"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspace/status": {
         parameters: {
             query?: never;
@@ -852,6 +869,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/runs/{id}/trace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Runs_GetTrace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/runs/{id}/cancel": {
         parameters: {
             query?: never;
@@ -878,6 +911,39 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["Runs_Retry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Usage over [from, to) (default: the last 30 days), grouped by day, agent, model or purpose, optionally split by agent, model or purpose. */
+        get: operations["Usage_Get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/usage/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Usage_Summary"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2532,6 +2598,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/diagnostics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Diagnostics_Get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/diagnostics/bundle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Diagnostics_Bundle"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/diagnostics/tasks": {
         parameters: {
             query?: never;
@@ -3120,6 +3218,11 @@ export interface components {
             nextCursor: null | string;
         };
         /** @description A page of a list (spec 03 §5.2): `{ items, nextCursor }`. */
+        CursorPageOfLogEventDto: {
+            items: components["schemas"]["LogEventDto"][];
+            nextCursor: null | string;
+        };
+        /** @description A page of a list (spec 03 §5.2): `{ items, nextCursor }`. */
         CursorPageOfRunDto: {
             items: components["schemas"]["RunDto"][];
             nextCursor: null | string;
@@ -3160,6 +3263,86 @@ export interface components {
             /** Format: uuid */
             deviceId: string;
             token: string;
+        };
+        DiagnosticsCountDto: {
+            status: string;
+            /** Format: int32 */
+            count: number;
+        };
+        /** @description The database: provider, and its size where it can be measured without provider-specific SQL (the SQLite file). */
+        DiagnosticsDatabaseDto: {
+            provider: string;
+            /** Format: int64 */
+            sizeBytes: null | number;
+        };
+        /** @description `GET /api/diagnostics` (spec 18 §5.3). */
+        DiagnosticsDto: {
+            /** Format: date-time */
+            generatedAt: string;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: int64 */
+            uptimeSeconds: number;
+            versions: components["schemas"]["DiagnosticsVersionsDto"];
+            dataDir: string;
+            database: components["schemas"]["DiagnosticsDatabaseDto"];
+            storage: components["schemas"]["DiagnosticsStorageDto"];
+            sandboxEngine: components["schemas"]["DiagnosticsSandboxEngineDto"];
+            sandboxes: components["schemas"]["DiagnosticsCountDto"][];
+            scheduler: components["schemas"]["DiagnosticsSchedulerDto"];
+            logging: components["schemas"]["DiagnosticsLoggingDto"];
+        };
+        DiagnosticsLoggingDto: {
+            /** Format: int64 */
+            droppedEvents: number;
+            otlpExport: boolean;
+            captureContent: boolean;
+        };
+        DiagnosticsSandboxEngineDto: {
+            provider: string;
+            status: string;
+            version: null | string;
+            endpoint: null | string;
+            error: null | string;
+        };
+        DiagnosticsSchedulerDto: {
+            /** Format: int32 */
+            runningPhases: number;
+            /** Format: int32 */
+            maxConcurrency: number;
+            /** Format: int32 */
+            pending: number;
+            /** Format: int32 */
+            running: number;
+            /** Format: int32 */
+            sleeping: number;
+            /** Format: int32 */
+            completed: number;
+            /** Format: int32 */
+            failed: number;
+            /** Format: int32 */
+            cancelled: number;
+        };
+        /** @description Sizes of the folders under the data dir; null when a folder is not used (e.g. no knowledge file on PostgreSQL). */
+        DiagnosticsStorageDto: {
+            /** Format: int64 */
+            blobsBytes: number;
+            /** Format: int64 */
+            knowledgeBytes: null | number;
+            /** Format: int64 */
+            logsBytes: number;
+            /** Format: int64 */
+            backupsBytes: number;
+        };
+        DiagnosticsVersionsDto: {
+            serverVersion: string;
+            commit: null | string;
+            /** Format: int32 */
+            apiVersion: number;
+            runtime: string;
+            operatingSystem: string;
+            architecture: string;
+            mode: string;
         };
         DuplicateAgentRequest: {
             name: string;
@@ -3664,11 +3847,32 @@ export interface components {
             copyright: null | string;
             text: null | string;
         };
+        /** @description A stored log event (spec 18 §5.3). Message, exception and properties are untrusted text (D16). */
+        LogEventDto: {
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            timestamp: string;
+            level: components["schemas"]["LogLevelName"];
+            category: string;
+            message: string;
+            exception: null | string;
+            /** Format: uuid */
+            agentId: null | string;
+            /** Format: uuid */
+            runId: null | string;
+            /** Format: uuid */
+            sandboxId: null | string;
+            traceId: null | string;
+            properties: null | components["schemas"]["JsonElement"];
+        };
         LoginRequest: {
             email: string;
             password: string;
             rememberMe: boolean;
         };
+        /** @enum {unknown} */
+        LogLevelName: "Trace" | "Debug" | "Information" | "Warning" | "Error" | "Critical";
         /** @enum {unknown} */
         McpAuth: "None" | "Bearer" | "OAuth";
         /** @description An MCP server attached to an agent; AllowedTools null means all tools. */
@@ -3860,6 +4064,8 @@ export interface components {
             cachedInputPricePerMTokUsd?: null | number;
             hidden?: null | boolean;
         };
+        /** @enum {unknown} */
+        ModelPurpose: "Chat" | "Embedding" | "GraphExtraction" | "Compaction" | "Title" | "Approval";
         /** @description A model on a provider connection. */
         ModelRef: {
             /** Format: uuid */
@@ -4212,6 +4418,45 @@ export interface components {
             finishReason: null | string;
             /** Format: int64 */
             assistantEntrySeq: null | number;
+        };
+        /** @description The trace of one run (spec 18 §5.3), built from its rows; no spans are stored (§4). */
+        RunTraceDto: {
+            run: components["schemas"]["RunDto"];
+            agentName: string;
+            threadTitle: null | string;
+            traceId: null | string;
+            items: components["schemas"]["TraceItemDto"][];
+            totals: components["schemas"]["RunTraceTotalsDto"];
+        };
+        /**
+         * @description Totals of a run: wall-clock duration, the part spent working (phases and tools) and the part spent waiting
+         *     (approvals, questions, queues), and the tokens and cost of all its model calls.
+         */
+        RunTraceTotalsDto: {
+            /** Format: int64 */
+            durationMs: null | number;
+            /** Format: int64 */
+            activeMs: number;
+            /** Format: int64 */
+            waitingMs: number;
+            /** Format: int64 */
+            approvalWaitMs: number;
+            /** Format: int64 */
+            inputTokens: number;
+            /** Format: int64 */
+            outputTokens: number;
+            /** Format: int64 */
+            cachedInputTokens: number;
+            /** Format: int64 */
+            costMicroUsd: number;
+            /** Format: int32 */
+            steps: number;
+            /** Format: int32 */
+            modelCalls: number;
+            /** Format: int32 */
+            toolCalls: number;
+            /** Format: int32 */
+            restarts: number;
         };
         /** @description A sandbox with debug details: capabilities (when it runs), host port, image and revision. */
         SandboxDetailDto: {
@@ -4646,6 +4891,104 @@ export interface components {
         };
         /** @enum {unknown} */
         ToolSource: "Builtin" | "Mcp" | "Workspace";
+        TraceErrorDto: {
+            code: string;
+            message: null | string;
+        };
+        /** @description A question or approval of the run; `Decision` is `approve` / `reject` for answered approvals. */
+        TraceInputDto: {
+            /** Format: uuid */
+            inputRequestId: string;
+            kind: components["schemas"]["InputRequestKind"];
+            status: components["schemas"]["InputRequestStatus"];
+            /** Format: uuid */
+            toolCallId: null | string;
+            /** Format: int64 */
+            waitMs: null | number;
+            decision: null | string;
+        };
+        /**
+         * @description One row of the waterfall. Rows come in display order: each top-level row is followed by its children
+         *     (`ParentId`, `Depth`). `EndedAt` is null while the row is still open.
+         */
+        TraceItemDto: {
+            id: string;
+            kind: components["schemas"]["TraceItemKind"];
+            parentId: null | string;
+            /** Format: int32 */
+            depth: number;
+            label: string;
+            /** Format: date-time */
+            startedAt: null | string;
+            /** Format: date-time */
+            endedAt: null | string;
+            /** Format: int64 */
+            durationMs: null | number;
+            status: null | string;
+            /** Format: int32 */
+            stepIndex: null | number;
+            modelCall: null | components["schemas"]["TraceModelCallDto"];
+            toolCall: null | components["schemas"]["TraceToolCallDto"];
+            input: null | components["schemas"]["TraceInputDto"];
+            restart: null | components["schemas"]["TraceRestartDto"];
+            error: null | components["schemas"]["TraceErrorDto"];
+        };
+        /**
+         * @description What a row of the run trace's waterfall shows (spec 18 §5.3).
+         * @enum {unknown}
+         */
+        TraceItemKind: "Step" | "ModelCall" | "ToolCall" | "InputRequest" | "Restart" | "Error";
+        /** @description A model call: a step's generation, or another call the run made (compaction, auto-approval). */
+        TraceModelCallDto: {
+            /** Format: uuid */
+            connectionId: string;
+            modelId: string;
+            purpose: components["schemas"]["ModelPurpose"];
+            /** Format: int64 */
+            inputTokens: number;
+            /** Format: int64 */
+            outputTokens: number;
+            /** Format: int64 */
+            cachedInputTokens: number;
+            /** Format: int64 */
+            costMicroUsd: number;
+            /** Format: int64 */
+            latencyMs: null | number;
+            finishReason: null | string;
+            fallbackFromModelId: null | string;
+        };
+        /** @description A durable task of the run that was reclaimed after a crash or restart (`Count` times). */
+        TraceRestartDto: {
+            /** Format: uuid */
+            taskId: string;
+            taskKind: string;
+            /** Format: int32 */
+            count: number;
+            /** Format: uuid */
+            toolCallId: null | string;
+        };
+        /** @description A tool call; `RunningAt` is when it started to execute, after any approval wait. */
+        TraceToolCallDto: {
+            /** Format: uuid */
+            toolCallId: string;
+            toolName: string;
+            source: components["schemas"]["ToolSource"];
+            status: components["schemas"]["ToolCallStatus"];
+            arguments: components["schemas"]["JsonElement"];
+            resultPreview: null | string;
+            /** Format: int64 */
+            resultEntrySeq: null | number;
+            /** Format: date-time */
+            runningAt: null | string;
+            /** Format: int64 */
+            executionMs: null | number;
+            /** Format: int64 */
+            approvalWaitMs: null | number;
+            /** Format: uuid */
+            approvalRequestId: null | string;
+            /** Format: int32 */
+            restartCount: number;
+        };
         UpdateAgentRequest: {
             name: string;
             slug: string;
@@ -4671,6 +5014,65 @@ export interface components {
         UpdateThreadRequest: {
             title?: null | string;
             pinned?: null | boolean;
+        };
+        /**
+         * @description What usage rows are grouped (or split) by (spec 18 §5.3).
+         * @enum {unknown}
+         */
+        UsageGroupBy: "Day" | "Agent" | "Model" | "Purpose";
+        /** @description A usage report over `[from, to)`; day keys use `TimeZone`. */
+        UsageReportDto: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            groupBy: components["schemas"]["UsageGroupBy"];
+            splitBy: null | components["schemas"]["UsageGroupBy"];
+            timeZone: string;
+            rows: components["schemas"]["UsageRowDto"][];
+        };
+        /**
+         * @description One row of a usage report. `Key` is the local date (`yyyy-MM-dd` in the workspace's time zone), the agent
+         *     ID, the model ID or the purpose; `none` for usage without an agent. `Series` is the same for the split.
+         *     `Label` is the agent's name or the model's display name where known.
+         */
+        UsageRowDto: {
+            key: string;
+            label: null | string;
+            series: null | string;
+            seriesLabel: null | string;
+            /** Format: int64 */
+            inputTokens: number;
+            /** Format: int64 */
+            outputTokens: number;
+            /** Format: int64 */
+            cachedInputTokens: number;
+            /** Format: double */
+            costUsd: number;
+            /** Format: int32 */
+            calls: number;
+        };
+        /** @description Today, the last 7 and 30 days (each ending now, starting at a local midnight) and the top agents of the last 30 days. */
+        UsageSummaryDto: {
+            timeZone: string;
+            today: components["schemas"]["UsageTotalsDto"];
+            last7Days: components["schemas"]["UsageTotalsDto"];
+            last30Days: components["schemas"]["UsageTotalsDto"];
+            topAgents: components["schemas"]["UsageRowDto"][];
+        };
+        UsageTotalsDto: {
+            /** Format: date-time */
+            from: string;
+            /** Format: int64 */
+            inputTokens: number;
+            /** Format: int64 */
+            outputTokens: number;
+            /** Format: int64 */
+            cachedInputTokens: number;
+            /** Format: double */
+            costUsd: number;
+            /** Format: int32 */
+            calls: number;
         };
         VapidPublicKeyDto: {
             publicKey: string;
@@ -4850,6 +5252,7 @@ export interface operations {
         parameters: {
             query?: {
                 status?: components["schemas"]["RunStatus"];
+                threadId?: string;
                 limit?: number;
                 cursor?: string;
             };
@@ -4881,6 +5284,45 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Logs_List: {
+        parameters: {
+            query?: {
+                agentId?: string;
+                runId?: string;
+                sandboxId?: string;
+                level?: string;
+                q?: string;
+                from?: string;
+                to?: string;
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPageOfLogEventDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7054,6 +7496,37 @@ export interface operations {
             };
         };
     };
+    Runs_GetTrace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunTraceDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     Runs_Cancel: {
         parameters: {
             query?: never;
@@ -7154,6 +7627,60 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Usage_Get: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                groupBy?: string;
+                splitBy?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageReportDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Usage_Summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageSummaryDto"];
                 };
             };
         };
@@ -12727,6 +13254,53 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Diagnostics_Get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiagnosticsDto"];
+                };
+            };
+        };
+    };
+    Diagnostics_Bundle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
