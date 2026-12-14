@@ -58,7 +58,9 @@ internal sealed record OtomoMcpCall(IServiceProvider Services, OtomoMcpCaller Ca
 /// otomo's own MCP server (spec 13 §6.5, MC-07). The caller's identity selects the tools: agents get their own otomo
 /// tools and every call goes through the approval gate with the agent's policy, exactly like native calls (an "ask" without
 /// a run to ask in is refused); users get the workspace tools and are trusted. User tools are never offered to agents.
-/// Tools of later specs (artifacts, knowledge, delegation, permission prompts, workspace control) join this list there.
+/// Tools of later specs (artifacts, knowledge, delegation, permission prompts, workspace control) join this list there;
+/// users get the workspace-control tools of spec 17. Delegation and workspace control for agent identities on the bridge
+/// come with external-CLI agents (spec 08); native agents have them as runtime tools.
 /// </summary>
 public static class OtomoMcpServer
 {
@@ -132,6 +134,10 @@ public static class OtomoMcpServer
             Schema("""{ "type": "object", "properties": {} }"""), ToolRisk.ReadOnly, ForAgents: false, ListArtifactsAsync),
         new("get_artifact", "Returns an artifact's details.",
             Schema("""{ "type": "object", "properties": { "artifactId": { "type": "string" } }, "required": ["artifactId"] }"""), ToolRisk.ReadOnly, ForAgents: false, GetArtifactAsync),
+
+        // Workspace-control tools for users (spec 17 §5.3): trusted, so no approval. list_agents and send_message are the ones above.
+        .. Orchestration.WorkspaceControl.ForUsers(["list_agents", "send_message"]).Select(t => new OtomoMcpTool(t.Name, t.Description, t.Schema, t.Risk, ForAgents: false,
+            (call, ct) => t.Run(new Orchestration.WorkspaceCall(call.Services, Orchestration.WorkspaceCaller.ForUser(call.UserId), call.Arguments), ct))),
     ];
 
     /// <summary>The tool names offered to a caller (for tests and the UI).</summary>

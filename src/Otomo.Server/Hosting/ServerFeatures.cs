@@ -35,7 +35,7 @@ public static class ServerFeatures
             OutputTypes: Available,
             ExternalCli: Unavailable,
             Approvals: Available,
-            Delegation: Unavailable);
+            Delegation: Available);
     }
 
     public static bool SandboxAvailable(OtomoServerOptions options, EngineStatus engine) => For(options, engine, extraction: false).Sandbox == Available;
