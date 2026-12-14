@@ -291,3 +291,47 @@ Why a sidecar and not in-process: referencing the ASP.NET Core shared framework 
 **Decision.** The webhook request uses the same workspace context as every request (the default workspace in v1, D1), which does not need a user. It loads the job through the filtered `Jobs` set and reaches triggers and runs only through that job. No `IgnoreQueryFilters()`. Every job endpoint does the same, so a job of another workspace answers `404`.
 
 **Consequences.** When otomo gets more than one workspace, webhook URLs need a workspace part (or a resolver counted as scheduler code); until then nothing else is needed.
+
+---
+
+## D30 — Delegation limits walk the run chain
+*Status: accepted, 2026-12-14 (made while implementing spec 17)*
+
+**Context.** Spec 17 §6.2 asks for "depth < `MaxDepth`" and "no cycle", with a hard cap of depth 5 and at most 10 concurrent children per parent run, without saying whose `MaxDepth` counts when the agents of a chain have different settings.
+
+**Decision.** The chain is the delegating run and its ancestors over `Run.ParentRunId`. The root run has depth 0 and a child run gets its parent's depth + 1, which must not exceed the smallest `Delegation.MaxDepth` among the agent versions of the runs in the chain, nor 5. A delegation is a cycle when the target agent already ran a run of the chain (the caller included). A run may have at most 10 child runs that are `Queued`, `Running` or `WaitingForInput`. The checks run once per tool call and are memoized with the child's IDs.
+
+**Consequences.** An agent deeper in a chain cannot go deeper than the agent that started it allowed. `send_message` runs also carry `ParentRunId`, so delegations they start are counted in the same chain.
+
+---
+
+## D31 — An agent cannot change its own permission settings
+*Status: accepted, 2026-12-14 (made while implementing spec 17)*
+
+**Context.** Spec 17 §5.3 has `update_agent_config` reject patches to the caller's own `Approval` and `WorkspaceControl` sections, and §8 says an agent can never raise its own permissions. Per-tool approval overrides (`Tools.Overrides`, spec 15 §6.1 rule 3) and `Delegation` (which decides `exec_in_agent_sandbox` targets) also raise permissions, but are other sections.
+
+**Decision.** When an agent patches its own config, the patched config must keep `Approval`, `Tools.Overrides`, `WorkspaceControl` and `Delegation` exactly as they are (compared after the merge, so every spelling of a patch counts); otherwise the call fails with `403 self_escalation` and nothing is saved. Other agents' configs can be changed after the user's approval, like any workspace-control call.
+
+**Consequences.** An agent can still edit its own instructions, model, tools list and the other sections, always with approval. Users change these settings in the agent editor or over `/mcp` as a user.
+
+---
+
+## D32 — Tools that always ask
+*Status: accepted, 2026-12-14 (made while implementing spec 17)*
+
+**Context.** `exec_in_agent_sandbox` must ask on every call, in every mode, and its approval card must name both agents (spec 17 §5.2, §6.3). Spec 15's rule 2 forces a question only for tools of source `Workspace`, and the approval card showed only the tool name and arguments.
+
+**Decision.** `ToolDescriptor.AlwaysAsk` makes rule 2 apply to a tool of any source: agents' calls ask in every mode, over allow lists, overrides and the auto-approver; the block list still denies first; users' own calls are not forced to ask. Tools may implement `IApprovalSummary`; its sentence is stored as `ApprovalPayload.Summary` and shown on the card. Approvals of always-ask and workspace-control tools offer no "remember" patterns.
+
+**Consequences.** "Approve for this thread" and "Always allow" do not appear on those cards. Other tools can use the flag later.
+
+---
+
+## D33 — Which MCP identities get the spec 17 tools
+*Status: accepted, 2026-12-14 (made while implementing spec 17)*
+
+**Context.** Spec 13 §6.5 lists `get_agent_status`, `delegate_to_agent` and workspace-control tools for agent identities on the sandbox bridge, and workspace-control tools for users. Spec 13 already has user tools named `list_agents` and `send_message` with other arguments, and its bridge `get_agent_status` returns the caller's own status. Native agents get the spec 17 tools as runtime tools, and only external-CLI agents (spec 08) need them over the bridge; `wait` delegation needs a run-bound wait that the bridge does not have yet.
+
+**Decision.** Users on `/mcp` get the workspace-control tools of spec 17, except `list_agents` and `send_message`, which stay spec 13's tools; user calls are trusted (no approval). Agent identities on the bridge keep spec 13's tools; delegation and workspace-control tools for them come with external-CLI agents in spec 08, through the same approval gate.
+
+**Consequences.** Spec 08 adds the bridge versions (and decides how `wait` delegation blocks there). The bridge's `get_agent_status` keeps its spec 13 meaning until then.

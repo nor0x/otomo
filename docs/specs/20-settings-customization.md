@@ -116,7 +116,7 @@ Settings pages as listed in §6.1, each a form with inline validation and save b
 | ST-02 | Preferences endpoints with JSON Schema validation for `appearance`, `chat`, `layout` | Invalid documents → 422 with schema paths |
 | ST-03 | Appearance and chat settings pages wired to the UI (spec 19 UI-01) | Changes apply live in all open clients (event) |
 | ST-04 | Dashboard widgets (all v1 types) + layout edit mode + sidebar customization | Playwright: add an artifact widget, reorder, reload persists |
-| ST-05 | `get_layout`/`update_layout` workspace tools with approval preview | Agent patch applies after approval; invalid patch returns a tool error |
+| ST-05 | `get_layout`/`update_layout` workspace tools with approval preview (spec 17 left these two to this task: add them to `WorkspaceControl.Tools` in `src/Otomo.Server/Orchestration/WorkspaceControl.cs`) | Agent patch applies after approval; invalid patch returns a tool error |
 | ST-06 | Slash commands CRUD + composer integration | `/summarize` expands its template with `{{input}}` |
 | ST-07 | Secrets page with `usedBy` | Delete of a used secret shows where it is used |
 | ST-08 | Backup task (SQLite online backup, encryption), list/download/delete, schedule; `otomo-server restore` command | Round trip: backup → restore into a new data dir → server starts with the same agents and readable secrets |

@@ -42,6 +42,13 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **Notification channel** | `StoredChannel` | Where external notifications go besides Web Push: ntfy, Gotify, Telegram or a generic webhook. Its URL and token are secrets (spec 15 §6.5). |
 | **Presence** | `PresenceTracker` | Which thread each realtime connection is viewing (`SetPresence`); notifications about it skip external channels. |
 | **Delegation** | | One agent starting a **child run** on another agent (spec 17). |
+| **Child run** / **child thread** | `Run.ParentRunId`, `AgentThread.ParentThreadId` | The run a delegation starts on another agent, in a new thread with `Origin = Delegation` that points back to the delegating thread. In `wait` mode the child run's task is a child task of the `delegate_to_agent` tool task (D26). |
+| **Delegatable agent** | `DelegatableAgent` | An agent another agent may delegate to: enabled, not archived, native harness, not the caller, and in the caller's `Delegation.AllowedAgentIds` (empty = any) (spec 17 §6.2). |
+| **Delegation chain** | | A run and its ancestors over `ParentRunId`; depth and cycle checks walk it (D30). |
+| **Current activity** | `AgentRuntimeState.CurrentActivity` | Short text of what an agent's active run does now ("Thinking…", "Running shell: npm test", "Waiting for approval"), projected from run, tool and input events (spec 17 §5.1). |
+| **Workspace control** | `WorkspaceControl`, `ToolSource.Workspace` | Tools that change otomo's configuration (agents, jobs, skills, knowledge bases, messages to agents); every call by an agent asks the user (spec 17 §5.3). |
+| **Always-ask tool** | `ToolDescriptor.AlwaysAsk` | A tool whose agent calls ask in every approval mode, over allow lists and overrides, like workspace-control tools; block lists still deny first (D32). |
+| **Approval summary** | `ApprovalPayload.Summary`, `IApprovalSummary` | One sentence from the tool on the approval card saying what the call does, e.g. which agents it involves. |
 | **Agent status** | `AgentStatus` | Live state of an agent: `Idle`, `Running`, `WaitingForInput`, `Error`, `Disabled`. |
 
 ## Durable execution (spec 07)
