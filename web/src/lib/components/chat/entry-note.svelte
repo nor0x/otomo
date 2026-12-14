@@ -1,13 +1,5 @@
 <script lang="ts">
-	import {
-		AlertTriangle,
-		Archive,
-		Bot,
-		ChevronRight,
-		FileBox,
-		Info,
-		RotateCcw
-	} from '@lucide/svelte';
+	import { AlertTriangle, Archive, Bot, ChevronRight, Info, RotateCcw } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import {
 		retryRun,
@@ -17,12 +9,14 @@
 		type ThreadEntry
 	} from '#lib/api/threads.ts';
 	import { ApiError } from '#lib/api/errors.ts';
+	import type { ArtifactPublishedPayload } from '#lib/api/artifacts.ts';
+	import ArtifactCard from '#lib/components/artifacts/artifact-card.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import { t } from '#lib/i18n/t.ts';
 	import { cn, newRequestId } from '#lib/utils.ts';
 
-	// Entries that are not messages, tool calls or input requests: notices, errors, compaction summaries, and cards
-	// whose features come with later specs (artifacts 14, delegation 17).
+	// Entries that are not messages, tool calls or input requests: notices, errors, compaction summaries, artifact
+	// cards (spec 14), and the delegation card whose feature comes with a later spec (17).
 
 	let {
 		kind,
@@ -99,22 +93,19 @@
 			<p class="mt-2 rounded-md bg-muted p-3 text-left whitespace-pre-wrap">{compaction.summary}</p>
 		{/if}
 	</div>
+{:else if kind === 'artifact'}
+	<ArtifactCard payload={entry.payload as ArtifactPublishedPayload} />
 {:else}
-	{@const Icon = kind === 'artifact' ? FileBox : Bot}
-	{@const title =
-		kind === 'artifact'
-			? ((entry.payload as { title?: string }).title ?? t('chat.placeholder.artifact'))
-			: t('chat.placeholder.delegation')}
 	<div
 		class="flex items-center gap-3 rounded-lg border border-dashed p-3 text-sm"
 		data-testid="placeholder-card"
 		data-kind={kind}
 	>
-		<Icon class="size-4 shrink-0 text-muted-foreground" />
+		<Bot class="size-4 shrink-0 text-muted-foreground" />
 		<div class="min-w-0 flex-1">
-			<p class="truncate font-medium">{title}</p>
+			<p class="truncate font-medium">{t('chat.placeholder.delegation')}</p>
 			<p class="text-xs text-muted-foreground">
-				{t('chat.placeholder.later', { milestone: kind === 'artifact' ? 'M5' : 'M7' })}
+				{t('chat.placeholder.later', { milestone: 'M7' })}
 			</p>
 		</div>
 	</div>

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<title>Artifact page</title>
+	</head>
+	<body>
+		<h1>Hello from an HTML artifact</h1>
+		<p id="probe">Scripts did not run.</p>
+		<script>
+			let parentReachable = false;
+			try {
+				parentReachable = !!window.parent.document.body;
+			} catch {
+				parentReachable = false;
+			}
+			let cookies = 'none';
+			try {
+				cookies = document.cookie || 'none';
+			} catch {
+				cookies = 'blocked';
+			}
+			document.getElementById('probe').textContent =
+				'Scripts ran. Parent reachable: ' + parentReachable + '. Cookies: ' + cookies + '.';
+		</script>
+	</body>
+</html>

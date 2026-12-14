@@ -29,8 +29,8 @@
 	import { exportFileName, threadToMarkdown } from './export.ts';
 
 	// Header buttons and the thread menu (spec 19 §6.3). Terminal opens the sandbox terminal beside the chat,
-	// Computer the agent's computer page (spec 09). Artifacts and Trace come with specs 14 (M5) and 18 (M7); until
-	// then they say so.
+	// Computer the agent's computer page (spec 09), Artifacts the thread's artifacts beside the chat (spec 14). Trace
+	// comes with spec 18 (M7); until then it says so.
 
 	let {
 		agentId,
@@ -202,7 +202,7 @@
 			size="icon"
 			aria-label={t('chat.header.artifacts')}
 			title={t('chat.header.artifacts')}
-			onclick={() => later(t('chat.header.artifacts'), 'M5')}
+			onclick={() => shell.openArtifacts(thread?.id ?? null)}
 		>
 			<FileBox />
 		</Button>

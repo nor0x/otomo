@@ -1,0 +1,16 @@
+{
+	"$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+	"description": "Sales by region",
+	"data": {
+		"values": [
+			{ "region": "North", "sales": 120 },
+			{ "region": "South", "sales": 90 },
+			{ "region": "East", "sales": 75 }
+		]
+	},
+	"mark": "bar",
+	"encoding": {
+		"x": { "field": "region", "type": "nominal" },
+		"y": { "field": "sales", "type": "quantitative" }
+	}
+}

@@ -14,9 +14,20 @@ class ShellState {
 		this.panel = { kind: 'sandbox', agentId, tab };
 		this.rightPanelOpen = true;
 	}
+
+	/**
+	 * Opens the right panel with a thread's artifacts (spec 14 §7): the list, or one artifact (at a version, given by
+	 * its id) when `artifactId` is set.
+	 */
+	openArtifacts(threadId: string | null, artifactId?: string, versionId?: string) {
+		this.panel = { kind: 'artifacts', threadId, artifactId, versionId };
+		this.rightPanelOpen = true;
+	}
 }
 
 export type SandboxPanelTab = 'terminal' | 'files';
-export type RightPanelContent = { kind: 'sandbox'; agentId: string; tab: SandboxPanelTab };
+export type RightPanelContent =
+	| { kind: 'sandbox'; agentId: string; tab: SandboxPanelTab }
+	| { kind: 'artifacts'; threadId: string | null; artifactId?: string; versionId?: string };
 
 export const shell = new ShellState();
