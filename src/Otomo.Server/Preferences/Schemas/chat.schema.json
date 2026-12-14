@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://otomo.dev/schemas/preferences/chat.json",
+  "title": "Chat preference",
+  "description": "How chats behave for this user (spec 20 §4.1). Every property is optional; missing ones use the defaults.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "enterToSend": { "type": "boolean", "description": "Enter sends and Shift+Enter adds a line; false swaps them (Ctrl/Cmd+Enter also sends)." },
+    "showReasoning": { "enum": ["expanded", "collapsed", "hidden"], "description": "How model reasoning shows in assistant messages." },
+    "toolCards": { "enum": ["compact", "detailed"], "description": "compact: tool calls collapsed; detailed: expanded with arguments and results." },
+    "defaultSubmitMode": { "enum": ["steer", "queue"], "description": "What sending does while a run is active." },
+    "rightPanelDefault": { "enum": ["none", "artifacts"], "description": "Panel opened when a chat with artifacts opens on a wide screen." }
+  }
+}

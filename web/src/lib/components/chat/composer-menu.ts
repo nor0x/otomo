@@ -44,7 +44,7 @@ export interface SlashCommand {
 	later?: string;
 }
 
-/** Built-in commands. User-defined commands (prompt templates) come with spec 20 (M7). */
+/** Built-in commands; the user's own commands (prompt templates, spec 20) come from the server. */
 export const builtinCommands: SlashCommand[] = [
 	{ name: 'new', description: 'chat.command.new' },
 	{ name: 'stop', description: 'chat.command.stop' },
@@ -58,6 +58,59 @@ export const builtinCommands: SlashCommand[] = [
 
 export function matchCommands(query: string): SlashCommand[] {
 	return builtinCommands.filter((c) => c.name.startsWith(query));
+}
+
+/** A user-defined command (spec 20 §6.3): its prompt template is sent with the text after the command. */
+export interface UserCommand {
+	id: string;
+	name: string;
+	description: string;
+	promptTemplate: string;
+}
+
+export function matchUserCommands(commands: UserCommand[], query: string): UserCommand[] {
+	return commands.filter((c) => c.name.startsWith(query));
+}
+
+/** The user command a message starts with (`/summarize the text…`), and the text after it. */
+export function userCommandOf(
+	text: string,
+	commands: UserCommand[]
+): { command: UserCommand; input: string } | null {
+	const match = /^\/([a-z0-9-]+)(?:\s+([\s\S]*))?$/.exec(text.trim());
+	if (!match) return null;
+	const command = commands.find((c) => c.name === match[1]);
+	return command ? { command, input: (match[2] ?? '').trim() } : null;
+}
+
+export interface TemplateValues {
+	input: string;
+	/** Today as YYYY-MM-DD. */
+	date: string;
+	agentName: string;
+}
+
+/**
+ * Fills a command's template (spec 20 §6.3): `{{input}}`, `{{date}}` and `{{agent.name}}`; other `{{…}}` stay as they
+ * are. Text after the command goes below a template that has no `{{input}}`, so nothing the user typed is lost.
+ */
+export function expandTemplate(template: string, values: TemplateValues): string {
+	const known: Record<string, string> = {
+		input: values.input,
+		date: values.date,
+		'agent.name': values.agentName
+	};
+	const expanded = template.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (whole, name: string) =>
+		name in known ? known[name] : whole
+	);
+	const usesInput = /\{\{\s*input\s*\}\}/.test(template);
+	return (usesInput || !values.input ? expanded : `${expanded}\n\n${values.input}`).trim();
+}
+
+/** Today in the browser's time zone as YYYY-MM-DD. */
+export function today(now = new Date()): string {
+	const pad = (n: number) => String(n).padStart(2, '0');
+	return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
 /** A message that is exactly one command (`/stop`), so Enter runs it instead of sending. */
@@ -94,16 +147,32 @@ export function matchAgents<T extends MentionAgent>(agents: T[], query: string, 
 
 export type MenuOption =
 	| { kind: 'command'; key: string; command: SlashCommand }
+	| { kind: 'user'; key: string; command: UserCommand }
 	| { kind: 'agent'; key: string; agent: ComposerAgent };
 
-/** The options of the menu `trigger` opens. */
-export function menuOptions(trigger: Trigger | null, agents: ComposerAgent[]): MenuOption[] {
+/** The options of the menu `trigger` opens: built-in commands first, then the user's own. */
+export function menuOptions(
+	trigger: Trigger | null,
+	agents: ComposerAgent[],
+	commands: UserCommand[] = []
+): MenuOption[] {
 	if (!trigger) return [];
-	return trigger.kind === 'slash'
-		? matchCommands(trigger.query).map((command) => ({
-				kind: 'command',
-				key: command.name,
-				command
-			}))
-		: matchAgents(agents, trigger.query).map((agent) => ({ kind: 'agent', key: agent.id, agent }));
+	if (trigger.kind === 'mention')
+		return matchAgents(agents, trigger.query).map((agent) => ({
+			kind: 'agent',
+			key: agent.id,
+			agent
+		}));
+	return [
+		...matchCommands(trigger.query).map((command): MenuOption => ({
+			kind: 'command',
+			key: command.name,
+			command
+		})),
+		...matchUserCommands(commands, trigger.query).map((command): MenuOption => ({
+			kind: 'user',
+			key: `user:${command.id}`,
+			command
+		}))
+	];
 }

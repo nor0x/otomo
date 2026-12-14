@@ -16,7 +16,7 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261214084838_ArtifactListIndexes";
+    public override string LastMigrationId => "20261214145118_SettingsConcurrencyStamps";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2203,6 +2203,11 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("bytea")
                     .HasColumnName("cipher_text");
 
+                b.Property<int>("ConcurrencyStamp")
+                    .IsConcurrencyToken()
+                    .HasColumnType("integer")
+                    .HasColumnName("concurrency_stamp");
+
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("created_at");
@@ -2346,6 +2351,11 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("AgentId")
                     .HasColumnType("uuid")
                     .HasColumnName("agent_id");
+
+                b.Property<int>("ConcurrencyStamp")
+                    .IsConcurrencyToken()
+                    .HasColumnType("integer")
+                    .HasColumnName("concurrency_stamp");
 
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("timestamp with time zone")
@@ -2657,6 +2667,11 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("id");
 
+                b.Property<int>("ConcurrencyStamp")
+                    .IsConcurrencyToken()
+                    .HasColumnType("integer")
+                    .HasColumnName("concurrency_stamp");
+
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("created_at");
@@ -2707,6 +2722,11 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("uuid")
                     .HasColumnName("id");
+
+                b.Property<int>("ConcurrencyStamp")
+                    .IsConcurrencyToken()
+                    .HasColumnType("integer")
+                    .HasColumnName("concurrency_stamp");
 
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("timestamp with time zone")

@@ -108,12 +108,21 @@ test('command palette navigates and deep links load the app', async ({ page }) =
 test('appearance: dark theme and accent apply everywhere', async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 800 });
 	await signIn(page);
-	await page.goto('/settings');
+	await page.goto('/settings/appearance');
 
 	await page.getByTestId('theme-dark').click();
 	await expect(page.locator('html')).toHaveClass(/dark/);
 	await page.getByTestId('accent-green').click();
 	await expect(page.locator('html')).toHaveCSS('--accent-hue', '150');
+	// Appearance is saved on the server (spec 20): wait for the save before reloading.
+	await expect
+		.poll(async () => {
+			const saved = await page.request.get('/api/preferences/appearance', {
+				headers: { 'X-Otomo-Client': 'web' }
+			});
+			return ((await saved.json()) as { value: { accent?: string } }).value.accent;
+		})
+		.toBe('green');
 
 	await page.reload();
 	await expect(page.locator('html')).toHaveClass(/dark/);

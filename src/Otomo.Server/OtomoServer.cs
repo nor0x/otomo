@@ -147,6 +147,19 @@ public static class OtomoServer
         // Jobs (spec 16)
         services.AddScoped<Jobs.JobManagementService>();
         services.AddScoped<Jobs.IJobScheduler, Jobs.JobScheduler>();
+
+        // Settings & customization (spec 20)
+        services.AddScoped<Workspaces.WorkspaceSettingsService>();
+        services.AddScoped<Preferences.PreferenceService>();
+        services.AddScoped<SlashCommands.SlashCommandService>();
+        services.AddScoped<Workspaces.WorkspacePackageService>();
+        services.AddSingleton<About.AboutService>();
+        services.AddScoped<Secrets.SecretService>();
+        services.AddSingleton<Backups.BackupService>();
+        services.AddHostedService<Backups.BackupWorker>();
+        services.AddSingleton<Backups.BackupScheduler>();
+        services.AddHostedService(sp => sp.GetRequiredService<Backups.BackupScheduler>());
+        services.AddSingleton<Auth.Reauthentication>();
         services.AddScoped<Otomo.Runtime.Jobs.IJobStore, Jobs.EfJobStore>();
         services.AddOptions<Otomo.Runtime.Jobs.JobOptions>().Bind(builder.Configuration.GetSection(Otomo.Runtime.Jobs.JobOptions.Section));
 
@@ -207,6 +220,16 @@ public static class OtomoServer
             // An API answers with status codes, never with redirects to a login page.
             o.Events.OnRedirectToLogin = context => { context.Response.StatusCode = StatusCodes.Status401Unauthorized; return Task.CompletedTask; };
             o.Events.OnRedirectToAccessDenied = context => { context.Response.StatusCode = StatusCodes.Status403Forbidden; return Task.CompletedTask; };
+        });
+        // Keep the fresh-authentication time (D35) when the security stamp check re-creates the cookie's principal.
+        services.Configure<SecurityStampValidatorOptions>(o => o.OnRefreshingPrincipal = context =>
+        {
+            if (context.CurrentPrincipal?.FindFirst(Auth.Reauthentication.ConfirmedAtClaim) is { } confirmed
+                && context.NewPrincipal?.Identity is System.Security.Claims.ClaimsIdentity identity)
+            {
+                identity.AddClaim(new System.Security.Claims.Claim(confirmed.Type, confirmed.Value));
+            }
+            return Task.CompletedTask;
         });
         services.AddAuthorizationBuilder()
             .SetFallbackPolicy(new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
@@ -328,6 +351,11 @@ public static class OtomoServer
         app.MapThreadEndpoints();
         app.MapRunEndpoints();
         app.MapWorkspaceEndpoints();
+        app.MapPreferenceEndpoints();
+        app.MapSlashCommandEndpoints();
+        app.MapSecretEndpoints();
+        app.MapBackupEndpoints();
+        app.MapAboutEndpoints();
         app.MapInputRequestEndpoints();
         app.MapApprovalTestEndpoints();
         app.MapSkillEndpoints();

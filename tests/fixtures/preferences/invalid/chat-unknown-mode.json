@@ -1,0 +1,1 @@
+{ "key": "chat", "expectPath": "/defaultSubmitMode", "value": { "defaultSubmitMode": "interrupt" } }

@@ -2,6 +2,7 @@
 	import { Brain, ChevronRight } from '@lucide/svelte';
 	import type { AssistantMessagePayload, ThreadEntry } from '#lib/api/threads.ts';
 	import Markdown from '#lib/components/markdown/markdown.svelte';
+	import { preferences } from '#lib/state/preferences.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
 	import { cn } from '#lib/utils.ts';
 	import { citationSource, type KnowledgeCitation } from './chat-items.ts';
@@ -19,7 +20,10 @@
 
 	const streaming = $derived(entry.state === 'Streaming');
 	const thinking = $derived(streaming && !payload.text);
-	let reasoningOpen = $state(false);
+	// The chat preference (spec 20) decides how reasoning starts: collapsed, expanded or not shown.
+	let toggled = $state<boolean | null>(null);
+	const reasoningOpen = $derived(toggled ?? preferences.chat.showReasoning === 'expanded');
+	const showReasoning = $derived(preferences.chat.showReasoning !== 'hidden');
 
 	// `[n]` citations of knowledge_search hits become buttons that open a preview of the chunk (spec 11 §7).
 	let body: HTMLElement | undefined = $state();
@@ -62,13 +66,13 @@
 	data-seq={entry.seq}
 	data-state={entry.state}
 >
-	{#if payload.reasoning}
+	{#if payload.reasoning && showReasoning}
 		<div class="text-sm">
 			<button
 				type="button"
 				class="inline-flex items-center gap-1.5 rounded-md py-0.5 text-muted-foreground hover:text-foreground"
 				aria-expanded={reasoningOpen}
-				onclick={() => (reasoningOpen = !reasoningOpen)}
+				onclick={() => (toggled = !reasoningOpen)}
 				data-testid="reasoning-toggle"
 			>
 				<ChevronRight class={cn('size-3.5 transition-transform', reasoningOpen && 'rotate-90')} />

@@ -129,6 +129,7 @@ public sealed class ToolTaskDefinition(IOptions<RuntimeOptions> options, ILogger
         var expires = timeout > 0 ? now.AddMinutes(timeout) : (DateTimeOffset?)null;
         var agent = await ctx.Services.GetRequiredService<IRuntimeStore>().GetAgentAsync(s.AgentId, ct);
         var summary = tool is IApprovalSummary describer ? await describer.SummarizeAsync(Invocation(ctx, config, arguments), ct) : null;
+        var preview = tool is IApprovalPreview previewer ? await previewer.PreviewAsync(Invocation(ctx, config, arguments), ct) : null;
         var payload = new ApprovalPayload
         {
             ToolName = descriptor.Name,
@@ -138,6 +139,7 @@ public sealed class ToolTaskDefinition(IOptions<RuntimeOptions> options, ILogger
             Risk = descriptor.Risk.ToString(),
             Reason = decision.Reason,
             Summary = summary,
+            Preview = preview,
             // Tools that always ask cannot be remembered (spec 15 §6.1 rule 2).
             RememberPatterns = descriptor.AlwaysAsk || descriptor.Source == ToolSource.Workspace
                 ? []

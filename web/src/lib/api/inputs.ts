@@ -34,6 +34,13 @@ export interface QuestionPayload {
 	source: string;
 }
 
+/** A before/after view of the document a call changes; `kind` names it (`layout`). */
+export interface ApprovalPreview {
+	kind: string;
+	before: unknown;
+	after: unknown;
+}
+
 /** A tool call that waits for approval; `arguments` are exactly what runs. */
 export interface ApprovalPayload {
 	kind: 'Approval';
@@ -45,6 +52,8 @@ export interface ApprovalPayload {
 	reason: string;
 	/** The tool's own sentence on what the call does, e.g. which agents it involves (spec 17). */
 	summary?: string | null;
+	/** The document before and after the call, from tools that change one (e.g. `update_layout`, spec 20, D34). */
+	preview?: ApprovalPreview | null;
 	rememberPatterns: string[];
 }
 

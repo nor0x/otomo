@@ -120,6 +120,13 @@ jobs:
           }
       - name: No model changes without a migration
         run: ./scripts/ef.sh check
+      - name: Third-party license list is generated and up to date (spec 20 ST-10)
+        run: |
+          dotnet restore otomo.slnx
+          node scripts/gen-licenses.mjs --check || {
+            echo "::error::Dependencies changed. Run node scripts/gen-licenses.mjs and commit the result."
+            exit 1
+          }
 
   e2e:
     name: End-to-end (Playwright)

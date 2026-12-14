@@ -36,7 +36,7 @@ public class ModelInfo
 }
 
 /// <summary>Table <c>secrets</c>. The value is encrypted with Data Protection and never returned by the API.</summary>
-public class Secret : WorkspaceEntity
+public class Secret : WorkspaceEntity, IConcurrencyStamped
 {
     public string Name { get; set; } = "";
     public string? Description { get; set; }
@@ -46,4 +46,5 @@ public class Secret : WorkspaceEntity
     /// <summary>Last 4 characters, for display.</summary>
     public string Hint { get; set; } = "";
     public DateTimeOffset? LastUsedAt { get; set; }
+    public int ConcurrencyStamp { get; set; }
 }

@@ -15,23 +15,29 @@
 	import Button from '#lib/components/ui/button.svelte';
 	import Menu from '#lib/components/ui/menu.svelte';
 	import { getBridge } from '#lib/native/index.ts';
+	import { preferences } from '#lib/state/preferences.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
 	import { cn } from '#lib/utils.ts';
 	import type { AttachmentQueue } from './attachments.svelte.ts';
 	import {
 		exactCommand,
+		expandTemplate,
 		findTrigger,
 		menuOptions,
 		replaceRange,
+		today,
+		userCommandOf,
 		type ComposerAgent,
 		type MenuOption,
 		type SlashCommand,
-		type Trigger
+		type Trigger,
+		type UserCommand
 	} from './composer-menu.ts';
 	import { formatBytes } from './format.ts';
 
 	// The message box (spec 19 §6.3): attachments by button, drop and paste; `/` commands; `@` agent picker;
 	// Enter sends (steers while a run is active, or queues from the menu), Shift+Enter adds a line, Esc stops.
+	// The chat preference (spec 20) can make Ctrl/Cmd+Enter send instead, and queue the default while a run is active.
 
 	let {
 		running = false,
@@ -39,6 +45,8 @@
 		placeholder,
 		attachments,
 		agents = [],
+		commands = [],
+		agentName = '',
 		onsend,
 		onstop,
 		oncommand
@@ -48,6 +56,10 @@
 		placeholder?: string;
 		attachments: AttachmentQueue;
 		agents?: ComposerAgent[];
+		/** The user's own commands for this chat (spec 20 §6.3). */
+		commands?: UserCommand[];
+		/** For `{{agent.name}}` in command templates. */
+		agentName?: string;
 		onsend: (message: {
 			text: string;
 			mode: SubmissionMode;
@@ -67,9 +79,13 @@
 
 	const menuTrigger = $derived<Trigger | null>(findTrigger(text, caret));
 	const options = $derived<MenuOption[]>(
-		dismissed === text ? [] : menuOptions(menuTrigger, agents)
+		dismissed === text ? [] : menuOptions(menuTrigger, agents, commands)
 	);
 	const menuOpen = $derived(options.length > 0);
+	const defaultMode = $derived<SubmissionMode>(
+		preferences.chat.defaultSubmitMode === 'queue' ? 'Queue' : 'Steer'
+	);
+	const otherMode = $derived<SubmissionMode>(defaultMode === 'Queue' ? 'Steer' : 'Queue');
 	const canSend = $derived(
 		!disabled &&
 			!sending &&
@@ -88,7 +104,7 @@
 		caret = textarea?.selectionStart ?? text.length;
 	}
 
-	async function send(mode: SubmissionMode = 'Steer') {
+	async function send(mode: SubmissionMode = defaultMode) {
 		const command = exactCommand(text);
 		if (command && attachments.items.length === 0) {
 			text = '';
@@ -96,9 +112,18 @@
 			return;
 		}
 		if (!canSend) return;
+		// A user command sends its template, filled with the text after it.
+		const user = userCommandOf(text, commands);
+		const message = user
+			? expandTemplate(user.command.promptTemplate, {
+					input: user.input,
+					date: today(),
+					agentName
+				})
+			: text.trim();
 		sending = true;
 		try {
-			const ok = await onsend({ text: text.trim(), mode, attachments: attachments.fileIds });
+			const ok = await onsend({ text: message, mode, attachments: attachments.fileIds });
 			if (ok) {
 				text = '';
 				attachments.clear();
@@ -117,7 +142,10 @@
 			oncommand(option.command);
 			return;
 		}
-		const next = replaceRange(text, menuTrigger.start, menuTrigger.end, `@${option.agent.slug} `);
+		const next =
+			option.kind === 'user'
+				? replaceRange(text, menuTrigger.start, menuTrigger.end, `/${option.command.name} `)
+				: replaceRange(text, menuTrigger.start, menuTrigger.end, `@${option.agent.slug} `);
 		text = next.text;
 		await tick();
 		textarea?.setSelectionRange(next.caret, next.caret);
@@ -144,7 +172,9 @@
 				return;
 			}
 		}
-		if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+		const modifier = event.ctrlKey || event.metaKey;
+		const sends = preferences.chat.enterToSend ? !event.shiftKey : modifier;
+		if (event.key === 'Enter' && sends && !event.isComposing) {
 			event.preventDefault();
 			void send();
 		} else if (event.key === 'Escape' && running && onstop) {
@@ -170,7 +200,7 @@
 </script>
 
 <form
-	class="mx-auto w-full max-w-3xl px-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+	class="mx-auto w-full max-w-(--chat-width) px-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
 	onsubmit={(event) => {
 		event.preventDefault();
 		void send();
@@ -211,6 +241,12 @@
 									{t('chat.command.later', { milestone: option.command.later })}
 								</span>
 							{/if}
+						{:else if option.kind === 'user'}
+							<span class="font-mono font-medium">/{option.command.name}</span>
+							<span class="min-w-0 flex-1 truncate text-muted-foreground">
+								{option.command.description}
+							</span>
+							<span class="text-xs text-muted-foreground">{t('chat.command.custom')}</span>
 						{:else}
 							<AgentAvatar appearance={option.agent.appearance} size="sm" />
 							<span class="truncate font-medium">{option.agent.name}</span>
@@ -316,17 +352,25 @@
 				{/if}
 				{#if running}
 					<div class="flex">
-						<Button type="submit" class="rounded-l-full rounded-r-none pr-3" disabled={!canSend}>
-							{t('chat.composer.steer')}
+						<Button
+							type="submit"
+							class="rounded-l-full rounded-r-none pr-3"
+							disabled={!canSend}
+							data-testid="composer-submit"
+						>
+							{defaultMode === 'Queue' ? t('chat.composer.queueButton') : t('chat.composer.steer')}
 						</Button>
 						<Menu
 							side="top"
 							items={[
 								{
-									label: t('chat.composer.queue'),
+									label:
+										otherMode === 'Queue'
+											? t('chat.composer.queue')
+											: t('chat.composer.steerInstead'),
 									icon: ListEnd,
 									disabled: !canSend,
-									onselect: () => void send('Queue')
+									onselect: () => void send(otherMode)
 								}
 							]}
 						>

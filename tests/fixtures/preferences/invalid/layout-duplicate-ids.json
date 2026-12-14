@@ -1,0 +1,1 @@
+{ "key": "layout", "expectPath": "/home/widgets/1/id", "value": { "version": 1, "home": { "widgets": [{ "id": "a", "type": "inbox", "size": "sm" }, { "id": "a", "type": "runningNow", "size": "sm" }] } } }

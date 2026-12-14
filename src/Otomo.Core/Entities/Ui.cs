@@ -1,7 +1,7 @@
 namespace Otomo.Core.Entities;
 
 /// <summary>Table <c>slash_commands</c>; Name is unique per workspace and matches <c>[a-z0-9-]+</c>.</summary>
-public class SlashCommand : WorkspaceEntity
+public class SlashCommand : WorkspaceEntity, IConcurrencyStamped
 {
     public string Name { get; set; } = "";
     public string Description { get; set; } = "";
@@ -10,6 +10,7 @@ public class SlashCommand : WorkspaceEntity
     /// <summary>Null means all agents.</summary>
     public Guid? AgentId { get; set; }
     public bool Enabled { get; set; } = true;
+    public int ConcurrencyStamp { get; set; }
 }
 
 /// <summary>Table <c>notifications</c>.</summary>

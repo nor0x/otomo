@@ -15,7 +15,7 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261214084835_ArtifactListIndexes";
+    public override string LastMigrationId => "20261214145116_SettingsConcurrencyStamps";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2192,6 +2192,11 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("BLOB")
                     .HasColumnName("cipher_text");
 
+                b.Property<int>("ConcurrencyStamp")
+                    .IsConcurrencyToken()
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("concurrency_stamp");
+
                 b.Property<long>("CreatedAt")
                     .HasColumnType("INTEGER")
                     .HasColumnName("created_at");
@@ -2335,6 +2340,11 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid?>("AgentId")
                     .HasColumnType("TEXT")
                     .HasColumnName("agent_id");
+
+                b.Property<int>("ConcurrencyStamp")
+                    .IsConcurrencyToken()
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("concurrency_stamp");
 
                 b.Property<long>("CreatedAt")
                     .HasColumnType("INTEGER")
@@ -2646,6 +2656,11 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("TEXT")
                     .HasColumnName("id");
 
+                b.Property<int>("ConcurrencyStamp")
+                    .IsConcurrencyToken()
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("concurrency_stamp");
+
                 b.Property<long>("CreatedAt")
                     .HasColumnType("INTEGER")
                     .HasColumnName("created_at");
@@ -2696,6 +2711,11 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("TEXT")
                     .HasColumnName("id");
+
+                b.Property<int>("ConcurrencyStamp")
+                    .IsConcurrencyToken()
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("concurrency_stamp");
 
                 b.Property<long>("CreatedAt")
                     .HasColumnType("INTEGER")

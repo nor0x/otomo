@@ -8,6 +8,9 @@
 	const min = 280;
 	const max = 900;
 	let dragging = $state(false);
+	// While dragging, the width follows the pointer; it is saved (appearance preference) when the drag ends.
+	let dragWidth = $state<number | null>(null);
+	const width = $derived(dragWidth ?? preferences.rightPanelWidth);
 
 	function startResize(event: PointerEvent) {
 		dragging = true;
@@ -16,13 +19,15 @@
 		const startX = event.clientX;
 		const startWidth = preferences.rightPanelWidth;
 		const move = (e: PointerEvent) => {
-			preferences.rightPanelWidth = Math.min(max, Math.max(min, startWidth + startX - e.clientX));
+			dragWidth = Math.round(Math.min(max, Math.max(min, startWidth + startX - e.clientX)));
 		};
 		const up = () => {
 			dragging = false;
 			handle.removeEventListener('pointermove', move);
 			handle.removeEventListener('pointerup', up);
-			preferences.update({ rightPanelWidth: preferences.rightPanelWidth });
+			if (dragWidth !== null && dragWidth !== preferences.rightPanelWidth)
+				void preferences.update({ rightPanelWidth: dragWidth }).catch(() => {});
+			dragWidth = null;
 		};
 		handle.addEventListener('pointermove', move);
 		handle.addEventListener('pointerup', up);
@@ -32,15 +37,15 @@
 		const step = event.key === 'ArrowLeft' ? 16 : event.key === 'ArrowRight' ? -16 : 0;
 		if (!step) return;
 		event.preventDefault();
-		preferences.update({
-			rightPanelWidth: Math.min(max, Math.max(min, preferences.rightPanelWidth + step))
-		});
+		void preferences
+			.update({ rightPanelWidth: Math.min(max, Math.max(min, preferences.rightPanelWidth + step)) })
+			.catch(() => {});
 	}
 </script>
 
 <aside
 	class="relative hidden h-full shrink-0 border-l bg-surface lg:flex lg:flex-col"
-	style:width="{preferences.rightPanelWidth}px"
+	style:width="{width}px"
 	aria-label={t('shell.rightPanel')}
 	data-testid="right-panel"
 >
@@ -50,7 +55,7 @@
 		role="separator"
 		aria-orientation="vertical"
 		aria-label={t('shell.resizePanel')}
-		aria-valuenow={preferences.rightPanelWidth}
+		aria-valuenow={width}
 		aria-valuemin={min}
 		aria-valuemax={max}
 		tabindex="0"

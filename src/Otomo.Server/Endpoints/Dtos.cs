@@ -35,6 +35,12 @@ public sealed record LoginRequest(
     [property: Required] string Password,
     bool RememberMe);
 
+/// <summary>Fresh authentication (D35): the signed-in user's password.</summary>
+public sealed record ConfirmRequest([property: Required, StringLength(256, MinimumLength = 1)] string Password);
+
+/// <summary>Until when sensitive actions (backup download) are allowed without asking again.</summary>
+public sealed record AuthConfirmedDto(DateTimeOffset FreshUntil);
+
 public sealed record TokenRequest(
     [property: Required] string Email,
     [property: Required] string Password,

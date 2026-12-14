@@ -13,10 +13,16 @@
 	import { ago } from '#lib/time.ts';
 	import type { LiveAgent } from './live-agents.svelte.ts';
 
-	// The agent grid of the overview (D18, spec 17 §7; becomes the `agentGrid` widget with spec 20): status, current
+	// The agent grid of the overview (D18, spec 17 §7; the `agentGrid` widget of spec 20): status, current
 	// activity, pending inputs, sandbox state, last activity and quick actions (open chat, new thread, stop all runs).
 
-	let { agents, runs, loading }: { agents: LiveAgent[]; runs: Run[]; loading: boolean } = $props();
+	let {
+		agents,
+		runs,
+		loading,
+		title
+	}: { agents: LiveAgent[]; runs: Run[]; loading: boolean; title?: string } = $props();
+	const headingId = $props.id();
 
 	let stopping = $state<Record<string, boolean>>({});
 
@@ -32,9 +38,9 @@
 	}
 </script>
 
-<section aria-labelledby="overview-agents" class="flex flex-col gap-3">
+<section aria-labelledby={headingId} class="flex flex-col gap-3">
 	<div class="flex min-h-8 items-center justify-between">
-		<h2 id="overview-agents" class="text-sm font-semibold">{t('overview.agents')}</h2>
+		<h2 id={headingId} class="text-sm font-semibold">{title || t('overview.agents')}</h2>
 		{#if agents.length}
 			<Button href="/agents/new" variant="ghost" size="sm"><Plus />{t('agents.new')}</Button>
 		{/if}
@@ -46,7 +52,7 @@
 			</EmptyState>
 		</Card>
 	{:else}
-		<ul class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="agent-grid">
+		<ul class="grid gap-3 @lg:grid-cols-2 @4xl:grid-cols-3" data-testid="agent-grid">
 			{#each agents as agent (agent.id)}
 				<li>
 					<Card

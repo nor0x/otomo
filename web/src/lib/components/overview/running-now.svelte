@@ -10,10 +10,11 @@
 	import { t } from '#lib/i18n/t.ts';
 	import type { LiveAgent } from './live-agents.svelte.ts';
 
-	// "Running now" on the overview (D18; becomes the `runningNow` widget with spec 20): the workspace status's running
+	// "Running now" on the overview (D18; the `runningNow` widget of spec 20): the workspace status's running
 	// runs, which the page refetches when a run changes state.
 
-	let { agents, runs }: { agents: LiveAgent[]; runs: Run[] } = $props();
+	let { agents, runs, title }: { agents: LiveAgent[]; runs: Run[]; title?: string } = $props();
+	const headingId = $props.id();
 
 	const byId = $derived(new Map(agents.map((a) => [a.id, a])));
 	const sorted = $derived([...runs].sort((a, b) => a.createdAt.localeCompare(b.createdAt)));
@@ -33,9 +34,9 @@
 	}
 </script>
 
-<section aria-labelledby="overview-running" class="flex flex-col gap-3">
-	<h2 id="overview-running" class="flex min-h-8 items-center text-sm font-semibold">
-		{t('overview.runningNow')}
+<section aria-labelledby={headingId} class="flex flex-col gap-3">
+	<h2 id={headingId} class="flex min-h-8 items-center text-sm font-semibold">
+		{title || t('overview.runningNow')}
 	</h2>
 	<Card class="p-1" data-testid="running-now">
 		{#if !sorted.length}

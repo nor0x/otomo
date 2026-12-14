@@ -7,12 +7,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Otomo.Core;
 using Otomo.Core.Agents;
 using Otomo.Core.Entities;
+using Otomo.Core.Inputs;
 using Otomo.Persistence;
 using Otomo.Runtime;
 using Otomo.Runtime.Tools;
 using Otomo.Server.Agents;
 using Otomo.Server.Jobs;
 using Otomo.Server.Knowledge;
+using Otomo.Server.Preferences;
 using Otomo.Server.Runtime;
 using Otomo.Server.Skills;
 
@@ -48,7 +50,10 @@ public sealed record WorkspaceCall(IServiceProvider Services, WorkspaceCaller Ca
     public T Service<T>() where T : notnull => Services.GetRequiredService<T>();
 }
 
-/// <summary>A workspace-control tool (spec 17 §5.3). <c>Mutates</c>: it changes the workspace, so a crashed call is not rerun.</summary>
+/// <summary>
+/// A workspace-control tool (spec 17 §5.3). <c>Mutates</c>: it changes the workspace, so a crashed call is not rerun.
+/// <c>Preview</c>: the document before and after the call, for its approval card (D34).
+/// </summary>
 public sealed record WorkspaceTool(
     string Name,
     string Description,
@@ -56,7 +61,8 @@ public sealed record WorkspaceTool(
     ToolRisk Risk,
     bool Mutates,
     Func<WorkspaceCall, CancellationToken, Task<object>> Run,
-    Func<WorkspaceCall, CancellationToken, Task<string>> Summarize);
+    Func<WorkspaceCall, CancellationToken, Task<string>> Summarize,
+    Func<WorkspaceCall, CancellationToken, Task<ApprovalPreview?>>? Preview = null);
 
 /// <summary>
 /// The workspace-control tools (spec 17 §5.3): agents with <c>WorkspaceControl.Enabled</c> get them as tools of source
@@ -64,7 +70,7 @@ public sealed record WorkspaceTool(
 /// them reads or writes secrets, provider connections or devices, deletes anything or returns a webhook token. An agent can
 /// never raise its own permissions: <c>update_agent_config</c> refuses changes to the caller's own approval policy (including
 /// per-tool approval overrides), workspace control and delegation settings.
-/// <c>get_layout</c> / <c>update_layout</c> come with the layout store of spec 20 (ST-05).
+/// <c>get_layout</c> / <c>update_layout</c> work on the <c>layout</c> preference (spec 20 ST-05, <see cref="LayoutControl"/>).
 /// </summary>
 public static class WorkspaceControl
 {
@@ -213,6 +219,21 @@ public static class WorkspaceControl
             }
             """), ToolRisk.External, true,
             SendMessageAsync, async (c, ct) => $"Send a message to {await AgentLabelAsync(c, ct)}."),
+        new("get_layout", "Returns the user's layout (sidebar items and order, pinned agents, overview dashboard widgets) and the JSON Schema it must match.",
+            Schema("""{ "type": "object", "properties": {}, "additionalProperties": false }"""), ToolRisk.ReadOnly, false,
+            LayoutControl.GetAsync, (_, _) => Task.FromResult("Read the layout of the sidebar and the overview dashboard.")),
+        new("update_layout", LayoutControl.UpdateDescription,
+            Schema("""
+            {
+              "type": "object",
+              "properties": {
+                "patch": { "type": "object", "description": "JSON merge patch (RFC 7386) on the layout document; arrays replace the whole list." }
+              },
+              "required": ["patch"],
+              "additionalProperties": false
+            }
+            """), ToolRisk.Write, true,
+            LayoutControl.UpdateAsync, LayoutControl.SummarizeAsync, LayoutControl.PreviewAsync),
     ];
 
     /// <summary>The tools a user gets on <c>/mcp</c> next to spec 13's own (which keep <c>list_agents</c> and <c>send_message</c>).</summary>
@@ -578,7 +599,7 @@ public sealed class WorkspaceControlToolProvider : IToolProvider
 /// approval card shows the full arguments (the patch) and a summary. Calls that change the workspace are not rerun after a
 /// crash (<c>Interrupted</c>).
 /// </summary>
-public sealed class WorkspaceAgentTool(WorkspaceTool tool) : IAgentTool, IApprovalSummary
+public sealed class WorkspaceAgentTool(WorkspaceTool tool) : IAgentTool, IApprovalSummary, IApprovalPreview
 {
     public ToolDescriptor Descriptor { get; } = new(
         tool.Name,
@@ -609,6 +630,12 @@ public sealed class WorkspaceAgentTool(WorkspaceTool tool) : IAgentTool, IApprov
         var caller = await invocation.Host.Services.GetRequiredService<OtomoDbContext>().Agents.AsNoTracking().FirstOrDefaultAsync(a => a.Id == invocation.AgentId, ct);
         var what = await tool.Summarize(Call(invocation), ct);
         return caller is null ? what : $"{caller.Name} (@{caller.Slug}) wants to: {what}";
+    }
+
+    public async ValueTask<ApprovalPreview?> PreviewAsync(ToolInvocation invocation, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(invocation);
+        return tool.Preview is null ? null : await tool.Preview(Call(invocation), ct);
     }
 
     private static WorkspaceCall Call(ToolInvocation invocation) =>

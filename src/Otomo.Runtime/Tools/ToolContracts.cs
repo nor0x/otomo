@@ -2,6 +2,7 @@ using System.Text.Json;
 using Otomo.Core;
 using Otomo.Core.Agents;
 using Otomo.Core.Entries;
+using Otomo.Core.Inputs;
 using Otomo.Durable;
 using Otomo.Sandbox;
 
@@ -162,6 +163,15 @@ public sealed record ToolSleep(DateTimeOffset? Until, IReadOnlyList<SignalWait> 
 public interface IApprovalSummary
 {
     ValueTask<string?> SummarizeAsync(ToolInvocation invocation, CancellationToken ct);
+}
+
+/// <summary>
+/// A tool that changes one document can show it before and after the call on its approval card (D34); null when it cannot
+/// tell (e.g. the arguments do not apply).
+/// </summary>
+public interface IApprovalPreview
+{
+    ValueTask<ApprovalPreview?> PreviewAsync(ToolInvocation invocation, CancellationToken ct);
 }
 
 /// <summary>Why a sleeping tool woke: <c>Signals</c> are the signals that woke it, empty when its timer did.</summary>

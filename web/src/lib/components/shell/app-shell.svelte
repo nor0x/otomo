@@ -6,8 +6,10 @@
 	import ConnectionIndicator from '#lib/components/common/connection-indicator.svelte';
 	import NotificationBell from '#lib/components/inputs/notification-bell.svelte';
 	import type { HubStatus } from '#lib/realtime/hub.svelte.ts';
+	import { layout } from '#lib/state/layout.svelte.ts';
 	import { shell } from '#lib/state/shell.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
+	import { cn } from '#lib/utils.ts';
 	import BottomTabs from './bottom-tabs.svelte';
 	import CommandPalette from './command-palette.svelte';
 	import RightPanel from './right-panel.svelte';
@@ -39,8 +41,20 @@
 <svelte:window {onkeydown} />
 
 <div class="flex h-dvh overflow-hidden">
-	<aside class="hidden w-64 shrink-0 border-r bg-surface lg:block" data-testid="sidebar">
-		<Sidebar {status} {onsignout} />
+	<aside
+		class={cn('hidden shrink-0 border-r bg-surface lg:block', layout.collapsed ? 'w-16' : 'w-64')}
+		data-testid="sidebar"
+		data-collapsed={layout.collapsed}
+	>
+		<Sidebar
+			{status}
+			{onsignout}
+			compact={layout.collapsed}
+			oncollapse={() =>
+				void layout
+					.changeSidebar((sidebar) => ({ ...sidebar, collapsed: !sidebar.collapsed }))
+					.catch(() => {})}
+		/>
 	</aside>
 
 	<div class="flex min-w-0 flex-1 flex-col">

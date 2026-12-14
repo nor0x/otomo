@@ -4,7 +4,11 @@ import {
 	findTrigger,
 	matchAgents,
 	matchCommands,
-	replaceRange
+	replaceRange,
+	expandTemplate,
+	menuOptions,
+	today,
+	userCommandOf
 } from './composer-menu.ts';
 
 describe('findTrigger', () => {
@@ -60,5 +64,56 @@ describe('matchAgents', () => {
 		expect(matchAgents(agents, 're').map((a) => a.id)).toEqual(['1', '2']);
 		expect(matchAgents(agents, 'w').map((a) => a.id)).toEqual(['3']);
 		expect(matchAgents(agents, '').map((a) => a.id)).toEqual(['1', '2', '3']);
+	});
+});
+
+describe('user commands (spec 20)', () => {
+	const summarize = {
+		id: '1',
+		name: 'summarize',
+		description: 'Summarize text',
+		promptTemplate: 'Summarize for {{agent.name}} on {{ date }}:\n\n{{input}}'
+	};
+	const review = {
+		id: '2',
+		name: 'review',
+		description: '',
+		promptTemplate: 'Review the last change.'
+	};
+
+	it('show in the slash menu after the built-ins', () => {
+		const options = menuOptions(
+			{ kind: 'slash', query: 's', start: 0, end: 2 },
+			[],
+			[summarize, review]
+		);
+		expect(options.map((o) => o.key)).toEqual(['stop', 'settings', 'user:1']);
+	});
+
+	it('find the command and the text after it', () => {
+		expect(userCommandOf('/summarize the meeting\nnotes', [summarize])).toEqual({
+			command: summarize,
+			input: 'the meeting\nnotes'
+		});
+		expect(userCommandOf('/summarize', [summarize])?.input).toBe('');
+		expect(userCommandOf('/summarized text', [summarize])).toBeNull();
+		expect(userCommandOf('please /summarize', [summarize])).toBeNull();
+	});
+
+	it('expand {{input}}, {{date}} and {{agent.name}}', () => {
+		const values = { input: 'Q3 notes', date: '2026-12-14', agentName: 'Writer' };
+		expect(expandTemplate(summarize.promptTemplate, values)).toBe(
+			'Summarize for Writer on 2026-12-14:\n\nQ3 notes'
+		);
+		expect(expandTemplate('Keep {{unknown}} as is: {{input}}', values)).toBe(
+			'Keep {{unknown}} as is: Q3 notes'
+		);
+		expect(expandTemplate(review.promptTemplate, values)).toBe(
+			'Review the last change.\n\nQ3 notes'
+		);
+		expect(expandTemplate(review.promptTemplate, { ...values, input: '' })).toBe(
+			'Review the last change.'
+		);
+		expect(today(new Date(2026, 0, 5))).toBe('2026-01-05');
 	});
 });

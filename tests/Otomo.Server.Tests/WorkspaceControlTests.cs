@@ -187,13 +187,14 @@ public sealed class WorkspaceControlTests
     }
 
     [Fact]
-    public async Task There_are_no_delete_secret_provider_device_or_layout_tools()
+    public async Task There_are_no_delete_secret_provider_or_device_tools()
     {
         var names = WorkspaceControl.Tools.Select(t => t.Name).ToList();
+        // get_layout / update_layout came with spec 20 ST-05.
         names.ShouldBe([
             "list_agents", "get_agent_config", "create_agent", "update_agent_config", "list_jobs", "create_job", "update_job", "set_job_enabled",
-            "create_skill", "update_skill_file", "list_knowledge_bases", "create_knowledge_base", "send_message"], ignoreOrder: true);
-        string[] forbidden = ["delete", "remove", "secret", "provider", "connection", "device", "token", "layout"];
+            "create_skill", "update_skill_file", "list_knowledge_bases", "create_knowledge_base", "send_message", "get_layout", "update_layout"], ignoreOrder: true);
+        string[] forbidden = ["delete", "remove", "secret", "provider", "connection", "device", "token"];
         names.Concat(OtomoMcpServer.ToolNames(agent: false)).ShouldAllBe(n => !forbidden.Any(f => n.Contains(f, StringComparison.Ordinal)));
 
         // Agents without workspace control do not get them.

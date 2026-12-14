@@ -21,6 +21,23 @@ public sealed record WorkspaceSettings
 
     /// <summary>Retention of logs in days.</summary>
     public int RetentionDays { get; init; } = 30;
+
+    /// <summary>Scheduled backups (spec 20 §6.4); changed only through <c>PUT /api/backup/schedule</c>.</summary>
+    public BackupSchedule Backup { get; init; } = new();
+}
+
+/// <summary>A daily backup at <see cref="Time"/> (HH:mm in the workspace's time zone), keeping the last <see cref="Keep"/>.</summary>
+public sealed record BackupSchedule
+{
+    public bool Enabled { get; init; }
+    public string Time { get; init; } = "03:00";
+    public int Keep { get; init; } = 7;
+
+    /// <summary>A secret with the passphrase: scheduled backups are then encrypted and include the key ring.</summary>
+    public Guid? PassphraseSecretId { get; init; }
+
+    /// <summary>When the schedule was last changed; a day's backup is due only if the schedule existed before its time.</summary>
+    public DateTimeOffset? ChangedAt { get; init; }
 }
 
 public sealed record AgentAppearance
