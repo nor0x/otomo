@@ -181,6 +181,26 @@
         }
       }
     },
+    "/api/workspace/status": {
+      "get": {
+        "tags": [
+          "Workspace"
+        ],
+        "operationId": "Workspace_Status",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceStatusDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/agents/{id}/approval-test": {
       "post": {
         "tags": [
@@ -9805,6 +9825,12 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "currentActivity": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -11953,6 +11979,12 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "delegatedByAgentName": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         },
         "description": "A question or approval (spec 15 §4); `payload` is a `QuestionPayload` or `ApprovalPayload`."
@@ -12098,6 +12130,38 @@
             "format": "date-time"
           }
         }
+      },
+      "JobNextRunDto": {
+        "required": [
+          "jobId",
+          "jobName",
+          "agentId",
+          "triggerId",
+          "nextFireAt"
+        ],
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "jobName": {
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "triggerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nextFireAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "description": "The next cron occurrence of a job (spec 17 §5.1 `jobs.nextRuns`)."
       },
       "JobRequest": {
         "required": [
@@ -16208,6 +16272,23 @@
                 "$ref": "#/components/schemas/PlanDto"
               }
             ]
+          },
+          "parentThreadId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "parent": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ThreadParentDto"
+              }
+            ]
           }
         },
         "description": "A thread with its active run and plan (spec 06 §5.1)."
@@ -16263,6 +16344,13 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "parentThreadId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -16273,6 +16361,36 @@
           "Delegation",
           "Webhook"
         ]
+      },
+      "ThreadParentDto": {
+        "required": [
+          "threadId",
+          "title",
+          "agentId",
+          "agentName",
+          "agentSlug"
+        ],
+        "type": "object",
+        "properties": {
+          "threadId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "agentName": {
+            "type": "string"
+          },
+          "agentSlug": {
+            "type": "string"
+          }
+        },
+        "description": "The thread a delegation came from (spec 17 §7: the child thread's breadcrumb)."
       },
       "ThreadSubmissionRequest": {
         "required": [
@@ -16643,6 +16761,55 @@
             "description": "Gives the workspace-control tools (spec 17); always approval-gated."
           }
         }
+      },
+      "WorkspaceJobsDto": {
+        "required": [
+          "nextRuns"
+        ],
+        "type": "object",
+        "properties": {
+          "nextRuns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobNextRunDto"
+            }
+          }
+        }
+      },
+      "WorkspaceStatusDto": {
+        "required": [
+          "agents",
+          "runningRuns",
+          "pendingInputCount",
+          "jobs",
+          "sandboxEngine"
+        ],
+        "type": "object",
+        "properties": {
+          "agents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentSummaryDto"
+            }
+          },
+          "runningRuns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunDto"
+            }
+          },
+          "pendingInputCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "jobs": {
+            "$ref": "#/components/schemas/WorkspaceJobsDto"
+          },
+          "sandboxEngine": {
+            "$ref": "#/components/schemas/SandboxEngineDto"
+          }
+        },
+        "description": "Everything the overview page shows, in one call; events keep it live afterwards (spec 17 §5.1)."
       }
     }
   },
@@ -16709,6 +16876,9 @@
     },
     {
       "name": "Threads"
+    },
+    {
+      "name": "Workspace"
     }
   ]
 }

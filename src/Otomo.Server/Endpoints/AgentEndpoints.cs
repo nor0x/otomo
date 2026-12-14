@@ -29,7 +29,8 @@ public sealed record AgentSummaryDto(
     int ActiveRunCount,
     int PendingInputCount,
     SandboxStatus? SandboxStatus,
-    DateTimeOffset? LastActivityAt);
+    DateTimeOffset? LastActivityAt,
+    string? CurrentActivity = null);
 
 public sealed record AgentVersionDto(Guid Id, int Number, AgentConfig Config, string? ChangeNote, DateTimeOffset CreatedAt);
 
@@ -341,9 +342,9 @@ internal static class AgentEndpoints
             ?? throw OtomoException.NotFound("agent_version_not_found", $"Version {number} does not exist.");
     }
 
-    private static AgentSummaryDto ToSummary(Agent a, AgentRuntimeState? state, SandboxStatus? sandbox) => new(
+    internal static AgentSummaryDto ToSummary(Agent a, AgentRuntimeState? state, SandboxStatus? sandbox) => new(
         a.Id, a.Name, a.Slug, a.Description, a.Appearance, a.HarnessKind, a.Enabled, a.ArchivedAt, StatusOf(a, state),
-        state?.ActiveRunCount ?? 0, state?.PendingInputCount ?? 0, sandbox, state?.LastActivityAt);
+        state?.ActiveRunCount ?? 0, state?.PendingInputCount ?? 0, sandbox, state?.LastActivityAt, a.Enabled ? state?.CurrentActivity : null);
 
     private static AgentStatus StatusOf(Agent agent, AgentRuntimeState? state) =>
         agent.Enabled ? state?.Status ?? AgentStatus.Idle : AgentStatus.Disabled;

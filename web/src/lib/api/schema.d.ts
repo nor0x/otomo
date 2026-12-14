@@ -68,6 +68,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspace/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Workspace_Status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agents/{id}/approval-test": {
         parameters: {
             query?: never;
@@ -2392,6 +2408,7 @@ export interface components {
             sandboxStatus: null | components["schemas"]["SandboxStatus"];
             /** Format: date-time */
             lastActivityAt: null | string;
+            currentActivity?: null | string;
         };
         AgentTemplateDto: {
             key: string;
@@ -2974,6 +2991,7 @@ export interface components {
             expiresAt: null | string;
             /** Format: date-time */
             answeredAt: null | string;
+            delegatedByAgentName?: null | string;
         };
         /** @enum {unknown} */
         InputRequestKind: "Question" | "Approval";
@@ -3011,6 +3029,18 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+        };
+        /** @description The next cron occurrence of a job (spec 17 §5.1 `jobs.nextRuns`). */
+        JobNextRunDto: {
+            /** Format: uuid */
+            jobId: string;
+            jobName: string;
+            /** Format: uuid */
+            agentId: string;
+            /** Format: uuid */
+            triggerId: string;
+            /** Format: date-time */
+            nextFireAt: string;
         };
         JobRequest: {
             /** Format: uuid */
@@ -4099,6 +4129,9 @@ export interface components {
             createdAt: string;
             activeRun: null | components["schemas"]["RunDto"];
             plan: null | components["schemas"]["PlanDto"];
+            /** Format: uuid */
+            parentThreadId?: null | string;
+            parent?: null | components["schemas"]["ThreadParentDto"];
         };
         ThreadDto: {
             /** Format: uuid */
@@ -4115,9 +4148,21 @@ export interface components {
             archived: boolean;
             /** Format: date-time */
             createdAt: string;
+            /** Format: uuid */
+            parentThreadId?: null | string;
         };
         /** @enum {unknown} */
         ThreadOrigin: "User" | "Job" | "Delegation" | "Webhook";
+        /** @description The thread a delegation came from (spec 17 §7: the child thread's breadcrumb). */
+        ThreadParentDto: {
+            /** Format: uuid */
+            threadId: string;
+            title: string;
+            /** Format: uuid */
+            agentId: string;
+            agentName: string;
+            agentSlug: string;
+        };
         /** @description A message for a thread: `steer` reaches the active run before its next model call, `queue` waits for it to end. */
         ThreadSubmissionRequest: {
             requestId: string;
@@ -4202,6 +4247,18 @@ export interface components {
         WorkspaceControlSettings: {
             /** @description Gives the workspace-control tools (spec 17); always approval-gated. */
             enabled?: boolean;
+        };
+        WorkspaceJobsDto: {
+            nextRuns: components["schemas"]["JobNextRunDto"][];
+        };
+        /** @description Everything the overview page shows, in one call; events keep it live afterwards (spec 17 §5.1). */
+        WorkspaceStatusDto: {
+            agents: components["schemas"]["AgentSummaryDto"][];
+            runningRuns: components["schemas"]["RunDto"][];
+            /** Format: int32 */
+            pendingInputCount: number;
+            jobs: components["schemas"]["WorkspaceJobsDto"];
+            sandboxEngine: components["schemas"]["SandboxEngineDto"];
         };
     };
     responses: never;
@@ -4343,6 +4400,26 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Workspace_Status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceStatusDto"];
                 };
             };
         };

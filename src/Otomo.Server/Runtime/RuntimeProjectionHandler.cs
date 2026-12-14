@@ -86,6 +86,7 @@ internal sealed class RuntimeProjectionHandler(TimeProvider time, AgentStatusCha
                     var state = await StateAsync(db, run.AgentId, ct);
                     state.ActiveRunCount++;
                     state.LastActivityAt = c.At;
+                    state.CurrentActivity = Otomo.Runtime.AgentActivity.Thinking;
                     await RecomputeAsync(db, state, ct);
                 }
                 run.Status = RunStatus.Running;
@@ -114,6 +115,10 @@ internal sealed class RuntimeProjectionHandler(TimeProvider time, AgentStatusCha
                 {
                     agentState.ActiveRunCount = Math.Max(0, agentState.ActiveRunCount - 1);
                 }
+                if (agentState.ActiveRunCount == 0)
+                {
+                    agentState.CurrentActivity = null;
+                }
                 agentState.LastActivityAt = c.At;
                 if (c.Status == RunStatus.Failed)
                 {
@@ -129,6 +134,7 @@ internal sealed class RuntimeProjectionHandler(TimeProvider time, AgentStatusCha
                 break;
 
             case RunStepStarted c:
+                await SetActivityAsync(db, c.RunId, Otomo.Runtime.AgentActivity.Thinking, ct);
                 db.RunSteps.Add(new RunStep
                 {
                     Id = c.StepId,
@@ -167,6 +173,13 @@ internal sealed class RuntimeProjectionHandler(TimeProvider time, AgentStatusCha
 
             case ToolCallChanged c when await db.ToolCalls.FindAsync([c.ToolCallId], ct) is { } call:
                 call.Status = c.Status;
+                await SetActivityAsync(db, call.RunId, c.Status switch
+                {
+                    ToolCallStatus.Running => Otomo.Runtime.AgentActivity.Describe(call.ToolName, call.ArgumentsJson),
+                    ToolCallStatus.AwaitingApproval => Otomo.Runtime.AgentActivity.WaitingForApproval,
+                    ToolCallStatus.Pending => null,
+                    _ => Otomo.Runtime.AgentActivity.Thinking,
+                }, ct);
                 if (c.Status == ToolCallStatus.Running)
                 {
                     call.StartedAt ??= c.At;
@@ -203,6 +216,9 @@ internal sealed class RuntimeProjectionHandler(TimeProvider time, AgentStatusCha
                 }
                 var askingState = await StateAsync(db, c.AgentId, ct);
                 askingState.PendingInputCount++;
+                askingState.CurrentActivity = c.Kind == InputRequestKind.Approval
+                    ? Otomo.Runtime.AgentActivity.WaitingForApproval
+                    : Otomo.Runtime.AgentActivity.WaitingForAnswer;
                 await RecomputeAsync(db, askingState, ct);
                 break;
 
@@ -218,6 +234,10 @@ internal sealed class RuntimeProjectionHandler(TimeProvider time, AgentStatusCha
                 }
                 var answeredState = await StateAsync(db, request.AgentId, ct);
                 answeredState.PendingInputCount = Math.Max(0, answeredState.PendingInputCount - 1);
+                if (answeredState.PendingInputCount == 0 && answeredState.ActiveRunCount > 0)
+                {
+                    answeredState.CurrentActivity = Otomo.Runtime.AgentActivity.Thinking;
+                }
                 await RecomputeAsync(db, answeredState, ct);
                 break;
 
@@ -249,6 +269,29 @@ internal sealed class RuntimeProjectionHandler(TimeProvider time, AgentStatusCha
     }
 
     private static bool IsActive(RunStatus status) => status is RunStatus.Running or RunStatus.WaitingForInput;
+
+    /// <summary>
+    /// Sets the current activity of the run's agent (spec 17 §6.1) while the run is active; <paramref name="activity"/> null
+    /// keeps it. While the agent waits for input, a running tool of another run does not hide that.
+    /// </summary>
+    private async Task SetActivityAsync(OtomoDbContext db, Guid runId, string? activity, CancellationToken ct)
+    {
+        if (activity is null || await db.Runs.FindAsync([runId], ct) is not { } run || !IsActive(run.Status))
+        {
+            return;
+        }
+        var state = await StateAsync(db, run.AgentId, ct);
+        if (state.PendingInputCount > 0 && activity != Otomo.Runtime.AgentActivity.WaitingForApproval)
+        {
+            return;
+        }
+        if (state.CurrentActivity != activity)
+        {
+            state.CurrentActivity = activity;
+            state.UpdatedAt = time.GetUtcNow();
+            statusChanges.Mark(state.AgentId);
+        }
+    }
 
     private async Task<AgentRuntimeState> StateAsync(OtomoDbContext db, Guid agentId, CancellationToken ct)
     {

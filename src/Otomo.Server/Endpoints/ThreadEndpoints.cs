@@ -24,7 +24,11 @@ public sealed record ThreadDto(
     DateTimeOffset? LastEntryAt,
     Guid? ActiveRunId,
     bool Archived,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    Guid? ParentThreadId = null);
+
+/// <summary>The thread a delegation came from (spec 17 §7: the child thread's breadcrumb).</summary>
+public sealed record ThreadParentDto(Guid ThreadId, string Title, Guid AgentId, string AgentName, string AgentSlug);
 
 public sealed record PlanItemDto(string Text, PlanItemStatus Status);
 
@@ -42,7 +46,9 @@ public sealed record ThreadDetailDto(
     bool Archived,
     DateTimeOffset CreatedAt,
     RunDto? ActiveRun,
-    PlanDto? Plan);
+    PlanDto? Plan,
+    Guid? ParentThreadId = null,
+    ThreadParentDto? Parent = null);
 
 public sealed record CreateThreadRequest([property: StringLength(ThreadService.MaxTitleLength)] string? Title = null);
 
@@ -133,11 +139,18 @@ internal static class ThreadEndpoints
         var activeRunId = (await ActiveRunsAsync(db, [id], ct)).GetValueOrDefault(id);
         var activeRun = activeRunId is { } runId ? await db.Runs.AsNoTracking().SingleAsync(r => r.Id == runId, ct) : null;
         var plan = await harness.ReadStateDocAsync<PlanDoc>(id, ThreadDocs.Plan, ct);
+        var parent = thread.ParentThreadId is { } parentId
+            ? await db.Threads.AsNoTracking().Where(t => t.Id == parentId)
+                .Join(db.Agents.AsNoTracking(), t => t.AgentId, a => a.Id, (t, a) => new ThreadParentDto(t.Id, t.Title, a.Id, a.Name, a.Slug))
+                .FirstOrDefaultAsync(ct)
+            : null;
         return TypedResults.Ok(new ThreadDetailDto(
             thread.Id, thread.AgentId, thread.Title, thread.Origin, thread.Pinned, thread.LastEntryAt, activeRunId, thread.ArchivedAt is not null,
             thread.CreatedAt,
             activeRun is null ? null : RunEndpoints.ToDto(activeRun, null, null),
-            plan is null ? null : new PlanDto([.. plan.Items.Select(i => new PlanItemDto(i.Text, i.Status))], plan.UpdatedAt)));
+            plan is null ? null : new PlanDto([.. plan.Items.Select(i => new PlanItemDto(i.Text, i.Status))], plan.UpdatedAt),
+            thread.ParentThreadId,
+            parent));
     }
 
     private static async Task<Ok<ThreadDto>> UpdateAsync(
@@ -249,5 +262,5 @@ internal static class ThreadEndpoints
     }
 
     internal static ThreadDto ToDto(AgentThread t, Guid? activeRunId) =>
-        new(t.Id, t.AgentId, t.Title, t.Origin, t.Pinned, t.LastEntryAt, activeRunId, t.ArchivedAt is not null, t.CreatedAt);
+        new(t.Id, t.AgentId, t.Title, t.Origin, t.Pinned, t.LastEntryAt, activeRunId, t.ArchivedAt is not null, t.CreatedAt, t.ParentThreadId);
 }
