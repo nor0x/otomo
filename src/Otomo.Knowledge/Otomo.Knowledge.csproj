@@ -1,5 +1,32 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <PackageReference Include="LiteGraph" />
+    <PackageReference Include="XbergIo.Xberg" />
+    <PackageReference Include="Microsoft.ML.Tokenizers" />
+    <PackageReference Include="Microsoft.ML.Tokenizers.Data.O200kBase" />
+  </ItemGroup>
+  <!--
+    xberg's native library comes with RID-specific restores (publish with -r). Builds without a RID (dev, tests) get the
+    native package of the build machine, so extraction (knowledge ingestion, web_fetch's HTML conversion) works there too.
+  -->
+  <PropertyGroup>
+    <_XbergHostArch>$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant())</_XbergHostArch>
+    <_XbergHostOs Condition="$([MSBuild]::IsOSPlatform('Linux'))">linux</_XbergHostOs>
+    <_XbergHostOs Condition="$([MSBuild]::IsOSPlatform('OSX'))">osx</_XbergHostOs>
+    <_XbergHostOs Condition="$([MSBuild]::IsOSPlatform('Windows'))">win</_XbergHostOs>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == '' And '$(_XbergHostOs)' != ''">
+    <PackageReference Include="XbergIo.Xberg.runtime.$(_XbergHostOs)-$(_XbergHostArch)" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Prompts/*.md" LogicalName="Otomo.Knowledge.Prompts.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Otomo.Knowledge.Tests" />
+    <InternalsVisibleTo Include="Otomo.Runtime" />
+    <InternalsVisibleTo Include="Otomo.Server" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../Otomo.Core/Otomo.Core.csproj" />
     <ProjectReference Include="../Otomo.Providers/Otomo.Providers.csproj" />
   </ItemGroup>

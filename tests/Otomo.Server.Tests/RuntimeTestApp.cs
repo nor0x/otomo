@@ -32,8 +32,14 @@ internal sealed class ScriptedModels : IModelClientFactory
     public ValueTask<IChatClient> GetChatClientAsync(ModelRef model, ModelCallContext context, CancellationToken ct) =>
         ValueTask.FromResult<IChatClient>(For(model.ModelId));
 
+    /// <summary>The embedding model of every connection (spec 11 tests).</summary>
+    public WordEmbeddingGenerator Embeddings { get; } = new();
+
+    /// <summary>Embedding models with their own generator (e.g. other dimensions); the rest use <see cref="Embeddings"/>.</summary>
+    public ConcurrentDictionary<string, WordEmbeddingGenerator> EmbeddingModels { get; } = new(StringComparer.Ordinal);
+
     public ValueTask<IEmbeddingGenerator<string, Embedding<float>>> GetEmbeddingGeneratorAsync(ModelRef model, ModelCallContext context, CancellationToken ct) =>
-        throw new NotSupportedException();
+        ValueTask.FromResult<IEmbeddingGenerator<string, Embedding<float>>>(EmbeddingModels.GetValueOrDefault(model.ModelId) ?? Embeddings);
 
     public void Evict(Guid connectionId)
     {

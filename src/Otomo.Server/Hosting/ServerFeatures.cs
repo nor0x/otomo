@@ -14,8 +14,11 @@ public static class ServerFeatures
     public const string Disabled = "disabled";
     public const string Unavailable = "unavailable";
 
-    /// <summary><paramref name="engine"/>: the container engine's last known state (spec 09 §6.1).</summary>
-    public static FeaturesDto For(OtomoServerOptions options, EngineStatus engine)
+    /// <summary>
+    /// <paramref name="engine"/>: the container engine's last known state (spec 09 §6.1). <paramref name="extraction"/>:
+    /// document extraction (xberg) loads on this platform, which knowledge needs (spec 11 KN-02).
+    /// </summary>
+    public static FeaturesDto For(OtomoServerOptions options, EngineStatus engine, bool extraction)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(engine);
@@ -26,7 +29,7 @@ public static class ServerFeatures
             Sandbox: sandbox,
             // The browser reports "available" once spec 10 implements it.
             Browser: sandbox == Disabled ? Disabled : Unavailable,
-            Knowledge: Unavailable,
+            Knowledge: extraction ? Available : Unavailable,
             Skills: Available,
             Mcp: Available,
             OutputTypes: Unavailable,
@@ -35,5 +38,5 @@ public static class ServerFeatures
             Delegation: Unavailable);
     }
 
-    public static bool SandboxAvailable(OtomoServerOptions options, EngineStatus engine) => For(options, engine).Sandbox == Available;
+    public static bool SandboxAvailable(OtomoServerOptions options, EngineStatus engine) => For(options, engine, extraction: false).Sandbox == Available;
 }

@@ -236,6 +236,10 @@ internal sealed class RuntimeProjectionHandler(TimeProvider time, AgentStatusCha
                     });
                 }
                 break;
+
+            default:
+                await Knowledge.KnowledgeProjections.TryApplyAsync(change, db, ct);
+                break;
         }
     }
 

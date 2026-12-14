@@ -15,7 +15,7 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261213175656_NotificationDispatch";
+    public override string LastMigrationId => "20261213213317_KnowledgeReindex";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1081,6 +1081,23 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(100)
                     .HasColumnType("TEXT")
                     .HasColumnName("name");
+
+                b.Property<int?>("PendingEmbeddingDimensions")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("pending_embedding_dimensions");
+
+                b.Property<string>("PendingEmbeddingModel")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("pending_embedding_model")
+                    .HasAnnotation("Otomo:Json", true);
+
+                b.Property<Guid?>("PendingGraphId")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("pending_graph_id");
+
+                b.Property<Guid?>("ReindexTaskId")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("reindex_task_id");
 
                 b.Property<string>("Status")
                     .IsRequired()

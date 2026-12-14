@@ -2,9 +2,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Otomo.Core.Abstractions;
 using Otomo.Durable;
+using Otomo.Knowledge;
+using Otomo.Knowledge.Extraction;
+using Otomo.Knowledge.Graph;
 using Otomo.Runtime.Approvals;
 using Otomo.Runtime.Context;
 using Otomo.Runtime.Inputs;
+using Otomo.Runtime.Knowledge;
 using Otomo.Runtime.Tasks;
 using Otomo.Runtime.Threads;
 using Otomo.Runtime.Tools;
@@ -36,6 +40,10 @@ public static class RuntimeServiceCollectionExtensions
         services.TryAddScoped<IMcpElicitation, McpElicitation>();
         services.TryAddScoped<IInputRequestService, InputRequestService>();
         services.TryAddSingleton<IHostResolver, DnsHostResolver>();
+        services.TryAddSingleton<PublicHttpFetcher>();
+        services.TryAddSingleton<KnowledgeGraphLocks>();
+        services.AddOptions<KnowledgeOptions>();
+        services.TryAddSingleton<IDocumentExtractor, XbergDocumentExtractor>();
 
         services.TryAddSingleton<UpdatePlanTool>();
         services.TryAddSingleton<WaitTool>();
@@ -44,6 +52,9 @@ public static class RuntimeServiceCollectionExtensions
         services.TryAddSingleton<WebFetchTool>();
         services.AddSingleton<IToolProvider, BuiltinToolProvider>();
         services.AddSingleton<IToolProvider, SkillToolProvider>();
+        services.TryAddSingleton<KnowledgeSearchTool>();
+        services.TryAddSingleton<KnowledgeAddTool>();
+        services.AddSingleton<IToolProvider, KnowledgeToolProvider>();
         services.AddScoped<IToolProvider, McpToolProvider>();
         services.TryAddScoped<IToolRegistry, ToolRegistry>();
 
@@ -54,6 +65,8 @@ public static class RuntimeServiceCollectionExtensions
         services.AddDurableTask<RunTaskDefinition, RunState>();
         services.AddDurableTask<ToolTaskDefinition, ToolTaskState>();
         services.AddDurableTask<TitleTaskDefinition, TitleState>();
+        services.AddDurableTask<KnowledgeIngestTaskDefinition, KnowledgeIngestState>();
+        services.AddDurableTask<KnowledgeReindexTaskDefinition, KnowledgeReindexState>();
         return services;
     }
 }

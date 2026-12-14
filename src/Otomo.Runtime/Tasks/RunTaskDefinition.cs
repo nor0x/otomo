@@ -13,6 +13,7 @@ using Otomo.Durable;
 using Otomo.Providers;
 using Otomo.Providers.Pipeline;
 using Otomo.Runtime.Context;
+using Otomo.Runtime.Knowledge;
 using Otomo.Runtime.Notifications;
 using Otomo.Runtime.Projections;
 
@@ -167,6 +168,7 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
         // 4. Context; compact first when it is too long.
         var inbox = await storage.GetStateDocAsync(s.ThreadId, ThreadDocs.Inbox, ct);
         var run = await ctx.Services.GetRequiredService<RunContextLoader>().LoadAsync(s, version, agent, model, ct);
+        run = await KnowledgeAutoRetrieval.ApplyAsync(ctx, run, s.StepIndex, log, ct);
         var context = await ctx.Services.GetRequiredService<IContextBuilder>().BuildAsync(run, ct);
         var window = run.Model?.ContextWindow ?? 0;
         if (!s.CompactedInStep && (s.ForceCompact || (window > 0 && context.EstimatedTokens > (long)window * config.Context.CompactAtPercent / 100)))

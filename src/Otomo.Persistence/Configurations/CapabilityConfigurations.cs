@@ -41,6 +41,7 @@ public sealed class KnowledgeBaseConfiguration() : WorkspaceEntityConfiguration<
         builder.Property(e => e.Name).HasMaxLength(100);
         builder.Property(e => e.Description).HasMaxLength(500);
         builder.Property(e => e.EmbeddingModel).HasJsonConversion();
+        builder.Property(e => e.PendingEmbeddingModel).HasJsonConversion();
         builder.Property(e => e.Chunking).HasJsonConversion();
         builder.Property(e => e.GraphExtraction).HasJsonConversion();
     }

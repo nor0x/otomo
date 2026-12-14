@@ -9,7 +9,9 @@ using Otomo.Core.Agents;
 using Otomo.Core.Entities;
 using Otomo.Core.Entries;
 using Otomo.Durable;
+using Otomo.Knowledge;
 using Otomo.Providers.Pipeline;
+using Otomo.Runtime.Knowledge;
 using Otomo.Runtime.Tools;
 
 namespace Otomo.Runtime.Context;
@@ -47,6 +49,9 @@ public sealed record RunContext
     public IReadOnlySet<Guid> ExcludedEntryIds { get; init; } = new HashSet<Guid>();
 
     public IReadOnlyList<KnowledgeBase> KnowledgeBases { get; init; } = [];
+
+    /// <summary>Auto-retrieved knowledge for the latest user message (spec 11 §6.3); null when there is none.</summary>
+    public KnowledgeSearchResult? RetrievedKnowledge { get; init; }
     public IReadOnlyList<Skill> Skills { get; init; } = [];
     public OutputType? OutputType { get; init; }
     public bool SandboxAvailable { get; init; }
@@ -70,6 +75,7 @@ public sealed partial class ContextBuilder(TimeProvider time, IFileService? file
             messages.Add(new ChatMessage(ChatRole.User, "[Summary of earlier conversation]\n" + compaction.Summary));
         }
         messages.AddRange(await MapHistoryAsync(run, ct));
+        InsertKnowledge(messages, run.RetrievedKnowledge);
         AppendPlan(messages, run.Plan);
 
         var tools = run.Tools.ToDeclarations();
@@ -389,6 +395,21 @@ public sealed partial class ContextBuilder(TimeProvider time, IFileService? file
         mime.StartsWith("text/", StringComparison.Ordinal)
         || mime is "application/json" or "application/xml" or "application/yaml" or "application/x-yaml" or "application/javascript"
             or "application/x-sh" or "application/sql" or "application/toml";
+
+    /// <summary>One user message with the auto-retrieved <c>&lt;knowledge&gt;</c> blocks, before the latest user message (spec 06 §5.5 step 3).</summary>
+    private static void InsertKnowledge(List<ChatMessage> messages, KnowledgeSearchResult? knowledge)
+    {
+        if (knowledge is null || (knowledge.Hits.Count == 0 && knowledge.Entities.Count == 0))
+        {
+            return;
+        }
+        var lastUser = messages.FindLastIndex(m => m.Role == ChatRole.User && !m.Text.StartsWith("[otomo]", StringComparison.Ordinal));
+        if (lastUser < 0)
+        {
+            return;
+        }
+        messages.Insert(lastUser, new ChatMessage(ChatRole.User, KnowledgeCitations.ToContextMessage(knowledge)));
+    }
 
     private static void AppendPlan(List<ChatMessage> messages, PlanDoc? plan)
     {
