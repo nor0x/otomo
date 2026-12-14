@@ -152,5 +152,7 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **Trace** | | The OpenTelemetry trace of a run: spans for each step, model call and tool call. |
 | **Usage record** | `UsageRecord` | Tokens and cost of one model call. Aggregated per run, agent and day. |
 | **Log event** | `LogEvent` | A structured log line linked to a workspace, and optionally an agent, run or sandbox. |
+| **Run trace** | `RunTraceDto` | The timeline of one run built from its stored rows (steps, model calls, tool calls, input requests, restarts, errors) with totals; shown as a waterfall at `/runs/{id}` and in the chat's Trace panel (spec 18). Not the OpenTelemetry trace, which is only exported. |
+| **Diagnostics bundle** | | A zip of the diagnostics, the last 24 hours of log events and a readme, with secret values redacted; downloaded from Settings → Diagnostics after a fresh authentication (spec 18). |
 | **Event** | `OtomoEvent` | A realtime notification pushed to clients over SignalR (spec 03). |
 | **Fake provider** | `ProviderKind.Fake` | Test-only model provider with scripted responses, enabled by `Otomo:Testing:EnableFakeProvider` (spec 04 §10). |

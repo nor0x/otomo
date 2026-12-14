@@ -30,7 +30,7 @@ Read first, in this order:
 | 15 | [Human in the loop](15-human-in-the-loop.md) | M3 | 02, 03, 05, 06, 07 | `HL` | Done |
 | 16 | [Jobs & automations](16-jobs-automations.md) | M7 | 02, 05, 06, 07, 15 | `JB` | Done |
 | 17 | [Orchestration & workspace status](17-orchestration.md) | M7 | 05, 06, 07, 09, 13, 15 | `OR` | Done |
-| 18 | [Observability & logs](18-observability.md) | M1 (basic), M7 | 02, 03, 04, 06, 07 | `OB` | In progress (M1 tasks `OB-01`–`OB-03` done) |
+| 18 | [Observability & logs](18-observability.md) | M1 (basic), M7 | 02, 03, 04, 06, 07 | `OB` | Done |
 | 19 | [Web UI](19-web-ui.md) | M0 (shell), M1+ | 01, 03 | `UI` | In progress (M0 and M1 tasks `UI-01`–`UI-13` done; `UI-12` as a fixed layout, D18) |
 | 20 | [Settings & customization](20-settings-customization.md) | M7 | 02, 03, 19 | `ST` | Done |
 | 21 | [Native apps (.NET MAUI)](21-native-apps.md) | M9 | 03, 19 | `NA` | Not started |
@@ -51,7 +51,7 @@ Each milestone ends with something usable.
 | **M4 Knowledge** ✅ | 11 | Knowledge bases with GraphRAG, search tool, auto-retrieval, graph explorer |
 | **M5 Outputs** ✅ | 14 | Output types incl. Word/Excel/PowerPoint/PDF/charts, artifact panel and gallery |
 | **M6 Browser** ✅ | 10 | Headless/headful browser tools, live view with takeover |
-| **M7 Automation & orchestration** | 16; 17; 20; 18 (rest) | Jobs, delegation, workspace control, dashboard customization, backups, usage and traces |
+| **M7 Automation & orchestration** ✅ | 16; 17; 20; 18 (rest) | Jobs, delegation, workspace control, dashboard customization, backups, usage and traces |
 | **M8 Subscriptions** | 08 | Claude Code / Codex agents running in sandboxes |
 | **M9 Native & release** | 21; 22 (`DP-01`, `DP-02`, `DP-04`–`DP-09`) | Desktop and mobile apps, Docker deployment, staging and release pipelines |
 
