@@ -165,6 +165,19 @@ public static partial class AgentConfigValidator
         {
             Warn("sandbox.enabled", "sandbox_unavailable", "This server has no sandbox provider; tools that need the sandbox are hidden at runtime.");
         }
+
+        // Browser (spec 10 §8): the profile can hold the user's logins, and pages are untrusted input.
+        if (config.Browser.Mode != BrowserMode.Off && (config.WorkspaceControl.Enabled || config.Delegation.Enabled))
+        {
+            var powers = (config.WorkspaceControl.Enabled, config.Delegation.Enabled) switch
+            {
+                (true, true) => "control the workspace and delegate to other agents",
+                (true, false) => "control the workspace",
+                _ => "delegate to other agents",
+            };
+            Warn("browser.mode", "browser_with_powerful_tools",
+                $"The browser profile can keep your logins for sites, and this agent can also {powers}. Pages it visits are untrusted and could try to misuse both.");
+        }
         var resources = config.Sandbox.Resources;
         if (resources.CpuLimit is <= 0 or > 64)
         {

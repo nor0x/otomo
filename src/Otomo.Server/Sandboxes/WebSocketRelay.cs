@@ -6,13 +6,21 @@ namespace Otomo.Server.Sandboxes;
 /// <summary>Copies frames both ways between two WebSockets until one side closes, then closes the other.</summary>
 public static class WebSocketRelay
 {
-    public static async Task RunAsync(WebSocket client, WebSocket upstream, Action? onFrame, CancellationToken ct)
+    public static Task RunAsync(WebSocket client, WebSocket upstream, Action? onFrame, CancellationToken ct) =>
+        RunAsync(client, upstream, onFrame, fromClient: null, ct);
+
+    /// <summary>
+    /// Like <see cref="RunAsync(WebSocket, WebSocket, Action?, CancellationToken)"/>; <paramref name="fromClient"/> decides
+    /// per message whether the client's message goes upstream (e.g. screen input only from the lease holder). Dropped
+    /// messages are read and discarded.
+    /// </summary>
+    public static async Task RunAsync(WebSocket client, WebSocket upstream, Action? onFrame, Func<WebSocketMessageType, bool>? fromClient, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(upstream);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var toUpstream = PumpAsync(client, upstream, onFrame, stop.Token);
-        var toClient = PumpAsync(upstream, client, onFrame, stop.Token);
+        var toUpstream = PumpAsync(client, upstream, onFrame, fromClient, stop.Token);
+        var toClient = PumpAsync(upstream, client, onFrame, null, stop.Token);
         var first = await Task.WhenAny(toUpstream, toClient);
         var (status, description) = await first;
         await stop.CancelAsync();
@@ -28,9 +36,11 @@ public static class WebSocketRelay
         }
     }
 
-    private static async Task<(WebSocketCloseStatus, string?)> PumpAsync(WebSocket from, WebSocket to, Action? onFrame, CancellationToken ct)
+    private static async Task<(WebSocketCloseStatus, string?)> PumpAsync(WebSocket from, WebSocket to, Action? onFrame, Func<WebSocketMessageType, bool>? filter,
+        CancellationToken ct)
     {
         var buffer = ArrayPool<byte>.Shared.Rent(16 * 1024);
+        bool? forward = null; // decided at a message's first frame
         try
         {
             while (true)
@@ -49,6 +59,16 @@ public static class WebSocketRelay
                     return (from.CloseStatus ?? WebSocketCloseStatus.NormalClosure, from.CloseStatusDescription);
                 }
                 onFrame?.Invoke();
+                forward ??= filter?.Invoke(result.MessageType) ?? true;
+                var send = forward.Value;
+                if (result.EndOfMessage)
+                {
+                    forward = null;
+                }
+                if (!send)
+                {
+                    continue;
+                }
                 try
                 {
                     await to.SendAsync(buffer.AsMemory(0, result.Count), result.MessageType, result.EndOfMessage, ct);

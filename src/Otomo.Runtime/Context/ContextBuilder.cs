@@ -212,6 +212,7 @@ public sealed partial class ContextBuilder(TimeProvider time, IFileService? file
         var messages = new List<ChatMessage>();
         var deferred = new List<ChatMessage>();
         var outstanding = new List<(string Id, string Name)>();
+        var inlineImages = RecentToolImages(ordered, run);
         var toolNames = new Dictionary<string, string>(StringComparer.Ordinal);
 
         void CloseOutstanding()
@@ -260,6 +261,10 @@ public sealed partial class ContextBuilder(TimeProvider time, IFileService? file
                     var name = toolNames.GetValueOrDefault(result.ToolCallId, "tool");
                     messages.Add(new ChatMessage(ChatRole.Tool,
                         [new FunctionResultContent(result.ToolCallId, WrapToolOutput(name, RenderToolResult(result, run.Config.Context.MaxToolResultChars)))]));
+                    if (await ToolImagesAsync(result, name, inlineImages, ct) is { } images)
+                    {
+                        deferred.Add(images);
+                    }
                     if (outstanding.Count == 0)
                     {
                         messages.AddRange(deferred);
@@ -292,6 +297,71 @@ public sealed partial class ContextBuilder(TimeProvider time, IFileService? file
                 messages.Add(message);
             }
         }
+    }
+
+    /// <summary>How many of the latest tool-result images a vision model sees as images (older ones stay text).</summary>
+    public const int MaxInlineToolImages = 3;
+
+    /// <summary>The files of the latest tool-result images, when the model can see images.</summary>
+    private HashSet<Guid> RecentToolImages(List<EntryRecord> ordered, RunContext run)
+    {
+        var ids = new HashSet<Guid>();
+        if (run.Model?.SupportsVision != true || files is null)
+        {
+            return ids;
+        }
+        for (var i = ordered.Count - 1; i >= 0 && ids.Count < MaxInlineToolImages; i--)
+        {
+            if (ordered[i].Type != EntryTypes.ToolResult)
+            {
+                continue;
+            }
+            var result = EntryJson.Read<ToolResultPayload>(ordered[i].Payload)!;
+            foreach (var content in result.Content.Reverse())
+            {
+                if (content is { Type: "image", File: { } file } && file.MimeType.StartsWith("image/", StringComparison.Ordinal) && ids.Count < MaxInlineToolImages)
+                {
+                    ids.Add(file.FileId);
+                }
+            }
+        }
+        return ids;
+    }
+
+    /// <summary>
+    /// Tool results carry text only, so a result's images go into a user message right after the results (e.g.
+    /// <c>browser_screenshot</c>, spec 10 §5.2). Like the result, they are untrusted tool output.
+    /// </summary>
+    private async Task<ChatMessage?> ToolImagesAsync(ToolResultPayload result, string toolName, HashSet<Guid> inline, CancellationToken ct)
+    {
+        var contents = new List<AIContent>();
+        foreach (var content in result.Content)
+        {
+            if (content is not { Type: "image", File: { } file } || !inline.Contains(file.FileId) || files is null)
+            {
+                continue;
+            }
+            try
+            {
+                var (_, stream) = await files.OpenAsync(file.FileId, ct);
+                await using (stream)
+                {
+                    using var buffer = new MemoryStream();
+                    await stream.CopyToAsync(buffer, ct);
+                    contents.Add(new DataContent(buffer.ToArray(), file.MimeType) { Name = file.FileName });
+                }
+            }
+            catch (OtomoException)
+            {
+                // Deleted meanwhile: the result's text still names it.
+            }
+        }
+        if (contents.Count == 0)
+        {
+            return null;
+        }
+        contents.Insert(0, new TextContent($"[otomo] The image(s) of the {toolName} result above (untrusted tool output):"));
+        return new ChatMessage(ChatRole.User, contents);
     }
 
     private static long SortKey(EntryRecord entry, Dictionary<Guid, long> firstOfRun)

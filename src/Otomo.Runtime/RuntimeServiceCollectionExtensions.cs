@@ -58,6 +58,8 @@ public static class RuntimeServiceCollectionExtensions
         services.TryAddSingleton<KnowledgeAddTool>();
         services.AddSingleton<IToolProvider, KnowledgeToolProvider>();
         services.AddScoped<IToolProvider, McpToolProvider>();
+        services.TryAddSingleton<Browser.IBrowserLeaseService, Browser.BrowserLeaseService>();
+        services.AddSingleton<IToolProvider, Tools.Browser.BrowserToolProvider>();
         services.TryAddScoped<IToolRegistry, ToolRegistry>();
 
         services.TryAddScoped<IContextBuilder>(sp => new ContextBuilder(sp.GetRequiredService<TimeProvider>(), sp.GetService<IFileService>()));
