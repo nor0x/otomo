@@ -22,7 +22,7 @@ Read first, in this order:
 | 07 | [Durable harness](07-durable-harness.md) | M1 | 01, 02 | `DH` | Done |
 | 08 | [External CLI agents (subscriptions)](08-external-harness.md) | M8 | 05, 06, 07, 09, 13, 15 | `EH` | Not started |
 | 09 | [Sandboxes](09-sandboxes.md) | M2 | 02, 03, 05, 07 | `SB` | Done |
-| 10 | [Browser](10-browser.md) | M6 | 06, 09, 15 | `BR` | Not started |
+| 10 | [Browser](10-browser.md) | M6 | 06, 09, 15 | `BR` | Done |
 | 11 | [Knowledge (RAG + GraphRAG)](11-knowledge.md) | M4 | 02, 04, 06, 07 | `KN` | Done |
 | 12 | [Skills](12-skills.md) | M3 | 02, 05, 06, 09 | `SK` | Done |
 | 13 | [MCP](13-mcp.md) | M3 | 02, 05, 06, 09, 15 | `MC` | Done |
@@ -50,7 +50,7 @@ Each milestone ends with something usable.
 | **M3 Tooling** ✅ | 15; 12; 13 | Approvals and questions in chat and inbox, notifications, skills, MCP servers, otomo's own MCP endpoint |
 | **M4 Knowledge** ✅ | 11 | Knowledge bases with GraphRAG, search tool, auto-retrieval, graph explorer |
 | **M5 Outputs** ✅ | 14 | Output types incl. Word/Excel/PowerPoint/PDF/charts, artifact panel and gallery |
-| **M6 Browser** | 10 | Headless/headful browser tools, live view with takeover |
+| **M6 Browser** ✅ | 10 | Headless/headful browser tools, live view with takeover |
 | **M7 Automation & orchestration** | 16; 17; 20; 18 (rest) | Jobs, delegation, workspace control, dashboard customization, backups, usage and traces |
 | **M8 Subscriptions** | 08 | Claude Code / Codex agents running in sandboxes |
 | **M9 Native & release** | 21; 22 (`DP-01`, `DP-02`, `DP-04`–`DP-09`) | Desktop and mobile apps, Docker deployment, staging and release pipelines |
