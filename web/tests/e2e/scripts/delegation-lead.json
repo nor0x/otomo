@@ -1,0 +1,23 @@
+{
+	"description": "OR-07: delegates to the agent with the slug delegation-helper and waits for its answer.",
+	"turns": [
+		{
+			"text": ["I'll ask the helper."],
+			"toolCalls": [
+				{
+					"name": "delegate_to_agent",
+					"arguments": {
+						"agent": "delegation-helper",
+						"task": "Summarize the release notes in two sentences.",
+						"mode": "wait"
+					}
+				}
+			],
+			"usage": { "inputTokens": 100, "outputTokens": 20 }
+		},
+		{
+			"text": ["The helper's summary is in: the release is ready."],
+			"usage": { "inputTokens": 200, "outputTokens": 15 }
+		}
+	]
+}

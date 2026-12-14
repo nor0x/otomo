@@ -52,4 +52,19 @@ describe('LiveAgentStatus', () => {
 		live.dispose();
 		expect(hub.handlers.size).toBe(0);
 	});
+
+	it('keeps the current activity of the workspace status until an event replaces it', () => {
+		const hub = new FakeHub();
+		const live = new LiveAgentStatus(hub);
+		const busy = { ...agent('a'), status: 'Running', currentActivity: 'Thinking…' } as AgentSummary;
+		expect(live.merge([busy])[0].currentActivity).toBe('Thinking…');
+		hub.emit('agent.status', {
+			agentId: 'a',
+			status: 'Idle',
+			activeRunCount: 0,
+			pendingInputCount: 0,
+			currentActivity: null
+		});
+		expect(live.merge([busy])[0]).toMatchObject({ status: 'Idle', currentActivity: null });
+	});
 });

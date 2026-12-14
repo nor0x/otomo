@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { MessageSquare, Upload } from '@lucide/svelte';
+	import { CornerLeftUp, MessageSquare, Upload } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { goto } from '$app/navigation';
@@ -240,6 +240,23 @@
 		titleSlot={store?.thread ? titleSlot : undefined}
 		{actions}
 	/>
+	{#if store?.thread?.parent}
+		{@const parent = store.thread.parent}
+		<nav
+			aria-label={t('chat.breadcrumb.label')}
+			class="flex min-w-0 items-center gap-1.5 border-b bg-muted/30 px-3 py-1.5 text-xs text-muted-foreground sm:px-4"
+			data-testid="thread-breadcrumb"
+		>
+			<CornerLeftUp class="size-3.5 shrink-0" />
+			<span class="shrink-0">{t('chat.breadcrumb.from')}</span>
+			<a
+				href="/agents/{parent.agentId}/threads/{parent.threadId}"
+				class="min-w-0 truncate font-medium text-foreground hover:underline"
+			>
+				{parent.agentName} · {parent.title || t('inbox.untitled')}
+			</a>
+		</nav>
+	{/if}
 	{#snippet titleSlot()}
 		<ThreadTitle title={store?.thread?.title ?? ''} bind:editing={renaming} onsave={rename} />
 	{/snippet}

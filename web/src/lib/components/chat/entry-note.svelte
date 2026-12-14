@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { AlertTriangle, Archive, Bot, ChevronRight, Info, RotateCcw } from '@lucide/svelte';
+	import { AlertTriangle, Archive, ChevronRight, Info, RotateCcw } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import {
 		retryRun,
 		type CompactionPayload,
+		type DelegationPayload,
 		type ErrorPayload,
 		type NoticePayload,
 		type ThreadEntry
@@ -11,12 +12,13 @@
 	import { ApiError } from '#lib/api/errors.ts';
 	import type { ArtifactPublishedPayload } from '#lib/api/artifacts.ts';
 	import ArtifactCard from '#lib/components/artifacts/artifact-card.svelte';
+	import DelegationCard from './delegation-card.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import { t } from '#lib/i18n/t.ts';
 	import { cn, newRequestId } from '#lib/utils.ts';
 
 	// Entries that are not messages, tool calls or input requests: notices, errors, compaction summaries, artifact
-	// cards (spec 14), and the delegation card whose feature comes with a later spec (17).
+	// cards (spec 14) and delegation cards (spec 17).
 
 	let {
 		kind,
@@ -96,17 +98,5 @@
 {:else if kind === 'artifact'}
 	<ArtifactCard payload={entry.payload as ArtifactPublishedPayload} />
 {:else}
-	<div
-		class="flex items-center gap-3 rounded-lg border border-dashed p-3 text-sm"
-		data-testid="placeholder-card"
-		data-kind={kind}
-	>
-		<Bot class="size-4 shrink-0 text-muted-foreground" />
-		<div class="min-w-0 flex-1">
-			<p class="truncate font-medium">{t('chat.placeholder.delegation')}</p>
-			<p class="text-xs text-muted-foreground">
-				{t('chat.placeholder.later', { milestone: 'M7' })}
-			</p>
-		</div>
-	</div>
+	<DelegationCard payload={entry.payload as DelegationPayload} />
 {/if}

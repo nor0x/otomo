@@ -43,6 +43,8 @@ export interface ApprovalPayload {
 	approvalKey?: string | null;
 	risk: 'ReadOnly' | 'Write' | 'External' | 'Destructive';
 	reason: string;
+	/** The tool's own sentence on what the call does, e.g. which agents it involves (spec 17). */
+	summary?: string | null;
 	rememberPatterns: string[];
 }
 

@@ -35,7 +35,7 @@ export class LiveAgentStatus {
 						pendingInputCount: live.pendingInputCount,
 						currentActivity: live.currentActivity
 					}
-				: { ...agent, currentActivity: null };
+				: { ...agent, currentActivity: agent.currentActivity ?? null };
 		});
 	}
 
