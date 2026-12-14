@@ -12,6 +12,7 @@
 	import ProvidersSettings from '#lib/components/providers/providers-settings.svelte';
 	import McpServersSettings from '#lib/components/mcp/mcp-servers-settings.svelte';
 	import UseFromOtherApps from '#lib/components/mcp/use-from-other-apps.svelte';
+	import OutputTypesSettings from '#lib/components/outputs/output-types-settings.svelte';
 	import { t, type MessageKey } from '#lib/i18n/t.ts';
 	import { cn } from '#lib/utils.ts';
 
@@ -22,6 +23,7 @@
 		{ id: 'providers', href: '/settings/providers', label: 'settings.providers' },
 		{ id: 'mcp', href: '/settings/mcp', label: 'settings.mcp', mcp: true },
 		{ id: 'other-apps', href: '/settings/other-apps', label: 'settings.otherApps', mcp: true },
+		{ id: 'output-types', href: '/settings/output-types', label: 'settings.outputTypes' },
 		{ id: 'sandbox-engine', href: '/settings/sandbox-engine', label: 'settings.sandboxEngine' },
 		{
 			id: 'sandbox-templates',
@@ -72,6 +74,8 @@
 			<McpServersSettings />
 		{:else if current === 'other-apps'}
 			<UseFromOtherApps />
+		{:else if current === 'output-types'}
+			<OutputTypesSettings />
 		{:else if current === 'sandbox-engine'}
 			<Card class="flex flex-col gap-4 p-5" data-testid="engine-settings">
 				<div class="flex flex-col gap-1">

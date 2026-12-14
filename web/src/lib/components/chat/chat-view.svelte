@@ -169,6 +169,9 @@
 			case 'files':
 				shell.openSandbox(agentId, cmd.name);
 				break;
+			case 'artifacts':
+				shell.openArtifacts(store?.threadId ?? null);
+				break;
 		}
 	}
 

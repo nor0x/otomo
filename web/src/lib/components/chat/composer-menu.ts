@@ -52,7 +52,7 @@ export const builtinCommands: SlashCommand[] = [
 	{ name: 'settings', description: 'chat.command.settings' },
 	{ name: 'terminal', description: 'chat.command.terminal' },
 	{ name: 'files', description: 'chat.command.files' },
-	{ name: 'artifacts', description: 'chat.command.artifacts', later: 'M5' },
+	{ name: 'artifacts', description: 'chat.command.artifacts' },
 	{ name: 'trace', description: 'chat.command.trace', later: 'M7' }
 ];
 
