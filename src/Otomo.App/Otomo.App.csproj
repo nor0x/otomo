@@ -25,10 +25,26 @@
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">16.0</SupportedOSPlatformVersion>
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.19041.0</SupportedOSPlatformVersion>
     <TargetPlatformMinVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.19041.0</TargetPlatformMinVersion>
+    <!-- Android release packages (NA-10, D46): phones (arm64) and emulators and Chromebooks (x64). -->
+    <RuntimeIdentifiers Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android' and '$(Configuration)' == 'Release'">android-arm64;android-x64</RuntimeIdentifiers>
 
-    <!-- Windows: unpackaged for now; MSIX comes with packaging (NA-10). -->
+    <!--
+      Windows: unpackaged by default (the zip of scripts/publish-desktop.sh). Platforms/Windows/Package.appxmanifest
+      (NA-10: identity, the otomo protocol) is for the MSIX build with -p:WindowsPackageType=MSIX, which belongs to the
+      Windows packaging task (spec 21 §9.1).
+    -->
     <WindowsPackageType>None</WindowsPackageType>
   </PropertyGroup>
+
+  <!--
+    The app icon (D45), shared by every MAUI head: Resizetizer makes the Android mipmaps (adaptive: background and
+    foreground), the iOS asset catalog and the Windows icon and MSIX logos from it.
+  -->
+  <ItemGroup>
+    <MauiIcon Include="../Otomo.App.Shared/Resources/AppIcon/appicon.svg"
+              ForegroundFile="../Otomo.App.Shared/Resources/AppIcon/appicon_foreground.svg"
+              Color="#3665E4" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Maui.Controls" />

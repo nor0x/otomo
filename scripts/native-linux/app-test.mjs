@@ -3,6 +3,9 @@
 // folders) and these variables: OTOMO_TEST_APP (the app's launcher), OTOMO_TEST_WORK (work folder), XDG_DATA_HOME.
 // With --published (NA-06) also OTOMO_TEST_PUBLISHED (the self-contained publish folder) and OTOMO_TEST_DOTNET_ROOTS
 // (.NET installations no process may load from); the test then runs without DOTNET_ROOT and without dotnet on PATH.
+// With --appimage (NA-10) OTOMO_TEST_APP is the AppImage, OTOMO_TEST_APPIMAGE names it too, and OTOMO_TEST_PUBLISHED is
+// usr/lib/otomo in a mount the shell script keeps for the whole run; every launch mounts the AppImage again under
+// TMPDIR, and the app is the launched process or the descendant that runs usr/lib/otomo/Otomo.App.Linux.
 // NA-07's pairing scenario also needs OTOMO_TEST_REMOTE_SERVER (an otomo-server to run as a second, remote server in
 // server mode) and starts gnome-keyring-daemon on the session's private bus as the Secret Service.
 // NA-08's integrations scenario also needs OTOMO_TEST_NOTIFICATION_SERVER (the notification stand-in, run on the
@@ -42,6 +45,9 @@ const SETTINGS_FILE = join(DATA, 'desktop.json');
 const PUBLISHED = process.env.OTOMO_TEST_PUBLISHED || null;
 const BUNDLED_SERVER = PUBLISHED && join(PUBLISHED, 'server', 'linux-x64', 'otomo-server');
 const DOTNET_ROOTS = (process.env.OTOMO_TEST_DOTNET_ROOTS ?? '').split(':').filter(Boolean);
+// NA-10: the AppImage under test, or null; its launches mount it under TMPDIR.
+const APPIMAGE = process.env.OTOMO_TEST_APPIMAGE || null;
+const APP_EXECUTABLE = '/usr/lib/otomo/Otomo.App.Linux';
 // NA-07: the server binary the pairing scenario runs as a remote server, its data folder, and the app's preferences.
 const REMOTE_SERVER = process.env.OTOMO_TEST_REMOTE_SERVER || null;
 const REMOTE_DATA = join(WORK, 'remote-server');
@@ -97,6 +103,54 @@ function serverChildren(parent) {
 	return pids;
 }
 
+/** The parent process ID of <pid>, or 0. */
+function parentOf(pid) {
+	try {
+		return Number(/^\d+ \(.*\) \S+ (\d+)/.exec(readFileSync(`/proc/${pid}/stat`, 'utf8'))?.[1] ?? 0);
+	} catch {
+		return 0;
+	}
+}
+
+function exePath(pid) {
+	try {
+		return realpathSync(`/proc/${pid}/exe`);
+	} catch {
+		return null;
+	}
+}
+
+function environ(pid) {
+	return Object.fromEntries(readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').filter(Boolean)
+		.map((pair) => [pair.slice(0, pair.indexOf('=')), pair.slice(pair.indexOf('=') + 1)]));
+}
+
+/**
+ * NA-10: the app process of an AppImage launch: <root> itself or the descendant that runs usr/lib/otomo/Otomo.App.Linux
+ * from a mount (a plain type 2 runtime and AppImageLauncher's bypass keep different parents), or null while it starts.
+ */
+function appimageApp(root) {
+	const isApp = (pid) => exePath(pid)?.endsWith(APP_EXECUTABLE);
+	if (isApp(root)) return root;
+	const pids = readdirSync('/proc').filter((e) => /^\d+$/.test(e)).map(Number);
+	const descends = (pid) => {
+		for (let p = parentOf(pid), hops = 0; p > 1 && hops < 16; p = parentOf(p), hops++) if (p === root) return true;
+		return false;
+	};
+	return pids.find((pid) => descends(pid) && isApp(pid)) ?? null;
+}
+
+/** NA-10: the mount points of the app's AppImage launches (under TMPDIR; not the shell script's own mount). */
+function appimageMounts() {
+	const base = tmpdir() + '/';
+	return readFileSync('/proc/self/mounts', 'utf8').split('\n').map((l) => l.split(' ')[1]).filter((m) => m?.startsWith(base + '.mount_'));
+}
+
+/** The folder the app runs from: the publish folder, or usr/lib/otomo in its own AppImage mount (NA-10). */
+function appFolder(pid) {
+	return APPIMAGE ? environ(pid).APPDIR + '/usr/lib/otomo' : PUBLISHED;
+}
+
 function cmdline(pid) {
 	return readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').filter(Boolean);
 }
@@ -150,6 +204,16 @@ class App {
 		started.add(child.pid);
 		const app = new App(name, child, inspectorPort, log);
 		child.on('exit', (code, signal) => (app.exit = { code, signal }));
+		if (APPIMAGE && launcher === APP) {
+			// The AppImage's runtime mounts it and starts the app, as itself or as a child (NA-10).
+			app.runtimePid = child.pid;
+			app.pid = await until(() => {
+				if (app.exit) throw new Error(`${name}: the AppImage ended before the app started (${JSON.stringify(app.exit)})`);
+				return appimageApp(child.pid);
+			}, 30_000, `${name}: the app from the AppImage`);
+			started.add(app.pid);
+			app.mount = environ(app.pid).APPDIR;
+		}
 		return app;
 	}
 
@@ -195,6 +259,14 @@ class App {
 	}
 
 	async exited(timeoutMs) {
+		if (this.runtimePid && this.runtimePid !== this.pid) {
+			// NA-10: the app ends first; its runtime keeps serving the mount while anything started from it runs (a
+			// kept server), so its exit is awaited only briefly.
+			await until(() => !alive(this.pid), timeoutMs, `${this.name}: app exit`);
+			await until(() => this.exit !== null, 5_000, `${this.name}: AppImage runtime exit`).catch(() => null);
+			this.inspected?.close();
+			return this.exit ?? { code: null, signal: 'the app ended; its AppImage runtime still runs' };
+		}
 		await until(() => this.exit !== null, timeoutMs, `${this.name}: app exit`);
 		this.inspected?.close();
 		return this.exit;
@@ -289,9 +361,16 @@ async function scenarioStartKillQuit() {
 	const server = await app.server();
 	const args = cmdline(server);
 	if (PUBLISHED) {
-		check('the app started the bundled otomo-server from server/linux-x64/', realpathSync(`/proc/${server}/exe`) === realpathSync(BUNDLED_SERVER), realpathSync(`/proc/${server}/exe`));
+		const folder = appFolder(app.pid);
+		if (APPIMAGE) {
+			const env = environ(app.pid);
+			check('the app runs from its own read-only mount of the AppImage (APPIMAGE, APPDIR under TMPDIR)',
+				realpathSync(env.APPIMAGE) === realpathSync(APPIMAGE) && appimageMounts().includes(env.APPDIR), env.APPDIR);
+		}
+		const where = APPIMAGE ? "the AppImage's usr/lib/otomo" : 'its publish folder';
+		check(`the app started the bundled otomo-server from server/linux-x64/ in ${where}`, realpathSync(`/proc/${server}/exe`) === realpathSync(join(folder, 'server', 'linux-x64', 'otomo-server')), realpathSync(`/proc/${server}/exe`));
 		const coreclr = mapped(app.pid, 'libcoreclr.so');
-		check('the app runs on the runtime in its publish folder', coreclr && realpathSync(coreclr).startsWith(realpathSync(PUBLISHED) + '/'), coreclr ?? 'libcoreclr.so not mapped');
+		check(`the app runs on the runtime in ${where}`, coreclr && realpathSync(coreclr).startsWith(realpathSync(folder) + '/'), coreclr ?? 'libcoreclr.so not mapped');
 		const outside = [...dotnetOutside(app.pid), ...dotnetOutside(server)];
 		check(`neither process loads anything from a .NET installation (${DOTNET_ROOTS.join(', ')})`, DOTNET_ROOTS.length > 0 && outside.length === 0, outside.slice(0, 3).join(', '));
 	}
@@ -354,6 +433,10 @@ async function scenarioStartKillQuit() {
 	check('closing the window stops the server within 30 s', stoppedIn <= 30, `${stoppedIn.toFixed(1)} s, app exit ${exit.code ?? exit.signal}`);
 	check('it was a graceful shutdown, not a kill', /has stopped/.test(app.log()) && !/killing it/.test(app.log()));
 	check('stopping deletes the token file', !existsSync(TOKEN_FILE));
+	if (APPIMAGE) {
+		await until(() => !appimageMounts().includes(app.mount), 10_000, 'the AppImage mount to go').catch(() => null);
+		check('once the app and its server ended, the AppImage is unmounted', !appimageMounts().includes(app.mount), app.mount);
+	}
 	return token;
 }
 
@@ -421,6 +504,10 @@ async function scenarioKeepRunning() {
 	await first.exited(35_000);
 	await sleep(3000);
 	check('closing the app leaves the server running and ready', alive(server) && (await healthy(port)), `pid ${server}`);
+	if (APPIMAGE) {
+		// The kept server runs from the first launch's mount, which must outlive the app (D45).
+		check("the first launch's AppImage mount stays while the kept server runs", appimageMounts().includes(first.mount) && exePath(server)?.startsWith(first.mount + '/'), first.mount);
+	}
 
 	const second = await App.launch('keep-2');
 	await second.ready();
@@ -437,10 +524,23 @@ async function scenarioKeepRunning() {
 	await second.exited(35_000);
 	check('with the setting off again, closing the app stops it within 30 s', true, `${((Date.now() - closedAt) / 1000).toFixed(1)} s`);
 	check('embedded.json and the token file are gone', !existsSync(INFO_FILE) && !existsSync(TOKEN_FILE));
+	if (APPIMAGE) {
+		await until(() => appimageMounts().length === 0, 10_000, 'the AppImage mounts to go').catch(() => null);
+		check('then both launches\' AppImage mounts are gone', appimageMounts().length === 0, appimageMounts().join(', '));
+	}
 }
 
 function checkPublishFolder() {
-	console.log('\n# 0. The publish folder (Release, self-contained) and an environment without .NET');
+	console.log(`\n# 0. ${APPIMAGE ? "The AppImage's contents" : 'The publish folder'} (Release, self-contained) and an environment without .NET`);
+	if (APPIMAGE) {
+		// NA-10: what an AppImage integration tool installs (the shell script did it in the private XDG folders).
+		const entry = readFileSync(join(required('XDG_DATA_HOME'), 'applications', 'io.otomo.app.desktop'), 'utf8');
+		check('the installed desktop entry is the AppImage\'s, starting the AppImage with the link (Exec=<file> %u)',
+			entry.includes(`\nExec=${APPIMAGE} %u\n`) && entry.includes('\nMimeType=x-scheme-handler/otomo;\n') && entry.includes('\nX-AppImage-Version='));
+		const icons = join(required('XDG_DATA_HOME'), 'icons', 'hicolor');
+		check('its icon io.otomo.app is in the hicolor theme (SVG and 256 px PNG)',
+			entry.includes('\nIcon=io.otomo.app\n') && existsSync(join(icons, 'scalable', 'apps', 'io.otomo.app.svg')) && existsSync(join(icons, '256x256', 'apps', 'io.otomo.app.png')));
+	}
 	check('server/linux-x64/otomo-server is there and executable', existsSync(BUNDLED_SERVER) && (statSync(BUNDLED_SERVER).mode & 0o100) !== 0);
 	check('no bridge contract page in the bundle (wwwroot/_dev)', existsSync(join(PUBLISHED, 'wwwroot', 'index.html')) && !existsSync(join(PUBLISHED, 'wwwroot', '_dev')));
 	check('the release build records no development server folder', !readFileSync(join(PUBLISHED, 'Otomo.App.Linux.dll')).includes('OtomoDevServerDirectory'));
@@ -1160,7 +1260,8 @@ function scanForTokens() {
 	// Everything the test's processes wrote: the app's data folder, both servers' data, the keyring folder (encrypted),
 	// XDG folders and artifacts. embedded.token holds the embedded server's token by design (0600).
 	// Not the copy of the publish folder (scenario 5) or the private bus's sockets.
-	const skip = [join(WORK, 'without-server'), join(WORK, 'runtime')].map((d) => d + '/');
+	// With --appimage, not the AppImage's mounts (read-only, the app's files) or the files taken from it.
+	const skip = [join(WORK, 'without-server'), join(WORK, 'runtime'), join(WORK, 'appimage')].map((d) => d + '/');
 	const all = filesUnder(WORK).filter((f) => f !== TOKEN_FILE && !skip.some((d) => f.startsWith(d)));
 	const fileHits = all.filter((f) => {
 		const bytes = readFileSync(f);
@@ -1185,13 +1286,14 @@ async function main() {
 		if (run('sigterm')) await scenarioSigterm(token);
 		if (run('crashes')) await scenarioCrashBudget();
 		if (run('keep')) await scenarioKeepRunning();
-		if (PUBLISHED && run('missing')) await scenarioMissingServer();
+		if (PUBLISHED && !APPIMAGE && run('missing')) await scenarioMissingServer();
 		if (run('pairing')) await scenarioPairing();
 		if (run('integrations')) await scenarioIntegrations(notifications);
 		if (run('links')) await scenarioLaunchLinks();
 		if (run('resume')) await scenarioResume();
 		await notifications.stop();
 		keyboard.kill('SIGTERM');
+		if (APPIMAGE) check('no AppImage mount of the app is left', appimageMounts().length === 0, appimageMounts().join(', '));
 		scanForTokens();
 	} catch (e) {
 		check('the test ran to the end', false, mask(e.message));

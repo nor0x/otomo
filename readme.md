@@ -64,6 +64,7 @@ Details: [architecture overview](docs/specs/00-architecture.md) · [decision log
 | [`docs/security.md`](docs/security.md) | Security model: assets, actors, threats and mitigations, HTTP security headers |
 | [`docs/guides/release-checklist.md`](docs/guides/release-checklist.md) | Security checklist before every release |
 | [`deploy/README.md`](deploy/README.md) | Running otomo with Docker Compose |
+| [`docs/guides/installing-apps.md`](docs/guides/installing-apps.md) | Installing the desktop and mobile app packages, and what unsigned packages show |
 
 ## Development
 

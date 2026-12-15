@@ -2,6 +2,24 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- NA-10: the app icon from MauiIcon (D45). -->
+	<key>XSAppIconAssets</key>
+	<string>Assets.xcassets/appicon.appiconset</string>
+	<!-- otomo:// deep links (spec 21 §6.5); OpenUrl in the app delegate hands them to DeepLinkRouter (NA-08, not written yet). -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>io.otomo.app</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>otomo</string>
+			</array>
+		</dict>
+	</array>
+	<!-- The app lock's prompt with Face ID (spec 21 §6.6, D43; the LAContext authenticator is its own task). -->
+	<key>NSFaceIDUsageDescription</key>
+	<string>otomo uses Face ID to unlock the app when the app lock is on.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIDeviceFamily</key>

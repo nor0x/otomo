@@ -400,6 +400,87 @@ Native UI is limited to the splash screen, the embedded-server error screen (log
 - **For NA-10 and NA-11 (NA-09).**
   - **NA-10.** The Android manifest already has `USE_BIOMETRIC`. The iOS bundle needs `NSFaceIDUsageDescription` (with the iOS authenticator above). No other permission or entitlement.
   - **NA-11.** The desktop settings (`getDesktopSettings`/`setDesktopSettings`) go into Settings → "This device" (`components/settings/device-settings.svelte`), which is already native-only; on desktops the app lock there is shown off and disabled. The app lock is mobile only; a desktop that serves other devices does not lock.
+- **Scope (NA-10).**
+  - **Built and checked on Linux:**
+    - The application ID `io.otomo.app`, now final, and a placeholder app icon (D45).
+    - Version numbers computed from `Version` in `Otomo.App.Heads.props`, with `OtomoCheckAppVersion` (D46). This settles NA-02's "`ApplicationVersion` `1` until the release workflow sets it".
+    - `scripts/package-linux.sh` (the AppImage, D45) with `--fetch-tools`.
+    - `scripts/package-android.sh` (APK, and the AAB with the release keystore; signing from the environment only, D46).
+    - `scripts/test-packaging.sh` and `scripts/test-native-linux.sh --appimage <file>`.
+    - Android: the `MauiIcon` and the manifest's `android:icon`/`roundIcon`; Release builds for `android-arm64` and `android-x64`.
+  - **Written only; they compile only in CI rows that have never run (iOS, macOS, Windows):**
+    - iOS `Info.plist`: `XSAppIconAssets` (the `MauiIcon`), `CFBundleURLTypes` for `otomo`, `NSFaceIDUsageDescription` (for the authenticator NA-09 left to its own task).
+    - macOS `Info.plist`: `CFBundleURLTypes` for `otomo`.
+    - Windows `Platforms/Windows/Package.appxmanifest`: MAUI's template with the identity from `ApplicationId`, `MinVersion` 10.0.19041.0, and the `windows.protocol` extension for `otomo`. It is used only by an MSIX build (`-p:WindowsPackageType=MSIX`); the default build stays unpackaged.
+    - The `MauiIcon` for iOS and Windows (the same item as Android's).
+  - **Left to their own tasks:**
+    - Windows packaging: the MSIX build and its signing with `WINDOWS_CERT_*`, the zip with `HKCU\Software\Classes\otomo` registration, single instance (NA-08).
+    - macOS packaging: where the `.app` keeps `server/` (NA-06), the icon (whether Resizetizer serves the AppKit head is unknown), ad-hoc signing, Developer ID signing and notarization with `APPLE_*`, zip or dmg.
+    - iOS packaging: the IPA to TestFlight, only with the Apple secrets.
+    - Delivering `otomo://` links on Android, iOS, macOS and Windows: the handlers are NA-08's, and Android's intent filter goes with its `OnNewIntent`.
+    - Flatpak (D45).
+  - **Left to DP-06:** `release.yml`, which calls the two scripts with the tag's version and the release secrets, adds `SHA256SUMS`, and links `docs/guides/installing-apps.md` from the notes (spec 22 §9.1).
+  - NA-10 stays open. Its criterion is a tagged release run of DP-06 that produces installable packages, and only Linux and Android have packaging so far.
+- **Decisions (NA-10, D45, D46, the owner's choices).**
+  - The application ID is `io.otomo.app`. The icon is a placeholder ring on `#3665E4`.
+  - Linux ships an AppImage of the publish folder, without system libraries, made by a pinned `appimagetool` 1.9.1 and type 2 runtime 20251108. No AppStream, zsync or GPG signature; Flatpak later.
+  - Android ships an APK always and an AAB only with the release keystore, for arm64 and x64. Without the keystore the APK is debug-key signed.
+  - Version codes are `((M×100+m)×100+p)×100+s`.
+  - Secrets come from a `release` GitHub environment, under the names D46 lists.
+  - A new install guide, `docs/guides/installing-apps.md`, says what unsigned packages show.
+- **Clarifications (NA-10).**
+  - **§6.7 "unsigned by default".** Android cannot install an unsigned APK. Without the release keystore the APK is signed with the build machine's .NET Android debug key and named `-debugkey`. Linux is not signed. macOS "ad-hoc signed by default" stays as §6.7 says, for its own task.
+  - **"APK (and AAB)".** The AAB is built only with the release keystore: it is for Google Play, and Play needs the upload key.
+  - **Version codes.** `0.1.0` is 10099 (`Directory.Build.props`), `1.2.3-rc.4` is 1020304. The version shown on iOS and macOS, and in MSIX, is `M.m.p` without the prerelease. Android's `versionName` is the same.
+  - **Desktop entry.** `Categories` is now `Development;` only: `desktop-file-validate` hints that two main categories show the app twice in menus.
+  - **The AppImage's entry.** It keeps `Exec=otomo %u` and gains `X-AppImage-Version`; integration tools rewrite `Exec` to the file. The headless test installs it that way.
+  - **File modes.** The AppImage keeps the publish folder's files and modes: compared on the mounted image, a 0750 folder and a 0600 file stay so. `--appimage-extract` creates every folder 0755, so a comparison on an extracted copy would be wrong.
+  - **Where the mount goes.** Each start of the AppImage mounts it read-only under `TMPDIR` (`.mount_otomo-*`) and sets `APPDIR` and `APPIMAGE` for the app; the app's own paths (`AppContext.BaseDirectory`, `server/linux-x64/`) are inside the mount.
+  - **Keep running (§5.4).** A kept server runs from the mount of the launch that started it. That mount stays until the server ends, and the next launch, from a new mount, reconnects to the server by process name (NA-05) and stops it when the setting is off.
+  - **AppImageLauncher.** Where it is the binfmt handler (as on the machine that ran NA-10), every start of an AppImage goes through it, and without `APPIMAGELAUNCHER_DISABLE=1` it asks in a dialog on the user's desktop. Then the app is a child of the launched process, not that process: the headless test takes the descendant that runs `usr/lib/otomo/Otomo.App.Linux`. With a plain type 2 runtime this has not been seen.
+  - **Signing secrets.** For a PKCS12 keystore, `ANDROID_KEY_PASSWORD` is the store password: keytool ignores a separate key password for PKCS12, and jarsigner (which signs the AAB) then fails.
+  - **The MSIX manifest's publisher.** `CN=otomo` is a placeholder. A signed MSIX needs the certificate's subject there, which the Windows packaging task sets from `WINDOWS_CERT`. MAUI may also put `ApplicationVersion` into the version's fourth part, which allows at most 65535; that is to check there too (D46).
+- **Checked on Linux (NA-10).** 2026-12-15. GTK 4.24.2, WebKitGTK 2.54.3, .NET 11.0.101 SDK, Microsoft.Android.Sdk.Linux 37.2.65, Android build-tools 37.0.0, JDK 21, appimagetool 1.9.1, type 2 runtime 20251108.
+  - **Packages.** The publish folder is 409 MB. From it:
+    - The AppImage, `otomo-0.1.0-x86_64.AppImage`: 152,869,368 bytes (146 MB). It is built in about 8 s.
+    - The debug-key APK, `otomo-0.1.0-android-debugkey.apk`: 34,632,072 bytes. Package `io.otomo.app`, `versionCode` 10099, `versionName` 0.1.0, label "otomo", the adaptive icon, `arm64-v8a` and `x86_64`, APK signature schemes v2 and v3.
+    - The release-signed APK and AAB: built by the packaging test with a throwaway key in its work folder, which it deletes (their sizes were not kept).
+  - **`scripts/test-packaging.sh`.** 48 checks passed:
+    - Version numbers: 6 values, the check passing `0.1.0` and refusing 6 bad forms.
+    - The AppImage of a stand-in publish folder: its layout, files and modes on the mount, the desktop entry (valid, the source's plus `X-AppImage-Version`), the icons, a start through `AppRun` with a link argument, no mount left, and four refusals.
+    - Android: a partial set of signing variables stops the build, as does bad base64, leaving no keystore behind. The debug-key APK. With a JKS keystore: an APK and an AAB signed with that key, the decoded keystore deleted, and no password in the build output, the packages, `obj/Release` or `bin/Release`.
+  - **`scripts/test-native-linux.sh --appimage artifacts/packages/otomo-0.1.0-x86_64.AppImage`.** 100 checks passed, every `--published` scenario except the missing server:
+    - Each app launch ran from its own mount under the test's `TMPDIR`, started the server from the image, and loaded `libcoreclr.so` from the image and nothing from a .NET installation.
+    - The mount went away with the app and its server.
+    - Keep running worked across two mounts.
+    - The AppImage's desktop entry, installed with `Exec=<file> %u`, made `gio open otomo://pair…` reach the running app with `/connect` filled in.
+    - No token was in any log or file.
+  - **The other runs and builds.**
+    - `scripts/test-native-linux.sh`: 86 checks passed (Debug).
+    - `--publish`: 96 checks passed (a fresh Release publish with the new version numbers).
+    - The Android head builds with zero warnings in Debug and in Release.
+  - **Not checked:**
+    - A real desktop: menus, icon, AppImageLauncher or Gear Lever integration, GNOME and KDE.
+    - A system without FUSE (`--appimage-extract-and-run`).
+    - An older distribution (the oldest GTK 4.12 and WebKitGTK 6.0 systems).
+    - The aarch64 AppImage, and the APK on a phone or emulator.
+    - Every iOS, macOS and Windows change, none of which has been compiled.
+- **Open for NA-10 per platform.**
+  - **Linux:**
+    - The manual items of `docs/guides/native-testing.md` §3.1 on a real desktop.
+    - An aarch64 AppImage (publish `linux-arm64`, then `scripts/package-linux.sh linux-arm64`).
+    - A run on the release runner.
+  - **Android:**
+    - Install the APK on a device.
+    - Check that a release-signed build updates over itself with its profiles kept (§3.4).
+    - The intent filter for `otomo://` (NA-08).
+  - **Windows:** its packaging task (above), and the first CI build of the manifest and icon.
+  - **macOS:** its packaging task, after NA-06 decides where `server/` lives in the bundle.
+  - **iOS:** its packaging task with an Apple account. The `Info.plist` entries above await the first CI build.
+  - **All:** DP-06's release run, which is NA-10's criterion.
+- **For DP-06 and NA-11 (NA-10).**
+  - **DP-06.** It runs the scripts (spec 22 §9.1): `publish-desktop.sh` and `package-linux.sh` on Linux, and `package-android.sh` with the release environment's secrets. It also writes `SHA256SUMS` and links the install guide.
+  - **NA-11.** A desktop that serves other devices from an AppImage serves them from the mount of the launch that started the server. With keep-running, that mount outlives the app, as checked.
 
 ## 10. Tests
 
