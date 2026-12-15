@@ -62,6 +62,27 @@ export interface NativeBridge {
 	openExternal(url: string): Promise<void>;
 	/** Routes from `otomo://` links and clicked notifications; a pairing link arrives as `/connect?pair=…` (D42). */
 	onDeepLink(handler: (route: string) => void): () => void;
+	/**
+	 * The app lock of this device (spec 21 §6.6, D43): `available` when the device can authenticate (Android 10+ and
+	 * iOS with a PIN, passcode or biometrics); never in the browser or the desktop apps.
+	 */
+	getAppLock(): Promise<AppLockSetting>;
+	/**
+	 * Turns the app lock on or off after the user passed the device credential; rejects with `cancelled` when they did
+	 * not, `unsupported` where there is no lock, and `locked` while the app is locked.
+	 */
+	setAppLock(enabled: boolean): Promise<void>;
+	/**
+	 * The native app came back from the background (spec 21 §6.4, D44), with how long it was away. One of the triggers
+	 * of the SPA's resume handling; the browser has only its own `visibilitychange`, so it never calls the handler.
+	 */
+	onResume(handler: (info: { backgroundMs: number }) => void): () => void;
+}
+
+/** The app lock setting (`NativeBridge.getAppLock()`). */
+export interface AppLockSetting {
+	available: boolean;
+	enabled: boolean;
 }
 
 export class UnsupportedError extends Error {
@@ -88,7 +109,8 @@ export const nativeBridgeErrorCodes = [
 	'upload_failed',
 	'confirmation_required',
 	'pairing_failed',
-	'download_failed'
+	'download_failed',
+	'locked'
 ] as const;
 
 export type NativeBridgeErrorCode = (typeof nativeBridgeErrorCodes)[number];

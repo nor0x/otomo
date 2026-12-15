@@ -111,9 +111,31 @@ another device, and Android and iOS.
 
 ### 2.6 Lifecycle (mobile)
 
-- [ ] Put the app in the background for 10 minutes, bring it back: it reconnects and shows fresh data (NA-09).
-- [ ] With "Require device unlock to open otomo": after 5 minutes in the background, the app asks for the device
-      credential.
+Resume (spec 21 NA-09, D44):
+
+- [ ] Put the app in the background for 10 minutes, bring it back: it reconnects and shows fresh data (NA-09). To see
+      "fresh", change something from another device while the app is away (send a message in an open chat, approve a
+      request): the app shows it within seconds of coming back, without a reload and without pulling to refresh.
+- [ ] Turn on airplane mode while the app is in the background for a few minutes, bring it back, turn airplane mode
+      off: the connection indicator goes back to connected within seconds, not after 30.
+- [ ] With the app in the background and a chat open in it, an event for that chat shows a notification (presence is
+      cleared while the app is hidden).
+- [ ] In the web view's developer tools (debug build), `document.visibilityState` is `hidden` while the app is in the
+      background and `visible` after; note whether `visibilitychange` fired on this platform (the app's `onResume`
+      covers it either way).
+
+App lock (D43), in Settings → This device:
+
+- [ ] The switch "Require device unlock to open otomo" asks for the device credential to turn on and to turn off;
+      dismissing the prompt leaves it as it was and says so.
+- [ ] On a device without a screen lock (or Android 9 and older) the switch is off and disabled, with the reason.
+- [ ] With it on: a fresh start shows the lock screen and the device prompt before any content.
+- [ ] Under 5 minutes in the background: no prompt on return. After 5 minutes or more: the lock screen and the prompt.
+- [ ] Dismissing the prompt leaves the lock screen with an Unlock button; it does not prompt again by itself.
+- [ ] While the app is in the background with the lock on, the app switcher shows the otomo cover, not the content.
+- [ ] While locked, `otomo://open?route=/inbox` and a notification tap only bring the app forward; after unlocking
+      the app opens the route.
+- [ ] Remove the device's screen lock while the setting is on: the next start does not lock, and the switch is off.
 
 ### 2.7 Bridge contract page (debug builds)
 
@@ -150,6 +172,9 @@ KeePassXC) and, for portal file dialogs and notifications, xdg-desktop-portal wi
 - [ ] A sandboxed frame (an HTML artifact preview) sees `window.webkit.messageHandlers.otomo` (WebKitGTK offers it to
       every frame), but a call from it answers `forbidden` (bridge key, spec 21 §9.1).
 - [ ] Run on both Wayland and X11 (`GDK_BACKEND=x11`) once per release.
+- [ ] Minimize the window (where the desktop can) for a minute and bring it back; in the web inspector, note whether
+      `document.visibilityState` was `hidden` meanwhile (NA-09: in the headless sway it never is, so the SPA's resume
+      check does not run on Linux and SignalR's own reconnect brings the data back).
 
 ### 3.2 Windows
 
@@ -173,6 +198,8 @@ Requirements: Windows 10 1809 or newer, or Windows 11, with the WebView2 runtime
 - [ ] Scanning the pairing QR code works with the camera (ZXing.Net.Maui).
 - [ ] `otomo://` links open the app (intent filter), from a browser and from another app.
 - [ ] The back button navigates inside the SPA before it leaves the app.
+- [ ] The app lock's prompt (§2.6) is the system's biometric sheet and offers the PIN, pattern or password too; on
+      Android 10 it falls back to the device credential.
 
 ### 3.5 iOS
 
@@ -181,6 +208,8 @@ Requirements: Windows 10 1809 or newer, or Windows 11, with the WebView2 runtime
 - [ ] `otomo://` links open the app (URL types).
 - [ ] Notifications ask for permission once; the app icon badge shows the pending count.
 - [ ] An `http://` private address works only after the confirmation (App Transport Security exception).
+- [ ] The app lock (§2.6) asks for Face ID permission once with the app's reason (`NSFaceIDUsageDescription`), and
+      offers the passcode when Face ID or Touch ID fails.
 
 ## 4. Testing the Linux app without a desktop
 
@@ -219,7 +248,7 @@ real desktop. The same setup suits automated tests on Linux (NA-05) and CI runne
    and Return accepts it (NA-08, with the keyboard of item 5). In the Save dialog the name entry has the focus: Ctrl+A
    and a full path save there. Without a portal on the bus the dialogs are GTK's own; dialogs are found by their title
    in `swaymsg -t get_tree`. The chooser lists the real home folder (it is the user's), so screenshots show its entries.
-9. `scripts/test-native-linux.sh` puts items 1–3, 6 and 7 together and runs NA-05's automated test (and NA-07's and NA-08's, items 11 and 12) with
+9. `scripts/test-native-linux.sh` puts items 1–3, 6 and 7 together and runs NA-05's automated test (and NA-07's, NA-08's and NA-09's, items 11 to 13) with
    `scripts/native-linux/app-test.mjs` (`--keep` keeps logs and screenshots, `OTOMO_TEST_ONLY` picks scenarios). What it
    learned: the debug launchers are framework-dependent, so `DOTNET_ROOT` must name the SDK's runtime when `dotnet` is
    not in `/usr/share/dotnet` (mise, a user install); take the inspector's socket path from its target list
@@ -277,3 +306,16 @@ real desktop. The same setup suits automated tests on Linux (NA-05) and CI runne
       Space.
     - The tools: `gio`, `wtype` and `python3` with PyGObject (`python-gobject`; on Debian and Ubuntu `python3-gi`); CI
       runners need `python3-gi` and `wtype` installed. `--published` adds the three to the test's `PATH` folder.
+13. Resume (spec 21 NA-09 §9.1, scenario 10 of `app-test.mjs`). Mobile lifecycle cannot be shown on Linux and is not
+    simulated: the GTK4 backend raises no `Window.Stopped` or `Resumed`, and the test never makes the page look hidden.
+    - The inspector client records network events (`enableNetwork`: new WebSockets, sent WebSocket frames, requests,
+      all masked), so the test sees SignalR calls and refetches without any test code in the page.
+    - WebKitGTK 2.54 in the headless sway keeps `document.visibilityState` `visible`, and fires no `visibilitychange`,
+      with the window on another workspace, in sway's scratchpad and with the output disabled (only
+      `document.hasFocus()` changes). The scenario records this and runs the hidden-page checks (a `SetPresence` check
+      of the connection after 35 s hidden, no new WebSocket) only if the page is ever reported hidden. Whether a real
+      desktop (GNOME, KDE) reports a minimized window as hidden is not known.
+    - A stalled server is `SIGSTOP` on the embedded server (and `SIGCONT` in a `finally`): its socket stays open and
+      nothing answers. SignalR's own server timeout (30 s from the last message received) drops the connection, 15 to 30 s into the stall; after `SIGCONT` the hub reconnects and
+      resyncs, and every query is fetched again (`/api/preferences/…` included, which only the global refetch of D44
+      fetches), with no request in the 5 s before the stall.

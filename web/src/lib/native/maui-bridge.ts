@@ -1,5 +1,6 @@
 import {
 	NativeBridgeError,
+	type AppLockSetting,
 	nativeBridgeErrorCodes,
 	type Connection,
 	type FileDto,
@@ -21,7 +22,9 @@ export type NativeMethod =
 	| 'setBadgeCount'
 	| 'pickAndUploadFiles'
 	| 'share'
-	| 'openExternal';
+	| 'openExternal'
+	| 'getAppLock'
+	| 'setAppLock';
 
 /** What the native host injects as `window.__OTOMO_NATIVE__` before the SPA starts (spec 21 §9.1). */
 export interface NativeHost {
@@ -34,6 +37,8 @@ export interface NativeHost {
 	 */
 	invoke(method: NativeMethod, args?: object): Promise<unknown>;
 	onDeepLink?(handler: (route: string) => void): () => void;
+	/** Since NA-09; a host without it never reports a return from the background. */
+	onResume?(handler: (info: { backgroundMs: number }) => void): () => void;
 }
 
 function isCode(code: unknown): code is NativeBridgeErrorCode {
@@ -96,6 +101,9 @@ export function createMauiBridge(host: NativeHost): NativeBridge {
 				fileId: fileId ?? null
 			}),
 		openExternal: (url) => done('openExternal', { url }),
-		onDeepLink: (handler) => host.onDeepLink?.(handler) ?? (() => {})
+		onDeepLink: (handler) => host.onDeepLink?.(handler) ?? (() => {}),
+		getAppLock: () => call<AppLockSetting>('getAppLock'),
+		setAppLock: (enabled) => done('setAppLock', { enabled }),
+		onResume: (handler) => host.onResume?.(handler) ?? (() => {})
 	};
 }

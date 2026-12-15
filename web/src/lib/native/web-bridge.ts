@@ -121,6 +121,13 @@ export function createWebBridge(env: WebEnvironment): NativeBridge {
 		},
 
 		// Browsers have no deep links beyond normal URLs.
-		onDeepLink: () => () => {}
+		onDeepLink: () => () => {},
+
+		// The app lock belongs to the mobile apps (spec 21 §6.6); a browser tab has the device's own lock.
+		getAppLock: () => Promise.resolve({ available: false, enabled: false }),
+		setAppLock: () => Promise.reject(new UnsupportedError('The app lock')),
+
+		// The SPA's resume handling listens to visibilitychange itself (spec 21 §6.4).
+		onResume: () => () => {}
 	};
 }

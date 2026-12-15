@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using Otomo.App.Shared.Bridge;
 using Otomo.App.Shared.EmbeddedServer;
 using Otomo.App.Shared.Files;
+using Otomo.App.Shared.Lifecycle;
 using Otomo.App.Shared.Platform;
 using Otomo.App.Shared.Profiles;
 using Otomo.App.Shared.WebHost;
@@ -16,8 +17,8 @@ public static class OtomoAppBuilderExtensions
     /// its implementation of the platform services, then registers its web host with <see cref="AddOtomoWebHost{THost}"/>.
     /// Platform services a head does not register get the shared defaults: MAUI Essentials' launcher, share sheet and
     /// file picker (<see cref="EssentialsExternalLauncher"/>, <see cref="EssentialsShareSheet"/>,
-    /// <see cref="EssentialsFilePicker"/>), and <see cref="LocalNotificationsStub"/>, <see cref="NoAppBadge"/> and
-    /// <see cref="NoQrCodeScanner"/>, which do nothing (spec 21 §9.1 says which task replaces each). A head registers its
+    /// <see cref="EssentialsFilePicker"/>), and <see cref="LocalNotificationsStub"/>, <see cref="NoAppBadge"/>,
+    /// <see cref="NoQrCodeScanner"/> and <see cref="NoDeviceAuthenticator"/> (no app lock), which do nothing (spec 21 §9.1 says which task replaces each). A head registers its
     /// own with <c>AddSingleton</c>, before or after this call: the last registration wins. Server profiles
     /// (<see cref="ServerProfileStore"/>, NA-07) keep their data in MAUI Essentials' <c>Preferences</c> and
     /// <c>SecureStorage</c> (<see cref="EssentialsPreferences"/>, <see cref="EssentialsSecureStorage"/>) unless the head
@@ -35,6 +36,7 @@ public static class OtomoAppBuilderExtensions
         builder.Services.TryAddSingleton<INativeFilePicker>(_ => new EssentialsFilePicker(FilePicker.Default, DeviceInfo.Current.Platform));
         builder.Services.TryAddSingleton<IShareSheet>(_ => new EssentialsShareSheet(Share.Default));
         builder.Services.TryAddSingleton<IQrCodeScanner, NoQrCodeScanner>();
+        builder.Services.TryAddSingleton<IDeviceAuthenticator, NoDeviceAuthenticator>();
         builder.Services.TryAddSingleton(TimeProvider.System);
         builder.Services.TryAddSingleton<ILocalPreferences>(_ => new EssentialsPreferences(Preferences.Default));
         builder.Services.TryAddSingleton<ISecureTokenStore>(_ => new EssentialsSecureStorage(SecureStorage.Default));
@@ -47,6 +49,9 @@ public static class OtomoAppBuilderExtensions
         builder.Services.AddSingleton(sp => new ServerFileDownloader(
             ServerFileDownloader.CreateHttpClient(), sp.GetRequiredService<INativePlatform>(), sp.GetRequiredService<ILogger<ServerFileDownloader>>()));
         builder.Services.AddSingleton<ActiveConnection>();
+        // Resume and the app lock (spec 21 §6.4, §6.6, NA-09, D43, D44): App attaches the lifecycle to its window.
+        builder.Services.AddSingleton<AppLock>();
+        builder.Services.AddSingleton<AppLifecycle>();
         // Deep links and clicked notifications (spec 21 §6.5, D42): every head hands its otomo:// links to the router.
         builder.Services.AddSingleton<DeepLinkRouter>();
         builder.Services.AddSingleton<NativeBridgeTarget>();

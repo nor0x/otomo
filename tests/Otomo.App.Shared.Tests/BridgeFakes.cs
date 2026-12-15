@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
 using Otomo.App.Shared.Bridge;
 using Otomo.App.Shared.Files;
+using Otomo.App.Shared.Lifecycle;
 using Otomo.App.Shared.Platform;
 using Otomo.App.Shared.Profiles;
 
@@ -15,9 +16,16 @@ internal sealed class BridgeFakes : IDisposable
     {
         Uploader = new ServerFileUploader(new HttpClient(Server), Platform, NullLogger<ServerFileUploader>.Instance);
         Downloader = new ServerFileDownloader(new HttpClient(Server), Platform, NullLogger<ServerFileDownloader>.Instance);
-        Target = new NativeBridgeTarget(Connection, Launcher, Profiles, Notifications, Badge, Picker, Uploader, Share, Scanner, Downloader);
-        Dispatcher = new NativeBridgeDispatcher(Target, NullLogger<NativeBridgeDispatcher>.Instance);
+        AppLock = new AppLock(Authenticator, Preferences, Time, NullLogger<AppLock>.Instance);
+        AppLock.InitializeAsync(CancellationToken.None).GetAwaiter().GetResult();
+        Target = new NativeBridgeTarget(Connection, Launcher, Profiles, Notifications, Badge, Picker, Uploader, Share, Scanner, Downloader, AppLock);
+        Dispatcher = new NativeBridgeDispatcher(Target, NullLogger<NativeBridgeDispatcher>.Instance, AppLock);
     }
+
+    public FakeAuthenticator Authenticator { get; } = new();
+    public FakePreferences Preferences { get; } = new();
+    public SplitTime Time { get; } = new();
+    public AppLock AppLock { get; }
 
     public ActiveConnection Connection { get; } = new();
     public FakeLauncher Launcher { get; } = new();

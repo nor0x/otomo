@@ -18,6 +18,12 @@ export class Inspector {
 	target = null;
 	/** Console messages (masked) since the connection was made. */
 	console = [];
+	/**
+	 * Network events since {@link enableNetwork} (NA-09): `{ at, kind: 'socket' | 'frame' | 'request', text }`, where
+	 * text is the WebSocket URL, the sent frame or the request's method and URL, masked.
+	 */
+	network = [];
+	#network = false;
 
 	/**
 	 * Connects to the page the inspector lists for <origin>. The socket path comes from the inspector's target list
@@ -135,6 +141,11 @@ export class Inspector {
 		await this.send('Console.enable');
 	}
 
+	async enableNetwork() {
+		this.#network = true;
+		await this.send('Network.enable');
+	}
+
 	#waitForTarget(timeoutMs) {
 		if (this.target) return Promise.resolve(this.target);
 		return new Promise((resolve, reject) => {
@@ -162,6 +173,7 @@ export class Inspector {
 				this.#setTarget(message.params.newTargetId);
 				// The console domain is per target: enable it on the new one too.
 				void this.send('Console.enable').catch(() => {});
+				if (this.#network) void this.send('Network.enable').catch(() => {});
 				break;
 			case 'Target.targetDestroyed':
 				if (message.params.targetId === this.target) this.target = null;
@@ -178,6 +190,13 @@ export class Inspector {
 				} else if (inner.method === 'Console.messageAdded') {
 					const m = inner.params.message;
 					this.console.push(mask(`${m.level}: ${m.text}${m.url ? ` (${m.url})` : ''}`));
+				} else if (inner.method === 'Network.webSocketCreated') {
+					this.network.push({ at: Date.now(), kind: 'socket', text: mask(inner.params.url) });
+				} else if (inner.method === 'Network.webSocketFrameSent') {
+					this.network.push({ at: Date.now(), kind: 'frame', text: mask(inner.params.response?.payloadData ?? '') });
+				} else if (inner.method === 'Network.requestWillBeSent') {
+					const r = inner.params.request;
+					this.network.push({ at: Date.now(), kind: 'request', text: mask(`${r.method} ${r.url}`) });
 				}
 				break;
 			}

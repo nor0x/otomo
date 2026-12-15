@@ -62,6 +62,9 @@ public sealed record PickAndUploadFilesArgs(bool? Multiple, IReadOnlyList<string
 /// <summary>Arguments of <c>share({ title?, text?, url?, fileId? })</c>.</summary>
 public sealed record ShareArgs(string? Title, string? Text, string? Url, string? FileId);
 
+/// <summary>Arguments of <c>setAppLock(enabled)</c>: <c>{ enabled }</c> (NA-09, D43).</summary>
+public sealed record SetAppLockArgs(bool? Enabled);
+
 /// <summary>
 /// The <c>code</c> of a <see cref="NativeBridgeError"/>; <c>maui-bridge.ts</c> has the same list
 /// (<c>NativeBridgeErrorCode</c>). A new code belongs in both.
@@ -110,10 +113,16 @@ public static class NativeBridgeErrorCodes
     /// <summary>A file to share could not be downloaded from the active server: refused, too large, or unreachable (D42).</summary>
     public const string DownloadFailed = "download_failed";
 
+    /// <summary>
+    /// The app is behind its lock screen, or not unlocked yet (starting, in the background): the call acts on something
+    /// and waits for the user (app lock, NA-09, D43).
+    /// </summary>
+    public const string Locked = "locked";
+
     /// <summary>Every code, in the order above.</summary>
     public static IReadOnlyList<string> All { get; } =
         [BadRequest, Forbidden, UnknownMethod, InvalidArgument, Cancelled, InternalError, NotFound, NotConnected, Unsupported, UploadFailed,
-         ConfirmationRequired, PairingFailed, DownloadFailed];
+         ConfirmationRequired, PairingFailed, DownloadFailed, Locked];
 }
 
 /// <summary>A failure the caller should see with its code (<c>invalid_argument</c>, …); other exceptions become <c>internal_error</c>.</summary>
@@ -134,6 +143,8 @@ public sealed class NativeBridgeException(string code, string message) : Excepti
 [JsonSerializable(typeof(SetBadgeCountArgs))]
 [JsonSerializable(typeof(PickAndUploadFilesArgs))]
 [JsonSerializable(typeof(ShareArgs))]
+[JsonSerializable(typeof(SetAppLockArgs))]
+[JsonSerializable(typeof(Lifecycle.AppLockSetting))]
 [JsonSerializable(typeof(NativeServerProfile))]
 [JsonSerializable(typeof(IReadOnlyList<NativeServerProfile>))]
 [JsonSerializable(typeof(NativeFileDto))]

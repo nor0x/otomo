@@ -128,13 +128,14 @@ const raw = (ctx: ContractContext, method: string, args?: unknown) => () =>
 export const checks: Check[] = [
 	{
 		method: 'host',
-		name: '__OTOMO_NATIVE__ has platform, version, invoke and onDeepLink and is frozen',
+		name: '__OTOMO_NATIVE__ has platform, version, invoke, onDeepLink and onResume and is frozen',
 		run({ host, bridge }) {
 			if (!['windows', 'macos', 'linux', 'ios', 'android'].includes(host.platform))
 				fail(`platform is ${describe(host.platform)}`);
 			if (!isString(host.version) || host.version === '') fail('version is missing');
 			if (typeof host.invoke !== 'function') fail('invoke is not a function');
 			if (typeof host.onDeepLink !== 'function') fail('onDeepLink is not a function');
+			if (typeof host.onResume !== 'function') fail('onResume is not a function');
 			if (!Object.isFrozen(host)) fail('the object is not frozen');
 			if (bridge.platform !== host.platform || !bridge.isNative) fail('the bridge does not match');
 			return `${host.platform} ${host.version}`;
@@ -454,6 +455,53 @@ export const checks: Check[] = [
 		name: 'returns an unsubscribe function',
 		run({ bridge }) {
 			const off = bridge.onDeepLink(() => {});
+			if (typeof off !== 'function') fail('did not return a function');
+			off();
+		}
+	},
+	{
+		method: 'getAppLock',
+		name: 'returns { available, enabled }; never available on the desktop (D43)',
+		run: ({ host, bridge }) =>
+			resolves(
+				() => bridge.getAppLock(),
+				(value) => {
+					const v = value as { available?: unknown; enabled?: unknown } | null;
+					if (typeof v?.available !== 'boolean' || typeof v.enabled !== 'boolean')
+						fail(`resolved with ${describe(value)}`);
+					if (desktop.has(host.platform) && (v.available || v.enabled))
+						fail(`the desktop offers the app lock: ${describe(value)}`);
+					if (v.enabled && !v.available) fail('enabled but not available');
+				}
+			)
+	},
+	{
+		method: 'setAppLock',
+		name: 'a missing or non-boolean enabled answers invalid_argument',
+		run: async (ctx) => {
+			await rejects(raw(ctx, 'setAppLock', {}), 'invalid_argument');
+			return rejects(raw(ctx, 'setAppLock', { enabled: 'true' }), 'invalid_argument');
+		}
+	},
+	{
+		method: 'setAppLock',
+		name: 'desktop: turning it on answers unsupported; mobile: setting what is set resolves without a prompt',
+		async run({ host, bridge }) {
+			if (desktop.has(host.platform)) return rejects(() => bridge.setAppLock(true), 'unsupported');
+			const { enabled } = await bridge.getAppLock();
+			return resolves(
+				() => bridge.setAppLock(enabled),
+				(value) => {
+					if (value !== undefined) fail(`resolved with ${describe(value)}`);
+				}
+			);
+		}
+	},
+	{
+		method: 'onResume',
+		name: 'returns an unsubscribe function',
+		run({ bridge }) {
+			const off = bridge.onResume(() => {});
 			if (typeof off !== 'function') fail('did not return a function');
 			off();
 		}

@@ -148,4 +148,38 @@ describe('createMauiBridge', () => {
 		expect(onDeepLink).toHaveBeenCalledWith(handler);
 		expect(() => createMauiBridge(host().host).onDeepLink(handler)()).not.toThrow();
 	});
+
+	it('reads and sets the app lock through the host (spec 21 NA-09)', async () => {
+		const { host: h, invoke } = host((method) =>
+			method === 'getAppLock' ? { available: true, enabled: false } : null
+		);
+		const bridge = createMauiBridge(h);
+
+		expect(await bridge.getAppLock()).toEqual({ available: true, enabled: false });
+		expect(await bridge.setAppLock(true)).toBeUndefined();
+		expect(invoke.mock.calls).toEqual([
+			['getAppLock', undefined],
+			['setAppLock', { enabled: true }]
+		]);
+	});
+
+	it('rejects a call refused behind the lock screen with locked', async () => {
+		const h: NativeHost = {
+			platform: 'android',
+			invoke: () => Promise.reject(hostError('locked', 'The app is locked.'))
+		};
+		await expect(createMauiBridge(h).openExternal('https://example.com/')).rejects.toMatchObject({
+			name: 'NativeBridgeError',
+			code: 'locked'
+		});
+	});
+
+	it('forwards resume handlers to the host, or ignores them without one', () => {
+		const off = vi.fn();
+		const onResume = vi.fn(() => off);
+		const handler = vi.fn();
+		expect(createMauiBridge({ ...host().host, onResume }).onResume(handler)).toBe(off);
+		expect(onResume).toHaveBeenCalledWith(handler);
+		expect(() => createMauiBridge(host().host).onResume(handler)()).not.toThrow();
+	});
 });

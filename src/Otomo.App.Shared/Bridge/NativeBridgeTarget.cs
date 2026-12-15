@@ -1,4 +1,5 @@
 using Otomo.App.Shared.Files;
+using Otomo.App.Shared.Lifecycle;
 using Otomo.App.Shared.Platform;
 using Otomo.App.Shared.Profiles;
 using Otomo.App.Shared.WebHost;
@@ -26,7 +27,8 @@ public sealed class NativeBridgeTarget(
     ServerFileUploader uploader,
     IShareSheet shareSheet,
     IQrCodeScanner qrCodeScanner,
-    ServerFileDownloader downloader)
+    ServerFileDownloader downloader,
+    AppLock appLock)
 {
     public const int MaxNotificationTitleLength = 200;
     public const int MaxNotificationBodyLength = 2000;
@@ -175,5 +177,25 @@ public sealed class NativeBridgeTarget(
             file = await downloader.DownloadAsync(current, id, ct).ConfigureAwait(false);
         }
         await shareSheet.ShareAsync(new ShareContent(title, text, url, file), ct).ConfigureAwait(false);
+    }
+
+    /// <summary>The app lock setting (NA-09, D43): whether this device can use it, and whether it is on.</summary>
+    public Task<AppLockSetting> GetAppLockAsync(CancellationToken ct) => appLock.GetSettingAsync(ct);
+
+    /// <summary>
+    /// Turns the app lock on or off once the user passed the device credential: <c>cancelled</c> when they did not,
+    /// <c>unsupported</c> when the device cannot authenticate. Turning it to what it already is asks nothing.
+    /// </summary>
+    public async Task SetAppLockAsync(SetAppLockArgs args, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        var enabled = args.Enabled ?? throw Invalid("setAppLock needs enabled, a boolean.");
+        switch (await appLock.SetEnabledAsync(enabled, ct).ConfigureAwait(false))
+        {
+            case AppLockChange.Cancelled:
+                throw new NativeBridgeException(NativeBridgeErrorCodes.Cancelled, "The device credential was not confirmed.");
+            case AppLockChange.Unavailable:
+                throw new NativeBridgeException(NativeBridgeErrorCodes.Unsupported, "This device cannot lock the app: it has no PIN, passcode or biometrics, or the platform has no app lock.");
+        }
     }
 }

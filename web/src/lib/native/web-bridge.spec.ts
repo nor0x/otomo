@@ -190,4 +190,13 @@ describe('web bridge', () => {
 			expect(subscribe).not.toHaveBeenCalled();
 		});
 	});
+
+	it('offers no app lock and no native resume events', async () => {
+		const bridge = createWebBridge(environment().env);
+		expect(await bridge.getAppLock()).toEqual({ available: false, enabled: false });
+		await expect(bridge.setAppLock(true)).rejects.toMatchObject({ name: 'UnsupportedError' });
+		const handler = vi.fn();
+		bridge.onResume(handler)();
+		expect(handler).not.toHaveBeenCalled();
+	});
 });

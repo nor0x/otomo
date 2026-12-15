@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Otomo.App.Shared.EmbeddedServer;
+using Otomo.App.Shared.Lifecycle;
 using Otomo.App.Shared.Platform;
 using Otomo.App.Shared.Profiles;
 using Otomo.App.Shared.WebHost;
@@ -21,6 +22,9 @@ namespace Otomo.App.Shared;
 /// <c>/connect</c> without one. The embedded server is not started.</item>
 /// <item>When the active profile changes (switch, pairing, removing the active profile), the SPA is loaded again from
 /// the bundled origin with the new connection; switching to <c>local</c> starts the embedded server first.</item>
+/// <item>The app lock (spec 21 §6.6, D43): before anything else the page asks <see cref="AppLock"/> for its fresh-start
+/// decision. While locked, and while in the background with the lock on, the lock screen replaces whatever the page
+/// shows (the web view keeps running behind it, so the SPA resyncs); on unlock the page shows it again.</item>
 /// <item>A head without a web host yet (macOS, until its <c>WebViewBridgeHost</c> exists) shows a placeholder.</item>
 /// </list>
 /// </remarks>
@@ -33,6 +37,11 @@ public sealed partial class MainPage : ContentPage
     private readonly EmbeddedServerManager? _server;
     private readonly IFolderLauncher? _folders;
     private readonly ServerProfileStore? _profiles;
+    private readonly AppLock? _appLock;
+    private AppLockView? _lockView;
+    // UI thread only: what the page shows when it is not covered by the lock screen.
+    private View? _shown;
+    private bool _covered;
     // The app has one window with this page; leaving it (closing the window) cancels what still runs for it.
     private readonly CancellationToken _lifetime;
     private EmbeddedServerSplashView? _splash;
@@ -43,7 +52,8 @@ public sealed partial class MainPage : ContentPage
     private ActiveProfileKind _active = ActiveProfileKind.None;
 
     public MainPage(INativePlatform platform, ILogger<MainPage> logger, IOtomoWebHost? webHost = null,
-        EmbeddedServerManager? server = null, IFolderLauncher? folders = null, ServerProfileStore? profiles = null)
+        EmbeddedServerManager? server = null, IFolderLauncher? folders = null, ServerProfileStore? profiles = null,
+        AppLock? appLock = null)
     {
         ArgumentNullException.ThrowIfNull(platform);
         ArgumentNullException.ThrowIfNull(logger);
@@ -52,6 +62,7 @@ public sealed partial class MainPage : ContentPage
         _server = server;
         _folders = folders;
         _profiles = profiles;
+        _appLock = appLock;
         Title = "otomo";
         if (webHost is null)
         {
@@ -60,7 +71,7 @@ public sealed partial class MainPage : ContentPage
         }
         var lifetime = new CancellationTokenSource();
         _lifetime = lifetime.Token;
-        Content = server is null ? webHost.View : Splash();
+        Show(server is null ? webHost.View : Splash());
         Loaded += (_, _) => Start();
         Unloaded += (_, _) => lifetime.Cancel();
     }
@@ -80,11 +91,35 @@ public sealed partial class MainPage : ContentPage
         {
             _profiles.ActiveProfileChanged += (_, e) => Dispatcher.Dispatch(() => ShowProfile(e.Kind));
         }
+        if (_appLock is not null)
+        {
+            _appLock.StateChanged += (_, _) => Dispatcher.Dispatch(ShowLock);
+        }
         _ = StartAsync();
     }
 
     private async Task StartAsync()
     {
+        if (_appLock is not null)
+        {
+            try
+            {
+                if (await _appLock.InitializeAsync(_lifetime) == AppLockState.Locked)
+                {
+                    _ = _appLock.UnlockAsync(automatic: true, _lifetime);
+                }
+            }
+            catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+            {
+                return;
+            }
+#pragma warning disable CA1031 // The lock stays undecided (links wait, acting calls are refused); the app still starts.
+            catch (Exception e)
+#pragma warning restore CA1031
+            {
+                LogLockFailed(_logger, e);
+            }
+        }
         var kind = _server is null ? ActiveProfileKind.None : ActiveProfileKind.Local;
         if (_profiles is not null)
         {
@@ -122,7 +157,7 @@ public sealed partial class MainPage : ContentPage
             return;
         }
         // A remote profile, or none (the SPA opens /connect): the bundled SPA with the active connection.
-        Content = _webHost.View;
+        Show(_webHost.View);
         _ = LoadSpaAsync();
     }
 
@@ -160,7 +195,7 @@ public sealed partial class MainPage : ContentPage
         switch (_server.State)
         {
             case EmbeddedServerState.Running:
-                Content = _webHost.View;
+                Show(_webHost.View);
                 if (_server.BaseUrl != _loadedServer)
                 {
                     _loadedServer = _server.BaseUrl;
@@ -168,16 +203,53 @@ public sealed partial class MainPage : ContentPage
                 }
                 break;
             case EmbeddedServerState.Crashed:
-                Content = Error();
+                Show(Error());
                 _error!.Show(_server.Failure, _server.RecentOutput);
                 break;
             default:
                 // Starting: the splash before the SPA was shown; after that the SPA stays while the server restarts.
                 if (_loadedServer is null)
                 {
-                    Content = Splash();
+                    Show(Splash());
                 }
                 break;
+        }
+    }
+
+    /// <summary>Shows <paramref name="view"/>, or keeps it for later while the lock screen covers the page. On the UI thread.</summary>
+    private void Show(View view)
+    {
+        _shown = view;
+        if (!_covered)
+        {
+            Content = view;
+        }
+    }
+
+    /// <summary>Covers the page with the lock screen, or shows it again, as <see cref="AppLock"/> says. On the UI thread.</summary>
+    private void ShowLock()
+    {
+        if (_appLock is null || _lifetime.IsCancellationRequested)
+        {
+            return;
+        }
+        var state = _appLock.State;
+        var cover = state == AppLockState.Locked || (state == AppLockState.Background && _appLock.IsEnabled);
+        if (cover)
+        {
+            if (_lockView is null)
+            {
+                _lockView = new AppLockView();
+                _lockView.UnlockRequested += (_, _) => _ = _appLock.UnlockAsync(automatic: false, _lifetime);
+            }
+            _lockView.Show(state == AppLockState.Locked);
+            _covered = true;
+            Content = _lockView;
+        }
+        else if (_covered)
+        {
+            _covered = false;
+            Content = _shown;
         }
     }
 
@@ -218,7 +290,7 @@ public sealed partial class MainPage : ContentPage
             _error.RestartRequested += (_, _) =>
             {
                 _loadedServer = null;
-                Content = Splash();
+                Show(Splash());
                 _ = StartServerAsync();
             };
             _error.OpenDataFolderRequested += async (_, _) =>
@@ -275,6 +347,9 @@ public sealed partial class MainPage : ContentPage
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Choosing the server profile to start with failed")]
     private static partial void LogProfilesFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The app lock could not decide at start")]
+    private static partial void LogLockFailed(ILogger logger, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Opening the data folder failed")]
     private static partial void LogOpenFolderFailed(ILogger logger, Exception exception);

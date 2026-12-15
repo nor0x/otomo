@@ -1,11 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { useQueryClient } from '@tanstack/svelte-query';
 	import { api, getConnection } from '#lib/api/client.ts';
 	import AppShell from '#lib/components/shell/app-shell.svelte';
 	import { getBridge } from '#lib/native/index.ts';
 	import { notifyWhenUnfocused, type NotificationEventData } from '#lib/native/native-events.ts';
 	import { createSignalRConnection, useHub } from '#lib/realtime/hub.svelte.ts';
+	import { followResume } from '#lib/realtime/resume.ts';
 	import { inbox } from '#lib/state/inbox.svelte.ts';
 	import { layout } from '#lib/state/layout.svelte.ts';
 	import { preferences } from '#lib/state/preferences.svelte.ts';
@@ -18,8 +20,19 @@
 		return createSignalRConnection(connection.baseUrl, () => connection.token);
 	});
 
+	const queryClient = useQueryClient();
+
 	onMount(() => {
 		void hub.start();
+		// Back from the background or a hidden tab: reconnect what is down, check what says it is up (spec 21 §6.4, D44).
+		const stopResume = followResume(hub, {
+			document,
+			window,
+			bridge: getBridge(),
+			now: () => Date.now()
+		});
+		// Events may have been missed while disconnected: everything on screen is fetched again (D44).
+		const stopRefetch = hub.onResynced(() => void queryClient.invalidateQueries());
 		const stopInbox = inbox.start(hub);
 		// Appearance, chat and layout preferences live on the server and follow other clients' changes (spec 20).
 		const stopPreferences = preferences.start(hub);
@@ -29,6 +42,8 @@
 			void notifyWhenUnfocused(getBridge(), document, event.data);
 		});
 		return () => {
+			stopResume();
+			stopRefetch();
 			stopInbox();
 			stopPreferences();
 			stopLayout();
