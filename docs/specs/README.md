@@ -34,7 +34,7 @@ Read first, in this order:
 | 19 | [Web UI](19-web-ui.md) | M0 (shell), M1+ | 01, 03 | `UI` | In progress (M0 and M1 tasks `UI-01`–`UI-13` done; `UI-12` as a fixed layout, D18) |
 | 20 | [Settings & customization](20-settings-customization.md) | M7 | 02, 03, 19 | `ST` | Done |
 | 21 | [Native apps (.NET MAUI)](21-native-apps.md) | M9 | 03, 19 | `NA` | Not started |
-| 22 | [Deployment, CI/CD & security](22-deployment-security.md) | M0 (CI), M9 | 01, 03, 09, 21 | `DP` | Not started |
+| 22 | [Deployment, CI/CD & security](22-deployment-security.md) | M0 (CI), M9 | 01, 03, 09, 21 | `DP` | In progress (DP-01, DP-03, DP-08, DP-09, DP-10 done; DP-02, DP-04, DP-05 built, awaiting a real VPS, registry push and staging run) |
 
 Status values: `Not started` → `In progress` → `Done`. Update the row as work lands, and mark finished tasks in the spec's task table by prefixing their ID with ✅.
 

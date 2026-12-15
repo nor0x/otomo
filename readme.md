@@ -61,6 +61,9 @@ Details: [architecture overview](docs/specs/00-architecture.md) · [decision log
 | [`docs/glossary.md`](docs/glossary.md) | Vocabulary |
 | [`docs/decisions.md`](docs/decisions.md) | Architecture decisions |
 | [`docs/notes/original-ideas.md`](docs/notes/original-ideas.md) | The original idea list |
+| [`docs/security.md`](docs/security.md) | Security model: assets, actors, threats and mitigations, HTTP security headers |
+| [`docs/guides/release-checklist.md`](docs/guides/release-checklist.md) | Security checklist before every release |
+| [`deploy/README.md`](deploy/README.md) | Running otomo with Docker Compose |
 
 ## Development
 
