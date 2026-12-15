@@ -11,6 +11,7 @@ appsettings.*.local.json
 # Node / web
 node_modules/
 web/build/
+web/build-dev/
 web/.svelte-kit/
 web/test-results/
 web/playwright-report/

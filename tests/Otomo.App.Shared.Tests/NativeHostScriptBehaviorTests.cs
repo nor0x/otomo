@@ -41,6 +41,10 @@ public sealed class NativeHostScriptBehaviorTests : IDisposable
           g.__otomoNativeReceive('{"type":"deepLink","route":"/inbox"}');
           g.__otomoNativeReceive('{"type":"deepLink","route":"//evil.example"}');
           g.__otomoNativeReceive('{"type":"deepLink","route":"javascript:alert(1)"}');
+          g.__otomoNativeReceive(JSON.stringify({ type: 'deepLink', route: '/\\evil.example' }));
+          g.__otomoNativeReceive(JSON.stringify({ type: 'deepLink', route: '/inbox x' }));
+          g.__otomoNativeReceive(JSON.stringify({ type: 'deepLink', route: '/inbox\nx' }));
+          g.__otomoNativeReceive(JSON.stringify({ type: 'deepLink', route: '/' + 'a'.repeat(2048) }));
           g.__otomoNativeReceive('not json');
           const routes = [];
           const off = native.onDeepLink((route) => routes.push(route));

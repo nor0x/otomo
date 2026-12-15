@@ -10,11 +10,20 @@
     -p:OtomoBuildSpa=false skips both (the heads then bundle whatever wwwroot holds).
 
     wwwroot is build output and ignored by git.
+
+    Debug builds also bundle the bridge contract page (D39) as wwwroot/_dev/bridge-contract/ (_OtomoBuildDevPages).
   -->
   <PropertyGroup>
     <OtomoBuildSpa Condition="'$(OtomoBuildSpa)' == ''">true</OtomoBuildSpa>
     <_OtomoWebDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', 'web'))</_OtomoWebDir>
     <_OtomoSpaOutputDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', 'Resources', 'Raw', 'wwwroot'))</_OtomoSpaOutputDir>
+    <!--
+      The bridge contract page (spec 21 NA-04, D39): only in Debug builds that build the SPA from source, bundled as
+      wwwroot/_dev/bridge-contract/. -p:OtomoDevPages=false leaves it out of a Debug build; nothing puts it into a
+      Release build. It is built into web/build-dev, never into wwwroot, so a Release build cannot pick up a stale copy.
+    -->
+    <_OtomoIncludeDevPages Condition="'$(Configuration)' == 'Debug' and '$(OtomoDevPages)' != 'false' and '$(OtomoBuildSpa)' == 'true' and '$(OtomoSpaPrebuiltDir)' == ''">true</_OtomoIncludeDevPages>
+    <_OtomoDevPagesDir>$([MSBuild]::NormalizeDirectory('$(_OtomoWebDir)', 'build-dev', 'bridge-contract'))</_OtomoDevPagesDir>
   </PropertyGroup>
 
   <Target Name="BuildSpa"
@@ -61,15 +70,37 @@
     <Copy SourceFiles="@(_OtomoSpaPrebuilt)" DestinationFiles="@(_OtomoSpaPrebuilt->'$(_OtomoSpaOutputDir)%(RecursiveDir)%(Filename)%(Extension)')" />
   </Target>
 
+  <Target Name="_OtomoCollectDevPageSources">
+    <ItemGroup>
+      <_OtomoDevPageSource Include="$(_OtomoWebDir)src/dev/bridge-contract/**/*;$(_OtomoWebDir)src/lib/native/**/*" />
+      <_OtomoDevPageSource Include="$(_OtomoWebDir)vite.bridge-contract.config.ts;$(_OtomoWebDir)package.json;$(_OtomoWebDir)package-lock.json" />
+      <_OtomoDevPageSource Remove="@(_OtomoDevPageSource)" Condition="!Exists('%(FullPath)')" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_OtomoBuildDevPages"
+          BeforeTargets="BeforeBuild"
+          Condition="'$(_OtomoIncludeDevPages)' == 'true' and '$(DesignTimeBuild)' != 'true'"
+          DependsOnTargets="BuildSpa;_OtomoCollectDevPageSources"
+          Inputs="@(_OtomoDevPageSource)"
+          Outputs="$(_OtomoDevPagesDir)index.html">
+    <Exec Command="npm --prefix ../../web run build:bridge-contract" WorkingDirectory="$(MSBuildThisFileDirectory)" />
+    <Error Condition="!Exists('$(_OtomoDevPagesDir)index.html')" Text="BuildSpa: web/build-dev/bridge-contract/index.html was not produced." />
+    <Touch Files="$(_OtomoDevPagesDir)index.html" />
+  </Target>
+
   <!--
     The heads collect MauiAsset items from their project references through Resizetizer's GetMauiItems target. The
     items are added here, after BuildSpa, because the files do not exist yet when a clean build evaluates the project.
   -->
-  <Target Name="_OtomoAddSpaAssets" BeforeTargets="GetMauiItems" DependsOnTargets="BuildSpa">
+  <Target Name="_OtomoAddSpaAssets" BeforeTargets="GetMauiItems" DependsOnTargets="BuildSpa;_OtomoBuildDevPages">
     <ItemGroup>
       <_OtomoSpaAsset Include="$(_OtomoSpaOutputDir)**/*" />
       <MauiAsset Include="@(_OtomoSpaAsset)"
                  LogicalName="wwwroot/%(_OtomoSpaAsset.RecursiveDir)%(_OtomoSpaAsset.Filename)%(_OtomoSpaAsset.Extension)" />
+      <_OtomoDevPageAsset Include="$(_OtomoDevPagesDir)**/*" Condition="'$(_OtomoIncludeDevPages)' == 'true'" />
+      <MauiAsset Include="@(_OtomoDevPageAsset)"
+                 LogicalName="wwwroot/_dev/bridge-contract/%(_OtomoDevPageAsset.RecursiveDir)%(_OtomoDevPageAsset.Filename)%(_OtomoDevPageAsset.Extension)" />
     </ItemGroup>
   </Target>
 

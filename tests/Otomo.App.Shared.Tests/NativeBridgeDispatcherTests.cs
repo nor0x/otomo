@@ -1,25 +1,28 @@
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using Otomo.App.Shared.Bridge;
-using Otomo.App.Shared.Platform;
 using Otomo.App.Shared.Profiles;
 using Shouldly;
 
 namespace Otomo.App.Shared.Tests;
 
-public class NativeBridgeDispatcherTests
+public sealed class NativeBridgeDispatcherTests : IDisposable
 {
-    private readonly ActiveConnection _connection = new();
-    private readonly FakeLauncher _launcher = new();
-
+    private readonly BridgeFakes _fakes = new();
+    private readonly ActiveConnection _connection;
+    private readonly BridgeFakes.FakeLauncher _launcher;
     private readonly NativeBridgeDispatcher _dispatcher;
 
-    public NativeBridgeDispatcherTests() =>
-        _dispatcher = new(new NativeBridgeTarget(_connection, _launcher), NullLogger<NativeBridgeDispatcher>.Instance);
+    public NativeBridgeDispatcherTests()
+    {
+        _connection = _fakes.Connection;
+        _launcher = _fakes.Launcher;
+        _dispatcher = _fakes.Dispatcher;
+    }
 
-    /// <summary>Dispatches <paramref name="request"/> with the bridge key added, as the injected script sends it.</summary>
-    private Task<string> Call(string request, CancellationToken ct) =>
-        _dispatcher.DispatchAsync(request.StartsWith("{\"", StringComparison.Ordinal) ? $"{{\"key\":\"{_dispatcher.Key}\",{request[1..]}" : request, ct);
+    public void Dispose() => _fakes.Dispose();
+
+    private Task<string> Call(string request, CancellationToken ct) => _fakes.Call(request, ct);
 
     private static JsonElement Reply(string json) => JsonElement.Parse(json);
 
@@ -50,7 +53,9 @@ public class NativeBridgeDispatcherTests
     [InlineData("[]", "bad_request")]
     [InlineData("""{"args":{}}""", "bad_request")]
     [InlineData("""{"method":""}""", "bad_request")]
-    [InlineData("""{"method":"listProfiles"}""", "unknown_method")]
+    [InlineData("""{"method":"pushState"}""", "unknown_method")]
+    [InlineData("""{"method":"onDeepLink"}""", "unknown_method")]
+    [InlineData("""{"method":"GetConnection"}""", "unknown_method")]
     [InlineData("""{"method":"constructor"}""", "unknown_method")]
     public async Task Malformed_requests_and_unknown_methods_get_an_error(string request, string code) =>
         ErrorCode(await Call(request, TestContext.Current.CancellationToken)).ShouldBe(code);
@@ -83,7 +88,7 @@ public class NativeBridgeDispatcherTests
     [Fact]
     public void The_bridge_key_is_random_per_dispatcher()
     {
-        var other = new NativeBridgeDispatcher(new NativeBridgeTarget(_connection, _launcher), NullLogger<NativeBridgeDispatcher>.Instance);
+        var other = new NativeBridgeDispatcher(_fakes.Target, NullLogger<NativeBridgeDispatcher>.Instance);
         _dispatcher.Key.Length.ShouldBe(43);
         _dispatcher.Key.ShouldNotBe(other.Key);
     }
@@ -129,21 +134,5 @@ public class NativeBridgeDispatcherTests
         await cts.CancelAsync();
 
         ErrorCode(await Call("""{"method":"getConnection"}""", cts.Token)).ShouldBe("cancelled");
-    }
-
-    private sealed class FakeLauncher : IExternalLauncher
-    {
-        public List<Uri> Opened { get; } = [];
-        public Exception? Failure { get; set; }
-
-        public Task OpenAsync(Uri url, CancellationToken ct)
-        {
-            if (Failure is not null)
-            {
-                throw Failure;
-            }
-            Opened.Add(url);
-            return Task.CompletedTask;
-        }
     }
 }

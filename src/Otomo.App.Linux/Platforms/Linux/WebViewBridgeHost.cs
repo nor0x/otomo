@@ -16,7 +16,7 @@ namespace Otomo.App.Linux;
 /// <list type="bullet">
 /// <item>The bundled SPA (<c>wwwroot</c> next to the executable) is served from the URI scheme <c>app</c> on host
 /// <c>0.0.0.1</c>, registered as secure and CORS-enabled, so the page origin is <c>app://0.0.0.1</c> and a secure context.
-/// <see cref="BundledSpaFiles"/> refuses other hosts and paths outside the folder; <c>index.html</c> gets the CSP of D38.</item>
+/// <see cref="BundledSpaFiles"/> refuses other hosts and paths outside the folder; HTML documents get the CSP of D38.</item>
 /// <item>JS → .NET: the script-message handler <c>otomo</c> with reply (<c>postMessage</c> returns a Promise) to
 /// <see cref="NativeBridgeDispatcher"/>. .NET → JS: the backend's <c>RunJavaScriptAsync</c>.</item>
 /// <item>One user script (<see cref="NativeHostScript"/>) at document start in the top frame, on the allowed origins only.</item>
@@ -145,7 +145,8 @@ internal sealed partial class WebViewBridgeHost : IOtomoWebHost
                 return;
             }
             var bytes = File.ReadAllBytes(file.FilePath);
-            var csp = file.IsIndex
+            // Every HTML document gets the policy, computed from its own inline scripts (D38, D39).
+            var csp = file.IsDocument
                 ? BundledSpaContentSecurityPolicy.Build(System.Text.Encoding.UTF8.GetString(bytes), _connection.ServerOrigin)
                 : null;
             Finish(request, 200, "OK", file.ContentType, bytes, csp);

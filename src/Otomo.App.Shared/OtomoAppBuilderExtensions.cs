@@ -1,5 +1,7 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Otomo.App.Shared.Bridge;
+using Otomo.App.Shared.Files;
 using Otomo.App.Shared.Platform;
 using Otomo.App.Shared.Profiles;
 using Otomo.App.Shared.WebHost;
@@ -11,7 +13,10 @@ public static class OtomoAppBuilderExtensions
     /// <summary>
     /// Registers the shared app services. A head calls it after its backend's <c>UseMauiApp…&lt;App&gt;()</c> and passes
     /// its implementation of the platform services, then registers its web host with <see cref="AddOtomoWebHost{THost}"/>.
-    /// Platform services a head does not register yet get the shared stand-ins (<see cref="ExternalLauncherStub"/>).
+    /// Platform services a head does not register get the shared stand-ins (<see cref="ExternalLauncherStub"/>,
+    /// <see cref="LocalNotificationsStub"/>, <see cref="NoAppBadge"/>, <see cref="NativeFilePickerStub"/>,
+    /// <see cref="ShareSheetStub"/>, <see cref="NoQrCodeScanner"/>; spec 21 §9.1 says which task replaces each). A head
+    /// registers its own with <c>AddSingleton</c>, before or after this call: the last registration wins.
     /// </summary>
     public static MauiAppBuilder AddOtomoApp<TPlatform>(this MauiAppBuilder builder)
         where TPlatform : class, INativePlatform
@@ -19,6 +24,14 @@ public static class OtomoAppBuilderExtensions
         ArgumentNullException.ThrowIfNull(builder);
         builder.Services.AddSingleton<INativePlatform, TPlatform>();
         builder.Services.TryAddSingleton<IExternalLauncher, ExternalLauncherStub>();
+        builder.Services.TryAddSingleton<ILocalNotifications, LocalNotificationsStub>();
+        builder.Services.TryAddSingleton<IAppBadge, NoAppBadge>();
+        builder.Services.TryAddSingleton<INativeFilePicker, NativeFilePickerStub>();
+        builder.Services.TryAddSingleton<IShareSheet, ShareSheetStub>();
+        builder.Services.TryAddSingleton<IQrCodeScanner, NoQrCodeScanner>();
+        builder.Services.TryAddSingleton<IServerProfiles, ServerProfilesStub>();
+        builder.Services.AddSingleton(sp => new ServerFileUploader(
+            ServerFileUploader.CreateHttpClient(), sp.GetRequiredService<INativePlatform>(), sp.GetRequiredService<ILogger<ServerFileUploader>>()));
         builder.Services.AddSingleton<ActiveConnection>();
         builder.Services.AddSingleton<NativeBridgeTarget>();
         builder.Services.AddSingleton<NativeBridgeDispatcher>();

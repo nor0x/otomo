@@ -19,6 +19,7 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **App head** | | A native app project that starts the shared app code on one or more platforms: `Otomo.App` (Android, iOS, Windows), `Otomo.App.MacOS` (AppKit) and `Otomo.App.Linux` (GTK4). All heads share `Otomo.App.Shared` (spec 21 §5.1). |
 | **Web host** | `IOtomoWebHost` | The part of a native app that owns its web view: it loads the SPA (from the bundle or from a server), injects `window.__OTOMO_NATIVE__` and carries the native bridge. `WebViewBridgeHost` (WebKitGTK, WKWebView) or `HybridWebViewHost`, per platform as D37 decides (spec 21 §5.2). |
 | **Active connection** | `ActiveConnection` | The server a native app talks to now: base URL, token and profile ID of its active server profile, as `NativeBridge.getConnection()` returns them. Its origin is the one the bundled SPA's CSP and the web host's navigation rule admit besides the bundled origin (D38). None until a profile is active (spec 21 NA-05, NA-07). |
+| **Bridge contract page** | | A developer page bundled only into debug builds of the native apps (`/_dev/bridge-contract/index.html` on the bundled origin) that calls every `NativeBridge` method through `maui-bridge.ts` and the native side and reports pass or fail per check (spec 21 NA-04, D39). |
 
 ## Agents & conversations
 

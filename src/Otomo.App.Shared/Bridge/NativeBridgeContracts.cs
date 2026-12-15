@@ -25,8 +25,80 @@ public sealed record NativeConnection(string BaseUrl, string? Token, string? Pro
     public override string ToString() => $"NativeConnection {{ BaseUrl = {BaseUrl}, ProfileId = {ProfileId} }}";
 }
 
+/// <summary>A server profile as <c>NativeBridge.listProfiles()</c> returns it (TypeScript <c>ServerProfile</c>). No token.</summary>
+/// <param name="Id">The profile's ID (<c>local</c> for the embedded server).</param>
+/// <param name="Name">The name the user gave it.</param>
+/// <param name="BaseUrl">The server's base URL.</param>
+/// <param name="IsLocal">The profile is the embedded server (spec 21 §4: <c>Kind = Embedded</c>).</param>
+public sealed record NativeServerProfile(string Id, string Name, string BaseUrl, bool IsLocal);
+
+/// <summary>
+/// A file the server stored, as <c>POST /api/files</c> returns it (the API's <c>FileDto</c>). The app does not
+/// reference the server's projects (D2), so the shape is repeated here; <c>origin</c> stays a string.
+/// </summary>
+public sealed record NativeFileDto(Guid Id, string FileName, string MimeType, long SizeBytes, string Origin, DateTimeOffset CreatedAt);
+
 /// <summary>Arguments of <c>openExternal</c>.</summary>
 public sealed record OpenExternalArgs(string? Url);
+
+/// <summary>Arguments of <c>addProfileByPairing(url, code, name)</c>.</summary>
+public sealed record AddProfileByPairingArgs(string? Url, string? Code, string? Name);
+
+/// <summary>Arguments of <c>switchProfile(profileId)</c> and <c>removeProfile(profileId)</c>.</summary>
+public sealed record ProfileIdArgs(string? ProfileId);
+
+/// <summary>Arguments of <c>notify({ title, body, route? })</c>.</summary>
+public sealed record NotifyArgs(string? Title, string? Body, string? Route);
+
+/// <summary>Arguments of <c>setBadgeCount(count)</c>: <c>{ count }</c>. A fraction or a string does not parse.</summary>
+public sealed record SetBadgeCountArgs(int? Count);
+
+/// <summary>Arguments of <c>pickAndUploadFiles({ multiple, accept? })</c>.</summary>
+public sealed record PickAndUploadFilesArgs(bool? Multiple, IReadOnlyList<string?>? Accept);
+
+/// <summary>Arguments of <c>share({ title?, text?, url?, fileId? })</c>.</summary>
+public sealed record ShareArgs(string? Title, string? Text, string? Url, string? FileId);
+
+/// <summary>
+/// The <c>code</c> of a <see cref="NativeBridgeError"/>; <c>maui-bridge.ts</c> has the same list
+/// (<c>NativeBridgeErrorCode</c>). A new code belongs in both.
+/// </summary>
+public static class NativeBridgeErrorCodes
+{
+    /// <summary>The request is not a JSON object with a method, or is larger than <see cref="NativeBridgeDispatcher.MaxRequestLength"/>.</summary>
+    public const string BadRequest = "bad_request";
+
+    /// <summary>The request lacks the bridge key: it did not come from the app's own page.</summary>
+    public const string Forbidden = "forbidden";
+
+    /// <summary>The app has no such method.</summary>
+    public const string UnknownMethod = "unknown_method";
+
+    /// <summary>The arguments are missing, of the wrong type or outside the method's limits.</summary>
+    public const string InvalidArgument = "invalid_argument";
+
+    /// <summary>The app is closing.</summary>
+    public const string Cancelled = "cancelled";
+
+    /// <summary>Something failed in the app; the log has the exception's type.</summary>
+    public const string InternalError = "internal_error";
+
+    /// <summary>The named server profile does not exist.</summary>
+    public const string NotFound = "not_found";
+
+    /// <summary>The call needs an active connection (glossary) and there is none.</summary>
+    public const string NotConnected = "not_connected";
+
+    /// <summary>This platform, or this build of the app, cannot do it.</summary>
+    public const string Unsupported = "unsupported";
+
+    /// <summary>The active server refused a file upload, or could not be reached.</summary>
+    public const string UploadFailed = "upload_failed";
+
+    /// <summary>Every code, in the order above.</summary>
+    public static IReadOnlyList<string> All { get; } =
+        [BadRequest, Forbidden, UnknownMethod, InvalidArgument, Cancelled, InternalError, NotFound, NotConnected, Unsupported, UploadFailed];
+}
 
 /// <summary>A failure the caller should see with its code (<c>invalid_argument</c>, …); other exceptions become <c>internal_error</c>.</summary>
 public sealed class NativeBridgeException(string code, string message) : Exception(message)
@@ -40,5 +112,19 @@ public sealed class NativeBridgeException(string code, string message) : Excepti
 [JsonSerializable(typeof(NativeBridgeError))]
 [JsonSerializable(typeof(NativeConnection))]
 [JsonSerializable(typeof(OpenExternalArgs))]
+[JsonSerializable(typeof(AddProfileByPairingArgs))]
+[JsonSerializable(typeof(ProfileIdArgs))]
+[JsonSerializable(typeof(NotifyArgs))]
+[JsonSerializable(typeof(SetBadgeCountArgs))]
+[JsonSerializable(typeof(PickAndUploadFilesArgs))]
+[JsonSerializable(typeof(ShareArgs))]
+[JsonSerializable(typeof(NativeServerProfile))]
+[JsonSerializable(typeof(IReadOnlyList<NativeServerProfile>))]
+[JsonSerializable(typeof(NativeFileDto))]
+[JsonSerializable(typeof(IReadOnlyList<NativeFileDto>))]
+[JsonSerializable(typeof(ServerProblem))]
 [JsonSerializable(typeof(string))]
 public sealed partial class NativeBridgeJsonContext : JsonSerializerContext;
+
+/// <summary>The part of the server's Problem Details the app reads (spec 00: <c>errorCode</c>).</summary>
+public sealed record ServerProblem(string? ErrorCode);

@@ -54,3 +54,33 @@ export class UnsupportedError extends Error {
 		this.name = 'UnsupportedError';
 	}
 }
+
+/**
+ * Why a call to the native app failed (spec 21 §9.1). The codes are the native side's
+ * `NativeBridgeErrorCodes`; a new code belongs in both lists.
+ */
+export const nativeBridgeErrorCodes = [
+	'bad_request',
+	'forbidden',
+	'unknown_method',
+	'invalid_argument',
+	'cancelled',
+	'internal_error',
+	'not_found',
+	'not_connected',
+	'unsupported',
+	'upload_failed'
+] as const;
+
+export type NativeBridgeErrorCode = (typeof nativeBridgeErrorCodes)[number];
+
+/** A {@link NativeBridge} call the native app refused or could not do. */
+export class NativeBridgeError extends Error {
+	readonly code: NativeBridgeErrorCode;
+
+	constructor(code: NativeBridgeErrorCode, message: string) {
+		super(message);
+		this.name = 'NativeBridgeError';
+		this.code = code;
+	}
+}
