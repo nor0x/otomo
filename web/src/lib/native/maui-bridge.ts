@@ -1,33 +1,96 @@
-import type { NativeBridge, Platform } from './bridge.ts';
+import {
+	NativeBridgeError,
+	nativeBridgeErrorCodes,
+	type Connection,
+	type FileDto,
+	type NativeBridge,
+	type NativeBridgeErrorCode,
+	type Platform,
+	type ServerProfile
+} from './bridge.ts';
 
-/** What the native host injects as `window.__OTOMO_NATIVE__` before the SPA starts (spec 21). */
+/** The methods the native app answers (spec 21 §5.3); the others of {@link NativeBridge} stay here. */
+export type NativeMethod =
+	| 'getConnection'
+	| 'listProfiles'
+	| 'addProfileByPairing'
+	| 'switchProfile'
+	| 'removeProfile'
+	| 'scanQrCode'
+	| 'notify'
+	| 'setBadgeCount'
+	| 'pickAndUploadFiles'
+	| 'share'
+	| 'openExternal';
+
+/** What the native host injects as `window.__OTOMO_NATIVE__` before the SPA starts (spec 21 §9.1). */
 export interface NativeHost {
 	platform: Exclude<Platform, 'web'>;
-	invoke(method: string, args?: unknown): Promise<unknown>;
+	/** The app's version. */
+	version?: string;
+	/**
+	 * Calls the native side with an arguments object (or nothing); resolves with its result, or
+	 * rejects with an `Error` named `NativeBridgeError` that carries `code`.
+	 */
+	invoke(method: NativeMethod, args?: object): Promise<unknown>;
 	onDeepLink?(handler: (route: string) => void): () => void;
 }
 
-/** {@link NativeBridge} that forwards every call to the MAUI host (spec 21 §5.3). */
+function isCode(code: unknown): code is NativeBridgeErrorCode {
+	return (nativeBridgeErrorCodes as readonly unknown[]).includes(code);
+}
+
+/** The host's rejection as a {@link NativeBridgeError}; an unknown code becomes `internal_error`. */
+export function toNativeBridgeError(error: unknown): NativeBridgeError {
+	if (error instanceof NativeBridgeError) return error;
+	const code = (error as { code?: unknown } | null)?.code;
+	const message =
+		error instanceof Error && error.message ? error.message : 'The native call failed.';
+	return new NativeBridgeError(isCode(code) ? code : 'internal_error', message);
+}
+
+/**
+ * {@link NativeBridge} that forwards calls to the MAUI host (spec 21 §5.3). Arguments go as one
+ * object with exactly the fields the native side reads; absent optional fields are `null`.
+ */
 export function createMauiBridge(host: NativeHost): NativeBridge {
-	const call = <T>(method: string, args?: unknown) => host.invoke(method, args) as Promise<T>;
+	async function call<T>(method: NativeMethod, args?: object): Promise<T> {
+		try {
+			return (await host.invoke(method, args)) as T;
+		} catch (error) {
+			throw toNativeBridgeError(error);
+		}
+	}
+	const done = async (method: NativeMethod, args: object) => {
+		await call<null>(method, args);
+	};
+
 	return {
 		platform: host.platform,
 		isNative: true,
-		getConnection: () => call('getConnection'),
-		listProfiles: () => call('listProfiles'),
-		addProfileByPairing: (url, code, name) => call('addProfileByPairing', { url, code, name }),
-		switchProfile: (profileId) => call('switchProfile', { profileId }),
-		removeProfile: (profileId) => call('removeProfile', { profileId }),
-		scanQrCode: () => call('scanQrCode'),
-		notify: (n) => call('notify', n),
-		setBadgeCount: (count) => call('setBadgeCount', { count }),
+		getConnection: () => call<Connection>('getConnection'),
+		listProfiles: () => call<ServerProfile[]>('listProfiles'),
+		addProfileByPairing: (url, code, name) =>
+			call<ServerProfile>('addProfileByPairing', { url, code, name }),
+		switchProfile: (profileId) => done('switchProfile', { profileId }),
+		removeProfile: (profileId) => done('removeProfile', { profileId }),
+		scanQrCode: async () => (await call<string | null>('scanQrCode')) ?? null,
+		notify: ({ title, body, route }) => done('notify', { title, body, route: route ?? null }),
+		setBadgeCount: (count) => done('setBadgeCount', { count }),
 		// The app shows local notifications while connected; remote native push is later work (spec 15 §11).
 		pushState: () => Promise.resolve('unsupported'),
 		subscribePush: () => Promise.resolve(null),
 		unsubscribePush: () => Promise.resolve(null),
-		pickAndUploadFiles: (opts) => call('pickAndUploadFiles', opts),
-		share: (data) => call('share', data),
-		openExternal: (url) => call('openExternal', { url }),
+		pickAndUploadFiles: ({ multiple, accept }) =>
+			call<FileDto[]>('pickAndUploadFiles', { multiple, accept: accept ?? null }),
+		share: ({ title, text, url, fileId }) =>
+			done('share', {
+				title: title ?? null,
+				text: text ?? null,
+				url: url ?? null,
+				fileId: fileId ?? null
+			}),
+		openExternal: (url) => done('openExternal', { url }),
 		onDeepLink: (handler) => host.onDeepLink?.(handler) ?? (() => {})
 	};
 }

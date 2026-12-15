@@ -32,7 +32,7 @@ public sealed partial class NativeBridgeDispatcher(NativeBridgeTarget target, IL
         ArgumentNullException.ThrowIfNull(request);
         if (request.Length > MaxRequestLength)
         {
-            return Error("bad_request", "The request is too large.");
+            return Error(NativeBridgeErrorCodes.BadRequest, "The request is too large.");
         }
         NativeBridgeRequest? parsed;
         try
@@ -41,15 +41,15 @@ public sealed partial class NativeBridgeDispatcher(NativeBridgeTarget target, IL
         }
         catch (JsonException)
         {
-            return Error("bad_request", "The request is not valid JSON.");
+            return Error(NativeBridgeErrorCodes.BadRequest, "The request is not valid JSON.");
         }
         if (parsed?.Key is not { } key || !CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(key), _key))
         {
-            return Error("forbidden", "The request did not come from the app's page.");
+            return Error(NativeBridgeErrorCodes.Forbidden, "The request did not come from the app's page.");
         }
         if (parsed.Method is not { Length: > 0 and <= 100 } method)
         {
-            return Error("bad_request", "The request names no method.");
+            return Error(NativeBridgeErrorCodes.BadRequest, "The request names no method.");
         }
         try
         {
@@ -58,10 +58,33 @@ public sealed partial class NativeBridgeDispatcher(NativeBridgeTarget target, IL
                 case "getConnection":
                     return Result(await target.GetConnectionAsync(ct), NativeBridgeJsonContext.Default.NativeConnection);
                 case "openExternal":
-                    await target.OpenExternalAsync(Args(parsed.Args, NativeBridgeJsonContext.Default.OpenExternalArgs), ct);
-                    return Result<string?>(null, NativeBridgeJsonContext.Default.String);
+                    await target.OpenExternalAsync(Args(parsed.Args, Json.OpenExternalArgs), ct);
+                    return Void();
+                case "listProfiles":
+                    return Result(await target.ListProfilesAsync(ct), Json.IReadOnlyListNativeServerProfile);
+                case "addProfileByPairing":
+                    return Result(await target.AddProfileByPairingAsync(Args(parsed.Args, Json.AddProfileByPairingArgs), ct), Json.NativeServerProfile);
+                case "switchProfile":
+                    await target.SwitchProfileAsync(Args(parsed.Args, Json.ProfileIdArgs), ct);
+                    return Void();
+                case "removeProfile":
+                    await target.RemoveProfileAsync(Args(parsed.Args, Json.ProfileIdArgs), ct);
+                    return Void();
+                case "scanQrCode":
+                    return Result(await target.ScanQrCodeAsync(ct), Json.String);
+                case "notify":
+                    await target.NotifyAsync(Args(parsed.Args, Json.NotifyArgs), ct);
+                    return Void();
+                case "setBadgeCount":
+                    await target.SetBadgeCountAsync(Args(parsed.Args, Json.SetBadgeCountArgs), ct);
+                    return Void();
+                case "pickAndUploadFiles":
+                    return Result(await target.PickAndUploadFilesAsync(Args(parsed.Args, Json.PickAndUploadFilesArgs), ct), Json.IReadOnlyListNativeFileDto);
+                case "share":
+                    await target.ShareAsync(Args(parsed.Args, Json.ShareArgs), ct);
+                    return Void();
                 default:
-                    return Error("unknown_method", "The app does not know this method.");
+                    return Error(NativeBridgeErrorCodes.UnknownMethod, "The app does not know this method.");
             }
         }
         catch (NativeBridgeException e)
@@ -70,16 +93,27 @@ public sealed partial class NativeBridgeDispatcher(NativeBridgeTarget target, IL
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            return Error("cancelled", "The app is closing.");
+            return Error(NativeBridgeErrorCodes.Cancelled, "The app is closing.");
         }
 #pragma warning disable CA1031 // The page must get an answer whatever failed; the type is logged, the message is not (it could hold data).
         catch (Exception e)
 #pragma warning restore CA1031
         {
             LogFailed(logger, method, e.GetType().FullName);
-            return Error("internal_error", "The native call failed.");
+            return Error(NativeBridgeErrorCodes.InternalError, "The native call failed.");
         }
     }
+
+    /// <summary>The methods the dispatcher knows: every <c>NativeBridge</c> method that <c>maui-bridge.ts</c> forwards (spec 19 §5.6).</summary>
+    public static IReadOnlyList<string> Methods { get; } =
+    [
+        "getConnection", "listProfiles", "addProfileByPairing", "switchProfile", "removeProfile", "scanQrCode",
+        "notify", "setBadgeCount", "pickAndUploadFiles", "share", "openExternal",
+    ];
+
+    private static NativeBridgeJsonContext Json => NativeBridgeJsonContext.Default;
+
+    private static string Void() => Result<string?>(null, Json.String);
 
     private static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
@@ -89,11 +123,11 @@ public sealed partial class NativeBridgeDispatcher(NativeBridgeTarget target, IL
         {
             return args is { ValueKind: JsonValueKind.Object } element && element.Deserialize(type) is { } value
                 ? value
-                : throw new NativeBridgeException("invalid_argument", "The method needs an arguments object.");
+                : throw new NativeBridgeException(NativeBridgeErrorCodes.InvalidArgument, "The method needs an arguments object.");
         }
         catch (JsonException)
         {
-            throw new NativeBridgeException("invalid_argument", "The arguments do not match the method.");
+            throw new NativeBridgeException(NativeBridgeErrorCodes.InvalidArgument, "The arguments do not match the method.");
         }
     }
 

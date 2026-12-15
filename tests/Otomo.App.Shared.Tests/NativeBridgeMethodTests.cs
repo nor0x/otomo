@@ -1,0 +1,432 @@
+using System.Net;
+using System.Text.Json;
+using Microsoft.Extensions.Logging.Abstractions;
+using Otomo.App.Shared.Bridge;
+using Otomo.App.Shared.Platform;
+using Otomo.App.Shared.Profiles;
+using Shouldly;
+
+namespace Otomo.App.Shared.Tests;
+
+/// <summary>Each bridge method through the dispatcher, as the page calls it: argument checks, results as JSON, error codes.</summary>
+public sealed class NativeBridgeMethodTests : IDisposable
+{
+    private readonly BridgeFakes _fakes = new();
+
+    public void Dispose() => _fakes.Dispose();
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private Task<string> Call(string request) => _fakes.Call(request, Ct);
+
+    private static JsonElement Result(string reply)
+    {
+        var root = JsonElement.Parse(reply);
+        root.TryGetProperty("error", out var error).ShouldBeFalse(error.ToString());
+        return root.GetProperty("result");
+    }
+
+    private static string ErrorCode(string reply) => JsonElement.Parse(reply).GetProperty("error").GetProperty("code").GetString()!;
+
+    private void Connect() => _fakes.Connection.Set(new NativeConnection("https://otomo.example/base/", "otd_secret", "p1"));
+
+    [Fact]
+    public void The_dispatcher_knows_every_method_maui_bridge_forwards()
+    {
+        NativeBridgeDispatcher.Methods.ShouldBe(
+        [
+            "getConnection", "listProfiles", "addProfileByPairing", "switchProfile", "removeProfile", "scanQrCode",
+            "notify", "setBadgeCount", "pickAndUploadFiles", "share", "openExternal",
+        ], ignoreOrder: true);
+    }
+
+    [Theory]
+    [InlineData("getConnection")]
+    [InlineData("listProfiles")]
+    [InlineData("addProfileByPairing")]
+    [InlineData("switchProfile")]
+    [InlineData("removeProfile")]
+    [InlineData("scanQrCode")]
+    [InlineData("notify")]
+    [InlineData("setBadgeCount")]
+    [InlineData("pickAndUploadFiles")]
+    [InlineData("share")]
+    [InlineData("openExternal")]
+    public async Task Every_method_answers_with_a_result_or_a_known_error_code(string method)
+    {
+        var reply = JsonElement.Parse(await Call($$$"""{"method":"{{{method}}}","args":{}}"""));
+
+        if (reply.TryGetProperty("error", out var error))
+        {
+            NativeBridgeErrorCodes.All.ShouldContain(error.GetProperty("code").GetString());
+            error.GetProperty("code").GetString().ShouldNotBe(NativeBridgeErrorCodes.UnknownMethod);
+        }
+        else
+        {
+            reply.TryGetProperty("result", out _).ShouldBeTrue();
+        }
+    }
+
+    [Fact]
+    public async Task ListProfiles_returns_the_profiles_in_the_typescript_shape()
+    {
+        _fakes.Profiles.Saved.Add(new NativeServerProfile("local", "This computer", "http://127.0.0.1:5391", true));
+
+        var reply = await Call("""{"method":"listProfiles"}""");
+
+        reply.ShouldBe("""{"result":[{"id":"local","name":"This computer","baseUrl":"http://127.0.0.1:5391","isLocal":true}]}""");
+    }
+
+    [Fact]
+    public async Task The_profile_stub_is_an_empty_store_that_cannot_pair()
+    {
+        var stub = new ServerProfilesStub();
+
+        (await stub.ListAsync(Ct)).ShouldBeEmpty();
+        (await Should.ThrowAsync<NativeBridgeException>(() => stub.SwitchAsync("p1", Ct))).Code.ShouldBe(NativeBridgeErrorCodes.NotFound);
+        (await Should.ThrowAsync<NativeBridgeException>(() => stub.RemoveAsync("p1", Ct))).Code.ShouldBe(NativeBridgeErrorCodes.NotFound);
+        (await Should.ThrowAsync<NativeBridgeException>(() => stub.AddByPairingAsync(new Uri("https://otomo.example"), "K7QP-M3XD", "x", Ct)))
+            .Code.ShouldBe(NativeBridgeErrorCodes.Unsupported);
+    }
+
+    [Fact]
+    public async Task AddProfileByPairing_passes_checked_values_and_returns_the_profile()
+    {
+        var result = Result(await Call("""{"method":"addProfileByPairing","args":{"url":"https://otomo.example:8443/otomo","code":"K7QP-M3XD","name":"  Home server "}}"""));
+
+        _fakes.Profiles.Paired.ShouldBe([(new Uri("https://otomo.example:8443/otomo"), "K7QP-M3XD", "Home server")]);
+        result.GetProperty("id").GetString().ShouldBe("p1");
+        result.GetProperty("name").GetString().ShouldBe("Home server");
+        result.GetProperty("isLocal").GetBoolean().ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("""{"url":"ftp://otomo.example","code":"K7QP-M3XD","name":"x"}""")]
+    [InlineData("""{"url":"javascript:alert(1)","code":"K7QP-M3XD","name":"x"}""")]
+    [InlineData("""{"url":"/relative","code":"K7QP-M3XD","name":"x"}""")]
+    [InlineData("""{"url":"https://user:pw@otomo.example","code":"K7QP-M3XD","name":"x"}""")]
+    [InlineData("""{"url":"https://otomo.example/?next=1","code":"K7QP-M3XD","name":"x"}""")]
+    [InlineData("""{"url":"https://otomo.example/#x","code":"K7QP-M3XD","name":"x"}""")]
+    [InlineData("""{"url":"https://otomo.example","code":"K7","name":"x"}""")]
+    [InlineData("""{"url":"https://otomo.example","code":"K7QP M3XD","name":"x"}""")]
+    [InlineData("""{"url":"https://otomo.example","code":"K7QP-M3XD","name":""}""")]
+    [InlineData("""{"url":"https://otomo.example","code":"K7QP-M3XD","name":"   "}""")]
+    [InlineData("""{"url":"https://otomo.example","code":"K7QP-M3XD","name":"a\nb"}""")]
+    [InlineData("""{"url":"https://otomo.example","code":"K7QP-M3XD"}""")]
+    [InlineData("""{"url":42,"code":"K7QP-M3XD","name":"x"}""")]
+    public async Task AddProfileByPairing_refuses_bad_arguments(string args)
+    {
+        ErrorCode(await Call($$$"""{"method":"addProfileByPairing","args":{{{args}}}}""")).ShouldBe(NativeBridgeErrorCodes.InvalidArgument);
+        _fakes.Profiles.Paired.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task AddProfileByPairing_refuses_long_names_and_urls()
+    {
+        var name = new string('n', NativeBridgeTarget.MaxProfileNameLength + 1);
+        ErrorCode(await Call($$$"""{"method":"addProfileByPairing","args":{"url":"https://otomo.example","code":"K7QP-M3XD","name":"{{{name}}}"}}"""))
+            .ShouldBe(NativeBridgeErrorCodes.InvalidArgument);
+        var url = "https://otomo.example/" + new string('p', 2048);
+        ErrorCode(await Call($$$"""{"method":"addProfileByPairing","args":{"url":"{{{url}}}","code":"K7QP-M3XD","name":"x"}}"""))
+            .ShouldBe(NativeBridgeErrorCodes.InvalidArgument);
+    }
+
+    [Theory]
+    [InlineData("switchProfile")]
+    [InlineData("removeProfile")]
+    public async Task Profile_ids_are_checked_before_the_store_sees_them(string method)
+    {
+        Result(await Call($$$"""{"method":"{{{method}}}","args":{"profileId":"0193f1c2-7d3e-7000-8000-000000000001"}}""")).ValueKind.ShouldBe(JsonValueKind.Null);
+        Result(await Call($$$"""{"method":"{{{method}}}","args":{"profileId":"local"}}""")).ValueKind.ShouldBe(JsonValueKind.Null);
+        foreach (var bad in new[] { "\"\"", "\"../x\"", "\"a b\"", "42", "null", $"\"{new string('a', 65)}\"" })
+        {
+            ErrorCode(await Call($$$"""{"method":"{{{method}}}","args":{"profileId":{{{bad}}}}}""")).ShouldBe(NativeBridgeErrorCodes.InvalidArgument, bad);
+        }
+        (method == "switchProfile" ? _fakes.Profiles.Switched : _fakes.Profiles.Removed)
+            .ShouldBe(["0193f1c2-7d3e-7000-8000-000000000001", "local"]);
+    }
+
+    [Fact]
+    public async Task ScanQrCode_returns_the_text_or_null()
+    {
+        Result(await Call("""{"method":"scanQrCode"}""")).ValueKind.ShouldBe(JsonValueKind.Null);
+
+        _fakes.Scanner.Text = "otomo://pair?url=aHR0cHM6Ly9vdG9tby5leGFtcGxl&code=K7QP-M3XD";
+        Result(await Call("""{"method":"scanQrCode"}""")).GetString().ShouldBe(_fakes.Scanner.Text);
+
+        _fakes.Scanner.Text = new string('x', NativeBridgeTarget.MaxScannedTextLength + 1);
+        Result(await Call("""{"method":"scanQrCode"}""")).ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task Desktop_platforms_have_no_qr_scanner_and_no_badge()
+    {
+        (await new NoQrCodeScanner().ScanAsync(Ct)).ShouldBeNull();
+        await new NoAppBadge().SetCountAsync(3, Ct);
+        await Should.ThrowAsync<ArgumentOutOfRangeException>(() => new NoAppBadge().SetCountAsync(-1, Ct));
+    }
+
+    [Fact]
+    public async Task Notify_passes_title_body_and_route()
+    {
+        Result(await Call("""{"method":"notify","args":{"title":"Approval needed","body":"Shell: npm test\nin /work","route":"/inbox?agent=1"}}"""))
+            .ValueKind.ShouldBe(JsonValueKind.Null);
+        Result(await Call("""{"method":"notify","args":{"title":"Done"}}""")).ValueKind.ShouldBe(JsonValueKind.Null);
+
+        _fakes.Notifications.Shown.ShouldBe(
+        [
+            new LocalNotification("Approval needed", "Shell: npm test\nin /work", "/inbox?agent=1"),
+            new LocalNotification("Done", "", null),
+        ]);
+    }
+
+    [Theory]
+    [InlineData("""{"body":"x"}""")]
+    [InlineData("""{"title":"","body":"x"}""")]
+    [InlineData("""{"title":"a\nb","body":"x"}""")]
+    [InlineData("""{"title":"x","body":"\u0007"}""")]
+    [InlineData("""{"title":"x","route":"//evil.example"}""")]
+    [InlineData("""{"title":"x","route":"/\\evil.example"}""")]
+    [InlineData("""{"title":"x","route":"https://evil.example"}""")]
+    [InlineData("""{"title":"x","route":"javascript:alert(1)"}""")]
+    [InlineData("""{"title":"x","route":"inbox"}""")]
+    [InlineData("""{"title":"x","route":""}""")]
+    [InlineData("""{"title":"x","route":42}""")]
+    [InlineData("""{"title":7}""")]
+    public async Task Notify_refuses_bad_arguments(string args)
+    {
+        ErrorCode(await Call($$$"""{"method":"notify","args":{{{args}}}}""")).ShouldBe(NativeBridgeErrorCodes.InvalidArgument);
+        _fakes.Notifications.Shown.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Notify_refuses_long_titles_and_bodies()
+    {
+        var title = new string('t', NativeBridgeTarget.MaxNotificationTitleLength + 1);
+        var body = new string('b', NativeBridgeTarget.MaxNotificationBodyLength + 1);
+        ErrorCode(await Call($$$"""{"method":"notify","args":{"title":"{{{title}}}"}}""")).ShouldBe(NativeBridgeErrorCodes.InvalidArgument);
+        ErrorCode(await Call($$$"""{"method":"notify","args":{"title":"x","body":"{{{body}}}"}}""")).ShouldBe(NativeBridgeErrorCodes.InvalidArgument);
+        _fakes.Notifications.Shown.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task SetBadgeCount_takes_a_non_negative_integer()
+    {
+        Result(await Call("""{"method":"setBadgeCount","args":{"count":3}}""")).ValueKind.ShouldBe(JsonValueKind.Null);
+        Result(await Call("""{"method":"setBadgeCount","args":{"count":0}}""")).ValueKind.ShouldBe(JsonValueKind.Null);
+        foreach (var bad in new[] { "-1", "1.5", "\"3\"", "null", "true", "2147483648" })
+        {
+            ErrorCode(await Call($$$"""{"method":"setBadgeCount","args":{"count":{{{bad}}}}}""")).ShouldBe(NativeBridgeErrorCodes.InvalidArgument, bad);
+        }
+        ErrorCode(await Call("""{"method":"setBadgeCount","args":3}""")).ShouldBe(NativeBridgeErrorCodes.InvalidArgument);
+        _fakes.Badge.Counts.ShouldBe([3, 0]);
+    }
+
+    [Fact]
+    public async Task PickAndUploadFiles_needs_an_active_connection_before_any_dialog()
+    {
+        ErrorCode(await Call("""{"method":"pickAndUploadFiles","args":{"multiple":true}}""")).ShouldBe(NativeBridgeErrorCodes.NotConnected);
+        _fakes.Picker.Requests.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("""{}""")]
+    [InlineData("""{"multiple":"yes"}""")]
+    [InlineData("""{"multiple":null}""")]
+    [InlineData("""{"multiple":true,"accept":"image/*"}""")]
+    [InlineData("""{"multiple":true,"accept":[null]}""")]
+    [InlineData("""{"multiple":true,"accept":[""]}""")]
+    [InlineData("""{"multiple":true,"accept":["pdf"]}""")]
+    [InlineData("""{"multiple":true,"accept":["<script>"]}""")]
+    [InlineData("""{"multiple":true,"accept":["image/*,text/plain"]}""")]
+    [InlineData("""{"multiple":true,"accept":["*/*"]}""")]
+    [InlineData("""{"multiple":true,"accept":[".p df"]}""")]
+    public async Task PickAndUploadFiles_refuses_bad_arguments(string args)
+    {
+        Connect();
+
+        ErrorCode(await Call($$$"""{"method":"pickAndUploadFiles","args":{{{args}}}}""")).ShouldBe(NativeBridgeErrorCodes.InvalidArgument);
+        _fakes.Picker.Requests.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task PickAndUploadFiles_refuses_more_than_fifty_accept_entries()
+    {
+        Connect();
+        var accept = string.Join(",", Enumerable.Repeat("\".txt\"", NativeBridgeTarget.MaxAcceptEntries + 1));
+
+        ErrorCode(await Call($$$"""{"method":"pickAndUploadFiles","args":{"multiple":true,"accept":[{{{accept}}}]}}""")).ShouldBe(NativeBridgeErrorCodes.InvalidArgument);
+    }
+
+    [Fact]
+    public async Task PickAndUploadFiles_uploads_each_picked_file_to_the_active_server()
+    {
+        Connect();
+        _fakes.Picker.Add("notes.md", "# Notes");
+        _fakes.Picker.Add("photo.PNG", "png bytes");
+        _fakes.Picker.Add("data.bin", "raw", "application/x-custom");
+
+        var result = Result(await Call("""{"method":"pickAndUploadFiles","args":{"multiple":true,"accept":["image/*",".md","text/markdown"]}}"""));
+
+        _fakes.Picker.Requests.Single().Multiple.ShouldBeTrue();
+        _fakes.Picker.Requests.Single().Accept.ShouldBe(["image/*", ".md", "text/markdown"]);
+        _fakes.Server.Uploads.Select(u => (u.Url.ToString(), u.Authorization, u.Client, u.FileName, u.ContentType, u.Content, u.Origin)).ShouldBe(
+        [
+            ("https://otomo.example/base/api/files", "Bearer otd_secret", "linux", "notes.md", "text/markdown", "# Notes", "ChatUpload"),
+            ("https://otomo.example/base/api/files", "Bearer otd_secret", "linux", "photo.PNG", "image/png", "png bytes", "ChatUpload"),
+            ("https://otomo.example/base/api/files", "Bearer otd_secret", "linux", "data.bin", "application/x-custom", "raw", "ChatUpload"),
+        ]);
+        result.GetArrayLength().ShouldBe(3);
+        var first = result[0];
+        first.GetProperty("fileName").GetString().ShouldBe("notes.md");
+        first.GetProperty("mimeType").GetString().ShouldBe("text/markdown");
+        first.GetProperty("sizeBytes").GetInt64().ShouldBe(7);
+        first.GetProperty("origin").GetString().ShouldBe("ChatUpload");
+        first.GetProperty("createdAt").GetString().ShouldBe("2026-12-15T10:00:00+00:00");
+        Guid.Parse(first.GetProperty("id").GetString()!).ShouldNotBe(Guid.Empty);
+    }
+
+    [Fact]
+    public async Task PickAndUploadFiles_without_multiple_uploads_one_file_and_a_dismissed_dialog_none()
+    {
+        Connect();
+        Result(await Call("""{"method":"pickAndUploadFiles","args":{"multiple":false}}""")).GetArrayLength().ShouldBe(0);
+
+        _fakes.Picker.Add("a.txt", "a");
+        _fakes.Picker.Add("b.txt", "b");
+        Result(await Call("""{"method":"pickAndUploadFiles","args":{"multiple":false,"accept":null}}""")).GetArrayLength().ShouldBe(1);
+
+        _fakes.Server.Uploads.Select(u => u.FileName).ShouldBe(["a.txt"]);
+        _fakes.Picker.Requests.Select(r => r.Multiple).ShouldBe([false, false]);
+    }
+
+    [Fact]
+    public async Task A_refused_upload_answers_upload_failed_with_the_servers_error_code_only()
+    {
+        Connect();
+        _fakes.Picker.Add("big.zip", "zip");
+        _fakes.Server.Respond = _ => new HttpResponseMessage(HttpStatusCode.RequestEntityTooLarge)
+        {
+            Content = new StringContent("""{"title":"Too large","detail":"Files can be at most 1 MB. otd_leak","errorCode":"file_too_large"}""",
+                System.Text.Encoding.UTF8, "application/problem+json"),
+        };
+
+        var reply = await Call("""{"method":"pickAndUploadFiles","args":{"multiple":true}}""");
+
+        ErrorCode(reply).ShouldBe(NativeBridgeErrorCodes.UploadFailed);
+        reply.ShouldContain("file_too_large");
+        reply.ShouldContain("413");
+        reply.ShouldNotContain("otd_");
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Found)]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.OK)]
+    public async Task Redirects_errors_and_answers_without_a_file_are_upload_failures(HttpStatusCode status)
+    {
+        Connect();
+        _fakes.Picker.Add("a.txt", "a");
+        _fakes.Server.Respond = _ => new HttpResponseMessage(status)
+        {
+            Content = new StringContent(status == HttpStatusCode.OK ? """{"id":"not a guid"}""" : "<html>nope</html>"),
+            Headers = { Location = new Uri("https://elsewhere.example/api/files") },
+        };
+
+        ErrorCode(await Call("""{"method":"pickAndUploadFiles","args":{"multiple":true}}""")).ShouldBe(NativeBridgeErrorCodes.UploadFailed);
+    }
+
+    [Fact]
+    public async Task An_unreachable_server_is_an_upload_failure()
+    {
+        Connect();
+        _fakes.Picker.Add("a.txt", "a");
+        _fakes.Server.Respond = _ => throw new HttpRequestException(HttpRequestError.ConnectionError, "refused https://otomo.example otd_secret");
+
+        var reply = await Call("""{"method":"pickAndUploadFiles","args":{"multiple":true}}""");
+
+        ErrorCode(reply).ShouldBe(NativeBridgeErrorCodes.UploadFailed);
+        reply.ShouldNotContain("otd_secret");
+    }
+
+    [Fact]
+    public void The_upload_url_keeps_the_base_path_and_drops_query_and_fragment()
+    {
+        Files.ServerFileUploader.FilesUrl("http://127.0.0.1:5391").ToString().ShouldBe("http://127.0.0.1:5391/api/files");
+        Files.ServerFileUploader.FilesUrl("https://otomo.example/base/").ToString().ShouldBe("https://otomo.example/base/api/files");
+        Files.ServerFileUploader.FilesUrl("https://otomo.example/base?x=1#y").ToString().ShouldBe("https://otomo.example/base/api/files");
+    }
+
+    [Fact]
+    public async Task The_embedded_connection_without_a_profile_token_still_sends_the_client_header()
+    {
+        _fakes.Connection.Set(new NativeConnection("http://127.0.0.1:5391", null, "local"));
+        _fakes.Picker.Add("a.txt", "a");
+
+        Result(await Call("""{"method":"pickAndUploadFiles","args":{"multiple":true}}""")).GetArrayLength().ShouldBe(1);
+
+        _fakes.Server.Uploads.Single().Authorization.ShouldBeNull();
+        _fakes.Server.Uploads.Single().Client.ShouldBe("linux");
+    }
+
+    [Fact]
+    public async Task Share_passes_checked_content()
+    {
+        Connect();
+        var fileId = Guid.CreateVersion7();
+
+        Result(await Call("""{"method":"share","args":{"title":"Report","text":"See\nthis","url":"https://otomo.example/x"}}""")).ValueKind.ShouldBe(JsonValueKind.Null);
+        Result(await Call($$$"""{"method":"share","args":{"fileId":"{{{fileId}}}"}}""")).ValueKind.ShouldBe(JsonValueKind.Null);
+
+        _fakes.Share.Shared.ShouldBe(
+        [
+            new ShareContent("Report", "See\nthis", new Uri("https://otomo.example/x"), null),
+            new ShareContent(null, null, null, fileId),
+        ]);
+    }
+
+    [Theory]
+    [InlineData("""{}""")]
+    [InlineData("""{"title":null,"text":null}""")]
+    [InlineData("""{"url":"javascript:alert(1)"}""")]
+    [InlineData("""{"url":"mailto:a@example.com"}""")]
+    [InlineData("""{"url":"/relative"}""")]
+    [InlineData("""{"title":"a\nb"}""")]
+    [InlineData("""{"title":""}""")]
+    [InlineData("""{"text":"\u0000"}""")]
+    [InlineData("""{"fileId":"x"}""")]
+    [InlineData("""{"fileId":"00000000-0000-0000-0000-000000000000"}""")]
+    [InlineData("""{"fileId":42}""")]
+    public async Task Share_refuses_bad_arguments(string args)
+    {
+        Connect();
+
+        ErrorCode(await Call($$$"""{"method":"share","args":{{{args}}}}""")).ShouldBe(NativeBridgeErrorCodes.InvalidArgument);
+        _fakes.Share.Shared.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Share_refuses_long_text_and_needs_a_connection_for_a_file()
+    {
+        var text = new string('t', NativeBridgeTarget.MaxShareTextLength + 1);
+        ErrorCode(await Call($$$"""{"method":"share","args":{"text":"{{{text}}}"}}""")).ShouldBe(NativeBridgeErrorCodes.InvalidArgument);
+        ErrorCode(await Call($$$"""{"method":"share","args":{"fileId":"{{{Guid.CreateVersion7()}}}"}}""")).ShouldBe(NativeBridgeErrorCodes.NotConnected);
+        Result(await Call("""{"method":"share","args":{"text":"no connection needed"}}""")).ValueKind.ShouldBe(JsonValueKind.Null);
+        _fakes.Share.Shared.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task The_stand_ins_answer_like_a_platform_that_does_nothing()
+    {
+        await new LocalNotificationsStub(NullLogger<LocalNotificationsStub>.Instance).ShowAsync(new LocalNotification("t", "b", "/inbox"), Ct);
+        await new ShareSheetStub(NullLogger<ShareSheetStub>.Instance).ShareAsync(new ShareContent(null, "t", null, null), Ct);
+        (await new NativeFilePickerStub(NullLogger<NativeFilePickerStub>.Instance).PickAsync(new FilePickRequest(true, []), Ct)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Error_codes_are_unique_snake_case()
+    {
+        NativeBridgeErrorCodes.All.Distinct().Count().ShouldBe(NativeBridgeErrorCodes.All.Count);
+        NativeBridgeErrorCodes.All.ShouldAllBe(c => System.Text.RegularExpressions.Regex.IsMatch(c, "^[a-z]+(_[a-z]+)*$"));
+    }
+}

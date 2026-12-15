@@ -28,4 +28,5 @@ export function getBridge(): NativeBridge {
 	return bridge;
 }
 
-export type { NativeBridge, PushState } from './bridge.ts';
+export type { NativeBridge, NativeBridgeErrorCode, PushState } from './bridge.ts';
+export { NativeBridgeError } from './bridge.ts';

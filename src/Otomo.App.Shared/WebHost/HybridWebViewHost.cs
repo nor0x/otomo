@@ -14,7 +14,7 @@ namespace Otomo.App.Shared.WebHost;
 /// <remarks>
 /// <para>
 /// The control serves the bundled SPA from <c>wwwroot</c> itself. This host answers the requests for <c>index.html</c>
-/// (and extension-less SPA routes) through <see cref="HybridWebView.WebResourceRequested"/> with a copy that loads
+/// (and extension-less SPA routes), and in debug builds for the bridge contract page (D39), through <see cref="HybridWebView.WebResourceRequested"/> with a copy that loads
 /// MAUI's <c>/_framework/hybridwebview.js</c> and the <see cref="NativeHostScript"/> first, and sends the CSP of D38
 /// with it. JS → .NET calls go through <c>window.HybridWebView.InvokeDotNet('Invoke', [request])</c> to
 /// <see cref="NativeBridgeDispatcher"/>; raw messages (<c>HybridWebView.SendRawMessage</c>) are the
@@ -35,7 +35,7 @@ public sealed partial class HybridWebViewHost : IOtomoWebHost
     private readonly ActiveConnection _connection;
     private readonly ILogger<HybridWebViewHost> _logger;
     private readonly string _bridgeKey;
-    private readonly Task<string> _index;
+    private readonly Dictionary<string, Task<string?>> _documents;
 
     public HybridWebViewHost(INativePlatform platform, NativeBridgeDispatcher dispatcher, ActiveConnection connection, ILogger<HybridWebViewHost> logger)
     {
@@ -45,8 +45,8 @@ public sealed partial class HybridWebViewHost : IOtomoWebHost
         _connection = connection;
         _logger = logger;
         _bridgeKey = dispatcher.Key;
-        // Read before the control asks for it: the response's headers (CSP) must be known when the request arrives.
-        _index = Task.Run(ReadIndexAsync);
+        // Read before the control asks for them: the response's headers (CSP) must be known when the request arrives.
+        _documents = Documents.ToDictionary(path => path, path => Task.Run(() => ReadDocumentAsync(path)), StringComparer.Ordinal);
         _view = new HybridWebView { HybridRoot = Root, DefaultFile = BundledSpaFiles.IndexFile };
         _view.SetInvokeJavaScriptTarget(new InvokeTarget(dispatcher), NativeBridgeJsonContext.Default);
         _view.WebResourceRequested += OnWebResourceRequested;
@@ -90,15 +90,19 @@ public sealed partial class HybridWebViewHost : IOtomoWebHost
             return;
         }
         var path = e.Uri.AbsolutePath.TrimStart('/');
-        if (path.Length > 0 && path != BundledSpaFiles.IndexFile && Path.HasExtension(path))
+        if (path.Length == 0 || !Path.HasExtension(path))
+        {
+            path = BundledSpaFiles.IndexFile;
+        }
+        if (!_documents.TryGetValue(path, out var document))
         {
             return; // The control serves the bundle's other files.
         }
-        string html;
+        string? html;
         try
         {
             // Normally done long before: the control asks for the page after it is shown.
-            html = _index.GetAwaiter().GetResult();
+            html = document.GetAwaiter().GetResult();
         }
 #pragma warning disable CA1031 // Leave the request to the control; the page then starts without the bridge, which the log says.
         catch (Exception ex)
@@ -106,6 +110,10 @@ public sealed partial class HybridWebViewHost : IOtomoWebHost
         {
             LogIndexFailed(_logger, ex);
             return;
+        }
+        if (html is null)
+        {
+            return; // Not in this bundle (the contract page of a debug build).
         }
         var headers = new Dictionary<string, string>
         {
@@ -116,9 +124,30 @@ public sealed partial class HybridWebViewHost : IOtomoWebHost
         e.SetResponse(200, "OK", headers, new MemoryStream(Encoding.UTF8.GetBytes(html)));
     }
 
-    private async Task<string> ReadIndexAsync()
+    /// <summary>
+    /// The HTML documents of the bundle that get the native bridge and the CSP (D38, D39): the SPA's <c>index.html</c>
+    /// and, in debug builds, the bridge contract page.
+    /// </summary>
+    private static readonly string[] Documents =
+    [
+        BundledSpaFiles.IndexFile,
+#if DEBUG
+        "_dev/bridge-contract/index.html",
+#endif
+    ];
+
+    private async Task<string?> ReadDocumentAsync(string path)
     {
-        await using var stream = await FileSystem.OpenAppPackageFileAsync($"{Root}/{BundledSpaFiles.IndexFile}").ConfigureAwait(false);
+        Stream stream;
+        try
+        {
+            stream = await FileSystem.OpenAppPackageFileAsync($"{Root}/{path}").ConfigureAwait(false);
+        }
+        catch (FileNotFoundException) when (path != BundledSpaFiles.IndexFile)
+        {
+            return null;
+        }
+        await using var _ = stream.ConfigureAwait(false);
         using var reader = new StreamReader(stream, Encoding.UTF8);
         var html = await reader.ReadToEndAsync().ConfigureAwait(false);
         var script = NativeHostScript.Build(_platform.Name, OtomoAppVersion.Informational, [BundledOrigin],

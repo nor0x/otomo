@@ -1,0 +1,173 @@
+using System.Net;
+using System.Text;
+using Microsoft.Extensions.Logging.Abstractions;
+using Otomo.App.Shared.Bridge;
+using Otomo.App.Shared.Files;
+using Otomo.App.Shared.Platform;
+using Otomo.App.Shared.Profiles;
+
+namespace Otomo.App.Shared.Tests;
+
+/// <summary>A dispatcher over a <see cref="NativeBridgeTarget"/> whose platform services record their calls.</summary>
+internal sealed class BridgeFakes : IDisposable
+{
+    public BridgeFakes()
+    {
+        Uploader = new ServerFileUploader(new HttpClient(Server), Platform, NullLogger<ServerFileUploader>.Instance);
+        Target = new NativeBridgeTarget(Connection, Launcher, Profiles, Notifications, Badge, Picker, Uploader, Share, Scanner);
+        Dispatcher = new NativeBridgeDispatcher(Target, NullLogger<NativeBridgeDispatcher>.Instance);
+    }
+
+    public ActiveConnection Connection { get; } = new();
+    public FakeLauncher Launcher { get; } = new();
+    public FakeProfiles Profiles { get; } = new();
+    public FakeNotifications Notifications { get; } = new();
+    public FakeBadge Badge { get; } = new();
+    public FakePicker Picker { get; } = new();
+    public FakeServer Server { get; } = new();
+    public FakeShare Share { get; } = new();
+    public FakeScanner Scanner { get; } = new();
+    public TestPlatform Platform { get; } = new();
+    public ServerFileUploader Uploader { get; }
+    public NativeBridgeTarget Target { get; }
+    public NativeBridgeDispatcher Dispatcher { get; }
+
+    /// <summary>Dispatches <paramref name="request"/> with the bridge key added, as the injected script sends it.</summary>
+    public Task<string> Call(string request, CancellationToken ct) =>
+        Dispatcher.DispatchAsync(request.StartsWith("{\"", StringComparison.Ordinal) ? $"{{\"key\":\"{Dispatcher.Key}\",{request[1..]}" : request, ct);
+
+    public void Dispose() => Server.Dispose();
+
+    public sealed class TestPlatform : INativePlatform
+    {
+        public string Name => NativePlatformNames.Linux;
+    }
+
+    public sealed class FakeLauncher : IExternalLauncher
+    {
+        public List<Uri> Opened { get; } = [];
+        public Exception? Failure { get; set; }
+
+        public Task OpenAsync(Uri url, CancellationToken ct)
+        {
+            if (Failure is not null)
+            {
+                throw Failure;
+            }
+            Opened.Add(url);
+            return Task.CompletedTask;
+        }
+    }
+
+    public sealed class FakeProfiles : IServerProfiles
+    {
+        public List<NativeServerProfile> Saved { get; } = [];
+        public List<(Uri Url, string Code, string Name)> Paired { get; } = [];
+        public List<string> Switched { get; } = [];
+        public List<string> Removed { get; } = [];
+
+        public Task<IReadOnlyList<NativeServerProfile>> ListAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<NativeServerProfile>>(Saved);
+
+        public Task<NativeServerProfile> AddByPairingAsync(Uri baseUrl, string code, string name, CancellationToken ct)
+        {
+            Paired.Add((baseUrl, code, name));
+            return Task.FromResult(new NativeServerProfile("p1", name, baseUrl.ToString(), false));
+        }
+
+        public Task SwitchAsync(string profileId, CancellationToken ct)
+        {
+            Switched.Add(profileId);
+            return Task.CompletedTask;
+        }
+
+        public Task RemoveAsync(string profileId, CancellationToken ct)
+        {
+            Removed.Add(profileId);
+            return Task.CompletedTask;
+        }
+    }
+
+    public sealed class FakeNotifications : ILocalNotifications
+    {
+        public List<LocalNotification> Shown { get; } = [];
+
+        public Task ShowAsync(LocalNotification notification, CancellationToken ct)
+        {
+            Shown.Add(notification);
+            return Task.CompletedTask;
+        }
+    }
+
+    public sealed class FakeBadge : IAppBadge
+    {
+        public List<int> Counts { get; } = [];
+
+        public Task SetCountAsync(int count, CancellationToken ct)
+        {
+            Counts.Add(count);
+            return Task.CompletedTask;
+        }
+    }
+
+    public sealed class FakePicker : INativeFilePicker
+    {
+        public List<FilePickRequest> Requests { get; } = [];
+        public List<PickedFile> Files { get; } = [];
+
+        public Task<IReadOnlyList<PickedFile>> PickAsync(FilePickRequest request, CancellationToken ct)
+        {
+            Requests.Add(request);
+            return Task.FromResult<IReadOnlyList<PickedFile>>([.. Files]);
+        }
+
+        public void Add(string name, string content, string? contentType = null) =>
+            Files.Add(new PickedFile(name, contentType, _ => Task.FromResult<Stream>(new MemoryStream(Encoding.UTF8.GetBytes(content)))));
+    }
+
+    public sealed class FakeShare : IShareSheet
+    {
+        public List<ShareContent> Shared { get; } = [];
+
+        public Task ShareAsync(ShareContent content, CancellationToken ct)
+        {
+            Shared.Add(content);
+            return Task.CompletedTask;
+        }
+    }
+
+    public sealed class FakeScanner : IQrCodeScanner
+    {
+        public string? Text { get; set; }
+
+        public Task<string?> ScanAsync(CancellationToken ct) => Task.FromResult(Text);
+    }
+
+    /// <summary>Answers uploads like <c>POST /api/files</c> and records what it got.</summary>
+    public sealed class FakeServer : HttpMessageHandler
+    {
+        public List<Upload> Uploads { get; } = [];
+        public Func<HttpRequestMessage, HttpResponseMessage>? Respond { get; set; }
+
+        public sealed record Upload(Uri Url, string? Authorization, string? Client, string FileName, string? ContentType, string Content, string Origin);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (Respond is not null)
+            {
+                return Respond(request);
+            }
+            var form = (MultipartFormDataContent)request.Content!;
+            var parts = form.ToList();
+            var file = parts.Single(p => p.Headers.ContentDisposition?.Name?.Trim('"') == "file");
+            var origin = parts.Single(p => p.Headers.ContentDisposition?.Name?.Trim('"') == "origin");
+            var name = file.Headers.ContentDisposition!.FileNameStar ?? file.Headers.ContentDisposition.FileName!.Trim('"');
+            var upload = new Upload(request.RequestUri!, request.Headers.Authorization?.ToString(),
+                request.Headers.TryGetValues("X-Otomo-Client", out var client) ? client.Single() : null,
+                name, file.Headers.ContentType?.MediaType,
+                await file.ReadAsStringAsync(cancellationToken), await origin.ReadAsStringAsync(cancellationToken));
+            Uploads.Add(upload);
+            var json = $$"""{"id":"{{Guid.CreateVersion7()}}","fileName":{{System.Text.Json.JsonSerializer.Serialize(name)}},"mimeType":"{{upload.ContentType}}","sizeBytes":{{upload.Content.Length}},"origin":"ChatUpload","createdAt":"2026-12-15T10:00:00+00:00"}""";
+            return new HttpResponseMessage(HttpStatusCode.Created) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+        }
+    }
+}

@@ -3,8 +3,12 @@ namespace Otomo.App.Shared.WebHost;
 /// <summary>A file of the bundled SPA to answer a request with.</summary>
 /// <param name="FilePath">Full path of the file, inside the bundle folder.</param>
 /// <param name="ContentType">The <c>Content-Type</c> to send.</param>
-/// <param name="IsIndex">The file is the SPA's <c>index.html</c>, which gets the Content-Security-Policy (D38).</param>
-public sealed record BundledSpaFile(string FilePath, string ContentType, bool IsIndex);
+/// <param name="IsIndex">The file is the SPA's <c>index.html</c>.</param>
+public sealed record BundledSpaFile(string FilePath, string ContentType, bool IsIndex)
+{
+    /// <summary>An HTML document: the host sends it with the bundled SPA's Content-Security-Policy (D38, D39).</summary>
+    public bool IsDocument => ContentType.StartsWith("text/html", StringComparison.Ordinal);
+}
 
 /// <summary>
 /// Maps requests on the bundled origin to files of the bundled SPA (the <c>wwwroot</c> folder <c>BuildSpa</c> fills),

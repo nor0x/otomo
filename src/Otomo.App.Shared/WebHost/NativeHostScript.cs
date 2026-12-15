@@ -12,7 +12,7 @@ namespace Otomo.App.Shared.WebHost;
 /// Requests are <c>{"key": …, "method": "getConnection", "args": …}</c>, with the dispatcher's bridge key; replies are <see cref="Bridge.NativeBridgeDispatcher"/>'s
 /// <c>{"result": …}</c> or <c>{"error": {"code", "message"}}</c>, which <c>invoke</c> turns into a resolved or rejected
 /// Promise (the error carries <c>code</c>). Native → JS messages go through <see cref="ReceiveCall"/>; the only type
-/// so far is <c>{"type": "deepLink", "route": "/…"}</c>, kept until the SPA registers its first deep-link handler.
+/// so far is <c>{"type": "deepLink", "route": "/…"}</c> (a <see cref="SpaRoute"/>), kept until the SPA registers its first deep-link handler.
 /// </remarks>
 public static partial class NativeHostScript
 {
@@ -98,7 +98,9 @@ public static partial class NativeHostScript
           const transport = /*TRANSPORT*/;
           const handlers = new Set();
           const queued = [];
-          const isRoute = (route) => typeof route === 'string' && route.startsWith('/') && !route.startsWith('//');
+          // The rule of SpaRoute.IsValid: a single leading '/', no backslash, whitespace or control character.
+          const isRoute = (route) =>
+            typeof route === 'string' && route.length <= 2048 && /^\/(?![\/\\])[^\s\\\u0000-\u001f\u007f-\u009f]*$/.test(route);
           const deliver = (route) => {
             if (handlers.size === 0) {
               if (queued.length < 16) queued.push(route);

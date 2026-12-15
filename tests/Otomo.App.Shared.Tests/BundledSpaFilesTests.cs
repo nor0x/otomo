@@ -16,6 +16,8 @@ public sealed class BundledSpaFilesTests : IDisposable
         File.WriteAllText(Path.Combine(_root, "index.html"), "<!doctype html>");
         File.WriteAllText(Path.Combine(_root, "_app", "immutable", "start.js"), "export {}");
         File.WriteAllText(Path.Combine(_root, "robots.txt"), "");
+        Directory.CreateDirectory(Path.Combine(_root, "_dev", "bridge-contract"));
+        File.WriteAllText(Path.Combine(_root, "_dev", "bridge-contract", "index.html"), "<!doctype html>");
         File.WriteAllText(Path.Combine(_dir, "secret.txt"), "outside");
         _files = new BundledSpaFiles(_root, "app://0.0.0.1");
     }
@@ -33,6 +35,7 @@ public sealed class BundledSpaFilesTests : IDisposable
         file.FilePath.ShouldBe(Path.Combine(_root, "index.html"));
         file.ContentType.ShouldBe("text/html; charset=utf-8");
         file.IsIndex.ShouldBeTrue();
+        file.IsDocument.ShouldBeTrue();
     }
 
     [Fact]
@@ -42,7 +45,17 @@ public sealed class BundledSpaFilesTests : IDisposable
         file.FilePath.ShouldBe(Path.Combine(_root, "_app", "immutable", "start.js"));
         file.ContentType.ShouldBe("text/javascript; charset=utf-8");
         file.IsIndex.ShouldBeFalse();
+        file.IsDocument.ShouldBeFalse();
         _files.Resolve("app://0.0.0.1/robots.txt").ShouldNotBeNull().ContentType.ShouldBe("text/plain; charset=utf-8");
+    }
+
+    [Fact]
+    public void Other_html_files_are_documents_that_get_the_csp_too()
+    {
+        var file = _files.Resolve("app://0.0.0.1/_dev/bridge-contract/index.html?all=1").ShouldNotBeNull();
+        file.FilePath.ShouldBe(Path.Combine(_root, "_dev", "bridge-contract", "index.html"));
+        file.IsIndex.ShouldBeFalse();
+        file.IsDocument.ShouldBeTrue();
     }
 
     [Theory]

@@ -83,6 +83,22 @@ Mark each item, or write why it does not apply.
 - [ ] With "Require device unlock to open otomo": after 5 minutes in the background, the app asks for the device
       credential.
 
+### 2.7 Bridge contract page (debug builds)
+
+The bridge contract page (D39, spec 21 NA-04) calls every `NativeBridge` method through `maui-bridge.ts` and the native
+side and checks arguments, results and error codes. It exists only in debug builds of the heads.
+
+- [ ] Open the web view's developer tools and run `location.assign('/_dev/bridge-contract/index.html')`. The summary
+      says `PASS` and no row says `FAIL`; the console shows no CSP violation. Three checks are skipped: they show something
+      outside the page.
+- [ ] Open `/_dev/bridge-contract/index.html?sideEffects=1`: those checks run too (a notification, the share sheet, the
+      browser on `https://example.com/`, the file picker when the app is connected, the QR scanner on mobile). Answer the
+      dialogs; dismissing them also passes.
+- [ ] In a release build, `/_dev/bridge-contract/index.html` is not found.
+
+On Linux without a desktop (§4), the remote inspector navigates the page and reads `document.body.dataset.status`
+(`pass` or `fail`) and the rows of `#results`.
+
 ## 3. Per platform
 
 ### 3.1 Linux (GTK4)
@@ -159,7 +175,7 @@ real desktop. The same setup suits automated tests on Linux (NA-05) and CI runne
    `Runtime.evaluate` (there is no `awaitPromise`: evaluate to a Promise, then `Runtime.awaitPromise`). Code evaluated
    by the inspector is not subject to the page's CSP; to check the CSP, run code as page code (a string timer, an
    inserted `<script>`). For a navigation with a user gesture, focus a link through the inspector and press Return
-   with `wtype`. NA-03 checked the Linux web host this way (spec 21 §9.1).
+   with `wtype`. NA-03 checked the Linux web host this way, and NA-04 the bridge contract page (§2.7, spec 21 §9.1).
 8. Without dconf, GTK's file chooser opens in "Recent", where typing searches instead of opening the location entry. Give
    the dialog an initial folder (`Gtk.FileDialog.SetInitialFolder`); typing a full path that starts with `/` then opens
    the location entry, and Return accepts it.

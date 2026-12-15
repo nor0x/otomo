@@ -1,16 +1,40 @@
+using Otomo.App.Shared.Files;
 using Otomo.App.Shared.Platform;
 using Otomo.App.Shared.Profiles;
 using Otomo.App.Shared.WebHost;
+using static Otomo.App.Shared.Bridge.NativeBridgeArguments;
 
 namespace Otomo.App.Shared.Bridge;
 
 /// <summary>
-/// The .NET side of the SPA's <c>NativeBridge</c> (spec 21 §5.3). NA-03 has the calls the web host needs:
-/// <c>getConnection</c> (the SPA's first call; it proves the round trip) and <c>openExternal</c> (the launcher the
-/// navigation rule uses too). NA-04 adds the other methods.
+/// The .NET side of the SPA's <c>NativeBridge</c> (spec 19 §5.6, spec 21 §5.3): one method per bridge method that
+/// <c>maui-bridge.ts</c> forwards (<c>pushState</c>, <c>subscribePush</c>, <c>unsubscribePush</c> and <c>onDeepLink</c>
+/// stay in JavaScript). Each method checks its untrusted arguments (D16) and hands checked values to a platform
+/// service (<c>Platform/</c>) or the profile store; failures the page should see are <see cref="NativeBridgeException"/>s.
 /// </summary>
-public sealed class NativeBridgeTarget(ActiveConnection connection, IExternalLauncher launcher)
+/// <remarks>
+/// NA-04 builds the contract; what the platform services do is NA-07's (profiles, QR scanner) and NA-08's
+/// (notifications, badge, file picker, share, external launcher). Until then the heads get stand-ins (spec 21 §9.1).
+/// </remarks>
+public sealed class NativeBridgeTarget(
+    ActiveConnection connection,
+    IExternalLauncher launcher,
+    IServerProfiles profiles,
+    ILocalNotifications notifications,
+    IAppBadge badge,
+    INativeFilePicker filePicker,
+    ServerFileUploader uploader,
+    IShareSheet shareSheet,
+    IQrCodeScanner qrCodeScanner)
 {
+    public const int MaxNotificationTitleLength = 200;
+    public const int MaxNotificationBodyLength = 2000;
+    public const int MaxProfileNameLength = 100;
+    public const int MaxShareTitleLength = 200;
+    public const int MaxShareTextLength = 10_000;
+    public const int MaxAcceptEntries = 50;
+    public const int MaxScannedTextLength = 4096;
+
     /// <summary>The active connection, or <see cref="NativeConnection.None"/> until a profile is active (NA-05, NA-07).</summary>
     public Task<NativeConnection> GetConnectionAsync(CancellationToken ct)
     {
@@ -27,5 +51,128 @@ public sealed class NativeBridgeTarget(ActiveConnection connection, IExternalLau
             throw new NativeBridgeException("invalid_argument", "openExternal takes an absolute http, https or mailto URL.");
         }
         return launcher.OpenAsync(url, ct);
+    }
+
+    /// <summary>The saved server profiles, without tokens.</summary>
+    public Task<IReadOnlyList<NativeServerProfile>> ListProfilesAsync(CancellationToken ct) => profiles.ListAsync(ct);
+
+    /// <summary>
+    /// Pairs with a server (spec 21 §6.3): <c>url</c> an absolute http or https URL without user info, query or
+    /// fragment; <c>code</c> the pairing code; <c>name</c> one line of 1–100 characters. Which <c>http</c> URLs are
+    /// allowed (loopback, a private address the user confirmed) is the store's rule (NA-07).
+    /// </summary>
+    public Task<NativeServerProfile> AddProfileByPairingAsync(AddProfileByPairingArgs args, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        var url = WebUrl(args.Url, "addProfileByPairing needs an absolute http or https url of at most 2048 characters, without user info.");
+        if (url.Query.Length > 0 || url.Fragment.Length > 0)
+        {
+            throw Invalid("addProfileByPairing needs a server url without query or fragment.");
+        }
+        var code = PairingCode(args.Code);
+        var name = Line(args.Name, MaxProfileNameLength, "addProfileByPairing needs a name of 1 to 100 characters on one line.").Trim();
+        return profiles.AddByPairingAsync(url, code, name, ct);
+    }
+
+    /// <summary>Makes a profile active; the store reloads the app.</summary>
+    public Task SwitchProfileAsync(ProfileIdArgs args, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        return profiles.SwitchAsync(ProfileId(args.ProfileId, "switchProfile"), ct);
+    }
+
+    public Task RemoveProfileAsync(ProfileIdArgs args, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        return profiles.RemoveAsync(ProfileId(args.ProfileId, "removeProfile"), ct);
+    }
+
+    /// <summary>The scanned text, or null (no scanner on this platform, or the user cancelled). Longer text than a pairing link counts as nothing scanned.</summary>
+    public async Task<string?> ScanQrCodeAsync(CancellationToken ct)
+    {
+        var text = await qrCodeScanner.ScanAsync(ct).ConfigureAwait(false);
+        return text is { Length: > 0 and <= MaxScannedTextLength } ? text : null;
+    }
+
+    /// <summary>Shows a local notification: <c>title</c> one line of 1–200 characters, <c>body</c> up to 2,000, <c>route</c> a <see cref="SpaRoute"/>.</summary>
+    public Task NotifyAsync(NotifyArgs args, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        var title = Line(args.Title, MaxNotificationTitleLength, "notify needs a title of 1 to 200 characters on one line.");
+        var body = Text(args.Body ?? "", MaxNotificationBodyLength, "notify takes a body of at most 2000 characters.");
+        if (args.Route is not null && !SpaRoute.IsValid(args.Route))
+        {
+            throw Invalid("notify takes a route that starts with a single '/', without backslashes, spaces or control characters.");
+        }
+        return notifications.ShowAsync(new LocalNotification(title, body, args.Route), ct);
+    }
+
+    /// <summary>Sets the app icon's badge: <c>count</c> an integer of 0 or more.</summary>
+    public Task SetBadgeCountAsync(SetBadgeCountArgs args, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        if (args.Count is not { } count || count < 0)
+        {
+            throw Invalid("setBadgeCount needs a count that is an integer of 0 or more.");
+        }
+        return badge.SetCountAsync(count, ct);
+    }
+
+    /// <summary>
+    /// Lets the user pick files and uploads them to the active server (spec 21 §5.3); the server's file records come
+    /// back. Needs an active connection, checked before the dialog opens. A dismissed dialog gives an empty list.
+    /// </summary>
+    public async Task<IReadOnlyList<NativeFileDto>> PickAndUploadFilesAsync(PickAndUploadFilesArgs args, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        if (args.Multiple is not { } multiple)
+        {
+            throw Invalid("pickAndUploadFiles needs multiple (true or false).");
+        }
+        var accept = args.Accept ?? [];
+        if (accept.Count > MaxAcceptEntries || !accept.All(IsAcceptEntry))
+        {
+            throw Invalid("pickAndUploadFiles takes up to 50 accept entries, each an extension such as '.pdf' or a MIME type such as 'image/*'.");
+        }
+        var current = connection.Current
+            ?? throw new NativeBridgeException(NativeBridgeErrorCodes.NotConnected, "Files can be uploaded only while the app is connected to a server.");
+
+        var picked = await filePicker.PickAsync(new FilePickRequest(multiple, [.. accept.OfType<string>()]), ct).ConfigureAwait(false);
+        var files = new List<NativeFileDto>();
+        foreach (var file in multiple ? picked : picked.Take(1))
+        {
+            files.Add(await uploader.UploadAsync(current, file, ct).ConfigureAwait(false));
+        }
+        return files;
+    }
+
+    /// <summary>
+    /// Opens the share sheet: at least one of <c>title</c> (one line, up to 200 characters), <c>text</c> (up to 10,000),
+    /// <c>url</c> (absolute http or https) and <c>fileId</c> (a GUID; needs an active connection, where the file is).
+    /// </summary>
+    public Task ShareAsync(ShareArgs args, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        if (args.Title is null && args.Text is null && args.Url is null && args.FileId is null)
+        {
+            throw Invalid("share needs a title, text, url or fileId.");
+        }
+        var title = args.Title is null ? null : Line(args.Title, MaxShareTitleLength, "share takes a title of 1 to 200 characters on one line.");
+        var text = args.Text is null ? null : Text(args.Text, MaxShareTextLength, "share takes a text of at most 10000 characters.");
+        var url = args.Url is null ? null : WebUrl(args.Url, "share takes an absolute http or https url of at most 2048 characters, without user info.");
+        Guid? fileId = null;
+        if (args.FileId is not null)
+        {
+            if (!Guid.TryParseExact(args.FileId, "D", out var id) || id == Guid.Empty)
+            {
+                throw Invalid("share takes a fileId that is a GUID.");
+            }
+            if (connection.Current is null)
+            {
+                throw new NativeBridgeException(NativeBridgeErrorCodes.NotConnected, "A file can be shared only while the app is connected to its server.");
+            }
+            fileId = id;
+        }
+        return shareSheet.ShareAsync(new ShareContent(title, text, url, fileId), ct);
     }
 }
