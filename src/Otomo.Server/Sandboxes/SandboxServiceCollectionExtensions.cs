@@ -29,6 +29,11 @@ public static class SandboxServiceCollectionExtensions
                 {
                     o.DataDirectory = paths.Sandboxes;
                 }
+                // An empty value (e.g. from a compose file's `${OTOMO_SANDBOX_IMAGE:-}`) keeps the default.
+                if (string.IsNullOrWhiteSpace(o.BaseImage))
+                {
+                    o.BaseImage = SandboxOptions.DefaultBaseImage;
+                }
             });
         services.TryAddSingleton<SandboxTokenStore>();
         if (configuration.GetValue(FakeSandboxKey, false))

@@ -357,3 +357,14 @@ Why a sidecar and not in-process: referencing the ASP.NET Core shared framework 
 **Decision.** `POST /api/auth/confirm { password }` checks the signed-in user's password with the auth rate limit and Identity lockout (wrong: `401 invalid_credentials`; locked: `429 locked_out`) and marks the session fresh for 10 minutes: a cookie session gets its cookie re-issued with the claim `otomo:auth_confirmed_at` (kept when the security stamp check refreshes the principal); a device token gets an in-memory stamp by device ID (a restart only means asking again). The embedded owner is always fresh. Endpoints that need it answer `403 reauthentication_required` without it; the UI then asks for the password and retries.
 
 **Consequences.** Other sensitive actions can require the same check. Passwordless owners (embedded mode) never see the prompt.
+
+---
+
+## D36 — The server build names its default sandbox image
+*Status: accepted, 2026-12-15 (the owner's choice while implementing spec 22)*
+
+**Context.** Spec 22 §5.4 says the default of `Otomo:Sandbox:BaseImage` uses the server's own version, so server and sandboxd match. Spec 09 §9.1 left the default at the locally built `otomo-sandbox-full:dev` until spec 22 named the registry. A server binary does not know which registry it was published to, and builds from `main` (staging, `edge`) keep the version of `Directory.Build.props`, so no sandbox image with that version exists until a release.
+
+**Decision.** The build names the image. MSBuild properties `OtomoSandboxImageRepository` (e.g. `ghcr.io/nor0x`) and `OtomoSandboxImageTag` are stored as assembly metadata of `Otomo.Sandbox`; the server image passes them as the build args `OTOMO_SANDBOX_IMAGE_REPOSITORY` and `OTOMO_SANDBOX_IMAGE_TAG`. With a repository the default is `<repository>/otomo-sandbox-full:<tag>`: `edge` for builds from `main`, and for releases (tag empty) the server's version without build metadata. Without a repository (`dotnet run`, tests, `dev.sh`) it stays `otomo-sandbox-full:dev`. An empty `Otomo:Sandbox:BaseImage` setting means the default. `images.yml` publishes the sandbox images with the same tags (`edge` from `main`, `<version>` from `v*` tags), and sandboxd reports the release version in `/v1/health`.
+
+**Consequences.** A released server and its sandboxes run the same version without configuration; staging follows the newest `edge` sandbox image, which can be one push ahead or behind the server. `release.yml` (DP-06) must pass the repository without a tag for server images and self-contained binaries. Installs that mirror images set `Otomo:Sandbox:BaseImage`.
