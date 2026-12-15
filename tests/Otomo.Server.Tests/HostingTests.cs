@@ -121,6 +121,63 @@ public sealed class HostingTests
             .ShouldBeProblemAsync(HttpStatusCode.Forbidden, "setup_token_invalid");
     }
 
+    [Fact]
+    public async Task The_generated_setup_token_is_printed_to_the_console_and_works()
+    {
+        var console = new CapturingConsole();
+        await using var app = new OtomoAppFactory(new() { ["Otomo:Urls"] = "http://0.0.0.0:5280" })
+        {
+            ExtraServices = s => s.AddSingleton<OperatorConsole>(console),
+        };
+        using var client = app.CreateWebClient();
+        (await client.GetFromJsonAsync<MetaResponse>("/api/meta", Ct))!.SetupTokenRequired.ShouldBeTrue();
+
+        var line = console.Lines.ShouldHaveSingleItem();
+        line.ShouldStartWith("otomo setup token: ots_");
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/setup")
+        {
+            Content = JsonContent.Create(new { displayName = "x", email = "x@example.com", password = "password123" }),
+        };
+        request.Headers.Add("X-Otomo-Setup-Token", line["otomo setup token: ".Length..]);
+        (await client.SendAsync(request, Ct)).StatusCode.ShouldBe(HttpStatusCode.Created);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public async Task An_empty_setup_token_setting_counts_as_unset(string configured)
+    {
+        // `OTOMO__AUTH__SETUPTOKEN: ${OTOMO_SETUP_TOKEN}` in a compose file gives "" when the variable is missing. That
+        // must not make "" the token (setup without a header); the server generates one as if nothing were set.
+        await using var app = new OtomoAppFactory(new() { ["Otomo:Urls"] = "http://0.0.0.0:5280", ["Otomo:Auth:SetupToken"] = configured })
+        {
+            ExtraServices = s => s.AddSingleton<OperatorConsole>(new CapturingConsole()),
+        };
+        using var client = app.CreateWebClient();
+        (await client.GetFromJsonAsync<MetaResponse>("/api/meta", Ct))!.SetupTokenRequired.ShouldBeTrue();
+        await (await client.PostAsJsonAsync("/api/setup", new { displayName = "x", email = "x@example.com", password = "password123" }, Ct))
+            .ShouldBeProblemAsync(HttpStatusCode.Forbidden, "setup_token_invalid");
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/setup")
+        {
+            Content = JsonContent.Create(new { displayName = "x", email = "x@example.com", password = "password123" }),
+        };
+        request.Headers.Add("X-Otomo-Setup-Token", configured);
+        await (await client.SendAsync(request, Ct)).ShouldBeProblemAsync(HttpStatusCode.Forbidden, "setup_token_invalid");
+    }
+
+    private sealed class CapturingConsole : OperatorConsole
+    {
+        public List<string> Lines { get; } = [];
+
+        public override void WriteLine(string message)
+        {
+            lock (Lines)
+            {
+                Lines.Add(message);
+            }
+        }
+    }
+
     [Theory]
     [InlineData("http://127.0.0.1:5280", true)]
     [InlineData("http://localhost:5280", true)]
