@@ -92,6 +92,24 @@ describe('markdown renderer (UI-07)', () => {
 		expect(root.querySelector('.md-math .katex')).not.toBeNull();
 	});
 
+	it('renders diagrams and math whose source looks like markup to the sanitizer', async () => {
+		// `-->` and `]>` in an attribute value make DOMPurify drop the attribute; the source must survive.
+		const { root, settle } = await mount(
+			'```mermaid\ngraph TD; A-->B; B-->C\n```\n\nInterval: $[a,b]>0$\n\n$$x \\to y --> z$$'
+		);
+		await settle();
+		await expect
+			.poll(() => root.querySelector('.md-mermaid svg'), { timeout: 10000 })
+			.not.toBeNull();
+		const formulas = [...root.querySelectorAll('.md-math')];
+		expect(formulas).toHaveLength(2);
+		for (const formula of formulas) {
+			expect(formula.querySelector('.katex')).not.toBeNull();
+			expect(formula.querySelector('.katex-error')).toBeNull();
+		}
+		expect(formulas[0].querySelector('annotation')?.textContent).toBe('[a,b]>0');
+	});
+
 	it('enhances code without an onenhanced listener, as the chat uses it', async () => {
 		const screen = await render(Markdown, { source: '```js\nconsole.log(1);\n```' });
 		await expect
