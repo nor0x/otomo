@@ -46,6 +46,7 @@
 		name: string;
 		appearance: Schemas['AgentAppearance'];
 		status: Schemas['AgentStatus'];
+		harnessKind?: Schemas['HarnessKind'];
 	};
 
 	let {
@@ -295,6 +296,7 @@
 		<ThreadActions
 			{agentId}
 			agentName={agent?.name ?? ''}
+			externalCli={agent?.harnessKind === 'ExternalCli'}
 			{modelId}
 			{store}
 			onrename={() => (renaming = true)}
