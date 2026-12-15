@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures.ts';
 import { scriptedAgent, signIn } from './helpers.ts';
 
 // Spec 08 EH-10: an external CLI agent against the fake sandbox, where scripts/e2e-server.sh emulates Claude Code

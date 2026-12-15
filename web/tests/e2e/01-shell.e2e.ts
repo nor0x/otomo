@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures.ts';
 
 // One server per run (see playwright.config.ts): tests run in order and share its owner account.
 test.describe.configure({ mode: 'serial' });

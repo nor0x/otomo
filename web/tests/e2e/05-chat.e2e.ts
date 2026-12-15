@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
 import { scriptedAgent, signIn } from './helpers.ts';
 
 // Spec 19 UI-09: a streamed answer and two tool calls render correctly, against the Fake provider

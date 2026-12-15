@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from './fixtures.ts';
 import { owner, scriptedAgent, signIn } from './helpers.ts';
 
 // Spec 20: settings and customization. Preferences live on the server, so a change made in one client applies live in

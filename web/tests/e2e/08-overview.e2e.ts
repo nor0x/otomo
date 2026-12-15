@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
 import { scriptedAgent, signIn } from './helpers.ts';
 
 // Spec 19 UI-12 (fixed layout, D18): the agent grid shows live status from `agent.status`, "Running now"

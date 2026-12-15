@@ -9,8 +9,21 @@ import { sanitizeSvg } from './render.ts';
 const highlighted = new Map<string, string>();
 const pending = new Map<string, Promise<string | null>>();
 
-type Shiki = typeof import('shiki');
-let shiki: Promise<Shiki> | undefined;
+// Shiki with its JavaScript regex engine instead of Oniguruma's WebAssembly: the SPA's Content-Security-Policy has
+// no 'wasm-unsafe-eval' (spec 22 §9.1). `forgiving` skips the rare grammar pattern the engine cannot translate.
+async function loadShiki() {
+	const [lib, engine] = await Promise.all([import('shiki'), import('shiki/engine/javascript')]);
+	const createHighlighter = lib.createBundledHighlighter({
+		langs: lib.bundledLanguages,
+		themes: lib.bundledThemes,
+		engine: () => engine.createJavaScriptRegexEngine({ forgiving: true })
+	});
+	return {
+		codeToHtml: lib.createSingletonShorthands(createHighlighter).codeToHtml,
+		bundledLanguages: lib.bundledLanguages
+	};
+}
+let shiki: ReturnType<typeof loadShiki> | undefined;
 
 function keyOf(lang: string, code: string): string {
 	return `${getCodeTheme()}\u0000${lang}\u0000${code}`;
@@ -24,7 +37,7 @@ async function highlight(lang: string, code: string): Promise<string | null> {
 	if (!job) {
 		const theme = getCodeTheme();
 		job = (async () => {
-			shiki ??= import('shiki');
+			shiki ??= loadShiki();
 			const { codeToHtml, bundledLanguages } = await shiki;
 			const language = lang in bundledLanguages ? lang : 'text';
 			try {

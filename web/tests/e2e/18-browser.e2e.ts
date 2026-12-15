@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
 import { scriptedAgent, signIn } from './helpers.ts';
 
 // Spec 10 BR-06 against the fake sandbox engine, whose browser streams a fake screen (two small JPEG frames in

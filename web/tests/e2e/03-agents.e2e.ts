@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
 
 // Spec 05 AG-07: create an agent from a template, change its instructions, save, see version 2 in History,
 // restore version 1. Runs after 01-shell (owner account) and 02-providers (a model connection).

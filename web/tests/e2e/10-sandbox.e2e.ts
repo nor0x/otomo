@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
 import { scriptedAgent, signIn } from './helpers.ts';
 
 // Spec 09 SB-13 against the fake sandbox engine (scripts/e2e-server.sh): engine page, templates with the secret

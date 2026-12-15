@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
 import { fakeConnection, scriptedAgent, signIn } from './helpers.ts';
 
 // Spec 11 KN-10: create a knowledge base on the Fake provider's embedding model, upload a fixture PDF, watch its

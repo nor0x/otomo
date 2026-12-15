@@ -10,6 +10,7 @@ using Otomo.Runtime.Artifacts;
 using Otomo.Sandbox.Fake;
 using Otomo.Server.Api;
 using Otomo.Server.Endpoints;
+using Otomo.Server.Hosting;
 using Shouldly;
 using static Otomo.Server.Tests.RuntimeTestApp;
 
@@ -47,6 +48,28 @@ public sealed class ArtifactEndpointTests
     {
         response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
         return (await response.Content.ReadFromJsonAsync<T>(OtomoJson.Options, Ct))!;
+    }
+
+    [Fact]
+    public async Task Artifact_files_keep_their_sandbox_csp_and_get_the_security_headers()
+    {
+        // DP-09: the security headers middleware adds the common headers but never replaces (or loosens) the sandbox
+        // policy of untrusted files with the SPA's policy (D16).
+        var (app, client, _, threadId) = await PublishedAsync();
+        await using var _ = app;
+        using var __ = client;
+        var site = (await OkAsync<CursorPage<ArtifactDto>>(await client.GetAsync($"/api/artifacts?threadId={threadId}&kind=html", Ct))).Items.ShouldHaveSingleItem();
+        foreach (var (path, csp) in new[] { ("index.html", ArtifactEndpoints.ActiveContentCsp), ("style.css", ArtifactEndpoints.PassiveContentCsp) })
+        {
+            var file = await client.GetAsync($"/api/artifacts/{site.Id}/versions/1/files/{path}", Ct);
+            file.StatusCode.ShouldBe(HttpStatusCode.OK);
+            file.Headers.GetValues("Content-Security-Policy").ShouldBe([csp]);
+            file.Headers.GetValues("X-Content-Type-Options").ShouldBe(["nosniff"]);
+            file.Headers.GetValues("Referrer-Policy").ShouldBe([SecurityHeaders.ReferrerPolicy]);
+            file.Headers.GetValues("Permissions-Policy").ShouldBe([SecurityHeaders.PermissionsPolicy]);
+        }
+        var list = await client.GetAsync($"/api/artifacts/{site.Id}", Ct);
+        list.Headers.GetValues("Content-Security-Policy").ShouldBe([SecurityHeaders.JsonPolicy]);
     }
 
     [Fact]

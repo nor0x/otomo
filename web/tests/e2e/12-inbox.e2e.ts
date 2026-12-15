@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
 import { mockProviderPort } from '../../playwright.config.ts';
 import { scriptedAgent, signIn } from './helpers.ts';
 
