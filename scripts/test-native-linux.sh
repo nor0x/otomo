@@ -6,36 +6,73 @@
 # scripts/native-linux/app-test.mjs then drives the app from outside, through WebKit's remote inspector
 # (WEBKIT_INSPECTOR_HTTP_SERVER) and the process table; the app has no test code.
 #
-# Usage: scripts/test-native-linux.sh [--no-build] [--keep]
-#   --no-build  use the existing debug builds of Otomo.Server.Host and Otomo.App.Linux
-#   --keep      keep the work folder (logs, screenshots) even when the test passes
-# Needs: the .NET SDK, sway, dbus-run-session, grim, node (>= 22, for its WebSocket), and GTK 4 + WebKitGTK 6.0.
-# The work folder is created under $TMPDIR (default /tmp).
+# Usage: scripts/test-native-linux.sh [--no-build] [--keep] [--published <folder> | --publish]
+#   --no-build            use the existing debug builds of Otomo.Server.Host and Otomo.App.Linux
+#   --keep                keep the work folder (logs, screenshots) even when the test passes
+#   --published <folder>  test a self-contained Release publish (scripts/publish-desktop.sh linux-x64, NA-06) instead
+#                         of the debug build: it must start its bundled server/linux-x64/otomo-server, and the app runs
+#                         with an empty DOTNET_ROOT and a PATH without dotnet; no contract page (release build), plus
+#                         a run without server/ that must show the error screen
+#   --publish             run scripts/publish-desktop.sh linux-x64 first, then test artifacts/desktop/linux-x64
+# Needs: the .NET SDK (not for --published), sway, dbus-run-session, grim, ss, node (>= 22, for its WebSocket), and
+# GTK 4 + WebKitGTK 6.0. The work folder is created under $TMPDIR (default /tmp).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD=1
 KEEP=0
-for arg in "$@"; do
-  case "$arg" in
+PUBLISHED=""
+PUBLISH=0
+NODE=node
+declare -A TOOL_PATHS=()
+while (( $# > 0 )); do
+  case "$1" in
     --no-build) BUILD=0 ;;
     --keep) KEEP=1 ;;
-    *) echo "unknown option: $arg" >&2; exit 2 ;;
+    --published) shift; PUBLISHED="${1:?--published needs a folder}" ;;
+    --published=*) PUBLISHED="${1#*=}" ;;
+    --publish) PUBLISH=1 ;;
+    *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
+  shift
 done
 
-for tool in dotnet sway dbus-run-session grim node; do
+tools=(sway swaymsg dbus-run-session grim ss node)
+[[ -n "$PUBLISHED" ]] || tools+=(dotnet)
+for tool in "${tools[@]}"; do
   command -v "$tool" >/dev/null || { echo "missing: $tool" >&2; exit 2; }
 done
 
-if [[ $BUILD == 1 ]]; then
-  # The app finds the server through the path its debug build records (spec 21 §9.1): build both, Debug.
-  dotnet build "$ROOT/src/Otomo.Server.Host/Otomo.Server.Host.csproj" -c Debug -v q -nologo
-  dotnet build "$ROOT/src/Otomo.App.Linux/Otomo.App.Linux.csproj" -c Debug -v q -nologo
+if [[ $PUBLISH == 1 ]]; then
+  "$ROOT/scripts/publish-desktop.sh" linux-x64
+  PUBLISHED="$ROOT/artifacts/desktop/linux-x64"
 fi
-APP="$ROOT/src/Otomo.App.Linux/bin/Debug/net11.0/Otomo.App.Linux"
-# The app and the server it starts are framework-dependent debug builds: their launchers need the SDK's runtime.
-export DOTNET_ROOT="${DOTNET_ROOT:-$(dirname "$(readlink -f "$(command -v dotnet)")")}"
+
+if [[ -n "$PUBLISHED" ]]; then
+  PUBLISHED="$(cd "$PUBLISHED" && pwd)"
+  APP="$PUBLISHED/Otomo.App.Linux"
+  # .NET installations the published app and server must not touch: every dotnet on PATH, and the usual places.
+  DOTNET_ROOTS=(/usr/share/dotnet /usr/lib/dotnet /usr/lib64/dotnet "$HOME/.dotnet")
+  IFS=: read -r -a path_dirs <<<"$PATH"
+  for dir in "${path_dirs[@]}"; do
+    [[ -n "$dir" && -x "$dir/dotnet" ]] || continue
+    root="$(dirname "$(readlink -f "$dir/dotnet")")"
+    # Only real installations (a shim such as mise's resolves to its own binary's folder).
+    if [[ -d "$root/shared/Microsoft.NETCore.App" && " ${DOTNET_ROOTS[*]} " != *" $root "* ]]; then DOTNET_ROOTS+=("$root"); fi
+  done
+  # Resolved now, before PATH is replaced by a folder with only these tools (see below).
+  for tool in node swaymsg grim ss; do TOOL_PATHS[$tool]="$(command -v "$tool")"; done
+  NODE="${TOOL_PATHS[node]}"
+else
+  if [[ $BUILD == 1 ]]; then
+    # The app finds the server through the path its debug build records (spec 21 §9.1): build both, Debug.
+    dotnet build "$ROOT/src/Otomo.Server.Host/Otomo.Server.Host.csproj" -c Debug -v q -nologo
+    dotnet build "$ROOT/src/Otomo.App.Linux/Otomo.App.Linux.csproj" -c Debug -v q -nologo
+  fi
+  APP="$ROOT/src/Otomo.App.Linux/bin/Debug/net11.0/Otomo.App.Linux"
+  # The app and the server it starts are framework-dependent debug builds: their launchers need the SDK's runtime.
+  export DOTNET_ROOT="${DOTNET_ROOT:-$(dirname "$(readlink -f "$(command -v dotnet)")")}"
+fi
 [[ -x "$APP" ]] || { echo "not built: $APP" >&2; exit 2; }
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/otomo-native-test.XXXXXX")"
@@ -101,11 +138,24 @@ done
 # shellcheck disable=SC1091
 source "$WORK/session.env"
 
-env -u DISPLAY \
+unset_env=(-u DISPLAY)
+published_env=()
+if [[ -n "$PUBLISHED" ]]; then
+  unset_env+=(-u DOTNET_ROOT_X64 -u DOTNET_HOST_PATH)
+  # A machine without .NET, as far as this process tree can tell: an empty DOTNET_ROOT, and a PATH that holds only
+  # the tools the test itself runs (no dotnet). app-test.mjs also checks /proc/<pid>/maps against DOTNET_ROOTS.
+  mkdir -p "$WORK/bin" "$WORK/no-dotnet"
+  for tool in "${!TOOL_PATHS[@]}"; do ln -s "${TOOL_PATHS[$tool]}" "$WORK/bin/$tool"; done
+  published_env=(PATH="$WORK/bin" DOTNET_ROOT="$WORK/no-dotnet"
+    OTOMO_TEST_PUBLISHED="$PUBLISHED" OTOMO_TEST_DOTNET_ROOTS="$(IFS=:; echo "${DOTNET_ROOTS[*]}")")
+fi
+
+env "${unset_env[@]}" \
   XDG_RUNTIME_DIR="$WORK/runtime" \
   XDG_DATA_HOME="$WORK/xdg/data" XDG_CONFIG_HOME="$WORK/xdg/config" \
   XDG_CACHE_HOME="$WORK/xdg/cache" XDG_STATE_HOME="$WORK/xdg/state" \
   GDK_BACKEND=wayland GSETTINGS_BACKEND=memory NO_AT_BRIDGE=1 GTK_A11Y=none \
   Otomo__Sandbox__Provider=None \
   OTOMO_TEST_APP="$APP" OTOMO_TEST_WORK="$WORK" \
-  node "$ROOT/scripts/native-linux/app-test.mjs"
+  "${published_env[@]}" \
+  "$NODE" "$ROOT/scripts/native-linux/app-test.mjs"

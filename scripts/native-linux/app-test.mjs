@@ -1,12 +1,26 @@
 // NA-05's automated Linux test (spec 21 §9.1): the Linux head with its embedded server, driven from outside.
 // Run through scripts/test-native-linux.sh, which provides the headless session (sway, private D-Bus, private XDG
 // folders) and these variables: OTOMO_TEST_APP (the app's launcher), OTOMO_TEST_WORK (work folder), XDG_DATA_HOME.
+// With --published (NA-06) also OTOMO_TEST_PUBLISHED (the self-contained publish folder) and OTOMO_TEST_DOTNET_ROOTS
+// (.NET installations no process may load from); the test then runs without DOTNET_ROOT and without dotnet on PATH.
 // The app has no test code: the test reads the process table and files, closes the window with swaymsg, sends
 // signals, and looks into the page through WebKit's remote inspector. Tokens are kept in memory only and never printed.
 import { spawn, execFileSync } from 'node:child_process';
 import { createServer } from 'node:net';
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import {
+	closeSync,
+	constants,
+	cpSync,
+	existsSync,
+	mkdirSync,
+	openSync,
+	readFileSync,
+	readdirSync,
+	realpathSync,
+	statSync,
+	writeFileSync
+} from 'node:fs';
+import { delimiter, join } from 'node:path';
 import { Inspector, mask, sleep } from './inspector.mjs';
 
 const APP = required('OTOMO_TEST_APP');
@@ -16,6 +30,10 @@ const ARTIFACTS = join(WORK, 'artifacts');
 const TOKEN_FILE = join(DATA, 'embedded.token');
 const INFO_FILE = join(DATA, 'embedded.json');
 const SETTINGS_FILE = join(DATA, 'desktop.json');
+// NA-06: the Release publish folder, or null for the debug build (which has the contract page and the dev fallback).
+const PUBLISHED = process.env.OTOMO_TEST_PUBLISHED || null;
+const BUNDLED_SERVER = PUBLISHED && join(PUBLISHED, 'server', 'linux-x64', 'otomo-server');
+const DOTNET_ROOTS = (process.env.OTOMO_TEST_DOTNET_ROOTS ?? '').split(':').filter(Boolean);
 
 const results = [];
 const tokens = new Set();
@@ -87,13 +105,27 @@ function freePort() {
 	});
 }
 
+/** Files from a .NET installation outside the publish folder that the process has mapped (NA-06). */
+function dotnetOutside(pid) {
+	const paths = new Set();
+	for (const line of readFileSync(`/proc/${pid}/maps`, 'utf8').split('\n')) {
+		const path = line.split(/\s+/).slice(5).join(' ');
+		if (path.startsWith('/') && DOTNET_ROOTS.some((root) => path === root || path.startsWith(root + '/'))) paths.add(path);
+	}
+	return [...paths];
+}
+
+function mapped(pid, name) {
+	return readFileSync(`/proc/${pid}/maps`, 'utf8').split('\n').map((l) => l.split(/\s+/).slice(5).join(' ')).find((p) => p.endsWith('/' + name));
+}
+
 class App {
-	static async launch(name) {
+	static async launch(name, launcher = APP) {
 		const inspectorPort = await freePort();
 		const log = join(ARTIFACTS, `app-${name}.log`);
 		appLogs.push(log);
 		const fd = openSync(log, 'w');
-		const child = spawn(APP, [], {
+		const child = spawn(launcher, [], {
 			env: { ...process.env, WEBKIT_INSPECTOR_HTTP_SERVER: `127.0.0.1:${inspectorPort}` },
 			stdio: ['ignore', fd, fd]
 		});
@@ -232,13 +264,20 @@ function cspViolations(page) {
 // --- the scenarios -------------------------------------------------------------------------------------------------
 
 async function scenarioStartKillQuit() {
-	console.log('\n# 1. Start, bridge contract, kill → restart, close the window → server stops');
+	console.log(`\n# 1. Start, ${PUBLISHED ? 'no contract page in a release build' : 'bridge contract'}, kill → restart, close the window → server stops`);
 	const app = await App.launch('start');
 	await until(() => /otomo-server started as process/.test(app.log()), 60_000, 'the launch');
 	await sleep(500);
 	app.screenshot('splash');
 	const server = await app.server();
 	const args = cmdline(server);
+	if (PUBLISHED) {
+		check('the app started the bundled otomo-server from server/linux-x64/', realpathSync(`/proc/${server}/exe`) === realpathSync(BUNDLED_SERVER), realpathSync(`/proc/${server}/exe`));
+		const coreclr = mapped(app.pid, 'libcoreclr.so');
+		check('the app runs on the runtime in its publish folder', coreclr && realpathSync(coreclr).startsWith(realpathSync(PUBLISHED) + '/'), coreclr ?? 'libcoreclr.so not mapped');
+		const outside = [...dotnetOutside(app.pid), ...dotnetOutside(server)];
+		check(`neither process loads anything from a .NET installation (${DOTNET_ROOTS.join(', ')})`, DOTNET_ROOTS.length > 0 && outside.length === 0, outside.slice(0, 3).join(', '));
+	}
 	check('otomo-server runs as a child of the app with the embedded arguments',
 		args.includes('--mode') && args.includes('embedded') && args.includes('--embedded-token-file') && args.includes(String(app.pid)) && args.includes('--parent-pid'),
 		`pid ${server}`);
@@ -259,13 +298,19 @@ async function scenarioStartKillQuit() {
 	check('the page is on the bundled origin, a secure context', context.origin === 'app://0.0.0.1' && context.secure, `${context.origin} "${context.title}"`);
 	app.screenshot('overview');
 
-	const contract = await contractPage(page, false);
-	check('bridge contract page passes', contract.status === 'pass', `${contract.passed} passed, ${contract.failed} failed, ${contract.skipped} skipped${contract.rows.length ? `; ${contract.rows.join('; ')}` : ''}`);
-	const contractSide = await contractPage(page, true);
-	check('bridge contract page with ?sideEffects=1 passes', contractSide.status === 'pass', `${contractSide.passed} passed, ${contractSide.failed} failed, ${contractSide.skipped} skipped${contractSide.rows.length ? `; ${contractSide.rows.join('; ')}` : ''}`);
-	app.screenshot('contract');
-	await page.evaluate(`location.assign('/'), true`);
-	await overviewConnected(page);
+	if (PUBLISHED) {
+		// D39: release builds contain no developer page.
+		const status = await page.evaluate(`fetch('/_dev/bridge-contract/index.html').then(r => r.status)`);
+		check('the bridge contract page is not in the release build (404)', status === 404, `status ${status}`);
+	} else {
+		const contract = await contractPage(page, false);
+		check('bridge contract page passes', contract.status === 'pass', `${contract.passed} passed, ${contract.failed} failed, ${contract.skipped} skipped${contract.rows.length ? `; ${contract.rows.join('; ')}` : ''}`);
+		const contractSide = await contractPage(page, true);
+		check('bridge contract page with ?sideEffects=1 passes', contractSide.status === 'pass', `${contractSide.passed} passed, ${contractSide.failed} failed, ${contractSide.skipped} skipped${contractSide.rows.length ? `; ${contractSide.rows.join('; ')}` : ''}`);
+		app.screenshot('contract');
+		await page.evaluate(`location.assign('/'), true`);
+		await overviewConnected(page);
+	}
 	const violations = cspViolations(page);
 	check('no CSP violation in the console', violations.length === 0, violations.slice(0, 3).join(' / '));
 
@@ -367,8 +412,41 @@ async function scenarioKeepRunning() {
 	check('embedded.json and the token file are gone', !existsSync(INFO_FILE) && !existsSync(TOKEN_FILE));
 }
 
+function checkPublishFolder() {
+	console.log('\n# 0. The publish folder (Release, self-contained) and an environment without .NET');
+	check('server/linux-x64/otomo-server is there and executable', existsSync(BUNDLED_SERVER) && (statSync(BUNDLED_SERVER).mode & 0o100) !== 0);
+	check('no bridge contract page in the bundle (wwwroot/_dev)', existsSync(join(PUBLISHED, 'wwwroot', 'index.html')) && !existsSync(join(PUBLISHED, 'wwwroot', '_dev')));
+	check('the release build records no development server folder', !readFileSync(join(PUBLISHED, 'Otomo.App.Linux.dll')).includes('OtomoDevServerDirectory'));
+	const runtimeConfig = JSON.parse(readFileSync(join(PUBLISHED, 'Otomo.App.Linux.runtimeconfig.json'), 'utf8'));
+	check('the app is self-contained (its runtime config names no shared framework)', !runtimeConfig.runtimeOptions?.framework && !runtimeConfig.runtimeOptions?.frameworks, JSON.stringify(runtimeConfig.runtimeOptions?.includedFrameworks?.map((f) => `${f.name} ${f.version}`) ?? []));
+	const onPath = (process.env.PATH ?? '').split(delimiter).filter((d) => d && existsSync(join(d, 'dotnet')));
+	const root = process.env.DOTNET_ROOT ?? '';
+	check('the test runs without dotnet on PATH and with an empty DOTNET_ROOT', onPath.length === 0 && (!root || readdirSync(root).length === 0), `PATH has dotnet in: ${onPath.join(', ') || 'none'}`);
+}
+
+async function scenarioMissingServer() {
+	console.log('\n# 5. (--published) A release build without server/ shows the error screen and has no fallback');
+	// A copy without server/ (links would not do: the host resolves them, and the app's folder would be the original).
+	const shadow = join(WORK, 'without-server');
+	cpSync(PUBLISHED, shadow, {
+		recursive: true,
+		mode: constants.COPYFILE_FICLONE,
+		filter: (source) => source !== join(PUBLISHED, 'server')
+	});
+	const app = await App.launch('missing', join(shadow, 'Otomo.App.Linux'));
+	const looked = await until(() => /otomo-server was not found; looked at: (.*)/.exec(app.log())?.[1], 60_000, 'the not-found error');
+	const candidates = looked.split(', ').map((p) => p.trim());
+	check('it looked only at server/linux-x64/otomo-server next to the app', candidates.length === 1 && candidates[0] === join(shadow, 'server', 'linux-x64', 'otomo-server'), looked);
+	await sleep(1000);
+	check('no otomo-server runs', serverChildren(app.pid).length === 0);
+	app.screenshot('missing-server');
+	app.closeWindow();
+	const exit = await app.exited(35_000);
+	check('the app closes from the error screen', true, `exit ${exit.code ?? exit.signal}`);
+}
+
 function scanForTokens() {
-	console.log('\n# 5. The token is in no log');
+	console.log('\n# 6. The token is in no log');
 	const files = [...appLogs, join(ARTIFACTS, 'sway.log')];
 	const logs = join(DATA, 'logs');
 	if (existsSync(logs)) files.push(...readdirSync(logs).map((f) => join(logs, f)));
@@ -380,15 +458,17 @@ function scanForTokens() {
 }
 
 async function main() {
-	// OTOMO_TEST_ONLY=start,sigterm,crashes,keep runs some of the scenarios (while working on one).
+	// OTOMO_TEST_ONLY=start,sigterm,crashes,keep,missing runs some of the scenarios (while working on one).
 	const only = process.env.OTOMO_TEST_ONLY?.split(',');
 	const run = (name) => !only || only.includes(name);
 	try {
 		let token = null;
+		if (PUBLISHED) checkPublishFolder();
 		if (run('start')) token = await scenarioStartKillQuit();
 		if (run('sigterm')) await scenarioSigterm(token);
 		if (run('crashes')) await scenarioCrashBudget();
 		if (run('keep')) await scenarioKeepRunning();
+		if (PUBLISHED && run('missing')) await scenarioMissingServer();
 		scanForTokens();
 	} catch (e) {
 		check('the test ran to the end', false, mask(e.message));

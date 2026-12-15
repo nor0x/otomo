@@ -1,0 +1,69 @@
+<Project>
+
+  <!--
+    BundleOtomoServer (spec 21 NA-06, D40): a desktop head published for a runtime ID gets the self-contained
+    otomo-server for that runtime ID in server/<rid>/ of its publish folder, where EmbeddedServerLocator looks for it.
+
+    The server is published as a separate build (dotnet publish of src/Otomo.Server.Host, an Exec like BuildSpa's npm),
+    never through a project reference (D2): no server assembly reaches the app's own build or dependency graph. The
+    server project's own settings make that publish a single file (Otomo.Server.Host.csproj).
+
+    Runs after Publish when the head is published with a runtime ID and is a desktop head (plain net11.0, Windows,
+    macOS). Properties:
+      -p:OtomoServerPrebuiltDir=<folder>   copy that folder (a self-contained publish of otomo-server for the same
+                                          runtime ID, as the release workflow builds it) instead of publishing.
+      -p:OtomoBundleServer=false           publish the head without the server (true forces it for other heads).
+      -p:OtomoServerBundleDir=<folder>     where the server goes (default: <PublishDir>server/<rid>/).
+    The server build gets the head's Configuration, Version, SourceRevisionId and sandbox image properties (D36).
+  -->
+  <PropertyGroup>
+    <!-- The runtime IDs otomo-server is built for: those xberg ships native libraries for (spec 11 KN-02). -->
+    <OtomoServerRuntimeIdentifiers>linux-x64;linux-arm64;osx-arm64;osx-x64;win-x64;win-arm64</OtomoServerRuntimeIdentifiers>
+    <_OtomoServerProject>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '..', 'Otomo.Server.Host', 'Otomo.Server.Host.csproj'))</_OtomoServerProject>
+  </PropertyGroup>
+
+  <Target Name="BundleOtomoServer"
+          AfterTargets="Publish"
+          Condition="'$(OtomoBundleServer)' != 'false' and '$(RuntimeIdentifier)' != '' and '$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <_OtomoBundleServer Condition="'$(OtomoBundleServer)' == 'true' or '$(TargetPlatformIdentifier)' == '' or '$(TargetPlatformIdentifier)' == 'windows' or '$(TargetPlatformIdentifier)' == 'macos'">true</_OtomoBundleServer>
+      <_OtomoServerExecutable>otomo-server</_OtomoServerExecutable>
+      <_OtomoServerExecutable Condition="$(RuntimeIdentifier.StartsWith('win-'))">otomo-server.exe</_OtomoServerExecutable>
+      <_OtomoServerBundleDir Condition="'$(OtomoServerBundleDir)' != ''">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OtomoServerBundleDir)'))</_OtomoServerBundleDir>
+      <_OtomoServerBundleDir Condition="'$(OtomoServerBundleDir)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)', 'server', '$(RuntimeIdentifier)'))</_OtomoServerBundleDir>
+      <_OtomoServerPrebuiltDir Condition="'$(OtomoServerPrebuiltDir)' != ''">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OtomoServerPrebuiltDir)'))</_OtomoServerPrebuiltDir>
+      <_OtomoDotnet>$(DOTNET_HOST_PATH)</_OtomoDotnet>
+      <_OtomoDotnet Condition="'$(_OtomoDotnet)' == ''">dotnet</_OtomoDotnet>
+      <_OtomoServerPublishArgs>-c $(Configuration) -r $(RuntimeIdentifier) --self-contained -nologo -p:OpenApiGenerateDocuments=false</_OtomoServerPublishArgs>
+      <_OtomoServerPublishArgs Condition="'$(Version)' != ''">$(_OtomoServerPublishArgs) -p:Version=$(Version)</_OtomoServerPublishArgs>
+      <_OtomoServerPublishArgs Condition="'$(SourceRevisionId)' != ''">$(_OtomoServerPublishArgs) -p:SourceRevisionId=$(SourceRevisionId)</_OtomoServerPublishArgs>
+      <_OtomoServerPublishArgs Condition="'$(OtomoSandboxImageRepository)' != ''">$(_OtomoServerPublishArgs) -p:OtomoSandboxImageRepository=$(OtomoSandboxImageRepository) -p:OtomoSandboxImageTag=$(OtomoSandboxImageTag)</_OtomoServerPublishArgs>
+    </PropertyGroup>
+
+    <Error Condition="'$(_OtomoBundleServer)' == 'true' and !$([System.String]::Copy(';$(OtomoServerRuntimeIdentifiers);').Contains(';$(RuntimeIdentifier);'))"
+           Text="BundleOtomoServer: there is no otomo-server for the runtime ID '$(RuntimeIdentifier)'. Desktop apps bundle it for $(OtomoServerRuntimeIdentifiers); pass -p:OtomoBundleServer=false to publish without it." />
+    <Error Condition="'$(_OtomoBundleServer)' == 'true' and '$(_OtomoServerPrebuiltDir)' != '' and !Exists('$(_OtomoServerPrebuiltDir)$(_OtomoServerExecutable)')"
+           Text="BundleOtomoServer: OtomoServerPrebuiltDir ($(_OtomoServerPrebuiltDir)) has no $(_OtomoServerExecutable)." />
+    <Error Condition="'$(_OtomoBundleServer)' == 'true' and '$(_OtomoServerPrebuiltDir)' == '' and !Exists('$(_OtomoServerProject)')"
+           Text="BundleOtomoServer: $(_OtomoServerProject) is missing; pass -p:OtomoServerPrebuiltDir=&lt;folder&gt; with a published otomo-server." />
+
+    <Message Condition="'$(_OtomoBundleServer)' == 'true'" Importance="high" Text="BundleOtomoServer: otomo-server for $(RuntimeIdentifier) into $(_OtomoServerBundleDir)" />
+    <!-- A fresh folder every time, so files of an older server never stay behind. -->
+    <RemoveDir Condition="'$(_OtomoBundleServer)' == 'true'" Directories="$(_OtomoServerBundleDir)" />
+
+    <ItemGroup Condition="'$(_OtomoBundleServer)' == 'true' and '$(_OtomoServerPrebuiltDir)' != ''">
+      <_OtomoServerPrebuilt Include="$(_OtomoServerPrebuiltDir)**/*" />
+    </ItemGroup>
+    <Copy Condition="'$(_OtomoBundleServer)' == 'true' and '$(_OtomoServerPrebuiltDir)' != ''"
+          SourceFiles="@(_OtomoServerPrebuilt)"
+          DestinationFiles="@(_OtomoServerPrebuilt->'$(_OtomoServerBundleDir)%(RecursiveDir)%(Filename)%(Extension)')" />
+
+    <!-- The trailing "." keeps a quoted folder from ending in a backslash, which would escape the quote on Windows. -->
+    <Exec Condition="'$(_OtomoBundleServer)' == 'true' and '$(_OtomoServerPrebuiltDir)' == ''"
+          Command="&quot;$(_OtomoDotnet)&quot; publish &quot;$(_OtomoServerProject)&quot; $(_OtomoServerPublishArgs) -o &quot;$(_OtomoServerBundleDir).&quot;" />
+
+    <Error Condition="'$(_OtomoBundleServer)' == 'true' and !Exists('$(_OtomoServerBundleDir)$(_OtomoServerExecutable)')"
+           Text="BundleOtomoServer: $(_OtomoServerBundleDir)$(_OtomoServerExecutable) was not produced." />
+  </Target>
+
+</Project>
