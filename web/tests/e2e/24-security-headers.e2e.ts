@@ -42,15 +42,14 @@ test('the CSP check notices a blocked inline script', async ({ browser }) => {
 
 test('code, math and diagrams render under the CSP', async ({ page }) => {
 	// Shiki (JavaScript regex engine, no WebAssembly), KaTeX and Mermaid in a chat answer; the fixture fails the test on
-	// any violation. The Fake provider's `echo` model repeats the message. The diagram avoids `-->`: the sanitizer drops
-	// attributes containing it, so such diagrams do not render at all yet (a markdown bug, not the CSP).
+	// any violation. The Fake provider's `echo` model repeats the message.
 	await signIn(page, '/agents');
 	const agent = await scriptedAgent(page.request, 'CSP echo', 'echo');
 	await page.goto(`/agents/${agent.id}`);
 	await page
 		.getByLabel('Message', { exact: true })
 		.fill(
-			'Render this:\n\n```ts\nconst answer: number = 42;\n```\n\n$$a^2 + b^2 = c^2$$\n\n```mermaid\ngraph TD; A --- B\n```'
+			'Render this:\n\n```ts\nconst answer: number = 42;\n```\n\n$$a^2 + b^2 = c^2$$\n\n```mermaid\ngraph TD; A-->B\n```'
 		);
 	await page.getByLabel('Message', { exact: true }).press('Enter');
 	const answer = page.getByTestId('assistant-message');

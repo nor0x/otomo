@@ -3,7 +3,8 @@ import { Marked, type TokenizerAndRendererExtension, type Tokens } from 'marked'
 import { t } from '#lib/i18n/t.ts';
 
 // Markdown → sanitized HTML (spec 19 §6.3, §8). Code, math and mermaid are emitted as placeholders that
-// enhance.ts fills in lazily; nothing from the model's text executes.
+// enhance.ts fills in lazily; nothing from the model's text executes. Placeholders carry their source as text, never in
+// attributes: the sanitizer drops attribute values containing `-->` or `]>` (DOMPurify SAFE_FOR_XML).
 
 function escapeHtml(text: string): string {
 	return text
@@ -25,7 +26,7 @@ const blockMath: TokenizerAndRendererExtension = {
 	},
 	renderer: (token) => {
 		const tex = escapeHtml(String(token.text));
-		return `<div class="md-math" data-display="true" data-tex="${tex}">${tex}</div>\n`;
+		return `<div class="md-math" data-display="true">${tex}</div>\n`;
 	}
 };
 
@@ -41,7 +42,7 @@ const inlineMath: TokenizerAndRendererExtension = {
 	},
 	renderer: (token) => {
 		const tex = escapeHtml(String(token.text));
-		return `<span class="md-math" data-tex="${tex}">${tex}</span>`;
+		return `<span class="md-math">${tex}</span>`;
 	}
 };
 
@@ -72,7 +73,7 @@ marked.use({
 		code({ text, lang }: Tokens.Code) {
 			const language = (lang ?? '').trim().split(/\s+/)[0].toLowerCase();
 			if (language === 'mermaid') {
-				return `<div class="md-mermaid" data-source="${escapeHtml(text)}"><pre><code>${escapeHtml(text)}</code></pre></div>\n`;
+				return `<div class="md-mermaid"><pre><code>${escapeHtml(text)}</code></pre></div>\n`;
 			}
 			const label = escapeHtml(language || 'text');
 			return (

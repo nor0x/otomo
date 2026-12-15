@@ -108,7 +108,7 @@ function enhanceMath(root: HTMLElement): Promise<unknown>[] {
 		katex.then((k) => {
 			for (const node of nodes) {
 				if (!node.isConnected) continue;
-				k.render(node.dataset.tex ?? '', node, {
+				k.render(node.textContent ?? '', node, {
 					displayMode: node.dataset.display === 'true',
 					throwOnError: false,
 					trust: false,
@@ -136,7 +136,8 @@ function enhanceMermaid(root: HTMLElement, open: boolean): Promise<unknown>[] {
 		node.dataset.done = 'true';
 		const m = await mermaid!;
 		try {
-			const { svg } = await m.render(`otomo-mermaid-${++diagramCount}`, node.dataset.source ?? '');
+			const source = node.querySelector('code')?.textContent ?? '';
+			const { svg } = await m.render(`otomo-mermaid-${++diagramCount}`, source);
 			if (node.isConnected) node.innerHTML = sanitizeSvg(svg);
 		} catch {
 			// Invalid diagrams stay as their source code.
