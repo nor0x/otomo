@@ -9,7 +9,9 @@ function refuse(code: string): never {
 }
 
 /** A stand-in for the native side that follows the contract of spec 21 §9.1 (no connection). */
-function contractHost(connected = false): NativeHost {
+function contractHost(connected = false, platform: NativeHost['platform'] = 'linux'): NativeHost {
+	const mobile = platform === 'android' || platform === 'ios';
+	const appLock = false;
 	const invoke = (method: string, args?: object) => {
 		const a = (args ?? {}) as Record<string, unknown>;
 		const text = (value: unknown) => (typeof value === 'string' ? value : '');
@@ -40,7 +42,8 @@ function contractHost(connected = false): NativeHost {
 			case 'removeProfile':
 				if (!/^[A-Za-z0-9._-]{1,64}$/.test(text(a.profileId)) || text(a.profileId).includes('/'))
 					refuse('invalid_argument');
-				if (method === 'removeProfile' && a.profileId === 'local') refuse('invalid_argument');
+				if (method === 'removeProfile' && a.profileId === 'local' && !mobile)
+					refuse('invalid_argument');
 				return refuse('not_found');
 			case 'scanQrCode':
 				return null;
@@ -69,16 +72,25 @@ function contractHost(connected = false): NativeHost {
 			case 'openExternal':
 				if (!/^(https?|mailto):/.test(text(a.url))) refuse('invalid_argument');
 				return null;
+			case 'getAppLock':
+				return { available: mobile, enabled: mobile && appLock };
+			case 'setAppLock':
+				if (typeof a.enabled !== 'boolean') refuse('invalid_argument');
+				if (!mobile) refuse('unsupported');
+				// Setting what is set asks nothing; anything else would show the device prompt.
+				if (a.enabled !== appLock) refuse('cancelled');
+				return null;
 			default:
 				return refuse('unknown_method');
 		}
 	};
 	const host: NativeHost = {
-		platform: 'linux',
+		platform,
 		version: '0.1.0',
 		// A throw becomes a rejection, as with the injected script.
 		invoke: (method, args) => Promise.resolve().then(() => invoke(method, args)),
-		onDeepLink: () => () => {}
+		onDeepLink: () => () => {},
+		onResume: () => () => {}
 	};
 	return Object.freeze(host);
 }
@@ -104,7 +116,10 @@ describe('bridge contract checks', () => {
 			'pickAndUploadFiles',
 			'share',
 			'openExternal',
-			'onDeepLink'
+			'onDeepLink',
+			'getAppLock',
+			'setAppLock',
+			'onResume'
 		];
 		const covered = new Set(checks.map((c) => c.method));
 		expect(methods.filter((m) => !covered.has(m))).toEqual([]);
@@ -123,6 +138,28 @@ describe('bridge contract checks', () => {
 	it('run the side-effect calls on request, and upload once connected', async () => {
 		const results = await runChecks(context(contractHost(true), true));
 		expect(results.filter((r) => r.status !== 'pass')).toEqual([]);
+	});
+
+	it('pass against a mobile host that offers the app lock', async () => {
+		const results = await runChecks(context(contractHost(true, 'android'), true));
+		expect(results.filter((r) => r.status === 'fail')).toEqual([]);
+		expect(results.filter((r) => r.method === 'setAppLock').map((r) => r.status)).toEqual([
+			'pass',
+			'pass'
+		]);
+	});
+
+	it('fail against a desktop host that offers the app lock', async () => {
+		const linux = contractHost();
+		const host = Object.freeze({
+			...linux,
+			invoke: (method: Parameters<NativeHost['invoke']>[0], args?: object) =>
+				method === 'getAppLock'
+					? Promise.resolve({ available: true, enabled: false })
+					: linux.invoke(method, args)
+		}) as NativeHost;
+		const failed = (await runChecks(context(host))).filter((r) => r.status === 'fail');
+		expect(failed.map((r) => r.method)).toEqual(['getAppLock']);
 	});
 
 	it('fail against a host that accepts anything', async () => {

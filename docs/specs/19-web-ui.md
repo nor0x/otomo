@@ -105,6 +105,9 @@ export interface NativeBridge {
   share(data: { title?: string; text?: string; url?: string; fileId?: string }): Promise<void>;
   openExternal(url: string): Promise<void>;
   onDeepLink(handler: (route: string) => void): () => void;
+  getAppLock(): Promise<{ available: boolean; enabled: boolean }>; // mobile app lock (spec 21 NA-09, D43)
+  setAppLock(enabled: boolean): Promise<void>;                      // asks for the device credential first
+  onResume(handler: (info: { backgroundMs: number }) => void): () => void; // the app came back from the background
 }
 ```
 
@@ -218,6 +221,12 @@ This whole spec is UI: the routes are in §5.2 and the layout, chat, onboarding 
   - Deep links: the root layout subscribes to `onDeepLink` and navigates with `goto`, after checking the route again. While there is no connection (`getConnection().baseUrl` empty) it follows only `/connect` routes.
   - `/connect?pair=<otomo://pair link>` (the route a pairing link arrives as): the page passes the link to `server-profiles.svelte`, which parses it with `parsePairingLink`, fills in the address, code and a name, and pairs only when the user submits; a link that does not parse shows "This link is not an otomo pairing link." The page then removes `pair` from the address (`replaceState`). A filled-in link takes precedence over the `reason=unauthorized` prefill.
   - The contract page checks that a `fileId` share answers `not_found` for an unknown file with a connection and `not_connected` without one.
+- **Resume and the app lock (spec 21 NA-09, D43, D44):**
+  - `NativeBridge` gains `getAppLock`, `setAppLock` and `onResume`, and `NativeBridgeErrorCode` gains `locked`: while the app is locked the native side refuses the calls that act or reveal (D43). `web-bridge.ts` answers `{ available: false, enabled: false }`, rejects `setAppLock` with `unsupported` and never calls an `onResume` handler.
+  - `lib/realtime/resume.ts` (`followResume`, started by the app layout in the browser and in the apps) feeds `RealtimeHub.resume(hiddenMs)` from `visibilitychange`, `online` and `onResume`. The hub starts a new connection at once when it is not connected, and after 30 s or more hidden checks a connected one with a `SetPresence` call of at most 5 s, replacing it when there is no answer; callbacks of a replaced connection are ignored. `RealtimeHub.setVisible(false)` sends presence `null` until the page is visible again.
+  - The app layout invalidates every query (`queryClient.invalidateQueries()`) on `resynced`.
+  - Settings has a native-only section "This device" (`/settings/device`, `components/settings/device-settings.svelte`) with the app lock's switch. Where the device cannot lock the app (desktops, Android before 10, no device credential) the switch is off and disabled with an explanation. A refused change keeps the switch as it was and says why (not confirmed, not available, failed).
+  - The contract page checks `getAppLock`'s shape (never available on a desktop), `setAppLock`'s argument check, `unsupported` on a desktop and a no-prompt `setAppLock` to the current value on mobile, and `onResume`'s unsubscribe function.
 
 ## 10. Tests
 

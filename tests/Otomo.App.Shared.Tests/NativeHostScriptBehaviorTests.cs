@@ -32,7 +32,7 @@ public sealed class NativeHostScriptBehaviorTests : IDisposable
             ? JSON.stringify({ error: { code: 'invalid_argument', message: 'nope' } })
             : JSON.stringify({ result: { echo: r } }));
           const native = g.__OTOMO_NATIVE__;
-          out.shape = { platform: native.platform, version: native.version, invoke: typeof native.invoke, onDeepLink: typeof native.onDeepLink, frozen: Object.isFrozen(native) };
+          out.shape = { platform: native.platform, version: native.version, invoke: typeof native.invoke, onDeepLink: typeof native.onDeepLink, onResume: typeof native.onResume, frozen: Object.isFrozen(native) };
           out.result = await native.invoke('getConnection');
           out.withArgs = await native.invoke('openExternal', { url: 'https://example.com' });
           try { await native.invoke('fail', {}); } catch (e) { out.error = { name: e.name, code: e.code, message: e.message }; }
@@ -54,6 +54,18 @@ public sealed class NativeHostScriptBehaviorTests : IDisposable
           g.__otomoNativeReceive('{"type":"deepLink","route":"/after-unsubscribe"}');
           await tick();
           out.routes = routes;
+          const resumes = [];
+          const offResume = native.onResume((info) => resumes.push(info));
+          g.__otomoNativeReceive('{"type":"resumed","backgroundMs":600000}');
+          g.__otomoNativeReceive('{"type":"resumed","backgroundMs":-1}');
+          g.__otomoNativeReceive('{"type":"resumed","backgroundMs":1.5}');
+          g.__otomoNativeReceive('{"type":"resumed","backgroundMs":"5"}');
+          g.__otomoNativeReceive('{"type":"resumed","backgroundMs":2592000001}');
+          g.__otomoNativeReceive('{"type":"resumed"}');
+          offResume();
+          g.__otomoNativeReceive('{"type":"resumed","backgroundMs":1}');
+          out.resumes = resumes;
+          try { native.onResume('x'); } catch (e) { out.resumeTypeError = e.name; }
           out.otherOrigin = typeof load('https://evil.example', true, () => '{}').__OTOMO_NATIVE__;
           // What the script put on window (the harness's own sent requests carry the key, of course).
           out.keyOnWindow = Object.getOwnPropertyNames(g).filter((n) => n !== 'sent')
@@ -88,13 +100,15 @@ public sealed class NativeHostScriptBehaviorTests : IDisposable
         process.ExitCode.ShouldBe(0, stderr);
 
         var r = JsonElement.Parse(stdout);
-        r.GetProperty("shape").GetRawText().ShouldBe("""{"platform":"linux","version":"0.1.0","invoke":"function","onDeepLink":"function","frozen":true}""");
+        r.GetProperty("shape").GetRawText().ShouldBe("""{"platform":"linux","version":"0.1.0","invoke":"function","onDeepLink":"function","onResume":"function","frozen":true}""");
         r.GetProperty("result").GetRawText().ShouldBe("""{"echo":{"key":"k3y","method":"getConnection","args":null}}""");
         r.GetProperty("withArgs").GetRawText().ShouldBe("""{"echo":{"key":"k3y","method":"openExternal","args":{"url":"https://example.com"}}}""");
         r.GetProperty("error").GetRawText().ShouldBe("""{"name":"NativeBridgeError","code":"invalid_argument","message":"nope"}""");
         r.GetProperty("replaced").GetBoolean().ShouldBeFalse();
         r.GetProperty("keyOnWindow").GetBoolean().ShouldBeFalse();
         r.GetProperty("routes").GetRawText().ShouldBe("""["/inbox","/agents/1"]""");
+        r.GetProperty("resumes").GetRawText().ShouldBe("""[{"backgroundMs":600000}]""");
+        r.GetProperty("resumeTypeError").GetString().ShouldBe("TypeError");
         r.GetProperty("otherOrigin").GetString().ShouldBe("undefined");
         r.GetProperty("subframe").GetString().ShouldBe("undefined");
         r.GetProperty("server").GetString().ShouldBe("object");

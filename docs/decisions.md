@@ -500,3 +500,39 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 - **Platform defaults.** `Otomo.App.Shared` registers MAUI Essentials' `Launcher`, `Share` and `FilePicker` as the default `IExternalLauncher`, `IShareSheet` and `INativeFilePicker`, and a process-based folder launcher (`explorer.exe`, `open`) for Windows and macOS. Local notifications and the badge have no Essentials API: they stay "nothing shown" until each platform's own code exists.
 
 **Consequences.** Spec 19 §5.6's `NativeBridge` keeps its methods and gains the error code `download_failed`; `/connect` gains the query parameter `pair`. Any process of the user can open an `otomo://` link or activate the running app's `app.deep-link` action, so the router's checks are the only gate, and nothing a link carries is acted on without the user. The Linux app needs a notification server for notifications and a handler for `x-scheme-handler/http(s)` and `inode/directory` to open links and folders; without them the calls do nothing visible. Shared files exist briefly in a temporary folder of the user; the next share deletes the previous one.
+
+---
+
+## D43 — The app lock: a device-only setting that covers the app and holds links and acting bridge calls
+*Status: accepted, 2026-12-15 (the owner's choices for spec 21 NA-09; built and unit-tested in `Otomo.App.Shared`, the Android authenticator compiles; not yet run on Android or iOS)*
+
+**Context.** Spec 21 §6.6 asks for an optional "Require device unlock to open otomo" that uses the biometric or device credential on resume after 5 minutes in the background. It did not say where the setting lives, whether a fresh start locks, what "background" is, what happens when the device loses its credential, or how a lock stays unbypassable by deep links, notification taps and bridge calls (D16, D42).
+
+**Decision.**
+- **The setting belongs to the device.** It is stored in the app's preferences (`otomo.app-lock.enabled`), not on any server and not per profile, and only the device's own unlock can change it: turning it on or off asks for the device credential first (turning it off needs no prompt when the device no longer has one). The SPA reads and sets it through two new bridge methods, `getAppLock` (`{ available, enabled }`) and `setAppLock({ enabled })`, in a native-only Settings section "This device". It is offered on Android (API 29+) and iOS only; desktops answer `available: false` and `unsupported`.
+- **When it locks.** On every cold start while it is on, and on return after 5 minutes or more in the background. Background is MAUI's `Window.Stopped` (Android `OnStop`, iOS did-enter-background) until `Window.Resumed`; losing focus (`Deactivated`) is not background. The time away is the larger of the wall-clock and monotonic intervals (Android's monotonic clock stops in deep sleep); a wall clock that went backwards locks. 5 minutes is fixed, not a setting.
+- **How it unlocks.** `IDeviceAuthenticator` per platform: Android's platform `BiometricPrompt` with weak biometrics or the device credential (`USE_BIOMETRIC`; no AndroidX package), iOS `LAContext` with `DeviceOwnerAuthentication`. The prompt opens by itself when the app becomes active; a cancelled prompt does not reopen by itself until the next return from the background, and the lock screen has an Unlock button. If the device no longer has a credential, the app unlocks and turns the setting off rather than locking the user out.
+- **What the lock covers.** While locked, a native view replaces the web view (it stays loaded; SignalR may keep running). While the app is in the background with the lock on, the same view without text covers it, so the OS app switcher shows no content. No `FLAG_SECURE`: screenshots stay possible.
+- **What waits.** `DeepLinkRouter` holds the latest link (also a notification tap) until the app is unlocked. `NativeBridgeDispatcher` answers the new error code `locked` to every call that acts or reveals: `addProfileByPairing`, `switchProfile`, `removeProfile`, `scanQrCode`, `pickAndUploadFiles`, `share`, `openExternal` and `setAppLock`. `getConnection`, `listProfiles`, `notify`, `setBadgeCount` and `getAppLock` stay allowed, so a page that keeps running behind the cover does not break. The lock is enforced on the native side only; the SPA never decides it.
+- **Notifications** keep their content (no "hide content while locked" option).
+
+**Consequences.** Anyone with the unlocked device can still use otomo; the lock is a second door for a phone that is left open, not encryption of the app's data. A page running behind the cover keeps receiving events and may send local notifications. The native→JS `resumed` message (D44) is sent while locked too: it carries only a duration. iOS needs `NSFaceIDUsageDescription` in its Info.plist. Linux, Windows and macOS never lock; the GTK4 backend does not raise `Stopped`/`Resumed` at all.
+
+---
+
+## D44 — Resume: the SPA checks its connection on return, keeps no presence while hidden, and refetches everything after a resync
+*Status: accepted, 2026-12-15 (the owner's choices for spec 21 NA-09; checked in unit tests and headless on Linux; not yet run on Android or iOS)*
+
+**Context.** Spec 21 §6.4 says that on mobile the SignalR connection drops while the OS suspends the app and that "on resume the SPA reconnects and resyncs". In practice a suspended app may come back with a socket that looks open but is dead (no close frame ever arrived), or with SignalR's retry waiting up to 30 seconds. Presence (spec 15) kept claiming the user was looking at a thread while the page was hidden, which suppressed notifications for it. Spec 19 left open what a resync refetches.
+
+**Decision.**
+- **One SPA-wide resume path**, in the browser and in every app: `followResume` listens to `visibilitychange`, to `online` and, in the apps, to the bridge's new `onResume` (the native→JS message `{ type: 'resumed', backgroundMs }`, sent on `Window.Resumed` and `Activated` after a stop). It calls `RealtimeHub.resume(hiddenMs)`:
+  - not connected (dropped, or waiting for a retry): start a new connection now;
+  - connected and hidden for 30 seconds or more: check the connection with a `SetPresence` call, at most 5 seconds; no answer → stop it and start a new one;
+  - connected after a shorter absence: nothing.
+  Events and callbacks from a replaced connection are ignored. A new connection resubscribes and signals `resynced`.
+- **Presence is cleared while the page is hidden** (`SetPresence(null)`), and sent again when it is visible.
+- **A resync refetches everything:** the app layout calls `queryClient.invalidateQueries()` on every `resynced`, so every open query (lists, chats, the inbox, the badge) is refetched. Components that keep a live overlay drop it as before.
+- 30 seconds and 5 seconds are fixed constants (`resumeCheckAfterMs`, `resumeCheckTimeoutMs`).
+
+**Consequences.** The return from a long absence costs one call, and a dead connection is replaced within 5 seconds instead of after the server's timeout. Missed events are not replayed: the data comes from the refetch, and missed notifications are in the inbox (spec 15). A page that is only hidden for a few seconds (switching tabs) does nothing extra. Notifications for the thread the user had open arrive while the app is in the background.

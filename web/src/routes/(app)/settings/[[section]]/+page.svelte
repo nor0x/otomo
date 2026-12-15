@@ -17,6 +17,8 @@
 	import BackupSettings from '#lib/components/settings/backup-settings.svelte';
 	import AboutSettings from '#lib/components/settings/about-settings.svelte';
 	import NotificationSettings from '#lib/components/settings/notification-settings.svelte';
+	import DeviceSettings from '#lib/components/settings/device-settings.svelte';
+	import { getBridge } from '#lib/native/index.ts';
 	import ProvidersSettings from '#lib/components/providers/providers-settings.svelte';
 	import McpServersSettings from '#lib/components/mcp/mcp-servers-settings.svelte';
 	import UseFromOtherApps from '#lib/components/mcp/use-from-other-apps.svelte';
@@ -25,12 +27,20 @@
 	import { cn } from '#lib/utils.ts';
 
 	// Sections live at /settings/<section> in the order of spec 20 §6.1; /settings shows General.
-	const allSections: { id: string; href: string; label: MessageKey; mcp?: boolean }[] = [
+	const allSections: {
+		id: string;
+		href: string;
+		label: MessageKey;
+		mcp?: boolean;
+		native?: boolean;
+	}[] = [
 		{ id: 'general', href: '/settings', label: 'settings.general' },
 		{ id: 'appearance', href: '/settings/appearance', label: 'settings.appearance' },
 		{ id: 'chat', href: '/settings/chat', label: 'settings.chat' },
 		{ id: 'layout', href: '/settings/layout', label: 'settings.layout' },
 		{ id: 'notifications', href: '/settings/notifications', label: 'settings.notifications' },
+		// The native app's own settings on this device (spec 21 NA-09); not in the browser.
+		{ id: 'device', href: '/settings/device', label: 'settings.device', native: true },
 		{ id: 'providers', href: '/settings/providers', label: 'settings.providers' },
 		{ id: 'mcp', href: '/settings/mcp', label: 'settings.mcp', mcp: true },
 		{ id: 'other-apps', href: '/settings/other-apps', label: 'settings.otherApps', mcp: true },
@@ -50,9 +60,12 @@
 		{ id: 'onboarding', href: '/onboarding', label: 'settings.onboarding' }
 	];
 
-	// MCP sections show when the server has MCP (spec 13).
+	// MCP sections show when the server has MCP (spec 13); "This device" only in the native apps.
+	const isNative = getBridge().isNative;
 	const sections = $derived(
-		allSections.filter((s) => !s.mcp || session.meta?.features.mcp === 'available')
+		allSections.filter(
+			(s) => (!s.mcp || session.meta?.features.mcp === 'available') && (!s.native || isNative)
+		)
 	);
 
 	const current = $derived(sections.find((s) => s.id === page.params.section)?.id ?? 'general');
@@ -83,6 +96,8 @@
 	<div class="flex min-w-0 flex-1 flex-col gap-4">
 		{#if current === 'notifications'}
 			<NotificationSettings />
+		{:else if current === 'device'}
+			<DeviceSettings />
 		{:else if current === 'providers'}
 			<ProvidersSettings />
 		{:else if current === 'mcp'}

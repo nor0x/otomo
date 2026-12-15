@@ -40,6 +40,11 @@ export function retryDelay(attempt: number): number {
 
 type Handler = (event: HubEvent) => void;
 
+/** Hidden at least this long, a connection that says it is up is checked on resume (spec 21 §6.4, D44). */
+export const resumeCheckAfterMs = 30_000;
+/** How long the check may take before the connection counts as dead. */
+export const resumeCheckTimeoutMs = 5_000;
+
 /**
  * Realtime client (spec 19 §5.4): one connection, ref-counted topic subscriptions,
  * handlers by event type, and a `resynced` signal after reconnects so stores can refetch.
@@ -55,9 +60,11 @@ export class RealtimeHub {
 	/* eslint-enable svelte/prefer-svelte-reactivity */
 	#connection: HubConnectionLike | undefined;
 	#presence: string | null = null;
+	#visible = true;
 	#stopped = true;
 	#attempt = 0;
 	#retryTimer: ReturnType<typeof setTimeout> | undefined;
+	#resuming: Promise<void> | undefined;
 
 	constructor(create: () => HubConnectionLike) {
 		this.#create = create;
@@ -67,18 +74,7 @@ export class RealtimeHub {
 	async start(): Promise<void> {
 		if (!this.#stopped) return;
 		this.#stopped = false;
-		const connection = this.#create();
-		this.#connection = connection;
-		connection.on('event', (event) => this.#dispatch(event));
-		connection.onreconnecting(() => {
-			this.status = 'reconnecting';
-		});
-		connection.onreconnected(() => void this.#afterReconnect());
-		connection.onclose(() => {
-			if (this.#stopped) return;
-			this.status = 'reconnecting';
-			this.#scheduleStart();
-		});
+		this.#open();
 		await this.#tryStart(false);
 	}
 
@@ -89,6 +85,30 @@ export class RealtimeHub {
 		this.#connection = undefined;
 		this.status = 'offline';
 		await connection?.stop();
+	}
+
+	/**
+	 * The page or the app came back after `hiddenMs` (spec 21 §6.4, D44). A connection that is down is replaced at
+	 * once instead of waiting for the next retry. One that says it is up is checked after {@link resumeCheckAfterMs}
+	 * or more hidden (the OS may have closed its socket without telling it) and replaced when the check fails. A new
+	 * connection emits `resynced`, so stores refetch what they missed; a connection that passed the check missed nothing.
+	 */
+	resume(hiddenMs: number): Promise<void> {
+		if (this.#stopped) return Promise.resolve();
+		this.#resuming ??= this.#resume(hiddenMs).finally(() => {
+			this.#resuming = undefined;
+		});
+		return this.#resuming;
+	}
+
+	/**
+	 * Whether the page is visible. A hidden page shows no thread, so the hub tells the server no presence while
+	 * hidden (spec 15 §6.5: external notifications are skipped only for a client that shows the thread).
+	 */
+	setVisible(visible: boolean): void {
+		if (this.#visible === visible) return;
+		this.#visible = visible;
+		if (this.status === 'connected') void this.#sendPresence();
 	}
 
 	/** Subscribes to topics until the returned function is called. Topics are ref-counted. */
@@ -142,6 +162,68 @@ export class RealtimeHub {
 		return [...this.#topics.keys()];
 	}
 
+	/** A new connection whose callbacks count only while it is the current one. */
+	#open(): HubConnectionLike {
+		const connection = this.#create();
+		this.#connection = connection;
+		const current = () => this.#connection === connection && !this.#stopped;
+		connection.on('event', (event) => {
+			if (current()) this.#dispatch(event);
+		});
+		connection.onreconnecting(() => {
+			if (current()) this.status = 'reconnecting';
+		});
+		connection.onreconnected(() => {
+			if (current()) void this.#afterReconnect();
+		});
+		connection.onclose(() => {
+			if (!current()) return;
+			this.status = 'reconnecting';
+			this.#scheduleStart();
+		});
+		return connection;
+	}
+
+	async #resume(hiddenMs: number): Promise<void> {
+		if (this.status === 'connected') {
+			if (!(hiddenMs >= resumeCheckAfterMs) || (await this.#isAlive())) return;
+		}
+		if (this.#stopped) return;
+		// Down, reconnecting by itself, or dead: start over with a new connection now.
+		clearTimeout(this.#retryTimer);
+		const old = this.#connection;
+		this.#open();
+		this.status = 'reconnecting';
+		this.#attempt = 0;
+		void old?.stop().catch(() => {});
+		await this.#tryStart(true);
+	}
+
+	/** Whether the connection answers a call within {@link resumeCheckTimeoutMs}; the call sends the presence again. */
+	async #isAlive(): Promise<boolean> {
+		const connection = this.#connection;
+		if (!connection) return false;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const timeout = new Promise<false>((resolve) => {
+			timer = setTimeout(() => resolve(false), resumeCheckTimeoutMs);
+		});
+		try {
+			return await Promise.race([
+				connection.invoke('SetPresence', this.#currentPresence()).then(
+					() => true,
+					() => false
+				),
+				timeout
+			]);
+		} finally {
+			clearTimeout(timer);
+		}
+	}
+
+	#currentPresence(): string | null {
+		return this.#visible ? this.#presence : null;
+	}
+
 	async #tryStart(isRetry: boolean): Promise<void> {
 		const connection = this.#connection;
 		if (!connection || this.#stopped) return;
@@ -173,12 +255,12 @@ export class RealtimeHub {
 	async #resubscribe(): Promise<void> {
 		const topics = this.topics;
 		if (topics.length) await this.#invoke('Subscribe', topics);
-		if (this.#presence) await this.#sendPresence();
+		if (this.#currentPresence()) await this.#sendPresence();
 	}
 
 	async #sendPresence(): Promise<void> {
 		try {
-			await this.#connection?.invoke('SetPresence', this.#presence);
+			await this.#connection?.invoke('SetPresence', this.#currentPresence());
 		} catch {
 			// Sent again after the next reconnect.
 		}

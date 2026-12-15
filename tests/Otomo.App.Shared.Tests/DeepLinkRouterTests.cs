@@ -72,42 +72,4 @@ public sealed class DeepLinkRouterTests
     {
         new DeepLinkRouter(NullLogger<DeepLinkRouter>.Instance).Open("otomo://open?route=/inbox").ShouldBeFalse();
     }
-
-    private sealed class FakeWebHost : IOtomoWebHost
-    {
-        private readonly System.Threading.Channels.Channel<string> _messages = System.Threading.Channels.Channel.CreateUnbounded<string>();
-
-        public List<string> Sent { get; } = [];
-        public View View => throw new NotSupportedException();
-        public WebPageState PageState { get; private set; }
-
-        public event EventHandler<WebPageState>? PageStateChanged;
-
-        public event EventHandler<string>? MessageFromJs
-        {
-            add { }
-            remove { }
-        }
-
-        public void SetState(WebPageState state)
-        {
-            PageState = state;
-            PageStateChanged?.Invoke(this, state);
-        }
-
-        public async Task<string> NextMessage() =>
-            await _messages.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-
-        public Task LoadAsync(WebHostSource source, CancellationToken ct) => Task.CompletedTask;
-
-        public Task SendToJsAsync(string json, CancellationToken ct)
-        {
-            lock (Sent)
-            {
-                Sent.Add(json);
-            }
-            _messages.Writer.TryWrite(json);
-            return Task.CompletedTask;
-        }
-    }
 }

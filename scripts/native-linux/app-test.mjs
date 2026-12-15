@@ -1067,6 +1067,79 @@ async function scenarioLaunchLinks() {
 }
 
 /** Every file under <folder>, recursively. */
+/** The network events of <page> after <since> of <kind>, whose text matches <pattern>. */
+function networkAfter(page, since, kind, pattern) {
+	return page.network.filter((e) => e.at >= since && e.kind === kind && pattern.test(e.text));
+}
+
+async function scenarioResume() {
+	console.log('\n# 10. Resume (NA-09): the window on another workspace; a stalled server and the refetch after the resync');
+	const app = await App.launch('resume');
+	const server = await app.server();
+	await app.ready();
+	readToken(); // for the token scan
+	const page = await app.inspector();
+	await overviewConnected(page);
+	await page.enableNetwork();
+	await page.evaluate(`window.__na09NoReload = true; window.__na09Visibility = [];
+		document.addEventListener('visibilitychange', () => window.__na09Visibility.push(document.visibilityState)); true`);
+
+	// --- The SPA's resume path starts from visibilitychange (the GTK4 backend raises no Window.Stopped/Resumed, D43).
+	// Whether WebKitGTK reports a window that is not shown as hidden is recorded; the checks of the path run only if it
+	// does, since the page is never made to look hidden.
+	execFileSync('swaymsg', ['workspace', 'na09-away'], { stdio: 'ignore' });
+	const hidden = await page.waitFor(`document.visibilityState === 'hidden'`, { timeoutMs: 10_000, what: 'the page to be hidden' }).then(() => true, () => false);
+	await sleep(hidden ? 35_000 : 0);
+	const back = Date.now();
+	execFileSync('swaymsg', ['workspace', '1'], { stdio: 'ignore' });
+	await page.waitFor('document.hasFocus()', { timeoutMs: 10_000, what: 'the page to get focus back' }).catch(() => null);
+	if (hidden) {
+		await sleep(8_000);
+		const probe = networkAfter(page, back, 'frame', /"target":"SetPresence"/);
+		const sockets = networkAfter(page, back, 'socket', /\/hubs\/events/);
+		// Two calls: the presence sent again on becoming visible, and the check of the connection.
+		check('after 35 s hidden the SPA checks its connection (SetPresence) and keeps it when it answers',
+			probe.length >= 2 && sockets.length === 0 && (await page.evaluate(CONNECTED)),
+			`${probe.length} SetPresence call(s), ${sockets.length} new WebSocket(s)`);
+	} else {
+		const events = await page.evaluate('JSON.stringify(window.__na09Visibility)');
+		console.log(`note  WebKitGTK kept the page visible with its window on another workspace (visibilitychange: ${events}); the resume checks need a page that is hidden, skipped`);
+	}
+
+	// --- A stalled server: SignalR's own timeout (30 s) drops the connection; once the server answers again the hub
+	// reconnects, resubscribes and resyncs, and the app layout refetches every query (D44), not only the overview's.
+	const quietFrom = Date.now();
+	await sleep(5_000);
+	const quiet = networkAfter(page, quietFrom, 'request', /\/api\//).length;
+	const stalledAt = Date.now();
+	let dropped = null;
+	process.kill(server, 'SIGSTOP');
+	try {
+		dropped = await page.waitFor(`!(${CONNECTED})`, { timeoutMs: 60_000, what: 'SignalR to notice the stalled server' }).then(() => (Date.now() - stalledAt) / 1000, () => null);
+		await sleep(2_000);
+	} finally {
+		process.kill(server, 'SIGCONT');
+	}
+	const resumedAt = Date.now();
+	const reconnected = await page.waitFor(CONNECTED, { timeoutMs: 60_000, what: 'SignalR connected again' }).then(() => true, () => false);
+	const connectedIn = (Date.now() - resumedAt) / 1000;
+	await sleep(3_000);
+	const sockets = networkAfter(page, stalledAt, 'socket', /\/hubs\/events/);
+	const paths = [...new Set(networkAfter(page, resumedAt, 'request', /\/api\//).map((e) => e.text.replace(/^(\S+ )https?:\/\/[^/]+/, '$1').replace(/\?.*/, '')))];
+	check('a stalled server: SignalR drops the connection after its timeout and reconnects once the server answers, without a reload',
+		dropped !== null && reconnected && sockets.length > 0 && (await page.evaluate('window.__na09NoReload === true')),
+		`dropped ${dropped === null ? 'never' : `${dropped.toFixed(0)} s after the stall began`}, connected ${connectedIn.toFixed(1)} s after it ended, ${sockets.length} new WebSocket(s)`);
+	check('the resync refetches every query, the preferences too (none in the 5 s before the stall)',
+		quiet === 0 && paths.some((p) => p.startsWith('GET /api/preferences/')) && paths.some((p) => p.startsWith('GET /api/notifications')),
+		`${quiet} request(s) before; after: ${paths.join(', ')}`);
+	check('the server was not restarted (it was only stalled)', serverChildren(app.pid).length === 1 && serverChildren(app.pid)[0] === server);
+	const violations = cspViolations(page);
+	check('no CSP violation in the console', violations.length === 0, violations.slice(0, 3).join(' / '));
+
+	app.closeWindow();
+	await app.exited(35_000);
+}
+
 function filesUnder(folder) {
 	if (!existsSync(folder)) return [];
 	return readdirSync(folder, { recursive: true, withFileTypes: true })
@@ -1097,7 +1170,7 @@ function scanForTokens() {
 }
 
 async function main() {
-	// OTOMO_TEST_ONLY=start,sigterm,crashes,keep,missing,pairing,integrations,links runs some of the scenarios.
+	// OTOMO_TEST_ONLY=start,sigterm,crashes,keep,missing,pairing,integrations,links,resume runs some of the scenarios.
 	const only = process.env.OTOMO_TEST_ONLY?.split(',');
 	const run = (name) => !only || only.includes(name);
 	let notifications = null;
@@ -1116,6 +1189,7 @@ async function main() {
 		if (run('pairing')) await scenarioPairing();
 		if (run('integrations')) await scenarioIntegrations(notifications);
 		if (run('links')) await scenarioLaunchLinks();
+		if (run('resume')) await scenarioResume();
 		await notifications.stop();
 		keyboard.kill('SIGTERM');
 		scanForTokens();

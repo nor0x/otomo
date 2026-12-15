@@ -4,15 +4,16 @@ using System.Text.RegularExpressions;
 namespace Otomo.App.Shared.WebHost;
 
 /// <summary>
-/// The script that defines <c>window.__OTOMO_NATIVE__ = { platform, version, invoke, onDeepLink }</c> before the SPA
+/// The script that defines <c>window.__OTOMO_NATIVE__ = { platform, version, invoke, onDeepLink, onResume }</c> before the SPA
 /// starts (spec 21 §5.3, §9.1), the shape <c>web/src/lib/native/maui-bridge.ts</c> uses. Platform-neutral: each host
 /// passes the JavaScript that sends a request to .NET and returns a Promise of the reply (its transport).
 /// </summary>
 /// <remarks>
 /// Requests are <c>{"key": …, "method": "getConnection", "args": …}</c>, with the dispatcher's bridge key; replies are <see cref="Bridge.NativeBridgeDispatcher"/>'s
 /// <c>{"result": …}</c> or <c>{"error": {"code", "message"}}</c>, which <c>invoke</c> turns into a resolved or rejected
-/// Promise (the error carries <c>code</c>). Native → JS messages go through <see cref="ReceiveCall"/>; the only type
-/// so far is <c>{"type": "deepLink", "route": "/…"}</c> (a <see cref="SpaRoute"/>), kept until the SPA registers its first deep-link handler.
+/// Promise (the error carries <c>code</c>). Native → JS messages go through <see cref="ReceiveCall"/>:
+/// <c>{"type": "deepLink", "route": "/…"}</c> (a <see cref="SpaRoute"/>), kept until the SPA registers its first deep-link
+/// handler, and <c>{"type": "resumed", "backgroundMs": n}</c> for <c>onResume</c> handlers (NA-09).
 /// </remarks>
 public static partial class NativeHostScript
 {
@@ -48,6 +49,7 @@ public static partial class NativeHostScript
             .Replace("/*VERSION*/", JsString(version), StringComparison.Ordinal)
             .Replace("/*RECEIVER*/", JsString(ReceiverName), StringComparison.Ordinal)
             .Replace("/*KEY*/", JsString(bridgeKey), StringComparison.Ordinal)
+            .Replace("/*MAXBACKGROUND*/", MaxBackgroundMs.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal)
             .Replace("/*TRANSPORT*/", transport, StringComparison.Ordinal);
     }
 
@@ -64,6 +66,20 @@ public static partial class NativeHostScript
         ArgumentNullException.ThrowIfNull(route);
         return $$"""{"type":"deepLink","route":{{JsString(route)}}}""";
     }
+
+    /// <summary>
+    /// A native → JS message that the app came back from the background after <paramref name="away"/> (NA-09, D44): the
+    /// SPA's <c>onResume</c> handlers get <c>{ backgroundMs }</c>. Not kept for later handlers: a page that registers
+    /// one after the message started fresh anyway.
+    /// </summary>
+    public static string ResumedMessage(TimeSpan away)
+    {
+        var ms = away <= TimeSpan.Zero ? 0 : (long)Math.Min(away.TotalMilliseconds, MaxBackgroundMs);
+        return $$"""{"type":"resumed","backgroundMs":{{ms.ToString(System.Globalization.CultureInfo.InvariantCulture)}}}""";
+    }
+
+    /// <summary>The largest <c>backgroundMs</c> a resumed message carries (30 days); the script refuses larger values.</summary>
+    public const long MaxBackgroundMs = 30L * 24 * 60 * 60 * 1000;
 
     /// <summary>
     /// <paramref name="html"/> with <paramref name="elements"/> inserted at the start of its <c>&lt;head&gt;</c> (or of
@@ -97,6 +113,7 @@ public static partial class NativeHostScript
           const key = /*KEY*/;
           const transport = /*TRANSPORT*/;
           const handlers = new Set();
+          const resumeHandlers = new Set();
           const queued = [];
           // The rule of SpaRoute.IsValid: a single leading '/', no backslash, whitespace or control character.
           const isRoute = (route) =>
@@ -114,6 +131,12 @@ public static partial class NativeHostScript
             let message;
             try { message = JSON.parse(json); } catch { return; }
             if (message && message.type === 'deepLink' && isRoute(message.route)) deliver(message.route);
+            if (message && message.type === 'resumed' && Number.isSafeInteger(message.backgroundMs)
+              && message.backgroundMs >= 0 && message.backgroundMs <= /*MAXBACKGROUND*/) {
+              for (const handler of [...resumeHandlers]) {
+                try { handler({ backgroundMs: message.backgroundMs }); } catch (error) { console.error(error); }
+              }
+            }
           };
           const invoke = (method, args) =>
             Promise.resolve()
@@ -137,13 +160,19 @@ public static partial class NativeHostScript
             }
             return () => { handlers.delete(handler); };
           };
+          const onResume = (handler) => {
+            if (typeof handler !== 'function') throw new TypeError('onResume needs a function.');
+            resumeHandlers.add(handler);
+            return () => { resumeHandlers.delete(handler); };
+          };
           const fixed = (value) => ({ value, writable: false, configurable: false, enumerable: false });
           Object.defineProperty(window, /*RECEIVER*/, fixed(receive));
           Object.defineProperty(window, '__OTOMO_NATIVE__', fixed(Object.freeze({
             platform: /*PLATFORM*/,
             version: /*VERSION*/,
             invoke,
-            onDeepLink
+            onDeepLink,
+            onResume
           })));
         })();
         """;

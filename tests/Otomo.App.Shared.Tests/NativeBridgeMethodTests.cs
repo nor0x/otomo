@@ -35,7 +35,7 @@ public sealed class NativeBridgeMethodTests : IDisposable
         NativeBridgeDispatcher.Methods.ShouldBe(
         [
             "getConnection", "listProfiles", "addProfileByPairing", "switchProfile", "removeProfile", "scanQrCode",
-            "notify", "setBadgeCount", "pickAndUploadFiles", "share", "openExternal",
+            "notify", "setBadgeCount", "pickAndUploadFiles", "share", "openExternal", "getAppLock", "setAppLock",
         ], ignoreOrder: true);
     }
 
@@ -51,6 +51,8 @@ public sealed class NativeBridgeMethodTests : IDisposable
     [InlineData("pickAndUploadFiles")]
     [InlineData("share")]
     [InlineData("openExternal")]
+    [InlineData("getAppLock")]
+    [InlineData("setAppLock")]
     public async Task Every_method_answers_with_a_result_or_a_known_error_code(string method)
     {
         var reply = JsonElement.Parse(await Call($$$"""{"method":"{{{method}}}","args":{}}"""));
@@ -439,6 +441,76 @@ public sealed class NativeBridgeMethodTests : IDisposable
     {
         await new LocalNotificationsStub(NullLogger<LocalNotificationsStub>.Instance).ShowAsync(new LocalNotification("t", "b", "/inbox"), Ct);
         await new NoAppBadge().SetCountAsync(3, Ct);
+    }
+
+    [Fact]
+    public async Task GetAppLock_reports_whether_the_device_can_lock_and_whether_it_does()
+    {
+        Result(await Call("""{"method":"getAppLock"}""")).GetRawText().ShouldBe("""{"available":true,"enabled":false}""");
+        _fakes.Authenticator.Available = false;
+        Result(await Call("""{"method":"getAppLock"}""")).GetRawText().ShouldBe("""{"available":false,"enabled":false}""");
+    }
+
+    [Fact]
+    public async Task SetAppLock_asks_for_the_credential_and_answers_cancelled_or_unsupported()
+    {
+        Result(await Call("""{"method":"setAppLock","args":{"enabled":true}}""")).ValueKind.ShouldBe(JsonValueKind.Null);
+        _fakes.Preferences.Values[Lifecycle.AppLock.EnabledKey].ShouldBe("true");
+        _fakes.Authenticator.Prompts.ShouldBe(["Turn on the app lock"]);
+
+        _fakes.Authenticator.Answers.Enqueue(DeviceAuthenticationResult.Cancelled);
+        ErrorCode(await Call("""{"method":"setAppLock","args":{"enabled":false}}""")).ShouldBe(NativeBridgeErrorCodes.Cancelled);
+        _fakes.Preferences.Values.ShouldContainKey(Lifecycle.AppLock.EnabledKey);
+
+        await _fakes.AppLock.SetEnabledAsync(false, Ct);
+        _fakes.Authenticator.Available = false;
+        ErrorCode(await Call("""{"method":"setAppLock","args":{"enabled":true}}""")).ShouldBe(NativeBridgeErrorCodes.Unsupported);
+    }
+
+    [Theory]
+    [InlineData("""{}""")]
+    [InlineData("""{"enabled":"true"}""")]
+    [InlineData("""{"enabled":1}""")]
+    public async Task SetAppLock_needs_a_boolean(string args)
+    {
+        ErrorCode(await Call($$$"""{"method":"setAppLock","args":{{{args}}}}""")).ShouldBe(NativeBridgeErrorCodes.InvalidArgument);
+        _fakes.Authenticator.Prompts.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task While_locked_calls_that_act_answer_locked_and_reading_calls_go_on()
+    {
+        Connect();
+        await _fakes.AppLock.SetEnabledAsync(true, Ct);
+        _fakes.AppLock.OnBackground();
+        _fakes.Time.Advance(TimeSpan.FromMinutes(6));
+        await _fakes.AppLock.OnForegroundAsync(Ct);
+        _fakes.AppLock.State.ShouldBe(Lifecycle.AppLockState.Locked);
+
+        foreach (var method in NativeBridgeDispatcher.RefusedWhileLocked)
+        {
+            ErrorCode(await Call($$$"""{"method":"{{{method}}}","args":{"url":"https://otomo.example","enabled":false}}""")).ShouldBe(NativeBridgeErrorCodes.Locked, method);
+        }
+        _fakes.Launcher.Opened.ShouldBeEmpty();
+        _fakes.Preferences.Values.ShouldContainKey(Lifecycle.AppLock.EnabledKey);
+        Result(await Call("""{"method":"getConnection"}""")).GetProperty("token").GetString().ShouldBe("otd_secret");
+        Result(await Call("""{"method":"listProfiles"}"""));
+        Result(await Call("""{"method":"notify","args":{"title":"t","body":"b"}}"""));
+        Result(await Call("""{"method":"setBadgeCount","args":{"count":2}}"""));
+        Result(await Call("""{"method":"getAppLock"}""")).GetProperty("enabled").GetBoolean().ShouldBeTrue();
+        ErrorCode(await Call("""{"method":"nope"}""")).ShouldBe(NativeBridgeErrorCodes.UnknownMethod);
+
+        await _fakes.AppLock.UnlockAsync(automatic: false, Ct);
+        Result(await Call("""{"method":"openExternal","args":{"url":"https://otomo.example"}}"""));
+        _fakes.Launcher.Opened.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void The_methods_refused_while_locked_are_bridge_methods()
+    {
+        NativeBridgeDispatcher.RefusedWhileLocked.ShouldBeSubsetOf(NativeBridgeDispatcher.Methods);
+        NativeBridgeDispatcher.RefusedWhileLocked.ShouldNotContain("getConnection");
+        NativeBridgeDispatcher.RefusedWhileLocked.ShouldNotContain("notify");
     }
 
     [Fact]

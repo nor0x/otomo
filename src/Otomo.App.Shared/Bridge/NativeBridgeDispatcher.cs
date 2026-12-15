@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using Microsoft.Extensions.Logging;
+using Otomo.App.Shared.Lifecycle;
 
 namespace Otomo.App.Shared.Bridge;
 
@@ -16,8 +17,14 @@ namespace Otomo.App.Shared.Bridge;
 /// script's closure, never on <c>window</c>). Some web views (WebKitGTK) offer their message handler to every frame and
 /// do not say which frame sent a message, so without the key a sandboxed artifact or port preview in a frame could ask
 /// for the connection's token.
+/// <para>
+/// While the app is not unlocked (<see cref="AppLock"/>: starting, in the background or behind the lock screen), the
+/// methods in <see cref="RefusedWhileLocked"/> answer <c>locked</c>: they act on profiles, show the platform's UI or
+/// change the lock. Reading the connection, notifications and the badge go on, so the SPA can resync behind the lock
+/// (NA-09, D43).
+/// </para>
 /// </remarks>
-public sealed partial class NativeBridgeDispatcher(NativeBridgeTarget target, ILogger<NativeBridgeDispatcher> logger)
+public sealed partial class NativeBridgeDispatcher(NativeBridgeTarget target, ILogger<NativeBridgeDispatcher> logger, AppLock? appLock = null)
 {
     /// <summary>Requests are small; files go through <c>pickAndUploadFiles</c>, never as base64 (spec 21 §5.3).</summary>
     public const int MaxRequestLength = 1024 * 1024;
@@ -51,6 +58,10 @@ public sealed partial class NativeBridgeDispatcher(NativeBridgeTarget target, IL
         {
             return Error(NativeBridgeErrorCodes.BadRequest, "The request names no method.");
         }
+        if (appLock is { State: not AppLockState.Unlocked } && RefusedWhileLocked.Contains(method))
+        {
+            return Error(NativeBridgeErrorCodes.Locked, "The app is locked.");
+        }
         try
         {
             switch (method)
@@ -83,6 +94,11 @@ public sealed partial class NativeBridgeDispatcher(NativeBridgeTarget target, IL
                 case "share":
                     await target.ShareAsync(Args(parsed.Args, Json.ShareArgs), ct);
                     return Void();
+                case "getAppLock":
+                    return Result(await target.GetAppLockAsync(ct), Json.AppLockSetting);
+                case "setAppLock":
+                    await target.SetAppLockAsync(Args(parsed.Args, Json.SetAppLockArgs), ct);
+                    return Void();
                 default:
                     return Error(NativeBridgeErrorCodes.UnknownMethod, "The app does not know this method.");
             }
@@ -108,8 +124,14 @@ public sealed partial class NativeBridgeDispatcher(NativeBridgeTarget target, IL
     public static IReadOnlyList<string> Methods { get; } =
     [
         "getConnection", "listProfiles", "addProfileByPairing", "switchProfile", "removeProfile", "scanQrCode",
-        "notify", "setBadgeCount", "pickAndUploadFiles", "share", "openExternal",
+        "notify", "setBadgeCount", "pickAndUploadFiles", "share", "openExternal", "getAppLock", "setAppLock",
     ];
+
+    /// <summary>The methods that answer <c>locked</c> while the app is not unlocked (D43).</summary>
+    public static IReadOnlySet<string> RefusedWhileLocked { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "addProfileByPairing", "switchProfile", "removeProfile", "scanQrCode", "pickAndUploadFiles", "share", "openExternal", "setAppLock",
+    };
 
     private static NativeBridgeJsonContext Json => NativeBridgeJsonContext.Default;
 
