@@ -213,6 +213,29 @@ export const checks: Check[] = [
 	},
 	{
 		method: 'addProfileByPairing',
+		name: 'http to a host name or a public address answers invalid_argument',
+		async run({ bridge }) {
+			await rejects(
+				() => bridge.addProfileByPairing('http://pairing.invalid', 'K7QP-M3XD', 'Test'),
+				'invalid_argument'
+			);
+			return rejects(
+				() => bridge.addProfileByPairing('http://192.0.2.1', 'K7QP-M3XD', 'Test'),
+				'invalid_argument'
+			);
+		}
+	},
+	{
+		method: 'addProfileByPairing',
+		name: 'http to a private address without allowPrivateHttp answers confirmation_required',
+		run: ({ bridge }) =>
+			rejects(
+				() => bridge.addProfileByPairing('http://10.255.255.1:5280', 'K7QP-M3XD', 'Test'),
+				'confirmation_required'
+			)
+	},
+	{
+		method: 'addProfileByPairing',
 		name: 'valid arguments reach the profile store (an unreachable server is refused)',
 		async run({ bridge }) {
 			try {
@@ -245,6 +268,15 @@ export const checks: Check[] = [
 			run: ({ bridge }) => rejects(() => bridge[method]('bridge-contract-missing'), 'not_found')
 		}
 	]),
+	{
+		method: 'removeProfile',
+		name: 'desktop: the profile of this computer answers invalid_argument; mobile: not_found',
+		run: ({ host, bridge }) =>
+			rejects(
+				() => bridge.removeProfile('local'),
+				desktop.has(host.platform) ? 'invalid_argument' : 'not_found'
+			)
+	},
 	{
 		method: 'scanQrCode',
 		name: 'desktop: resolves with null; mobile: a string or null',

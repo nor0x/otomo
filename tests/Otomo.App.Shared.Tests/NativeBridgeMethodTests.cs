@@ -3,7 +3,6 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using Otomo.App.Shared.Bridge;
 using Otomo.App.Shared.Platform;
-using Otomo.App.Shared.Profiles;
 using Shouldly;
 
 namespace Otomo.App.Shared.Tests;
@@ -78,15 +77,11 @@ public sealed class NativeBridgeMethodTests : IDisposable
     }
 
     [Fact]
-    public async Task The_profile_stub_is_an_empty_store_that_cannot_pair()
+    public async Task AddProfileByPairing_passes_the_confirmation_for_a_private_http_address()
     {
-        var stub = new ServerProfilesStub();
+        Result(await Call("""{"method":"addProfileByPairing","args":{"url":"http://192.168.1.20:5280","code":"K7QP-M3XD","name":"NAS","allowPrivateHttp":true}}"""));
 
-        (await stub.ListAsync(Ct)).ShouldBeEmpty();
-        (await Should.ThrowAsync<NativeBridgeException>(() => stub.SwitchAsync("p1", Ct))).Code.ShouldBe(NativeBridgeErrorCodes.NotFound);
-        (await Should.ThrowAsync<NativeBridgeException>(() => stub.RemoveAsync("p1", Ct))).Code.ShouldBe(NativeBridgeErrorCodes.NotFound);
-        (await Should.ThrowAsync<NativeBridgeException>(() => stub.AddByPairingAsync(new Uri("https://otomo.example"), "K7QP-M3XD", "x", Ct)))
-            .Code.ShouldBe(NativeBridgeErrorCodes.Unsupported);
+        _fakes.Profiles.Paired.ShouldBe([(new Uri("http://192.168.1.20:5280"), "K7QP-M3XD", "NAS", true)]);
     }
 
     [Fact]
@@ -94,7 +89,7 @@ public sealed class NativeBridgeMethodTests : IDisposable
     {
         var result = Result(await Call("""{"method":"addProfileByPairing","args":{"url":"https://otomo.example:8443/otomo","code":"K7QP-M3XD","name":"  Home server "}}"""));
 
-        _fakes.Profiles.Paired.ShouldBe([(new Uri("https://otomo.example:8443/otomo"), "K7QP-M3XD", "Home server")]);
+        _fakes.Profiles.Paired.ShouldBe([(new Uri("https://otomo.example:8443/otomo"), "K7QP-M3XD", "Home server", false)]);
         result.GetProperty("id").GetString().ShouldBe("p1");
         result.GetProperty("name").GetString().ShouldBe("Home server");
         result.GetProperty("isLocal").GetBoolean().ShouldBeFalse();

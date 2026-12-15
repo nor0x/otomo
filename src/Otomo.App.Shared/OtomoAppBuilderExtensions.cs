@@ -17,7 +17,11 @@ public static class OtomoAppBuilderExtensions
     /// Platform services a head does not register get the shared stand-ins (<see cref="ExternalLauncherStub"/>,
     /// <see cref="LocalNotificationsStub"/>, <see cref="NoAppBadge"/>, <see cref="NativeFilePickerStub"/>,
     /// <see cref="ShareSheetStub"/>, <see cref="NoQrCodeScanner"/>; spec 21 §9.1 says which task replaces each). A head
-    /// registers its own with <c>AddSingleton</c>, before or after this call: the last registration wins.
+    /// registers its own with <c>AddSingleton</c>, before or after this call: the last registration wins. Server profiles
+    /// (<see cref="ServerProfileStore"/>, NA-07) keep their data in MAUI Essentials' <c>Preferences</c> and
+    /// <c>SecureStorage</c> (<see cref="EssentialsPreferences"/>, <see cref="EssentialsSecureStorage"/>) unless the head
+    /// registers its own <see cref="ILocalPreferences"/> and <see cref="ISecureTokenStore"/> (the GTK4 head has no
+    /// Essentials, D41).
     /// </summary>
     public static MauiAppBuilder AddOtomoApp<TPlatform>(this MauiAppBuilder builder)
         where TPlatform : class, INativePlatform
@@ -30,7 +34,13 @@ public static class OtomoAppBuilderExtensions
         builder.Services.TryAddSingleton<INativeFilePicker, NativeFilePickerStub>();
         builder.Services.TryAddSingleton<IShareSheet, ShareSheetStub>();
         builder.Services.TryAddSingleton<IQrCodeScanner, NoQrCodeScanner>();
-        builder.Services.TryAddSingleton<IServerProfiles, ServerProfilesStub>();
+        builder.Services.TryAddSingleton(TimeProvider.System);
+        builder.Services.TryAddSingleton<ILocalPreferences>(_ => new EssentialsPreferences(Preferences.Default));
+        builder.Services.TryAddSingleton<ISecureTokenStore>(_ => new EssentialsSecureStorage(SecureStorage.Default));
+        builder.Services.TryAddSingleton<IServerPairingClient>(sp => new ServerPairingClient(
+            ServerPairingClient.CreateHttpClient(), sp.GetRequiredService<INativePlatform>(), sp.GetRequiredService<ILogger<ServerPairingClient>>()));
+        builder.Services.AddSingleton<ServerProfileStore>();
+        builder.Services.AddSingleton<IServerProfiles>(sp => sp.GetRequiredService<ServerProfileStore>());
         builder.Services.AddSingleton(sp => new ServerFileUploader(
             ServerFileUploader.CreateHttpClient(), sp.GetRequiredService<INativePlatform>(), sp.GetRequiredService<ILogger<ServerFileUploader>>()));
         builder.Services.AddSingleton<ActiveConnection>();
@@ -45,6 +55,7 @@ public static class OtomoAppBuilderExtensions
     /// loads the SPA (spec 21 §5.4, §6.2), with the head's app-data folder. The process launcher, HTTP client, files and
     /// ports get the shared implementations unless the head registered its own; "Open data folder" gets
     /// <see cref="FolderLauncherStub"/> until NA-08. Mobile heads never call it: without the manager no server starts.
+    /// It must come before the first resolution of <see cref="ServerProfileStore"/> (any time before <c>Build()</c>).
     /// </summary>
     public static MauiAppBuilder AddOtomoEmbeddedServer<TAppData>(this MauiAppBuilder builder)
         where TAppData : class, IAppDataFolder
@@ -55,13 +66,14 @@ public static class OtomoAppBuilderExtensions
             throw new PlatformNotSupportedException("Mobile apps never host the server (D2).");
         }
         builder.Services.AddSingleton<IAppDataFolder, TAppData>();
-        builder.Services.TryAddSingleton(TimeProvider.System);
         builder.Services.TryAddSingleton<IServerProcessLauncher, ProcessServerLauncher>();
         builder.Services.TryAddSingleton<IEmbeddedServerClient>(_ => new EmbeddedServerClient(EmbeddedServerClient.CreateHttpClient()));
         builder.Services.TryAddSingleton<IEmbeddedServerFiles, EmbeddedServerFiles>();
         builder.Services.TryAddSingleton<ILoopbackPorts, LoopbackPorts>();
         builder.Services.TryAddSingleton<IFolderLauncher, FolderLauncherStub>();
         builder.Services.AddSingleton<EmbeddedServerManager>();
+        // The profile "local" (spec 21 §4): the profile store releases it when a remote profile becomes active.
+        builder.Services.AddSingleton<ILocalServerControl>(sp => sp.GetRequiredService<EmbeddedServerManager>());
         return builder;
     }
 

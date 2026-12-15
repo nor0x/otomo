@@ -30,4 +30,14 @@ public sealed class ActiveConnection
     }
 
     public void Clear() => _current = null;
+
+    /// <summary>Clears the connection only while it belongs to <paramref name="profileId"/> (the embedded server stopping must not end a remote one).</summary>
+    public void ClearIfProfile(string profileId)
+    {
+        var current = _current;
+        if (current?.ProfileId == profileId)
+        {
+            Interlocked.CompareExchange(ref _current, null, current);
+        }
+    }
 }

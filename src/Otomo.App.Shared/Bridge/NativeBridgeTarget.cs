@@ -58,8 +58,9 @@ public sealed class NativeBridgeTarget(
 
     /// <summary>
     /// Pairs with a server (spec 21 §6.3): <c>url</c> an absolute http or https URL without user info, query or
-    /// fragment; <c>code</c> the pairing code; <c>name</c> one line of 1–100 characters. Which <c>http</c> URLs are
-    /// allowed (loopback, a private address the user confirmed) is the store's rule (NA-07).
+    /// fragment; <c>code</c> the pairing code; <c>name</c> one line of 1–100 characters; <c>allowPrivateHttp</c> true
+    /// once the user confirmed an unencrypted connection to a private address. Which <c>http</c> URLs are allowed
+    /// (<see cref="PairingUrlRule"/>: loopback, a confirmed private address) is the store's rule (NA-07).
     /// </summary>
     public Task<NativeServerProfile> AddProfileByPairingAsync(AddProfileByPairingArgs args, CancellationToken ct)
     {
@@ -71,7 +72,7 @@ public sealed class NativeBridgeTarget(
         }
         var code = PairingCode(args.Code);
         var name = Line(args.Name, MaxProfileNameLength, "addProfileByPairing needs a name of 1 to 100 characters on one line.").Trim();
-        return profiles.AddByPairingAsync(url, code, name, ct);
+        return profiles.AddByPairingAsync(url, code, name, args.AllowPrivateHttp ?? false, ct);
     }
 
     /// <summary>Makes a profile active; the store reloads the app.</summary>

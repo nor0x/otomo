@@ -70,6 +70,19 @@ place for it (NA-11).
 - [ ] The device token is in the platform's secure storage, not in preferences or logs.
 - [ ] Revoke the device on the server: the app returns to `/connect`.
 - [ ] Switch between two profiles; each shows its own data.
+- [ ] Desktop: switching to a remote server stops the embedded server (with keep-running on, it keeps running); "This
+      computer" starts it again; the next launch opens the last active server.
+- [ ] Remove a remote server: it disappears from `/connect`, the server lists the device as revoked, and the token is
+      gone from the secure storage. "This computer" has no Remove.
+- [ ] After a revocation, `/connect` names the server and offers "Pair again" with its URL and name filled in; pairing
+      again keeps the profile.
+- [ ] Linux without a Secret Service (no gnome-keyring or similar running): adding a server says the device has no
+      secure storage, and nothing is written to a file.
+
+`scripts/test-native-linux.sh` checks most of this list on Linux without a desktop (§4, scenario 6): pairing by URL and
+code against a second local server, `http://127.0.0.1` (loopback), switching, removing, revocation and the Secret
+Service. Still manual: the QR code, `https://` and `wss://` with a real certificate, a private `http://` address from
+another device, and Android and iOS.
 
 ### 2.4 Files
 
@@ -190,7 +203,7 @@ real desktop. The same setup suits automated tests on Linux (NA-05) and CI runne
 8. Without dconf, GTK's file chooser opens in "Recent", where typing searches instead of opening the location entry. Give
    the dialog an initial folder (`Gtk.FileDialog.SetInitialFolder`); typing a full path that starts with `/` then opens
    the location entry, and Return accepts it.
-9. `scripts/test-native-linux.sh` puts items 1–3, 6 and 7 together and runs NA-05's automated test with
+9. `scripts/test-native-linux.sh` puts items 1–3, 6 and 7 together and runs NA-05's automated test (and NA-07's, item 11) with
    `scripts/native-linux/app-test.mjs` (`--keep` keeps logs and screenshots, `OTOMO_TEST_ONLY` picks scenarios). What it
    learned: the debug launchers are framework-dependent, so `DOTNET_ROOT` must name the SDK's runtime when `dotnet` is
    not in `/usr/share/dotnet` (mise, a user install); take the inspector's socket path from its target list
@@ -208,3 +221,21 @@ real desktop. The same setup suits automated tests on Linux (NA-05) and CI runne
     contract page answers 404; to test a folder without `server/`, copy it: links would not do, because the .NET host
     resolves them and the app's folder is then the original's. For a machine that never had .NET, a container or VM
     with GTK 4 and WebKitGTK 6.0 is still the stronger test.
+11. Server profiles (spec 21 NA-07 §9.1, scenario 6 of `app-test.mjs`):
+    - The Secret Service is `gnome-keyring-daemon --foreground --unlock --components=secrets`, started by the test on
+      the private bus. Its keyring lives in the private `XDG_DATA_HOME`, and its password is random, read from stdin
+      and never written down. `busctl --user list --acquired` shows when `org.freedesktop.secrets` is on the bus, and
+      `secret-tool lookup key otomo.profile.<id>.token` reads what the app stored.
+    - Killing the daemon leaves the bus with no provider. Because the bus has no service files, libsecret fails at once
+      and starts nothing on the real desktop.
+    - The second server is `otomo-server --mode server --data-dir <work>/remote-server --urls http://127.0.0.1:<port>`:
+      the debug build, or the publish's bundled server with `--published`.
+    - On loopback the server asks for no setup token. The test makes the owner with `POST /api/setup`, gets its own
+      device token with `POST /api/auth/token` and creates pairing codes with `POST /api/devices/pairing`.
+    - The app's `addProfileByPairing` and `switchProfile` reload the page, so the test starts them without awaiting
+      them across the reload, and then waits for the new page.
+    - The CSP is read from the `content-security-policy` header of a `fetch('/')`. A `securitypolicyviolation` event
+      during a `fetch` tells a blocked origin from a closed port.
+    - The token scan reads every file under the work folder, except `embedded.token` and the copy of the publish folder.
+      That includes the app's `preferences.json`, both servers' data and logs, and the keyring file, which is encrypted.
+    - `--published` adds `gnome-keyring-daemon`, `secret-tool` and `busctl` to the test's `PATH` folder.

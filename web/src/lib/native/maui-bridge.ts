@@ -70,8 +70,13 @@ export function createMauiBridge(host: NativeHost): NativeBridge {
 		isNative: true,
 		getConnection: () => call<Connection>('getConnection'),
 		listProfiles: () => call<ServerProfile[]>('listProfiles'),
-		addProfileByPairing: (url, code, name) =>
-			call<ServerProfile>('addProfileByPairing', { url, code, name }),
+		addProfileByPairing: (url, code, name, options) =>
+			call<ServerProfile>('addProfileByPairing', {
+				url,
+				code,
+				name,
+				allowPrivateHttp: options?.allowPrivateHttp ?? false
+			}),
 		switchProfile: (profileId) => done('switchProfile', { profileId }),
 		removeProfile: (profileId) => done('removeProfile', { profileId }),
 		scanQrCode: async () => (await call<string | null>('scanQrCode')) ?? null,

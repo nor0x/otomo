@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Otomo.App.Shared.EmbeddedServer;
 using Otomo.App.Shared.Platform;
+using Otomo.App.Shared.Profiles;
 using Otomo.App.Shared.WebHost;
 
 namespace Otomo.App.Shared;
@@ -10,12 +11,16 @@ namespace Otomo.App.Shared;
 /// </summary>
 /// <remarks>
 /// <list type="bullet">
-/// <item>Desktop (a head registered <see cref="EmbeddedServerManager"/>): the splash, then the embedded server's start;
-/// once it runs, the bundled SPA, which finds the server through <c>getConnection</c>. While the server restarts after a
-/// crash the SPA stays (it reconnects to the same port); if the port changed, the SPA is loaded again. A server that
-/// gave up shows the error screen with "Restart" and "Open data folder".</item>
-/// <item>Mobile (no manager; mobile never hosts a server, D2): the bundled SPA at once; without an active profile it
-/// opens <c>/connect</c> (server profiles: NA-07).</item>
+/// <item>The profile store chooses the profile to start with (spec 21 §6.2, NA-07): the last active remote profile, or
+/// on desktop the embedded server (<c>local</c>), on mobile none.</item>
+/// <item>Embedded server (desktop, a head registered <see cref="EmbeddedServerManager"/>): the splash, then the server's
+/// start; once it runs, the bundled SPA, which finds the server through <c>getConnection</c>. While the server restarts
+/// after a crash the SPA stays (it reconnects to the same port); if the port changed, the SPA is loaded again. A server
+/// that gave up shows the error screen with "Restart" and "Open data folder".</item>
+/// <item>A remote profile, or none (mobile first run): the bundled SPA at once, which connects to that server, or opens
+/// <c>/connect</c> without one. The embedded server is not started.</item>
+/// <item>When the active profile changes (switch, pairing, removing the active profile), the SPA is loaded again from
+/// the bundled origin with the new connection; switching to <c>local</c> starts the embedded server first.</item>
 /// <item>A head without a web host yet (macOS, until its <c>WebViewBridgeHost</c> exists) shows a placeholder.</item>
 /// </list>
 /// </remarks>
@@ -27,15 +32,18 @@ public sealed partial class MainPage : ContentPage
     private readonly IOtomoWebHost? _webHost;
     private readonly EmbeddedServerManager? _server;
     private readonly IFolderLauncher? _folders;
+    private readonly ServerProfileStore? _profiles;
     // The app has one window with this page; leaving it (closing the window) cancels what still runs for it.
     private readonly CancellationToken _lifetime;
     private EmbeddedServerSplashView? _splash;
     private EmbeddedServerErrorView? _error;
     private Uri? _loadedServer;
     private bool _started;
+    // UI thread only: the profile the page shows. Until the store has chosen, the splash (desktop) or the web view.
+    private ActiveProfileKind _active = ActiveProfileKind.None;
 
     public MainPage(INativePlatform platform, ILogger<MainPage> logger, IOtomoWebHost? webHost = null,
-        EmbeddedServerManager? server = null, IFolderLauncher? folders = null)
+        EmbeddedServerManager? server = null, IFolderLauncher? folders = null, ServerProfileStore? profiles = null)
     {
         ArgumentNullException.ThrowIfNull(platform);
         ArgumentNullException.ThrowIfNull(logger);
@@ -43,6 +51,7 @@ public sealed partial class MainPage : ContentPage
         _webHost = webHost;
         _server = server;
         _folders = folders;
+        _profiles = profiles;
         Title = "otomo";
         if (webHost is null)
         {
@@ -63,14 +72,65 @@ public sealed partial class MainPage : ContentPage
             return;
         }
         _started = true;
-        if (_server is null)
+        if (_server is not null)
         {
-            _ = LoadSpaAsync();
+            _server.StateChanged += (_, _) => Dispatcher.Dispatch(ShowServerState);
+        }
+        if (_profiles is not null)
+        {
+            _profiles.ActiveProfileChanged += (_, e) => Dispatcher.Dispatch(() => ShowProfile(e.Kind));
+        }
+        _ = StartAsync();
+    }
+
+    private async Task StartAsync()
+    {
+        var kind = _server is null ? ActiveProfileKind.None : ActiveProfileKind.Local;
+        if (_profiles is not null)
+        {
+            try
+            {
+                kind = await _profiles.ActivateStartupProfileAsync(_lifetime);
+            }
+            catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+            {
+                return;
+            }
+#pragma warning disable CA1031 // The app starts with the default profile rather than not at all.
+            catch (Exception e)
+#pragma warning restore CA1031
+            {
+                LogProfilesFailed(_logger, e);
+            }
+        }
+        Dispatcher.Dispatch(() => ShowProfile(kind));
+    }
+
+    /// <summary>Shows the profile the store made active. On the UI thread.</summary>
+    private void ShowProfile(ActiveProfileKind kind)
+    {
+        if (_lifetime.IsCancellationRequested || _webHost is null)
+        {
             return;
         }
-        _server.StateChanged += (_, _) => Dispatcher.Dispatch(ShowServerState);
-        ShowServerState();
-        _ = StartServerAsync();
+        _active = kind;
+        _loadedServer = null;
+        if (kind == ActiveProfileKind.Local && _server is not null)
+        {
+            ShowServerState();
+            _ = StartLocalAsync();
+            return;
+        }
+        // A remote profile, or none (the SPA opens /connect): the bundled SPA with the active connection.
+        Content = _webHost.View;
+        _ = LoadSpaAsync();
+    }
+
+    private async Task StartLocalAsync()
+    {
+        await StartServerAsync();
+        // A server that already runs (a switch back to local) reports no state change: show it here.
+        Dispatcher.Dispatch(ShowServerState);
     }
 
     private async Task StartServerAsync()
@@ -93,7 +153,7 @@ public sealed partial class MainPage : ContentPage
     /// <summary>Shows what the server's state asks for. On the UI thread.</summary>
     private void ShowServerState()
     {
-        if (_lifetime.IsCancellationRequested || _server is null || _webHost is null)
+        if (_lifetime.IsCancellationRequested || _server is null || _webHost is null || _active != ActiveProfileKind.Local)
         {
             return;
         }
@@ -212,6 +272,9 @@ public sealed partial class MainPage : ContentPage
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Starting the embedded server failed")]
     private static partial void LogStartFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Choosing the server profile to start with failed")]
+    private static partial void LogProfilesFailed(ILogger logger, Exception exception);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Opening the data folder failed")]
     private static partial void LogOpenFolderFailed(ILogger logger, Exception exception);

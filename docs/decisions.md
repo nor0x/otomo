@@ -446,3 +446,39 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 - The desktop head itself is published self-contained for the same runtime ID, as a folder (not single-file: its SPA is a folder of files beside the executable anyway), not trimmed (MAUI and GirCore use reflection).
 
 **Consequences.** The published Linux app is a folder of about 410 MB (server 297 MB, SPA 22 MB; 159 MB as `tar.gz`, 124 MB with zstd -19), which packaging (NA-10) wraps without changing file modes. The server writes nothing outside its data folder at start. Release assets of the server for bare metal are archives of that folder (spec 22 §9.1). The machine still needs what the self-contained runtime links against and the desktop already has where GTK 4 and WebKitGTK run: glibc, ICU (`InvariantGlobalization` is off) and OpenSSL. Where the macOS `.app` keeps the folder (`AppContext.BaseDirectory` is `Contents/MonoBundle`) and whether code signing accepts an executable there is settled when the macOS head is built (`-p:OtomoServerBundleDir` places it anywhere).
+
+## D41 — Server profiles in the native apps: http confirmation, Linux secret storage, switching and revocation
+*Status: accepted, 2026-12-15 (the owner's choices for spec 21 NA-07; checked on Linux, Android and iOS not yet)*
+
+**Context.** Spec 21 §6.3 allows pairing over `http://` with a private address once the user confirms a warning, but `addProfileByPairing(url, code, name)` (spec 19 §5.6) had no way to say that the user had confirmed (spec 21 §9.1, NA-04). Device tokens belong only in secure storage (spec 21 §8), and on Linux that is the Secret Service. The optional `Microsoft.Maui.Platforms.Linux.Gtk4.Essentials` package does this by running the `secret-tool` command-line program; it is not a dependency of the GTK4 backend, and only a preview of it is available. libsecret itself is already loaded, because WebKitGTK 6.0 depends on it. Spec 21 §6.2 does not say what switching profiles does to the embedded server, and nothing says what the app does once a server refuses its token.
+
+**Decision.**
+- **Private `http://`.** `addProfileByPairing` takes an optional fourth argument, `{ allowPrivateHttp }`. The rules for the URL:
+  - `https://` is always allowed.
+  - `http://` to loopback (`127.0.0.0/8`, `::1`, `localhost`) is allowed.
+  - `http://` to a private IP literal needs the flag. The private ranges are `10/8`, `172.16/12`, `192.168/16`, `100.64/10` (CGNAT and Tailscale), `169.254/16`, `fc00::/7` and `fe80::/10`. Without the flag the call answers `confirmation_required`, and `/connect` shows the warning and calls again with the flag.
+  - Any other `http://` URL is `invalid_argument`, host names included: a host name is never resolved to decide.
+  - A failed pairing answers `pairing_failed`. Its message carries only the server's HTTP status and its `errorCode`, so it shows no server text (D16).
+  - Pairing goes only to the URL the user entered, with no redirects and no cookies.
+- **Linux storage.**
+  - Device tokens are stored through libsecret (`libsecret-1.so.0`, P/Invoke, in `Otomo.App.Linux`). They go in the default collection with the schema `io.otomo.app.Secret`, under the attribute `key` = `otomo.profile.<id>.token`.
+  - Without a usable Secret Service, pairing answers `unsupported`, and the app never falls back to a file.
+  - Preferences, which never hold secrets, are `<appdata>/preferences.json`: mode 0600, written atomically.
+  - No new package.
+  - Android, iOS, Windows and macOS use the MAUI Essentials `Preferences` and `SecureStorage`.
+- **Switching.**
+  - A remote profile becoming active releases the embedded server. The server stops, unless it was started under keep-running (spec 21 §5.4, without `--parent-pid`); then it is left running, unsupervised, and the app no longer watches it.
+  - Switching to "local" starts the embedded server again, or reconnects to the kept one.
+  - The next launch opens the last active profile. If that was a remote profile, no embedded server starts. If its token cannot be read, the desktop falls back to "local" and mobile goes to `/connect`.
+  - Removing a profile revokes its device on the server (best effort), and deletes its token and the profile.
+  - Removing the active remote profile switches the desktop to "local" and mobile to `/connect`. "local" itself cannot be removed.
+  - Pairing a URL that already has a profile renews that profile: it gets the new token, and the old device is revoked.
+- **Revocation.**
+  - In a native app, a 401 from the active server, or no session at all, goes to `/connect?reason=unauthorized` instead of `/login`.
+  - The profile and its token are kept. `/connect` names the server and offers to pair it again, with its URL and name filled in, or to remove it.
+  - The bridge has no event for this.
+
+**Consequences.**
+- Linux needs a running Secret Service provider (gnome-keyring, KeePassXC and the like) to add a remote server. Without one, the desktop app works only with "local", as spec 21 §6.7 already says.
+- The private-address rule judges only the literal address. A name that resolves to a private address needs `https://`, or the address itself.
+- The app notices a revoked device only when the server answers a request with 401, for example on the next API call or reload. It has no push for this.

@@ -29,11 +29,18 @@ function contractHost(connected = false): NativeHost {
 				if (!/^https?:\/\//.test(text(a.url)) || !/^[A-Za-z0-9-]{4,32}$/.test(text(a.code)))
 					refuse('invalid_argument');
 				if (!a.name) refuse('invalid_argument');
+				if (text(a.url).startsWith('http://')) {
+					const host = new URL(text(a.url)).hostname;
+					if (/^10\./.test(host)) {
+						if (a.allowPrivateHttp !== true) refuse('confirmation_required');
+					} else if (host !== '127.0.0.1' && host !== 'localhost') refuse('invalid_argument');
+				}
 				return refuse('unsupported');
 			case 'switchProfile':
 			case 'removeProfile':
 				if (!/^[A-Za-z0-9._-]{1,64}$/.test(text(a.profileId)) || text(a.profileId).includes('/'))
 					refuse('invalid_argument');
+				if (method === 'removeProfile' && a.profileId === 'local') refuse('invalid_argument');
 				return refuse('not_found');
 			case 'scanQrCode':
 				return null;

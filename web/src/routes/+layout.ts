@@ -3,7 +3,7 @@ import { goto } from '$app/navigation';
 import { ApiError } from '#lib/api/errors.ts';
 import { api, configureApi, unwrap } from '#lib/api/client.ts';
 import { getBridge } from '#lib/native/index.ts';
-import { guardRedirect } from '#lib/session-guard.ts';
+import { guardRedirect, unauthorizedNativeRoute } from '#lib/session-guard.ts';
 import { session } from '#lib/state/session.svelte.ts';
 import type { LayoutLoad } from './$types';
 
@@ -21,6 +21,12 @@ async function configure(): Promise<boolean> {
 		{ baseUrl: connection.baseUrl, token: connection.token, client: bridge.platform },
 		{
 			onUnauthorized: () => {
+				// Native: the server refused the device token (revoked, or reset); there is no password login (spec 19 §5.3).
+				if (bridge.isNative) {
+					if (location.pathname !== '/connect')
+						void goto(unauthorizedNativeRoute, { invalidateAll: true });
+					return;
+				}
 				const next = location.pathname + location.search;
 				void goto(`/login?next=${encodeURIComponent(next)}`, { invalidateAll: true });
 			}
@@ -63,7 +69,7 @@ export const load: LayoutLoad = async ({ url, untrack }) => {
 	session.meta = meta;
 	session.me = me;
 
-	const target = guardRedirect(pathname, search, meta, me);
+	const target = guardRedirect(pathname, search, meta, me, getBridge().isNative);
 	if (target && target !== pathname + search) redirect(307, target);
 	return { meta, me };
 };

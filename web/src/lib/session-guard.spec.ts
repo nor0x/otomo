@@ -20,6 +20,15 @@ describe('guardRedirect', () => {
 		expect(guardRedirect('/setup', '', setUp, null)).toBe('/login');
 	});
 
+	it('sends a native app whose token was refused to /connect, never to login', () => {
+		expect(guardRedirect('/', '', setUp, null, true)).toBe('/connect?reason=unauthorized');
+		expect(guardRedirect('/login', '', setUp, null, true)).toBe('/connect?reason=unauthorized');
+		expect(guardRedirect('/agents/x', '', setUp, null, true)).toBe('/connect?reason=unauthorized');
+		expect(guardRedirect('/connect', '?reason=unauthorized', setUp, null, true)).toBeNull();
+		expect(guardRedirect('/agents', '', setUp, me, true)).toBeNull();
+		expect(guardRedirect('/', '', { needsSetup: true }, null, true)).toBe('/setup');
+	});
+
 	it('sends signed-in users away from login and setup', () => {
 		expect(guardRedirect('/login', '?next=%2Fjobs', setUp, me)).toBe('/jobs');
 		expect(guardRedirect('/setup', '', setUp, me)).toBe('/');

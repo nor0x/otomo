@@ -14,8 +14,12 @@
 #                         with an empty DOTNET_ROOT and a PATH without dotnet; no contract page (release build), plus
 #                         a run without server/ that must show the error screen
 #   --publish             run scripts/publish-desktop.sh linux-x64 first, then test artifacts/desktop/linux-x64
-# Needs: the .NET SDK (not for --published), sway, dbus-run-session, grim, ss, node (>= 22, for its WebSocket), and
-# GTK 4 + WebKitGTK 6.0. The work folder is created under $TMPDIR (default /tmp).
+# The pairing scenario (NA-07) runs a second otomo-server in server mode on 127.0.0.1 with its own data folder (the
+# debug build, or the publish's bundled server with --published) and gnome-keyring-daemon as the Secret Service on the
+# private bus, with its keyring in the private XDG_DATA_HOME and a random password it never writes down.
+# Needs: the .NET SDK (not for --published), sway, dbus-run-session, grim, ss, node (>= 22, for its WebSocket),
+# gnome-keyring-daemon, secret-tool, busctl, and GTK 4 + WebKitGTK 6.0 (with libsecret). The work folder is created
+# under $TMPDIR (default /tmp).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -37,7 +41,7 @@ while (( $# > 0 )); do
   shift
 done
 
-tools=(sway swaymsg dbus-run-session grim ss node)
+tools=(sway swaymsg dbus-run-session grim ss node gnome-keyring-daemon secret-tool busctl)
 [[ -n "$PUBLISHED" ]] || tools+=(dotnet)
 for tool in "${tools[@]}"; do
   command -v "$tool" >/dev/null || { echo "missing: $tool" >&2; exit 2; }
@@ -51,6 +55,7 @@ fi
 if [[ -n "$PUBLISHED" ]]; then
   PUBLISHED="$(cd "$PUBLISHED" && pwd)"
   APP="$PUBLISHED/Otomo.App.Linux"
+  REMOTE_SERVER="$PUBLISHED/server/linux-x64/otomo-server"
   # .NET installations the published app and server must not touch: every dotnet on PATH, and the usual places.
   DOTNET_ROOTS=(/usr/share/dotnet /usr/lib/dotnet /usr/lib64/dotnet "$HOME/.dotnet")
   IFS=: read -r -a path_dirs <<<"$PATH"
@@ -61,7 +66,7 @@ if [[ -n "$PUBLISHED" ]]; then
     if [[ -d "$root/shared/Microsoft.NETCore.App" && " ${DOTNET_ROOTS[*]} " != *" $root "* ]]; then DOTNET_ROOTS+=("$root"); fi
   done
   # Resolved now, before PATH is replaced by a folder with only these tools (see below).
-  for tool in node swaymsg grim ss; do TOOL_PATHS[$tool]="$(command -v "$tool")"; done
+  for tool in node swaymsg grim ss gnome-keyring-daemon secret-tool busctl; do TOOL_PATHS[$tool]="$(command -v "$tool")"; done
   NODE="${TOOL_PATHS[node]}"
 else
   if [[ $BUILD == 1 ]]; then
@@ -70,6 +75,7 @@ else
     dotnet build "$ROOT/src/Otomo.App.Linux/Otomo.App.Linux.csproj" -c Debug -v q -nologo
   fi
   APP="$ROOT/src/Otomo.App.Linux/bin/Debug/net11.0/Otomo.App.Linux"
+  REMOTE_SERVER="$ROOT/src/Otomo.Server.Host/bin/Debug/net11.0/otomo-server"
   # The app and the server it starts are framework-dependent debug builds: their launchers need the SDK's runtime.
   export DOTNET_ROOT="${DOTNET_ROOT:-$(dirname "$(readlink -f "$(command -v dotnet)")")}"
 fi
@@ -156,6 +162,6 @@ env "${unset_env[@]}" \
   XDG_CACHE_HOME="$WORK/xdg/cache" XDG_STATE_HOME="$WORK/xdg/state" \
   GDK_BACKEND=wayland GSETTINGS_BACKEND=memory NO_AT_BRIDGE=1 GTK_A11Y=none \
   Otomo__Sandbox__Provider=None \
-  OTOMO_TEST_APP="$APP" OTOMO_TEST_WORK="$WORK" \
+  OTOMO_TEST_APP="$APP" OTOMO_TEST_WORK="$WORK" OTOMO_TEST_REMOTE_SERVER="$REMOTE_SERVER" \
   "${published_env[@]}" \
   "$NODE" "$ROOT/scripts/native-linux/app-test.mjs"

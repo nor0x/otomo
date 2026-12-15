@@ -27,10 +27,12 @@ namespace Otomo.App.Shared.EmbeddedServer;
 /// <c>embedded.json</c> is reconnected to whatever the setting says, so two servers never share the data folder.</item>
 /// </list>
 /// While <see cref="EmbeddedServerState.Running"/>, <see cref="ActiveConnection"/> is the server with profile
-/// <see cref="LocalProfileId"/>; it is cleared when the server is stopped or has crashed. The token appears in no log,
-/// exception, <see cref="RecentOutput"/> or <c>embedded.json</c>.
+/// <see cref="LocalProfileId"/>; it is cleared when the server is stopped or has crashed (only while it is the local
+/// connection). When a remote profile becomes active, <see cref="ReleaseAsync"/> stops the server, or leaves a server the
+/// user keeps running for the next start (spec 21 §9.1, D41). The token appears in no log, exception,
+/// <see cref="RecentOutput"/> or <c>embedded.json</c>.
 /// </remarks>
-public sealed partial class EmbeddedServerManager : IDisposable
+public sealed partial class EmbeddedServerManager : ILocalServerControl, IDisposable
 {
     public const string LocalProfileId = "local";
     public const string TokenFileName = "embedded.token";
@@ -70,6 +72,8 @@ public sealed partial class EmbeddedServerManager : IDisposable
     private IServerProcess? _process;
     private Uri? _processUrl;
     private bool _processWatchesParent;
+    // Set by ReleaseAsync until the next start: what is left (a kept server, its embedded.json) is not this run's to stop.
+    private bool _released;
 
     public EmbeddedServerManager(IAppDataFolder appData, IServerProcessLauncher launcher, IEmbeddedServerClient client,
         IEmbeddedServerFiles files, ILoopbackPorts ports, ActiveConnection connection, TimeProvider time,
@@ -202,6 +206,11 @@ public sealed partial class EmbeddedServerManager : IDisposable
         bool keep;
         try
         {
+            if (_released && _process is null)
+            {
+                // A remote profile is active: nothing of this app run is to stop, and a kept server stays recorded.
+                return;
+            }
             keep = settings.KeepServerRunning && _process is not null && !_processWatchesParent && State == EmbeddedServerState.Running;
             if (keep)
             {
@@ -216,6 +225,52 @@ public sealed partial class EmbeddedServerManager : IDisposable
         {
             await StopAsync(ct).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// A remote profile becomes active (spec 21 §9.1, D41): a server this app run started or reconnected to is
+    /// stopped, unless "Keep the server running" is on and it runs without a parent watch; then it is left running
+    /// without supervision, with <c>embedded.json</c> and the token file, and the next <see cref="StartAsync"/>
+    /// reconnects to it. Without a process (nothing started yet, or it crashed) nothing is touched, so a server an
+    /// earlier app run kept running stays recorded. Afterwards the state is <see cref="EmbeddedServerState.Stopped"/>
+    /// and the local connection is cleared; <see cref="QuitAsync"/> then leaves everything as it is.
+    /// </summary>
+    public async Task ReleaseAsync(CancellationToken ct)
+    {
+        var settings = await ReadSettingsAsync(ct).ConfigureAwait(false);
+        lock (_lock)
+        {
+            _startCts?.Cancel();
+        }
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (_process is null)
+            {
+                _released = true;
+                if (State != EmbeddedServerState.Stopped)
+                {
+                    SetState(EmbeddedServerState.Stopped, EmbeddedServerFailure.None, baseUrl: null);
+                }
+                return;
+            }
+            if (settings.KeepServerRunning && !_processWatchesParent && State == EmbeddedServerState.Running)
+            {
+                // Its supervision ends: SuperviseAsync returns when this process exits, because it is no longer _process.
+                LogLeftRunning(_logger, _process.Id);
+                Note($"Left otomo-server running for the next start (process {_process.Id}); another server profile is active.");
+                _process = null;
+                _processUrl = null;
+                _released = true;
+                SetState(EmbeddedServerState.Stopped, EmbeddedServerFailure.None, baseUrl: null);
+                return;
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+        await StopAsync(ct).ConfigureAwait(false);
     }
 
     /// <summary>Cancels a start in progress. The process is left alone: quitting goes through <see cref="QuitAsync"/>.</summary>
@@ -247,6 +302,7 @@ public sealed partial class EmbeddedServerManager : IDisposable
             {
                 return;
             }
+            _released = false;
             _restarts.Clear();
             SetState(EmbeddedServerState.Starting, EmbeddedServerFailure.None, BaseUrl);
             if (_process is null && await TryReconnectAsync(ct).ConfigureAwait(false))
@@ -629,7 +685,7 @@ public sealed partial class EmbeddedServerManager : IDisposable
     {
         if (state is EmbeddedServerState.Stopped or EmbeddedServerState.Crashed)
         {
-            _connection.Clear();
+            _connection.ClearIfProfile(LocalProfileId);
         }
         bool changed;
         lock (_lock)
