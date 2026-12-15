@@ -1,0 +1,198 @@
+# Staging (spec 22 §5.5, DP-05): after CI succeeds for a push to main, build and push otomo-server:edge (multi-arch),
+# deploy it to the `staging` environment over SSH with docker compose, and smoke test it: /health/ready, the version in
+# /api/meta, a login with the staging credentials, and the deployed commit in /api/about.
+#
+# The `staging` environment needs:
+#   secrets   STAGING_SSH_HOST       [user@]host of the staging VM
+#             STAGING_SSH_KEY        private key of a deploy user that may run docker on the VM
+#             STAGING_LOGIN_EMAIL    an otomo account on staging (created once by hand)
+#             STAGING_LOGIN_PASSWORD
+#   variables STAGING_SSH_KNOWN_HOSTS  the VM's host key line(s) (`ssh-keyscan -t ed25519 <host>`, checked by hand)
+#             STAGING_DEPLOY_DIR       folder on the VM with .env (default: otomo, relative to the deploy user's home)
+#             STAGING_PORT             OTOMO_PORT in that .env (default: 8080)
+#             STAGING_URL              optional; shown as the environment URL
+# The VM's .env sets OTOMO_IMAGE=ghcr.io/<owner>/otomo-server:edge; the workflow copies deploy/docker-compose.yml there.
+# Actions are pinned by commit SHA (DP-10); everything else is the docker and ssh CLIs.
+name: Staging
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time, in order; a newer push waits instead of cancelling a deployment halfway.
+concurrency:
+  group: staging
+  cancel-in-progress: false
+
+jobs:
+  image:
+    name: Build otomo-server (${{ matrix.arch }})
+    # Only CI runs of pushes to main in this repository (never pull requests or forks).
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      ARCH: ${{ matrix.arch }}
+      COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.COMMIT }}
+      - name: Image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/otomo-server" >> "$GITHUB_ENV"
+      - name: Log in to ghcr.io
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Buildx builder
+        run: docker buildx create --name otomo --driver docker-container --use
+      # Main builds default to the `edge` sandbox image (spec 22 §5.4, D36).
+      - name: Build
+        run: |
+          docker buildx build --platform "linux/$ARCH" \
+            --build-arg "OTOMO_COMMIT=$COMMIT" \
+            --build-arg "OTOMO_SANDBOX_IMAGE_REPOSITORY=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" \
+            --build-arg OTOMO_SANDBOX_IMAGE_TAG=edge \
+            --cache-from "type=registry,ref=$IMAGE:buildcache-$ARCH" \
+            --cache-to "type=registry,ref=$IMAGE:buildcache-$ARCH,mode=max" \
+            --load -t otomo-server:ci .
+      - name: The image starts and is ready
+        run: |
+          docker run -d --name smoke -p 127.0.0.1:8080:8080 otomo-server:ci
+          for i in $(seq 1 60); do
+            if curl -fs -o /dev/null http://127.0.0.1:8080/health/ready; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8080/health/ready || { docker logs smoke; exit 1; }
+          docker rm -f smoke
+      - name: Push the ${{ matrix.arch }} image
+        run: |
+          tag="$IMAGE:sha-${COMMIT::12}-$ARCH"
+          docker tag otomo-server:ci "$tag"
+          docker push "$tag"
+
+  publish:
+    name: Publish otomo-server:edge
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    env:
+      COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - name: Log in to ghcr.io
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Create the multi-arch tags edge and sha-<commit>
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/otomo-server"
+          sha="sha-${COMMIT::12}"
+          docker buildx imagetools create -t "$image:edge" -t "$image:$sha" "$image:$sha-amd64" "$image:$sha-arm64"
+          docker buildx imagetools inspect "$image:edge"
+
+  deploy:
+    name: Deploy to staging
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: staging
+      url: ${{ vars.STAGING_URL }}
+    env:
+      COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+      SSH_HOST: ${{ secrets.STAGING_SSH_HOST }}
+      DEPLOY_DIR: ${{ vars.STAGING_DEPLOY_DIR || 'otomo' }}
+      REMOTE_PORT: ${{ vars.STAGING_PORT || '8080' }}
+      LOCAL_PORT: '18080'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.COMMIT }}
+      - name: SSH key and known hosts
+        env:
+          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.STAGING_SSH_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$SSH_HOST" ] || [ -z "$SSH_KEY" ] || [ -z "$KNOWN_HOSTS" ]; then
+            echo "::error::Set STAGING_SSH_HOST, STAGING_SSH_KEY (secrets) and STAGING_SSH_KNOWN_HOSTS (variable) on the staging environment."
+            exit 1
+          fi
+          install -d -m 0700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/staging
+          chmod 0600 ~/.ssh/staging
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\n' 'Host staging' "  HostName ${SSH_HOST#*@}" "  IdentityFile ~/.ssh/staging" \
+            '  IdentitiesOnly yes' '  StrictHostKeyChecking yes' '  BatchMode yes' '  ServerAliveInterval 15' > ~/.ssh/config
+          if [[ "$SSH_HOST" == *@* ]]; then printf '  User %s\n' "${SSH_HOST%%@*}" >> ~/.ssh/config; fi
+      - name: docker compose pull && up
+        run: |
+          ssh staging "mkdir -p '$DEPLOY_DIR' && test -f '$DEPLOY_DIR/.env'" || {
+            echo "::error::$DEPLOY_DIR/.env is missing on the staging VM (copy deploy/.env.example and fill it in)."
+            exit 1
+          }
+          scp deploy/docker-compose.yml "staging:$DEPLOY_DIR/docker-compose.yml"
+          ssh staging "cd '$DEPLOY_DIR' && docker compose pull otomo && docker compose up -d --remove-orphans"
+      # The server listens on the VM's loopback only; the smoke tests reach it through an SSH tunnel.
+      - name: Smoke test (/health/ready, /api/meta version, login, deployed commit)
+        env:
+          LOGIN_EMAIL: ${{ secrets.STAGING_LOGIN_EMAIL }}
+          LOGIN_PASSWORD: ${{ secrets.STAGING_LOGIN_PASSWORD }}
+        run: |
+          ssh -f -N -o ExitOnForwardFailure=yes -L "$LOCAL_PORT:127.0.0.1:$REMOTE_PORT" staging
+          base="http://127.0.0.1:$LOCAL_PORT"
+          for i in $(seq 1 90); do
+            if curl -fs -o /dev/null "$base/health/ready"; then break; fi
+            sleep 2
+          done
+          curl -fsS "$base/health/ready"; echo
+
+          expected="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)"
+          meta="$(curl -fsS "$base/api/meta")"
+          version="$(printf '%s' "$meta" | jq -r .serverVersion)"
+          if [ "$version" != "$expected" ]; then
+            echo "::error::/api/meta reports $version, expected $expected"
+            exit 1
+          fi
+
+          jar="$(mktemp)"
+          jq -n --arg e "$LOGIN_EMAIL" --arg p "$LOGIN_PASSWORD" '{email: $e, password: $p, rememberMe: false}' |
+            curl -fsS -c "$jar" -o /dev/null -H 'Content-Type: application/json' -H 'X-Otomo-Client: staging-smoke' \
+              --data @- "$base/api/auth/login" || { echo "::error::Login with the staging credentials failed"; exit 1; }
+          commit="$(curl -fsS -b "$jar" -H 'X-Otomo-Client: staging-smoke' "$base/api/about" | jq -r .commit)"
+          rm -f "$jar"
+          if [ "$commit" != "${COMMIT::12}" ]; then
+            echo "::error::Staging runs commit $commit, expected ${COMMIT::12}"
+            exit 1
+          fi
+          {
+            echo "### Staging deployed"
+            echo "- version: \`$version\`, commit: \`$commit\`"
+            echo "- image: \`ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/otomo-server:edge\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Server logs on failure
+        if: failure()
+        run: ssh staging "cd '$DEPLOY_DIR' && docker compose logs --no-color --tail 200 otomo" || true
