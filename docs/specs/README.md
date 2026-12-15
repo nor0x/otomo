@@ -20,7 +20,7 @@ Read first, in this order:
 | 05 | [Agent definition & configuration](05-agent-definition.md) | M1 | 02, 03, 04 | `AG` | Done |
 | 06 | [Native agent runtime](06-agent-runtime.md) | M1 | 02–05, 07 | `RT` | Done |
 | 07 | [Durable harness](07-durable-harness.md) | M1 | 01, 02 | `DH` | Done |
-| 08 | [External CLI agents (subscriptions)](08-external-harness.md) | M8 | 05, 06, 07, 09, 13, 15 | `EH` | Not started |
+| 08 | [External CLI agents (subscriptions)](08-external-harness.md) | M8 | 05, 06, 07, 09, 13, 15 | `EH` | Done |
 | 09 | [Sandboxes](09-sandboxes.md) | M2 | 02, 03, 05, 07 | `SB` | Done |
 | 10 | [Browser](10-browser.md) | M6 | 06, 09, 15 | `BR` | Done |
 | 11 | [Knowledge (RAG + GraphRAG)](11-knowledge.md) | M4 | 02, 04, 06, 07 | `KN` | Done |
@@ -52,7 +52,7 @@ Each milestone ends with something usable.
 | **M5 Outputs** ✅ | 14 | Output types incl. Word/Excel/PowerPoint/PDF/charts, artifact panel and gallery |
 | **M6 Browser** ✅ | 10 | Headless/headful browser tools, live view with takeover |
 | **M7 Automation & orchestration** ✅ | 16; 17; 20; 18 (rest) | Jobs, delegation, workspace control, dashboard customization, backups, usage and traces |
-| **M8 Subscriptions** | 08 | Claude Code / Codex agents running in sandboxes |
+| **M8 Subscriptions** ✅ | 08 | Claude Code / Codex agents running in sandboxes |
 | **M9 Native & release** | 21; 22 (`DP-01`, `DP-02`, `DP-04`–`DP-09`) | Desktop and mobile apps, Docker deployment, staging and release pipelines |
 
 Within a milestone, implement specs in the order listed, and tasks within a spec in ID order unless a task says otherwise.

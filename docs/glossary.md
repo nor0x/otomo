@@ -49,6 +49,14 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **Workspace control** | `WorkspaceControl`, `ToolSource.Workspace` | Tools that change otomo's configuration (agents, jobs, skills, knowledge bases, messages to agents); every call by an agent asks the user (spec 17 §5.3). |
 | **Always-ask tool** | `ToolDescriptor.AlwaysAsk` | A tool whose agent calls ask in every approval mode, over allow lists and overrides, like workspace-control tools; block lists still deny first (D32). |
 | **Approval summary** | `ApprovalPayload.Summary`, `IApprovalSummary` | One sentence from the tool on the approval card saying what the call does, e.g. which agents it involves. |
+| **External CLI agent** | `ExternalCliConfig`, `HarnessKind.ExternalCli` | An agent that thinks with an official vendor CLI (Claude Code, Codex CLI) running in its sandbox, signed in with the user's subscription or an API key (spec 08). |
+| **External run task** | `ExternalCliRunTaskDefinition` | The durable task behind an external CLI agent's run (`otomo.external-run`: start, launch, stream, finish); it starts the CLI as a sandbox process once and maps its output to entries from a stored byte offset (spec 08 §6.2). |
+| **CLI adapter** | `IExternalCliAdapter` | What otomo knows about one vendor CLI: install, status check, start command, and how its output events map to entries (spec 08 §5). |
+| **Vendor session** | `AgentThread.ExternalSessionId` | The CLI's own conversation ID; each thread resumes its vendor session on the next message (spec 08 §3). |
+| **CLI status** | `ExternalCliStatus` | Whether an external agent's CLI is installed (and which version) and signed in; signed in means only that the credential file exists, otomo never reads it (spec 08 §6.1). |
+| **Terms acknowledgment** | `Agent.ExternalCliTermsAcknowledgedAt` | When a user confirmed the terms-of-service notice of an external CLI agent (spec 08 §8); runs of the agent need it. |
+| **Permission prompt** | `permission_prompt` | The otomo MCP tool Claude Code calls (`--permission-prompt-tool`) when it needs permission for a tool; it becomes an approval input request (spec 08 §6.4). |
+| **Terminal launch** | `TerminalLaunch` | A command the server registers for the next opening of a sandbox terminal session, such as the CLI's login command or `claude --resume` (spec 08 §6.1, §6.6). |
 | **Agent status** | `AgentStatus` | Live state of an agent: `Idle`, `Running`, `WaitingForInput`, `Error`, `Disabled`. |
 
 ## Durable execution (spec 07)
