@@ -1,0 +1,137 @@
+using System.Text;
+using Microsoft.Extensions.Logging;
+using Otomo.App.Shared.Bridge;
+using Otomo.App.Shared.Platform;
+using Otomo.App.Shared.Profiles;
+
+namespace Otomo.App.Shared.WebHost;
+
+/// <summary>
+/// The web host on MAUI's <see cref="HybridWebView"/>, which D37 expects on Windows (WebView2), Android and iOS
+/// (spec 21 §5.2). It uses only the portable <c>Microsoft.Maui.Controls</c> API, so it lives here; it has not run on any
+/// platform yet (those heads cannot be built where NA-03 was done), and the GTK4 backend has no <c>HybridWebView</c>.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The control serves the bundled SPA from <c>wwwroot</c> itself. This host answers the requests for <c>index.html</c>
+/// (and extension-less SPA routes) through <see cref="HybridWebView.WebResourceRequested"/> with a copy that loads
+/// MAUI's <c>/_framework/hybridwebview.js</c> and the <see cref="NativeHostScript"/> first, and sends the CSP of D38
+/// with it. JS → .NET calls go through <c>window.HybridWebView.InvokeDotNet('Invoke', [request])</c> to
+/// <see cref="NativeBridgeDispatcher"/>; raw messages (<c>HybridWebView.SendRawMessage</c>) are the
+/// <see cref="MessageFromJs"/> fallback.
+/// </para>
+/// <para>
+/// Not covered yet: the navigation rule of spec 21 §8, which needs each platform's web view (the control has no
+/// portable navigation event), and the <see cref="WebHostSource.Server"/> fallback, which D37 does not expect on these
+/// platforms.
+/// </para>
+/// </remarks>
+public sealed partial class HybridWebViewHost : IOtomoWebHost
+{
+    private const string Root = "wwwroot";
+
+    private readonly HybridWebView _view;
+    private readonly INativePlatform _platform;
+    private readonly ActiveConnection _connection;
+    private readonly ILogger<HybridWebViewHost> _logger;
+    private readonly string _bridgeKey;
+    private readonly Task<string> _index;
+
+    public HybridWebViewHost(INativePlatform platform, NativeBridgeDispatcher dispatcher, ActiveConnection connection, ILogger<HybridWebViewHost> logger)
+    {
+        ArgumentNullException.ThrowIfNull(platform);
+        ArgumentNullException.ThrowIfNull(dispatcher);
+        _platform = platform;
+        _connection = connection;
+        _logger = logger;
+        _bridgeKey = dispatcher.Key;
+        // Read before the control asks for it: the response's headers (CSP) must be known when the request arrives.
+        _index = Task.Run(ReadIndexAsync);
+        _view = new HybridWebView { HybridRoot = Root, DefaultFile = BundledSpaFiles.IndexFile };
+        _view.SetInvokeJavaScriptTarget(new InvokeTarget(dispatcher), NativeBridgeJsonContext.Default);
+        _view.WebResourceRequested += OnWebResourceRequested;
+        _view.RawMessageReceived += (_, e) =>
+        {
+            if (e.Message is { } message)
+            {
+                MessageFromJs?.Invoke(this, message);
+            }
+        };
+    }
+
+    /// <summary>The origin <see cref="HybridWebView"/> serves its root from: <c>app://0.0.0.1</c> on Apple platforms, <c>https://0.0.0.1</c> elsewhere.</summary>
+    public static string BundledOrigin => OperatingSystem.IsIOS() || OperatingSystem.IsMacCatalyst() ? "app://0.0.0.1" : "https://0.0.0.1";
+
+    public View View => _view;
+
+    public event EventHandler<string>? MessageFromJs;
+
+    /// <summary>The control loads the bundled SPA by itself once it is shown; a server URL is not supported here.</summary>
+    public Task LoadAsync(WebHostSource source, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ct.ThrowIfCancellationRequested();
+        return source is WebHostSource.Bundled
+            ? Task.CompletedTask
+            : throw new NotSupportedException("HybridWebViewHost loads only the bundled SPA (D37).");
+    }
+
+    public Task SendToJsAsync(string json, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(json);
+        ct.ThrowIfCancellationRequested();
+        return _view.Dispatcher.DispatchAsync(() => _view.EvaluateJavaScriptAsync(NativeHostScript.ReceiveCall(json)));
+    }
+
+    private void OnWebResourceRequested(object? sender, WebViewWebResourceRequestedEventArgs e)
+    {
+        if (!string.Equals(WebOrigin.OfNavigation(e.Uri.AbsoluteUri), BundledOrigin, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+        var path = e.Uri.AbsolutePath.TrimStart('/');
+        if (path.Length > 0 && path != BundledSpaFiles.IndexFile && Path.HasExtension(path))
+        {
+            return; // The control serves the bundle's other files.
+        }
+        string html;
+        try
+        {
+            // Normally done long before: the control asks for the page after it is shown.
+            html = _index.GetAwaiter().GetResult();
+        }
+#pragma warning disable CA1031 // Leave the request to the control; the page then starts without the bridge, which the log says.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            LogIndexFailed(_logger, ex);
+            return;
+        }
+        var headers = new Dictionary<string, string>
+        {
+            ["Content-Type"] = "text/html; charset=utf-8",
+            ["Content-Security-Policy"] = BundledSpaContentSecurityPolicy.Build(html, _connection.ServerOrigin),
+        };
+        e.Handled = true;
+        e.SetResponse(200, "OK", headers, new MemoryStream(Encoding.UTF8.GetBytes(html)));
+    }
+
+    private async Task<string> ReadIndexAsync()
+    {
+        await using var stream = await FileSystem.OpenAppPackageFileAsync($"{Root}/{BundledSpaFiles.IndexFile}").ConfigureAwait(false);
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        var html = await reader.ReadToEndAsync().ConfigureAwait(false);
+        var script = NativeHostScript.Build(_platform.Name, OtomoAppVersion.Informational, [BundledOrigin],
+            "(request) => window.HybridWebView.InvokeDotNet('Invoke', [request])", _bridgeKey);
+        return NativeHostScript.InsertIntoHead(html, $"<script src=\"/_framework/hybridwebview.js\"></script><script>{script}</script>");
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The bundled index.html could not be read; the page starts without the native bridge")]
+    private static partial void LogIndexFailed(ILogger logger, Exception exception);
+
+    /// <summary>What <c>InvokeDotNet</c> calls: one method that takes the bridge request and returns the reply.</summary>
+    public sealed class InvokeTarget(NativeBridgeDispatcher dispatcher)
+    {
+        public Task<string> Invoke(string request) => dispatcher.DispatchAsync(request, CancellationToken.None);
+    }
+}

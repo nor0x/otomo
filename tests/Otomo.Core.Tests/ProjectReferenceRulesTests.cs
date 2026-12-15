@@ -34,6 +34,9 @@ public sealed class ProjectReferenceRulesTests
 
     private static readonly string[] AppProjects = ["Otomo.App.Shared", "Otomo.App", "Otomo.App.MacOS", "Otomo.App.Linux"];
 
+    // Builds Otomo.App.Shared, so it runs BuildSpa (npm) and lives with the apps (spec 21 §9.1).
+    private const string AppTestProject = "Otomo.App.Shared.Tests";
+
     public static TheoryData<string> SourceProjects()
     {
         var data = new TheoryData<string>();
@@ -96,8 +99,8 @@ public sealed class ProjectReferenceRulesTests
             .Descendants("Project")
             .Select(e => Path.GetFileNameWithoutExtension(e.Attribute("Path")!.Value));
 
-        Projects("otomo.slnx").Intersect(AppProjects).ShouldBeEmpty();
-        Projects("otomo.apps.slnx").ShouldBe(AppProjects, ignoreOrder: true);
+        Projects("otomo.slnx").Intersect([.. AppProjects, AppTestProject]).ShouldBeEmpty();
+        Projects("otomo.apps.slnx").ShouldBe([.. AppProjects, AppTestProject], ignoreOrder: true);
     }
 
     [Fact]

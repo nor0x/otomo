@@ -9,4 +9,7 @@
     <Project Path="src/Otomo.App.MacOS/Otomo.App.MacOS.csproj" />
     <Project Path="src/Otomo.App.Linux/Otomo.App.Linux.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Otomo.App.Shared.Tests/Otomo.App.Shared.Tests.csproj" />
+  </Folder>
 </Solution>
