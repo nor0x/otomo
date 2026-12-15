@@ -9,4 +9,13 @@
     <ApplicationVersion>1</ApplicationVersion>
   </PropertyGroup>
 
+  <!--
+    Debug builds only: where the app finds otomo-server until desktop packages bundle it under server/<rid>/ (NA-06):
+    the Debug output of src/Otomo.Server.Host, built separately (`dotnet build src/Otomo.Server.Host`). A path, never a
+    project reference (D2). EmbeddedServerLocator reads it; release builds have no such fallback (spec 21 §9.1).
+  -->
+  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
+    <AssemblyMetadata Include="OtomoDevServerDirectory" Value="$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', 'Otomo.Server.Host', 'bin', 'Debug', 'net11.0'))" />
+  </ItemGroup>
+
 </Project>
