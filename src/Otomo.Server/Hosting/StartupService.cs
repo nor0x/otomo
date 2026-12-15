@@ -20,6 +20,7 @@ internal sealed class StartupService(
     DatabaseInitializer database,
     IServiceScopeFactory scopes,
     SetupState setup,
+    OperatorConsole console,
     IOptions<OtomoServerOptions> options,
     TimeProvider time,
     ILogger<StartupService> logger) : IHostedService
@@ -77,8 +78,10 @@ internal sealed class StartupService(
         if (o.Auth.SetupToken is null && o.Mode == OtomoHostMode.Server)
         {
             setup.GeneratedSetupToken = AuthTokens.Generate("ots_");
-            // Printed on purpose: the person installing the server needs it to create the owner account.
-            logger.LogWarning("Setup token (send it as X-Otomo-Setup-Token, or enter it on the setup page): {SetupToken}", setup.GeneratedSetupToken);
+            // Printed on purpose: the person installing the server needs it to create the owner account. It goes to the
+            // console only: log events drop token values (spec 18 §6) and are stored and exported in diagnostics.
+            logger.LogWarning("A setup token was generated and printed to the console; setup requires it (X-Otomo-Setup-Token, or the setup page)");
+            console.WriteLine($"otomo setup token: {setup.GeneratedSetupToken}");
         }
     }
 

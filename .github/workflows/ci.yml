@@ -160,6 +160,42 @@ jobs:
             web/playwright-report
           if-no-files-found: ignore
 
+  compose:
+    name: Server image + compose smoke test
+    runs-on: ubuntu-latest
+    # Spec 22 §10: build the server image (DP-01), start deploy/docker-compose.yml with it (DP-02), wait for /health/ready.
+    timeout-minutes: 30
+    env:
+      OTOMO_IMAGE: otomo-server:ci
+      OTOMO_PORT: '8080'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build the server image
+        run: docker build --build-arg OTOMO_COMMIT=${{ github.sha }} -t "$OTOMO_IMAGE" .
+      - name: The image runs as a non-root user
+        run: test "$(docker run --rm --entrypoint id "$OTOMO_IMAGE" -u)" = 10001
+      - name: docker compose up
+        run: |
+          echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock)" >> "$GITHUB_ENV"
+          DOCKER_GID="$(stat -c %g /var/run/docker.sock)" docker compose -f deploy/docker-compose.yml up -d
+      - name: /health/ready, the SPA and /api/meta answer
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fs -o /dev/null "http://127.0.0.1:$OTOMO_PORT/health/ready"; then break; fi
+            sleep 2
+          done
+          curl -fsS "http://127.0.0.1:$OTOMO_PORT/health/ready"
+          curl -fsS "http://127.0.0.1:$OTOMO_PORT/" | grep -q '<html'
+          curl -fsS "http://127.0.0.1:$OTOMO_PORT/api/meta" | grep -q '"needsSetup":true'
+          # The container reaches the Docker socket (group_add) and finds the engine for sandboxes.
+          curl -fsS "http://127.0.0.1:$OTOMO_PORT/api/meta" | grep -q '"sandbox":"available"'
+      - name: Server logs
+        if: always()
+        run: docker compose -f deploy/docker-compose.yml logs --no-color otomo || true
+      - name: docker compose down
+        if: always()
+        run: docker compose -f deploy/docker-compose.yml down -v || true
+
   secrets:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest

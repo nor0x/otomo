@@ -73,7 +73,10 @@ public static class OtomoServer
     private static void AddServices(WebApplicationBuilder builder)
     {
         var services = builder.Services;
-        services.AddOptions<OtomoServerOptions>().Bind(builder.Configuration.GetSection(OtomoServerOptions.Section)).ValidateOnStart();
+        services.AddOptions<OtomoServerOptions>().Bind(builder.Configuration.GetSection(OtomoServerOptions.Section))
+            // An empty value (e.g. `OTOMO__AUTH__SETUPTOKEN=` from a compose file) means "not set", never "the empty token".
+            .PostConfigure(o => o.Auth.SetupToken = string.IsNullOrWhiteSpace(o.Auth.SetupToken) ? null : o.Auth.SetupToken)
+            .ValidateOnStart();
         services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(30));
         services.ConfigureHttpJsonOptions(o =>
         {
@@ -240,6 +243,7 @@ public static class OtomoServer
         services.AddAuthorizationBuilder()
             .SetFallbackPolicy(new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
         services.AddSingleton<SetupState>();
+        services.AddSingleton<OperatorConsole>();
         services.AddSingleton<PairingService>();
 
         // Realtime
