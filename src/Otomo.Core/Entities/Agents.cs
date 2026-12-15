@@ -17,6 +17,9 @@ public class Agent : WorkspaceEntity, IConcurrencyStamped, IArchivable
     public bool Enabled { get; set; } = true;
     public string? SourceTemplateKey { get; set; }
     public DateTimeOffset? ArchivedAt { get; set; }
+
+    /// <summary>When a user acknowledged the terms-of-service notice of an external CLI agent (spec 08 §8); null = not yet.</summary>
+    public DateTimeOffset? ExternalCliTermsAcknowledgedAt { get; set; }
     public int ConcurrencyStamp { get; set; }
 }
 

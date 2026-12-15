@@ -24,7 +24,15 @@ public static partial class SkillSync
     private static partial Regex NamePattern();
 
     /// <summary>Syncs the enabled skills among <paramref name="skillIds"/>; does nothing when the host cannot read skills.</summary>
-    public static async Task<SkillSyncResult> SyncAsync(ISandboxSession session, IServiceProvider services, IReadOnlyCollection<Guid> skillIds, CancellationToken ct)
+    public static Task<SkillSyncResult> SyncAsync(ISandboxSession session, IServiceProvider services, IReadOnlyCollection<Guid> skillIds, CancellationToken ct) =>
+        SyncAsync(session, services, skillIds, SkillPaths.Root, SkillPaths.Manifest, ct);
+
+    /// <summary>
+    /// Syncs into another folder, such as an external CLI's skills folder (spec 08 §5) with its own manifest there. Folders
+    /// otomo did not put there (not in the manifest) are left alone.
+    /// </summary>
+    public static async Task<SkillSyncResult> SyncAsync(
+        ISandboxSession session, IServiceProvider services, IReadOnlyCollection<Guid> skillIds, string root, string manifestPath, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(services);
         if (services.GetService<ISkillContent>() is not { } content || services.GetService<IRuntimeStore>() is not { } store)
@@ -32,15 +40,19 @@ public static partial class SkillSync
             return new SkillSyncResult([], []);
         }
         var skills = skillIds.Count == 0 ? [] : await store.GetSkillsAsync(skillIds, ct);
-        return await SyncAsync(session, content, skills, ct);
+        return await SyncAsync(session, content, skills, root, manifestPath, ct);
     }
 
-    public static async Task<SkillSyncResult> SyncAsync(ISandboxSession session, ISkillContent content, IReadOnlyList<Skill> skills, CancellationToken ct)
+    public static Task<SkillSyncResult> SyncAsync(ISandboxSession session, ISkillContent content, IReadOnlyList<Skill> skills, CancellationToken ct) =>
+        SyncAsync(session, content, skills, SkillPaths.Root, SkillPaths.Manifest, ct);
+
+    public static async Task<SkillSyncResult> SyncAsync(
+        ISandboxSession session, ISkillContent content, IReadOnlyList<Skill> skills, string root, string manifestPath, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(skills);
-        var manifest = await ReadManifestAsync(session, ct);
+        var manifest = await ReadManifestAsync(session, manifestPath, ct);
         var wanted = skills.Where(s => NamePattern().IsMatch(s.Name)).GroupBy(s => s.Name, StringComparer.Ordinal).Select(g => g.First()).ToList();
         if (manifest is not null
             && manifest.Count == wanted.Count
@@ -53,7 +65,7 @@ public static partial class SkillSync
         var removed = new List<string>();
         foreach (var name in manifest.Keys.Where(n => NamePattern().IsMatch(n) && wanted.All(s => s.Name != n)).Order(StringComparer.Ordinal))
         {
-            await DeleteAsync(session, SkillPaths.Folder(name), ct);
+            await DeleteAsync(session, $"{root}/{name}", ct);
             removed.Add(name);
         }
 
@@ -65,24 +77,24 @@ public static partial class SkillSync
             {
                 var files = await content.ReadFilesAsync(skill, ct);
                 // Replace the folder as a whole so files deleted from the skill disappear too.
-                await DeleteAsync(session, SkillPaths.Folder(skill.Name), ct);
+                await DeleteAsync(session, $"{root}/{skill.Name}", ct);
                 await using var tar = await TarAsync(skill.Name, files, ct);
-                await session.UploadArchiveAsync(SkillPaths.Root, tar, ct);
+                await session.UploadArchiveAsync(root, tar, ct);
                 uploaded.Add(skill.Name);
             }
             next[skill.Name] = skill.ContentHash;
         }
 
         var json = JsonSerializer.SerializeToUtf8Bytes(next);
-        await session.WriteFileAsync(SkillPaths.Manifest, new MemoryStream(json), null, ct);
+        await session.WriteFileAsync(manifestPath, new MemoryStream(json), null, ct);
         return new SkillSyncResult(uploaded, removed);
     }
 
-    private static async Task<Dictionary<string, string>?> ReadManifestAsync(ISandboxSession session, CancellationToken ct)
+    private static async Task<Dictionary<string, string>?> ReadManifestAsync(ISandboxSession session, string manifestPath, CancellationToken ct)
     {
         try
         {
-            var file = await session.ReadFileAsync(SkillPaths.Manifest, 0, 1024 * 1024, ct);
+            var file = await session.ReadFileAsync(manifestPath, 0, 1024 * 1024, ct);
             return JsonSerializer.Deserialize<Dictionary<string, string>>(file.Data) is { } parsed
                 ? new Dictionary<string, string>(parsed.Where(p => p.Value is not null), StringComparer.Ordinal)
                 : null;

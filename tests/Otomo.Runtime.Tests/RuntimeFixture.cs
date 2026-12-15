@@ -30,9 +30,17 @@ internal sealed class RuntimeFixture : IAsyncDisposable
     private readonly ServiceProvider _services;
 
     public RuntimeFixture(Action<IServiceCollection>? configure = null, Action<RuntimeOptions>? options = null)
+        : this(null, configure, options)
     {
-        Clock = TestClock.Create();
-        Storage = new InMemoryDurableStorage(Clock, ApplyProjections);
+    }
+
+    private RuntimeFixture(RuntimeFixture? previous, Action<IServiceCollection>? configure, Action<RuntimeOptions>? options)
+    {
+        Clock = previous?.Clock ?? TestClock.Create();
+        Store = previous?.Store ?? new();
+        Models = previous?.Models ?? new();
+        Projections = previous?.Projections ?? new();
+        Storage = previous?.Storage ?? new InMemoryDurableStorage(Clock, ApplyProjections);
         var services = new ServiceCollection();
         services.AddLogging(b => b.SetMinimumLevel(LogLevel.Warning));
         services.AddSingleton<TimeProvider>(Clock);
@@ -57,14 +65,20 @@ internal sealed class RuntimeFixture : IAsyncDisposable
     public FakeTimeProvider Clock { get; }
     public InMemoryDurableStorage Storage { get; }
     public DurableHarness Harness { get; }
-    public FakeRuntimeStore Store { get; } = new();
-    public FakeModels Models { get; } = new();
-    public ConcurrentQueue<object> Projections { get; } = new();
+    public FakeRuntimeStore Store { get; }
+    public FakeModels Models { get; }
+    public ConcurrentQueue<object> Projections { get; }
     public IServiceProvider Services => _services;
 
     public static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public Task StartAsync() => Harness.ResumeAsync(Ct);
+
+    /// <summary>
+    /// Another process on the same storage, store, models and clock: for crash tests, after this fixture's harness died.
+    /// Its own services come from <paramref name="configure"/>.
+    /// </summary>
+    public RuntimeFixture Restart(Action<IServiceCollection>? configure = null, Action<RuntimeOptions>? options = null) => new(this, configure, options);
 
     /// <summary>A native agent with the given config (primary model <see cref="Primary"/> unless set).</summary>
     public Agent CreateAgent(AgentConfig? config = null, string name = "Helper")
@@ -154,6 +168,9 @@ internal sealed class RuntimeFixture : IAsyncDisposable
                     break;
                 case ThreadActivity a when Store.Threads.TryGetValue(a.ThreadId, out var thread):
                     thread.LastEntryAt = a.At;
+                    break;
+                case ExternalSessionSaved e when Store.Threads.TryGetValue(e.ThreadId, out var thread):
+                    thread.ExternalSessionId = e.SessionId;
                     break;
                 case InputRequestCreated c:
                     Store.InputRequests[c.InputRequestId] = new InputRequest

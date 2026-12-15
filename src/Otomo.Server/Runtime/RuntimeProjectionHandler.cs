@@ -241,6 +241,26 @@ internal sealed class RuntimeProjectionHandler(TimeProvider time, AgentStatusCha
                 await RecomputeAsync(db, answeredState, ct);
                 break;
 
+            case ExternalSessionSaved c when await db.Threads.FindAsync([c.ThreadId], ct) is { } thread:
+                thread.ExternalSessionId = c.SessionId.Length > 200 ? c.SessionId[..200] : c.SessionId;
+                break;
+
+            case ExternalUsageRecorded c:
+                db.UsageRecords.Add(new UsageRecord
+                {
+                    AgentId = c.AgentId,
+                    RunId = c.RunId,
+                    StepId = c.StepId,
+                    ConnectionId = Guid.Empty,
+                    ModelId = c.ModelId.Length > 200 ? c.ModelId[..200] : c.ModelId,
+                    Purpose = ModelPurpose.Chat,
+                    InputTokens = c.InputTokens,
+                    OutputTokens = c.OutputTokens,
+                    CachedInputTokens = c.CachedInputTokens,
+                    CostMicroUsd = c.CostMicroUsd,
+                });
+                break;
+
             case NotificationRequested c:
                 var owners = await db.WorkspaceMembers.AsNoTracking()
                     .Where(m => m.WorkspaceId == db.CurrentWorkspaceId).Select(m => m.UserId).ToListAsync(ct);

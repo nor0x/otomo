@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Otomo.Core;
 using Otomo.Persistence;
 using Otomo.Sandbox;
@@ -310,9 +312,11 @@ internal static partial class SandboxEndpoints
     /// <summary>
     /// <c>/ws/sandboxes/{id}/terminal?session=&amp;cols=&amp;rows=</c>: ensures the sandbox runs and relays frames to sandboxd
     /// (§5.3). A browser must come from otomo's own origin (or an allowed one), so other sites cannot open a terminal.
+    /// A session registered in <see cref="TerminalLaunches"/> (external CLI sign-in or resume, spec 08) starts the command the
+    /// server chose; after a sign-in terminal closes, the agent's CLI status is checked again.
     /// </summary>
     private static async Task TerminalAsync(Guid id, string? session, int? cols, int? rows, HttpContext http, OtomoDbContext db, SandboxManager manager,
-        IConfiguration configuration, CancellationToken ct)
+        IConfiguration configuration, TerminalLaunches launches, IServiceScopeFactory scopes, ILoggerFactory loggers, CancellationToken ct)
     {
         if (!http.WebSockets.IsWebSocketRequest)
         {
@@ -326,11 +330,13 @@ internal static partial class SandboxEndpoints
         }
         var name = string.IsNullOrWhiteSpace(session) ? "main" : session;
         WebSocket upstream;
+        TerminalLaunch? launch = null;
         try
         {
             RequireSessionName(name);
             var client = await SessionAsync(db, manager, id, ct);
-            upstream = await client.ConnectTerminalAsync(name, Math.Clamp(cols ?? 80, 10, 500), Math.Clamp(rows ?? 24, 5, 200), null, ct);
+            launch = launches.Take(id, name);
+            upstream = await client.ConnectTerminalAsync(name, Math.Clamp(cols ?? 80, 10, 500), Math.Clamp(rows ?? 24, 5, 200), launch?.Command, ct);
         }
         catch (OtomoException ex)
         {
@@ -342,6 +348,26 @@ internal static partial class SandboxEndpoints
         using (var downstream = await http.WebSockets.AcceptWebSocketAsync())
         {
             await WebSocketRelay.RunAsync(downstream, upstream, () => manager.Touch(id), http.RequestAborted);
+        }
+        if (launch is { Purpose: TerminalPurpose.SignIn })
+        {
+            await RecheckCliAsync(launch.AgentId, scopes, loggers.CreateLogger(typeof(SandboxEndpoints)));
+        }
+    }
+
+    /// <summary>Checks an external agent's CLI again after its sign-in terminal closed (spec 08 §6.1 step 3).</summary>
+    internal static async Task RecheckCliAsync(Guid agentId, IServiceScopeFactory scopes, ILogger log)
+    {
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(1));
+            var status = await scope.ServiceProvider.GetRequiredService<Otomo.ExternalHarness.ExternalCliStatusService>().CheckAsync(agentId, timeout.Token);
+            log.LogInformation("External CLI of agent {AgentId} checked after sign-in: installed {Installed}, signed in {SignedIn}", agentId, status.Installed, status.SignedIn);
+        }
+        catch (Exception ex) when (ex is OtomoException or OperationCanceledException)
+        {
+            log.LogWarning("Checking the external CLI of agent {AgentId} after sign-in failed: {Error}", agentId, ex.Message);
         }
     }
 

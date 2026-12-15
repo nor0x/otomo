@@ -33,7 +33,8 @@ public static class ServerFeatures
             Skills: Available,
             Mcp: Available,
             OutputTypes: Available,
-            ExternalCli: Unavailable,
+            // External CLI agents run their CLI in the agent's sandbox (spec 08).
+            ExternalCli: sandbox,
             Approvals: Available,
             Delegation: Available);
     }

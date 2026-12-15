@@ -108,6 +108,58 @@
         }
       }
     },
+    "/api/threads/{id}/external-terminal": {
+      "post": {
+        "tags": [
+          "Threads"
+        ],
+        "description": "Opens the thread's vendor session interactively in a sandbox terminal (spec 08 §6.6); work there is not mirrored into the thread.",
+        "operationId": "Threads_ExternalTerminal",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerminalLaunchDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/agents/{agentId}/runs": {
       "get": {
         "tags": [
@@ -2509,6 +2561,349 @@
           },
           "422": {
             "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{id}/external-cli": {
+      "get": {
+        "tags": [
+          "Agents"
+        ],
+        "operationId": "ExternalCli_Get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalCliStatusDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{id}/external-cli/check": {
+      "post": {
+        "tags": [
+          "Agents"
+        ],
+        "operationId": "ExternalCli_Check",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalCliStatusDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{id}/external-cli/install": {
+      "post": {
+        "tags": [
+          "Agents"
+        ],
+        "operationId": "ExternalCli_Install",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliProcessStartedDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{id}/external-cli/install/{processId}": {
+      "get": {
+        "tags": [
+          "Agents"
+        ],
+        "operationId": "ExternalCli_InstallOutput",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "processId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliProcessOutputDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{id}/external-cli/sign-in": {
+      "post": {
+        "tags": [
+          "Agents"
+        ],
+        "operationId": "ExternalCli_SignIn",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerminalLaunchDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{id}/external-cli/acknowledge-terms": {
+      "post": {
+        "tags": [
+          "Agents"
+        ],
+        "description": "Records that the user acknowledged the terms-of-service notice (spec 08 §8); runs need it once per agent.",
+        "operationId": "ExternalCli_AcknowledgeTerms",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalCliStatusDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -12567,6 +12962,51 @@
         },
         "description": "Spec 11 §4."
       },
+      "CliProcessOutputDto": {
+        "required": [
+          "processId",
+          "status",
+          "exitCode",
+          "text",
+          "nextOffset"
+        ],
+        "type": "object",
+        "properties": {
+          "processId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "exitCode": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "text": {
+            "type": "string"
+          },
+          "nextOffset": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "description": "A piece of the install output; read again from `NextOffset` while `Status` is `running`."
+      },
+      "CliProcessStartedDto": {
+        "required": [
+          "processId"
+        ],
+        "type": "object",
+        "properties": {
+          "processId": {
+            "type": "string"
+          }
+        },
+        "description": "The install process that was started (or is already running)."
+      },
       "ConfirmRequest": {
         "required": [
           "password"
@@ -13810,6 +14250,69 @@
           "ClaudeCode",
           "Codex"
         ]
+      },
+      "ExternalCliStatusDto": {
+        "required": [
+          "cli",
+          "auth",
+          "checked",
+          "installed",
+          "version",
+          "signedIn",
+          "ready",
+          "checkedAt",
+          "installCommand",
+          "loginCommand",
+          "termsAcknowledgedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "cli": {
+            "$ref": "#/components/schemas/ExternalCliKind"
+          },
+          "auth": {
+            "$ref": "#/components/schemas/ExternalCliAuth"
+          },
+          "checked": {
+            "type": "boolean"
+          },
+          "installed": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "signedIn": {
+            "type": "boolean"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "checkedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "installCommand": {
+            "type": "string"
+          },
+          "loginCommand": {
+            "type": "string"
+          },
+          "termsAcknowledgedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        },
+        "description": "An external agent's CLI (spec 08 §6.1). `Checked` is false until a check ran (after a restart, or before the first\none); the other fields then say nothing. Commands are shown to the user for reference."
       },
       "ExternalPermissionMode": {
         "enum": [
@@ -18879,6 +19382,27 @@
           }
         },
         "description": "A secret env var of a template: an existing secret (`SecretId`) or a new value stored as a secret (`Value`)."
+      },
+      "TerminalLaunchDto": {
+        "required": [
+          "sandboxId",
+          "session",
+          "command"
+        ],
+        "type": "object",
+        "properties": {
+          "sandboxId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "session": {
+            "type": "string"
+          },
+          "command": {
+            "type": "string"
+          }
+        },
+        "description": "A terminal session to open at `/ws/sandboxes/{sandboxId}/terminal?session=…`; it starts the command the server chose."
       },
       "ThirdPartyPackageDto": {
         "required": [

@@ -18,8 +18,11 @@ public static class SubmissionErrors
 /// <summary>
 /// Routes thread submissions (spec 06 §5.2): appends the <c>user.message</c> entry, then steers the active run (inbox),
 /// queues behind it, or starts a new run. Runs inside the submission's commit, one submission per thread at a time.
+/// External-CLI agents (spec 08 §6.2) start <c>otomo.external-run</c> instead of <c>otomo.run</c> and never steer: messages
+/// sent while one of their runs is active are always queued.
 /// </summary>
-public sealed class ThreadSubmissionRouter(IRuntimeStore store, RunTaskDefinition runTask, TimeProvider time) : ISubmissionRouter
+public sealed class ThreadSubmissionRouter(IRuntimeStore store, RunTaskDefinition runTask, TimeProvider time, IExternalRunStarter? external = null)
+    : ISubmissionRouter
 {
     public async ValueTask<RouteDecision> RouteAsync(SubmissionContext ctx, CancellationToken ct)
     {
@@ -39,10 +42,9 @@ public sealed class ThreadSubmissionRouter(IRuntimeStore store, RunTaskDefinitio
         {
             return new RouteDecision.Rejected(SubmissionErrors.AgentDisabled, "The agent is disabled or archived.");
         }
-        if (agent.HarnessKind != HarnessKind.Native)
+        if (agent.HarnessKind == HarnessKind.ExternalCli && external is null)
         {
-            // External CLI agents get their own runs with spec 08.
-            return new RouteDecision.Rejected(SubmissionErrors.HarnessNotSupported, "This agent's harness cannot run here yet.");
+            return new RouteDecision.Rejected(SubmissionErrors.HarnessNotSupported, "This server cannot run external CLI agents.");
         }
 
         var input = ThreadSubmission.FromJson(submission.Payload);
@@ -54,7 +56,8 @@ public sealed class ThreadSubmissionRouter(IRuntimeStore store, RunTaskDefinitio
         var message = new UserMessagePayload(input.Text, input.Attachments, SubmissionTypes.SourceOf(submission.Type));
 
         var activeRunId = await ActiveRunAsync(ctx, threadId, ct);
-        var mode = input.Mode ?? SubmissionTypes.DefaultMode(submission.Type);
+        // External CLIs take one message per turn: there is no steering (spec 08 §6.2).
+        var mode = agent.HarnessKind == HarnessKind.ExternalCli ? SubmissionMode.Queue : input.Mode ?? SubmissionTypes.DefaultMode(submission.Type);
         if (activeRunId is { } active && mode == SubmissionMode.Steer)
         {
             var entry = ThreadEvents.AppendEntry(tx, threadId, EntryTypes.UserMessage, message, active, now);
@@ -78,10 +81,10 @@ public sealed class ThreadSubmissionRouter(IRuntimeStore store, RunTaskDefinitio
             return new RouteDecision.Attached(running);
         }
 
-        tx.StartTask(runTask,
-            RunTaskDefinition.NewState(runId, threadId, agent.Id, agent.CurrentVersionId, submission.Id, origin, input.UserId, input.ParentRunId,
-                input.JobRunId, input.OutputTypeId),
-            RunTaskDefinition.StartOptions(runId, threadId, input.ParentTaskId));
+        RunStarts.TryStart(tx, agent.HarnessKind,
+            new RunStartArgs(runId, threadId, agent.Id, agent.CurrentVersionId, submission.Id, origin, input.UserId, input.ParentRunId,
+                input.JobRunId, input.OutputTypeId, input.ParentTaskId),
+            runTask, external);
         tx.SetStateDoc(threadId, ThreadDocs.ActiveRun, new ActiveRunDoc(runId));
         return new RouteDecision.StartTask(runId);
     }

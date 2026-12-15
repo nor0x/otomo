@@ -15,6 +15,8 @@ public sealed class ApprovalPatternTests
     [InlineData("write_file(workspace/docs/*)", "write_file", "workspace/docs/*")]
     [InlineData("browser_navigate(*.wikipedia.org)", "browser_navigate", "*.wikipedia.org")]
     [InlineData("shell(echo (hi))", "shell", "echo (hi)")]
+    [InlineData("cli.Bash(git *)", "cli.Bash", "git *")] // external CLI agents' tools (spec 08)
+    [InlineData("cli.*", "cli.*", null)]
     public void Valid_patterns_parse_into_tool_and_key_globs(string text, string tool, string? key)
     {
         var pattern = ApprovalPattern.Parse(text, out var error);
@@ -185,6 +187,8 @@ public sealed class ApprovalPatternTests
     [InlineData("mcp__github__*", "mcp__gitlab__create_issue", null, false)]
     // Values (paths, hosts) are not split: a ';' in a path is just a character
     [InlineData("write_file(a;b)", "write_file", "a;b", true)]
+    [InlineData("cli.*", "cli.Bash", "ls", true)]
+    [InlineData("cli.Edit(/home/agent/workspace/*)", "cli.Edit", "/etc/hosts", false)]
     public void Value_keys_match_as_a_whole(string pattern, string tool, string? key, bool allowed) =>
         (ApprovalMatcher.FindAllow(ApprovalMatcher.ParseAll([pattern]), tool, key, ApprovalKeyKind.Value) is not null).ShouldBe(allowed);
 

@@ -1,0 +1,6 @@
+session "0199a213-81c0-7800-8aa1-bbab2a035a99" model=null
+tool-call [turn] item_0 cli.command_execution {"command":"bash -lc \u0027npm test\u0027"}
+tool-result item_0 error "1 failing\n"
+error external_cli_error "stream disconnected before completion: rate limit exceeded"
+error external_cli_error "stream disconnected before completion: rate limit exceeded"
+completed failure "stream disconnected before completion: rate limit exceeded"
