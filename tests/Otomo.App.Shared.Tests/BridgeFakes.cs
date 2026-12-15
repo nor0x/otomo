@@ -14,7 +14,8 @@ internal sealed class BridgeFakes : IDisposable
     public BridgeFakes()
     {
         Uploader = new ServerFileUploader(new HttpClient(Server), Platform, NullLogger<ServerFileUploader>.Instance);
-        Target = new NativeBridgeTarget(Connection, Launcher, Profiles, Notifications, Badge, Picker, Uploader, Share, Scanner);
+        Downloader = new ServerFileDownloader(new HttpClient(Server), Platform, NullLogger<ServerFileDownloader>.Instance);
+        Target = new NativeBridgeTarget(Connection, Launcher, Profiles, Notifications, Badge, Picker, Uploader, Share, Scanner, Downloader);
         Dispatcher = new NativeBridgeDispatcher(Target, NullLogger<NativeBridgeDispatcher>.Instance);
     }
 
@@ -29,6 +30,7 @@ internal sealed class BridgeFakes : IDisposable
     public FakeScanner Scanner { get; } = new();
     public TestPlatform Platform { get; } = new();
     public ServerFileUploader Uploader { get; }
+    public ServerFileDownloader Downloader { get; }
     public NativeBridgeTarget Target { get; }
     public NativeBridgeDispatcher Dispatcher { get; }
 
@@ -36,7 +38,11 @@ internal sealed class BridgeFakes : IDisposable
     public Task<string> Call(string request, CancellationToken ct) =>
         Dispatcher.DispatchAsync(request.StartsWith("{\"", StringComparison.Ordinal) ? $"{{\"key\":\"{Dispatcher.Key}\",{request[1..]}" : request, ct);
 
-    public void Dispose() => Server.Dispose();
+    public void Dispose()
+    {
+        Downloader.Dispose();
+        Server.Dispose();
+    }
 
     public sealed class TestPlatform : INativePlatform
     {
@@ -142,19 +148,36 @@ internal sealed class BridgeFakes : IDisposable
         public Task<string?> ScanAsync(CancellationToken ct) => Task.FromResult(Text);
     }
 
-    /// <summary>Answers uploads like <c>POST /api/files</c> and records what it got.</summary>
+    /// <summary>
+    /// Answers uploads like <c>POST /api/files</c> and downloads like <c>GET /api/files/{id}</c> (a file named
+    /// <see cref="DownloadName"/>), and records what it got.
+    /// </summary>
     public sealed class FakeServer : HttpMessageHandler
     {
+        public const string DownloadName = "report.pdf";
+        public const string DownloadContent = "%PDF-1.7 report";
+
         public List<Upload> Uploads { get; } = [];
+        public List<Download> Downloads { get; } = [];
         public Func<HttpRequestMessage, HttpResponseMessage>? Respond { get; set; }
 
         public sealed record Upload(Uri Url, string? Authorization, string? Client, string FileName, string? ContentType, string Content, string Origin);
+
+        public sealed record Download(Uri Url, string? Authorization, string? Client);
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             if (Respond is not null)
             {
                 return Respond(request);
+            }
+            if (request.Method == HttpMethod.Get)
+            {
+                Downloads.Add(new Download(request.RequestUri!, request.Headers.Authorization?.ToString(),
+                    request.Headers.TryGetValues("X-Otomo-Client", out var c) ? c.Single() : null));
+                var content = new StringContent(DownloadContent, Encoding.UTF8, "application/pdf");
+                content.Headers.ContentDisposition = new System.Net.Http.Headers.ContentDispositionHeaderValue("attachment") { FileName = DownloadName };
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
             }
             var form = (MultipartFormDataContent)request.Content!;
             var parts = form.ToList();

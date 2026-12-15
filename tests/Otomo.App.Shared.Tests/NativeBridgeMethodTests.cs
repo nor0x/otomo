@@ -373,11 +373,35 @@ public sealed class NativeBridgeMethodTests : IDisposable
         Result(await Call("""{"method":"share","args":{"title":"Report","text":"See\nthis","url":"https://otomo.example/x"}}""")).ValueKind.ShouldBe(JsonValueKind.Null);
         Result(await Call($$$"""{"method":"share","args":{"fileId":"{{{fileId}}}"}}""")).ValueKind.ShouldBe(JsonValueKind.Null);
 
-        _fakes.Share.Shared.ShouldBe(
-        [
-            new ShareContent("Report", "See\nthis", new Uri("https://otomo.example/x"), null),
-            new ShareContent(null, null, null, fileId),
-        ]);
+        _fakes.Share.Shared.Count.ShouldBe(2);
+        _fakes.Share.Shared[0].ShouldBe(new ShareContent("Report", "See\nthis", new Uri("https://otomo.example/x"), null));
+        // A file is downloaded from the active server with its token and shared as a file (D42), never as a link.
+        var shared = _fakes.Share.Shared[1];
+        shared.Url.ShouldBeNull();
+        shared.File.ShouldNotBeNull();
+        shared.File.FileName.ShouldBe(BridgeFakes.FakeServer.DownloadName);
+        shared.File.ContentType.ShouldBe("application/pdf");
+        (await File.ReadAllTextAsync(shared.File.Path, Ct)).ShouldBe(BridgeFakes.FakeServer.DownloadContent);
+        var download = _fakes.Server.Downloads.Single();
+        download.Url.ToString().ShouldBe($"https://otomo.example/base/api/files/{fileId}?download=true");
+        download.Authorization.ShouldBe("Bearer otd_secret");
+        download.Client.ShouldBe("linux");
+    }
+
+    [Fact]
+    public async Task Share_of_a_missing_file_answers_not_found_and_opens_no_sheet()
+    {
+        Connect();
+        _fakes.Server.Respond = _ => new HttpResponseMessage(System.Net.HttpStatusCode.NotFound)
+        {
+            Content = new StringContent("""{"errorCode":"not_found","detail":"otd_secret"}""", System.Text.Encoding.UTF8, "application/problem+json"),
+        };
+
+        var answer = await Call($$$"""{"method":"share","args":{"fileId":"{{{Guid.CreateVersion7()}}}"}}""");
+
+        ErrorCode(answer).ShouldBe(NativeBridgeErrorCodes.NotFound);
+        answer.ShouldNotContain("otd_secret");
+        _fakes.Share.Shared.ShouldBeEmpty();
     }
 
     [Theory]
@@ -414,8 +438,7 @@ public sealed class NativeBridgeMethodTests : IDisposable
     public async Task The_stand_ins_answer_like_a_platform_that_does_nothing()
     {
         await new LocalNotificationsStub(NullLogger<LocalNotificationsStub>.Instance).ShowAsync(new LocalNotification("t", "b", "/inbox"), Ct);
-        await new ShareSheetStub(NullLogger<ShareSheetStub>.Instance).ShareAsync(new ShareContent(null, "t", null, null), Ct);
-        (await new NativeFilePickerStub(NullLogger<NativeFilePickerStub>.Instance).PickAsync(new FilePickRequest(true, []), Ct)).ShouldBeEmpty();
+        await new NoAppBadge().SetCountAsync(3, Ct);
     }
 
     [Fact]

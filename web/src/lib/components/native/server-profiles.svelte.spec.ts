@@ -181,6 +181,57 @@ describe('server profiles', () => {
 		await expect.element(page.getByText('Office', { exact: true })).not.toBeInTheDocument();
 	});
 
+	it('fills in the form from an opened pairing link and pairs only when the user submits', async () => {
+		const { bridge, calls } = fakeBridge({
+			profiles: [
+				{ id: 'local', name: 'This computer', baseUrl: 'http://127.0.0.1:5391', isLocal: true },
+				remote
+			],
+			activeId: 'p1'
+		});
+		let used = 0;
+		await render(ServerProfiles, {
+			bridge,
+			unauthorized: true,
+			pairLink: 'otomo://pair?url=aHR0cHM6Ly9uZXcuZXhhbXBsZS5jb20&code=NEW0-CODE',
+			onpairlinkused: () => used++
+		});
+
+		await expect
+			.element(page.getByLabelText('Server address'))
+			.toHaveValue('https://new.example.com');
+		await expect.element(page.getByLabelText('Pairing code')).toHaveValue('NEW0-CODE');
+		await expect.element(page.getByLabelText('Name')).toHaveValue('new.example.com');
+		expect(used).toBe(1);
+		// The unauthorized prefill (the old server) does not overwrite the link, and nothing is paired yet.
+		await expect.poll(() => calls).toEqual([]);
+
+		await page.getByRole('button', { name: 'Pair' }).click();
+		await expect
+			.poll(() => calls)
+			.toEqual([
+				[
+					'addProfileByPairing',
+					'https://new.example.com',
+					'NEW0-CODE',
+					'new.example.com',
+					{ allowPrivateHttp: false }
+				]
+			]);
+	});
+
+	it('says so when an opened link is not a pairing link', async () => {
+		const { bridge, calls } = fakeBridge();
+		await render(ServerProfiles, {
+			bridge,
+			pairLink: 'otomo://pair?url=amF2YXNjcmlwdDphbGVydCgxKQ&code=K7QP-M3XD'
+		});
+
+		await expect.element(page.getByText('This link is not an otomo pairing link.')).toBeVisible();
+		await expect.element(page.getByLabelText('Server address')).toHaveValue('');
+		expect(calls).toEqual([]);
+	});
+
 	it('scans a pairing QR code on mobile', async () => {
 		const { bridge } = fakeBridge({ platform: 'android', profiles: [], activeId: null });
 		await render(ServerProfiles, { bridge });

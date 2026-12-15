@@ -150,6 +150,7 @@
 	"connect.error.notFound": "This server is not known to the app any more, or its access is missing. Pair it again.",
 	"connect.error.url": "Enter an http or https address without a query or fragment.",
 	"connect.error.notALink": "This QR code is not an otomo pairing link.",
+	"connect.error.notAPairingLink": "This link is not an otomo pairing link.",
 	"overview.title": "Overview",
 	"overview.greeting": "Hello, {name}",
 	"overview.intro": "Your agents, what they are doing and what is running right now.",

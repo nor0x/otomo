@@ -53,8 +53,14 @@ export interface NativeBridge {
 	/** Removes this device's subscription; its endpoint, or null if there was none. */
 	unsubscribePush(): Promise<string | null>;
 	pickAndUploadFiles(opts: { multiple: boolean; accept?: string[] }): Promise<FileDto[]>;
+	/**
+	 * Shares text, a URL or a file of the active server. Native apps share a file as a file, downloaded from the server
+	 * (`download_failed` when that fails); Linux has no share sheet: it copies text or the URL to the clipboard and saves
+	 * a file through a Save dialog (D42).
+	 */
 	share(data: { title?: string; text?: string; url?: string; fileId?: string }): Promise<void>;
 	openExternal(url: string): Promise<void>;
+	/** Routes from `otomo://` links and clicked notifications; a pairing link arrives as `/connect?pair=…` (D42). */
 	onDeepLink(handler: (route: string) => void): () => void;
 }
 
@@ -81,7 +87,8 @@ export const nativeBridgeErrorCodes = [
 	'unsupported',
 	'upload_failed',
 	'confirmation_required',
-	'pairing_failed'
+	'pairing_failed',
+	'download_failed'
 ] as const;
 
 export type NativeBridgeErrorCode = (typeof nativeBridgeErrorCodes)[number];

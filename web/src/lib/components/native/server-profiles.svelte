@@ -11,10 +11,21 @@
 
 	/**
 	 * The native app's server profiles and pairing (spec 21 §6.3, §9.1 NA-07), shown on `/connect`. `unauthorized`:
-	 * the active server refused the device token, so the form offers to pair it again. Everything the native side
-	 * answers is shown as text, never as markup.
+	 * the active server refused the device token, so the form offers to pair it again. `pairLink`: a pairing link the
+	 * app was opened with (`/connect?pair=…`, D42); it fills in the form and the user still pairs. Everything the
+	 * native side answers is shown as text, never as markup.
 	 */
-	let { bridge, unauthorized = false }: { bridge: NativeBridge; unauthorized?: boolean } = $props();
+	let {
+		bridge,
+		unauthorized = false,
+		pairLink = null,
+		onpairlinkused
+	}: {
+		bridge: NativeBridge;
+		unauthorized?: boolean;
+		pairLink?: string | null;
+		onpairlinkused?: () => void;
+	} = $props();
 
 	const canScan = $derived(bridge.platform === 'android' || bridge.platform === 'ios');
 
@@ -29,6 +40,9 @@
 	let nameEdited = $state(false);
 	let busy = $state(false);
 	let formError = $state('');
+
+	// Set once a pairing link filled in the form, so the unauthorized prefill does not overwrite it.
+	let linked = false;
 
 	let confirmHttpOpen = $state(false);
 	let removing = $state<ServerProfile | null>(null);
@@ -68,6 +82,7 @@
 
 	/** Pair again with the server that refused the token: same URL and name, a new code. */
 	function prefill() {
+		if (linked) return;
 		const profile = profiles.find((p) => p.id === activeId);
 		if (!profile || profile.isLocal) return;
 		url = profile.baseUrl;
@@ -86,6 +101,27 @@
 			name = parsed ? suggestProfileName(parsed) : '';
 		}
 	}
+
+	/** Fills in the form from an opened pairing link; the user checks it and pairs. */
+	function usePairLink(text: string) {
+		const link = parsePairingLink(text);
+		if (!link) {
+			formError = t('connect.error.notAPairingLink');
+			return;
+		}
+		linked = true;
+		formError = '';
+		url = link.url;
+		code = link.code;
+		name = suggestProfileName(link.url);
+		nameEdited = false;
+	}
+
+	$effect(() => {
+		if (!pairLink) return;
+		usePairLink(pairLink);
+		onpairlinkused?.();
+	});
 
 	async function scan() {
 		formError = '';

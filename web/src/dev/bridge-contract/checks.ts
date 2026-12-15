@@ -388,6 +388,16 @@ export const checks: Check[] = [
 		}
 	},
 	{
+		method: 'share',
+		name: 'a fileId the server does not have: not_found (a file is downloaded first, D42); without a connection: not_connected',
+		async run(ctx) {
+			const missing = { fileId: '00000000-0000-7000-8000-000000000000' };
+			if (!(await isConnected(ctx)))
+				return rejects(() => ctx.bridge.share(missing), 'not_connected');
+			return rejects(() => ctx.bridge.share(missing), 'not_found');
+		}
+	},
+	{
 		method: 'openExternal',
 		name: 'a javascript: or file: URL answers invalid_argument',
 		async run({ bridge }) {

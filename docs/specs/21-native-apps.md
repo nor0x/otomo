@@ -294,6 +294,71 @@ Native UI is limited to the splash screen, the embedded-server error screen (log
     - The embedded server to accept device tokens from other machines (spec 03).
     - `PublicBaseUrl` for the QR payload.
     - A decision on what `ReleaseAsync` means for a desktop that serves other devices. Today, switching the desktop to a remote profile stops its embedded server unless keep-running is on.
+- **Scope (NA-08).**
+  - **Built here, in `Otomo.App.Shared` with unit tests:**
+    - `WebHost/DeepLink` reads `otomo://open?route=…` and `otomo://pair?url=…&code=…` (spec 03 §5.6) and rebuilds a pairing link from its checked parts. `WebHost/DeepLinkRouter` keeps the latest link until the page has loaded and then sends its route through `onDeepLink`. `IOtomoWebHost` gains `PageState` and `PageStateChanged` for that.
+    - `Files/ServerFileDownloader` and `Files/SafeFileNames` download the file of a `fileId` share; `NativeBridgeTarget.ShareAsync` downloads first and hands `IShareSheet` the file (`ShareContent.File`).
+    - The MAUI Essentials adapters `EssentialsExternalLauncher`, `EssentialsShareSheet` and `EssentialsFilePicker`, registered as defaults by `AddOtomoApp`, and `ProcessFolderLauncher` (`explorer.exe`, `open`), registered by `AddOtomoEmbeddedServer`.
+    - The stand-ins `ExternalLauncherStub`, `ShareSheetStub`, `NativeFilePickerStub` and `FolderLauncherStub` are removed. `LocalNotificationsStub` and `NoAppBadge` stay the defaults where a platform has no code yet.
+  - **Built here, in the Linux head (checked headless, no unit tests: the head has no test project):** `LinuxDeepLinks` with `Program.Main` (the launcher and the actions `app.deep-link` and `app.show`), `GioLocalNotifications`, `GtkExternalLauncher`, `GtkFolderLauncher`, `LinuxShareSheet`, `GtkFilePicker`, `GtkThread` (GTK work on the GTK thread) and `Packaging/io.otomo.app.desktop`. `WebViewBridgeHost` reports the page state from WebKit's `load-changed`.
+  - **Built here, in the SPA:** `lib/native/native-events.ts` (notifications while unfocused, deep links as navigation), `/connect?pair=`, the error code `download_failed`, and a contract check for a `fileId` share (spec 19 §9.1).
+  - **Left to other tasks:** notifications, the badge and the registration and delivery of `otomo://` links on Windows, macOS, Android and iOS (see "Open for NA-08" below); installing the `.desktop` file and the URL types per package (NA-10); notifications that reach a suspended mobile app (NA-09, spec 15).
+  - NA-08 stays open: its criterion is the manual checklist (`docs/guides/native-testing.md` §2.4, §2.5, §3) on every platform, and it has run headless on Linux only.
+- **Decisions (NA-08, D42, the owner's choices).**
+  - Deep links are routes. A pairing link becomes `/connect?pair=<link>` and pairs only when the user submits the form. A notification's click target is `otomo://open?route=<route>`, so a click is checked like any link.
+  - A `fileId` share sends the file itself, downloaded from the active connection; a failed download is the new bridge error code `download_failed`. Linux has no share sheet: a file goes through a Save dialog, text, a URL or a title to the clipboard.
+  - Linux uses GLib and GTK: `Gio.Notification`, a `Gio.Application` with `IsLauncher` to hand a link to the running instance, `Gtk.UriLauncher`, `Gtk.FileLauncher`, `Gtk.FileDialog`.
+  - The other platforms get MAUI Essentials' `Launcher`, `Share` and `FilePicker` as defaults; their notifications and badge come with their own code.
+- **Clarifications (NA-08).**
+  - §6.4 "Clicking one deep-links to its route": a notification without a route only brings the window forward (`app.show` on Linux). A newer notification for the same route replaces the older one; on Linux its ID is a hash of the route.
+  - §6.4 "when the app is not focused": the SPA's test is `document.hasFocus()`. On Linux that needs the web view to hold the window's keyboard focus, so `WebViewBridgeHost` gives it the focus whenever a page has loaded. Before, the page never had focus until a click: keys went nowhere and `hasFocus()` stayed false.
+  - The SPA fits the event to the bridge's limits: the title on one line of at most 200 characters (`otomo` when empty), the body at most 2,000 characters, the route only when it is an app route. While there is no connection, it follows only `/connect` deep links.
+  - `DeepLinkRouter` holds one link, the latest, until the page has loaded (WebKit's `load-changed` on Linux; the first bridge call with `HybridWebView`, which has not run yet), and logs only the kind of link, never its content.
+  - Linux launcher: an `otomo:` argument that the app refuses is dropped. While an instance runs, nothing is sent and the process ends with exit code 2; otherwise the app starts without it. GirCore needs `Gio.Module.Initialize()` at the top of `Main`, since `Main` now uses GLib before the backend does. `GLib.SetApplicationName("otomo")` names the app in notifications.
+  - Linux sharing: the Save dialog ("Save a copy") offers the file's name in the home folder. The file is copied there with the user's usual mode, and the downloaded copy is deleted whether or not the user saved. Dismissing the dialog resolves.
+  - Linux file dialog: the accept list becomes one filter of suffixes and MIME types, offered first, plus "All files". The dialog starts in the folder of the last pick of the run, else in the home folder. One dialog at a time: a second call answers `cancelled`. Only regular local files can be attached; anything else answers `upload_failed` before an upload starts.
+  - Downloads for sharing: at most 1 GiB, into a new `otomo-share-*` temporary folder with the file at 0600. The file name is the server's, made safe (`SafeFileNames`: the last path segment, no control or reserved characters, no leading dots, at most 200 bytes). Earlier folders are deleted at the next download and when the app quits.
+  - Linux logs name the scheme and host of an opened URL (no host for `mailto`), never a notification's title, text or route.
+- **Checked on Linux (NA-08).** Headless, 2026-12-15, GTK 4.24.2, WebKitGTK 2.54.3, GLib 2.90.2, .NET 11.0.101 SDK; stand-ins as below, wtype 0.4, PyGObject 3.58.1.
+  - `scripts/test-native-linux.sh` (debug builds): 82 checks passed, 22 of them NA-08's (scenarios 8 and 9 and "Open data folder" in scenario 3). `--publish` (Release, .NET hidden): 92 passed.
+  - The contract page: 30 passed and 4 skipped; with `?sideEffects=1` all 34. Its file dialog was dismissed with Escape, and its `openExternal` and notification went to the stand-ins.
+  - **Notifications.** `notify` reached the notification server through GLib's freedesktop backend: app name `otomo`, hint `desktop-entry` `io.otomo.app`, a `default` action. A second notification for the same route replaced the first (`replaces_id`). A simulated click (`ActionInvoked`) opened the route in the SPA. `document.hasFocus()` was true with the window in front, false with it on another workspace, and true again after; before the web view took the focus, it was always false.
+  - **Deep links.** A second launch with `otomo://open` handed the link to the running app and ended with exit code 0 in 0.1 s, starting no server. `gio open 'otomo://pair?…'` went through the installed `.desktop` file and opened `/connect` with the address, code and name filled in. `?pair=` was gone from the address, and nothing was paired. A refused link (`route=//evil.example`) ended with exit code 2 and changed nothing. Launched with `otomo://open` or `otomo://pair`, the app started its server and opened the route once the page had loaded.
+  - **Opening outside the app.** `openExternal` with `https` and `mailto` and a `target="_blank"` link to another site (activated with Return) reached the default handler. A `file:` URL answered `invalid_argument`. "Open data folder" on the error screen opened the data folder.
+  - **Files.** `pickAndUploadFiles` opened `Gtk.FileDialog`. A path typed into it was uploaded to the active server, and the server returned the same content. Dismissing the dialog resolved with `[]`.
+  - **Sharing.** A `fileId` share downloaded the file and saved it where the Save dialog was told, and the downloaded copy was gone afterwards. An unknown `fileId` answered `not_found` with no token in the message.
+  - No token appeared in any log, in the stand-ins' records or in any other file under the work folder.
+  - Other checks: `Otomo.App.Shared.Tests`: 422 passed. The web unit, component, browser-service and e2e tests passed (269, 25, 47).
+  - Not checked: a real notification daemon or desktop (GNOME, KDE) and the portal backends (OpenURI, FileChooser, Notification) in a sandbox; X11; a real `notification.created` from the server reaching `notify` (the SPA's rule is covered by unit tests, the native path headless); the clipboard's content after a text share; `HybridWebViewHost.PageState`; every other platform.
+- **Test stand-ins (NA-08, test only, nothing ships).** The headless test (`docs/guides/native-testing.md` §4 items 5, 8, 12) uses a notification server on the private bus (`scripts/native-linux/notification-server.py`, Python with PyGObject) and a recorder that stands in for the browser, the mail program and the file manager (a private `.desktop` entry made the default by a private `mimeapps.list`; the test refuses to run unless `gio mime` picks it). It drives the file dialogs with `wtype`, keeping one idle virtual keyboard for the whole run. CI runners will need the `python3-gi` and `wtype` packages. The `.desktop` file is not a stand-in: it ships with NA-10.
+- **Open for NA-08 on Windows, macOS, Android and iOS.** Each platform needs the §2.4, §2.5 and §3 checklist run, and:
+  - **Windows.**
+    - Notifications: `ILocalNotifications` with the Windows App SDK's `AppNotificationManager` (it works unpackaged), its click argument handed to `DeepLinkRouter`.
+    - Badge: no badge API without package identity, so the badge stays `NoAppBadge` until MSIX (NA-10).
+    - `otomo://`: protocol activation in MSIX (NA-10); the unpackaged zip needs its own registration under `HKCU\Software\Classes\otomo`. Single instance: `AppInstance.FindOrRegisterForKey` and `RedirectActivationToAsync`, so a link reaches the running window.
+    - First runs of the Essentials `Launcher`, `Share` (needs the window handle) and `FilePicker` (extensions only), and of `ProcessFolderLauncher`.
+  - **macOS.**
+    - Notifications: `UNUserNotificationCenter` (needs a signed bundle and the user's permission), its response handed to `DeepLinkRouter`.
+    - Badge: `NSApp.DockTile.BadgeLabel`.
+    - `otomo://`: `CFBundleURLTypes` in the bundle (NA-10) and the URL Apple event in `MacOSMauiApplication`.
+    - First runs of the Essentials adapters on the AppKit backend (maui-labs may not implement all three: check), and of `ProcessFolderLauncher` (`open`).
+  - **Android.**
+    - Notifications: `NotificationCompat` with a channel, the `POST_NOTIFICATIONS` permission (Android 13+) and a `PendingIntent` carrying `otomo://open?route=…`.
+    - Badge: launcher-dependent (a notification count).
+    - `otomo://`: an intent filter on `MainActivity` (`singleTask`), whose `OnCreate` and `OnNewIntent` hand the URI to `DeepLinkRouter`.
+    - Essentials `FilePicker`: MIME types (the adapter maps extensions).
+  - **iOS.**
+    - Notifications: `UNUserNotificationCenter` with a permission request; its response is handed to `DeepLinkRouter`.
+    - Badge: `UNUserNotificationCenter.SetBadgeCount` (iOS 16+).
+    - `otomo://`: `CFBundleURLTypes` and `OpenUrl` in the app delegate.
+  - **All four.** `HybridWebViewHost.PageState` (Loaded at the first bridge call) has to deliver a link the app was started with; it has not run anywhere.
+- **For NA-09, NA-10 and NA-11 (NA-08).**
+  - **NA-09.** A notification tap and a link that resume a suspended app go through the same `DeepLinkRouter`. The app lock (§6.6) must hold a link until the device is unlocked: the router already keeps the latest one while the page is not loaded, and an unlock state would need to hold it too. On resume the SPA resyncs and gets `notification.created` again only for new events, so missed ones stay in the inbox.
+  - **NA-10.**
+    - Linux: install `src/Otomo.App.Linux/Packaging/io.otomo.app.desktop` as `io.otomo.app.desktop` (its name must equal the application ID, which notifications send as `desktop-entry`), with `Exec` pointing at the installed app and an icon named `io.otomo.app`. In an AppImage, the AppImage's own desktop file is this one.
+    - Elsewhere: register `otomo://` in each package (MSIX protocol extension, `CFBundleURLTypes`).
+    - Confirm the application ID first (NA-02): links, notifications and the desktop entry depend on it.
+  - **NA-11.** The pairing QR code a desktop shows is an `otomo://pair` link. Opened on another desktop (from a browser or `xdg-open`), it now reaches `/connect` filled in, and on a phone the scanner does the same. `PublicBaseUrl` decides the `url` inside it.
 
 ## 10. Tests
 

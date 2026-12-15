@@ -1,0 +1,13 @@
+[Desktop Entry]
+# The Linux app's desktop entry (spec 21 §6.5, D42). Packaging (NA-10) installs it as io.otomo.app.desktop (the
+# application ID, which notifications name) with Exec pointing at the installed app; the app never installs it itself.
+Type=Application
+Name=otomo
+Comment=A workspace for AI agents
+Exec=otomo %u
+Icon=io.otomo.app
+Terminal=false
+Categories=Development;Utility;
+MimeType=x-scheme-handler/otomo;
+StartupNotify=true
+StartupWMClass=io.otomo.app

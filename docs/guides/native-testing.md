@@ -47,6 +47,7 @@ Mark each item, or write why it does not apply.
 - [ ] Chat with an agent streams answers live.
 - [ ] Kill the `otomo-server` process: the app restarts it, the SPA reconnects (NA-05).
 - [ ] Kill it four times within 5 minutes: the error screen shows its last log lines, "Restart" and "Open data folder".
+- [ ] "Open data folder" opens the app's data folder in the file manager (Explorer, Finder, the desktop's default).
 - [ ] Quit the app: the server process ends within 30 s.
 - [ ] With "Keep the server running when the app is closed": quit, the server keeps running; start again, the app
       reconnects to it.
@@ -89,17 +90,24 @@ another device, and Android and iOS.
 - [ ] Attach files in the composer (native picker, `PickAndUploadFiles`): single and multiple files upload and show as
       chips.
 - [ ] Cancel the picker: nothing is attached and no error shows.
+- [ ] Share a file of a chat (spec 21 NA-08, D42): the file itself is shared (the share sheet offers apps that take a
+      file; on Linux a "Save a copy" dialog saves it where you choose). Cancelling shares nothing and shows no error.
+- [ ] Share text or a link: the share sheet offers it (on Linux it is copied to the clipboard).
 - [ ] Drag and drop and paste of an image still work where the platform supports them.
 - [ ] Download an artifact; preview an HTML artifact (it renders in its sandboxed frame).
 
 ### 2.5 Notifications, badge and deep links
 
-- [ ] With the app in the background, an approval request shows an OS notification.
-- [ ] Clicking it opens the app on the inbox or the thread.
-- [ ] The badge shows the number of pending input requests (where the platform has a badge).
+- [ ] With the app in the background, an approval request shows an OS notification with the app's name.
+- [ ] With the app in front, the same event shows no OS notification (the inbox has it).
+- [ ] Clicking it opens the app on the inbox or the thread, also when the app was in the background.
+- [ ] A second notification for the same thread replaces the first instead of adding one.
+- [ ] The badge shows the number of pending input requests (where the platform has a badge), and 0 on `/connect`.
 - [ ] `otomo://open?route=/inbox` opens the app on the inbox, both when the app is running and when it is not.
 - [ ] `otomo://open?route=//example.com` and `otomo://open?route=javascript:alert(1)` do nothing.
-- [ ] `otomo://pair?url=…&code=…` starts pairing (mobile).
+- [ ] `otomo://pair?url=…&code=…` (every platform) opens `/connect` with the server address, code and a name filled in;
+      nothing is paired until you press Pair. A pairing link whose `url` is not an `http(s)` address does nothing.
+- [ ] With no server connected, only pairing links are followed.
 
 ### 2.6 Lifecycle (mobile)
 
@@ -132,10 +140,12 @@ KeePassXC) and, for portal file dialogs and notifications, xdg-desktop-portal wi
 
 - [ ] Record the versions: `pkg-config --modversion gtk4 webkitgtk-6.0` and the desktop (GNOME, KDE, Hyprland, …).
 - [ ] The file chooser is the desktop's portal dialog where a portal runs (GNOME, KDE), otherwise GTK's own.
-- [ ] Notifications show the app's name and icon, not "dotnet".
-- [ ] The `.desktop` file registers `x-scheme-handler/otomo`:
-      `xdg-mime query default x-scheme-handler/otomo` names the app, and `xdg-open 'otomo://open?route=/inbox'` reaches
-      the running app.
+- [ ] Notifications show the app's name and icon, not "dotnet". They need a notification server (the desktop's, or
+      mako, dunst, swaync on a bare compositor); without one nothing shows and nothing fails.
+- [ ] The `.desktop` file (`src/Otomo.App.Linux/Packaging/io.otomo.app.desktop`, installed by packaging, NA-10)
+      registers `x-scheme-handler/otomo`: `xdg-mime query default x-scheme-handler/otomo` names the app, and
+      `xdg-open 'otomo://open?route=/inbox'` reaches the running app (the second process ends at once).
+- [ ] Sharing text or a link copies it to the clipboard; sharing a file opens "Save a copy".
 - [ ] Starting the app a second time brings the running window forward instead of opening a second one.
 - [ ] A sandboxed frame (an HTML artifact preview) sees `window.webkit.messageHandlers.otomo` (WebKitGTK offers it to
       every frame), but a call from it answers `forbidden` (bridge key, spec 21 §9.1).
@@ -187,9 +197,12 @@ real desktop. The same setup suits automated tests on Linux (NA-05) and CI runne
    temporary folder, so the app, WebKit and GTK write nothing to the user's folders.
 4. Notifications: a small stand-in for `org.freedesktop.Notifications` on the private bus records `Notify` calls and can
    emit `ActionInvoked(id, "default")` to simulate a click.
-5. Screenshots with `grim -o HEADLESS-1`, keys with `wtype`. Each `wtype` call loses its first key while the compositor
-   takes the new virtual keyboard, so start every call with a harmless key (`wtype -k Shift_L -k Return`). The headless
-   seat has no pointer, so clicks cannot be simulated.
+5. Screenshots with `grim -o HEADLESS-1`, keys with `wtype`. The headless seat has no keyboard and no pointer, so clicks
+   cannot be simulated, and each `wtype` call brings a virtual keyboard of its own. Two consequences (NA-08): GTK loses
+   the first key while the compositor takes the new keyboard, so start each call with a pause (`wtype -s 150 …`); and
+   between calls the seat has no keyboard at all, which GTK treats as an inactive window, so the page reports
+   `document.hasFocus()` false. Keep one idle virtual keyboard for the whole run (`wtype -s <long>` in the background),
+   then focus follows the window: false on another workspace (`swaymsg workspace <name>`), true again after.
 6. Keep the compositor's sockets out of the user's runtime folder too: start `dbus-run-session` with `XDG_RUNTIME_DIR`
    pointing at a private folder (mode 0700), and give the app the same.
 7. To look into the page without test code in the app, start a debug build with `WEBKIT_INSPECTOR_HTTP_SERVER=127.0.0.1:<port>`:
@@ -201,9 +214,12 @@ real desktop. The same setup suits automated tests on Linux (NA-05) and CI runne
    inserted `<script>`). For a navigation with a user gesture, focus a link through the inspector and press Return
    with `wtype`. NA-03 checked the Linux web host this way, and NA-04 the bridge contract page (§2.7, spec 21 §9.1).
 8. Without dconf, GTK's file chooser opens in "Recent", where typing searches instead of opening the location entry. Give
-   the dialog an initial folder (`Gtk.FileDialog.SetInitialFolder`); typing a full path that starts with `/` then opens
-   the location entry, and Return accepts it.
-9. `scripts/test-native-linux.sh` puts items 1–3, 6 and 7 together and runs NA-05's automated test (and NA-07's, item 11) with
+   the dialog an initial folder (`Gtk.FileDialog.SetInitialFolder`; the app's `GtkFilePicker` starts in the home folder
+   or the last one used). Ctrl+L opens the location entry, Ctrl+A selects what is in it, a typed full path replaces it,
+   and Return accepts it (NA-08, with the keyboard of item 5). In the Save dialog the name entry has the focus: Ctrl+A
+   and a full path save there. Without a portal on the bus the dialogs are GTK's own; dialogs are found by their title
+   in `swaymsg -t get_tree`. The chooser lists the real home folder (it is the user's), so screenshots show its entries.
+9. `scripts/test-native-linux.sh` puts items 1–3, 6 and 7 together and runs NA-05's automated test (and NA-07's and NA-08's, items 11 and 12) with
    `scripts/native-linux/app-test.mjs` (`--keep` keeps logs and screenshots, `OTOMO_TEST_ONLY` picks scenarios). What it
    learned: the debug launchers are framework-dependent, so `DOTNET_ROOT` must name the SDK's runtime when `dotnet` is
    not in `/usr/share/dotnet` (mise, a user install); take the inspector's socket path from its target list
@@ -239,3 +255,25 @@ real desktop. The same setup suits automated tests on Linux (NA-05) and CI runne
     - The token scan reads every file under the work folder, except `embedded.token` and the copy of the publish folder.
       That includes the app's `preferences.json`, both servers' data and logs, and the keyring file, which is encrypted.
     - `--published` adds `gnome-keyring-daemon`, `secret-tool` and `busctl` to the test's `PATH` folder.
+12. Integrations (spec 21 NA-08 §9.1, scenarios 8 and 9 of `app-test.mjs`, and "Open data folder" in scenario 3). Two
+    stand-ins, both for the test only and both inside the work folder:
+    - **Notifications** (item 4): `scripts/native-linux/notification-server.py` (Python with PyGObject) owns
+      `org.freedesktop.Notifications` on the private bus and refuses to start on any other bus. It writes each `Notify`
+      call to `artifacts/notifications.jsonl` and shows nothing. Its test-only method
+      `io.otomo.Test.Notifications.Click(id, action)` emits `ActionInvoked`, which is what a click does; the test calls it
+      with `busctl --user call`. GLib's freedesktop backend sends `app_name` `otomo`, the action `default` and the hint
+      `desktop-entry` `io.otomo.app`, and passes `replaces_id` for a notification with the same ID.
+    - **Opening outside the app**: a recorder `.desktop` entry in the private `XDG_DATA_HOME` runs a shell script that
+      appends its arguments to `artifacts/opened.txt`, and a private `mimeapps.list` in `XDG_CONFIG_HOME` makes it the
+      default for `x-scheme-handler/http`, `https`, `mailto` and `inode/directory`. Before anything starts, the script
+      checks with `gio mime` that GIO picks the recorder for each of them (and the app's own entry for
+      `x-scheme-handler/otomo`), and refuses to run otherwise: a real browser would open with the user's profile. GIO
+      passes a local folder to `%u` as a path, not a `file://` URI.
+    - The app's `io.otomo.app.desktop` is installed into the private `XDG_DATA_HOME` with `Exec` pointing at the app under
+      test, so `gio open 'otomo://…'` reaches it like a click in a browser would.
+    - A second launch with a link (`<app> 'otomo://open?route=…'`) must end within seconds with exit code 0 (2 for a
+      refused link) and start no server: that shows the link went to the running instance.
+    - "Open data folder" is a native button; the test reaches it with Shift+Tab (the last control of the window) and
+      Space.
+    - The tools: `gio`, `wtype` and `python3` with PyGObject (`python-gobject`; on Debian and Ubuntu `python3-gi`); CI
+      runners need `python3-gi` and `wtype` installed. `--published` adds the three to the test's `PATH` folder.
