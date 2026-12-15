@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Otomo.App.Shared.Bridge;
+using Otomo.App.Shared.EmbeddedServer;
 using Otomo.App.Shared.Files;
 using Otomo.App.Shared.Platform;
 using Otomo.App.Shared.Profiles;
@@ -36,6 +37,31 @@ public static class OtomoAppBuilderExtensions
         builder.Services.AddSingleton<NativeBridgeTarget>();
         builder.Services.AddSingleton<NativeBridgeDispatcher>();
         builder.Services.AddTransient<MainPage>();
+        return builder;
+    }
+
+    /// <summary>
+    /// Desktop heads only (D2): registers <see cref="EmbeddedServerManager"/>, which <see cref="MainPage"/> starts before it
+    /// loads the SPA (spec 21 §5.4, §6.2), with the head's app-data folder. The process launcher, HTTP client, files and
+    /// ports get the shared implementations unless the head registered its own; "Open data folder" gets
+    /// <see cref="FolderLauncherStub"/> until NA-08. Mobile heads never call it: without the manager no server starts.
+    /// </summary>
+    public static MauiAppBuilder AddOtomoEmbeddedServer<TAppData>(this MauiAppBuilder builder)
+        where TAppData : class, IAppDataFolder
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        if (OperatingSystem.IsIOS() || OperatingSystem.IsAndroid())
+        {
+            throw new PlatformNotSupportedException("Mobile apps never host the server (D2).");
+        }
+        builder.Services.AddSingleton<IAppDataFolder, TAppData>();
+        builder.Services.TryAddSingleton(TimeProvider.System);
+        builder.Services.TryAddSingleton<IServerProcessLauncher, ProcessServerLauncher>();
+        builder.Services.TryAddSingleton<IEmbeddedServerClient>(_ => new EmbeddedServerClient(EmbeddedServerClient.CreateHttpClient()));
+        builder.Services.TryAddSingleton<IEmbeddedServerFiles, EmbeddedServerFiles>();
+        builder.Services.TryAddSingleton<ILoopbackPorts, LoopbackPorts>();
+        builder.Services.TryAddSingleton<IFolderLauncher, FolderLauncherStub>();
+        builder.Services.AddSingleton<EmbeddedServerManager>();
         return builder;
     }
 

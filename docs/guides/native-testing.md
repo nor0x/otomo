@@ -49,6 +49,11 @@ Mark each item, or write why it does not apply.
 - [ ] The token file `<appdata>/embedded.token` has mode 0600 (macOS, Linux) and changes on every launch.
 - [ ] The embedded token appears in no log, not in the app's and not in the server's.
 
+On Linux, `scripts/test-native-linux.sh` checks these items automatically, except the chat (spec 21 NA-05 §9.1): run it
+before a release and after changes to the embedded server manager, and still go through the list by hand on a real
+desktop once. The keep-running setting is `"keepServerRunning": true` in `<appdata>/desktop.json` until the SPA has a
+place for it (NA-11).
+
 ### 2.3 Remote server and pairing
 
 - [ ] Pair with a QR code (mobile, NA-07): Settings → Devices → "Pair a device" on the server, scan, the app opens the
@@ -179,3 +184,12 @@ real desktop. The same setup suits automated tests on Linux (NA-05) and CI runne
 8. Without dconf, GTK's file chooser opens in "Recent", where typing searches instead of opening the location entry. Give
    the dialog an initial folder (`Gtk.FileDialog.SetInitialFolder`); typing a full path that starts with `/` then opens
    the location entry, and Return accepts it.
+9. `scripts/test-native-linux.sh` puts items 1–3, 6 and 7 together and runs NA-05's automated test with
+   `scripts/native-linux/app-test.mjs` (`--keep` keeps logs and screenshots, `OTOMO_TEST_ONLY` picks scenarios). What it
+   learned: the debug launchers are framework-dependent, so `DOTNET_ROOT` must name the SDK's runtime when `dotnet` is
+   not in `/usr/share/dotnet` (mise, a user install); take the inspector's socket path from its target list
+   (`http://127.0.0.1:<port>/`) rather than assuming `/socket/1/1/WebPage`; `swaymsg '[pid=<app>] kill'` closes the
+   window the way a user does; `GSETTINGS_BACKEND=memory`, `NO_AT_BRIDGE=1` and `GTK_A11Y=none` keep GTK from looking for
+   dconf and the accessibility bus on the private session bus; WebKit's console can contain WebSocket URLs with
+   `access_token=`, so mask console messages before keeping them. `RemoteInspector failed to connect to inspector server`
+   in the app's log is harmless (it shows in every run).
