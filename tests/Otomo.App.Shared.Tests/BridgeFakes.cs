@@ -62,15 +62,15 @@ internal sealed class BridgeFakes : IDisposable
     public sealed class FakeProfiles : IServerProfiles
     {
         public List<NativeServerProfile> Saved { get; } = [];
-        public List<(Uri Url, string Code, string Name)> Paired { get; } = [];
+        public List<(Uri Url, string Code, string Name, bool AllowPrivateHttp)> Paired { get; } = [];
         public List<string> Switched { get; } = [];
         public List<string> Removed { get; } = [];
 
         public Task<IReadOnlyList<NativeServerProfile>> ListAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<NativeServerProfile>>(Saved);
 
-        public Task<NativeServerProfile> AddByPairingAsync(Uri baseUrl, string code, string name, CancellationToken ct)
+        public Task<NativeServerProfile> AddByPairingAsync(Uri baseUrl, string code, string name, bool allowPrivateHttp, CancellationToken ct)
         {
-            Paired.Add((baseUrl, code, name));
+            Paired.Add((baseUrl, code, name, allowPrivateHttp));
             return Task.FromResult(new NativeServerProfile("p1", name, baseUrl.ToString(), false));
         }
 

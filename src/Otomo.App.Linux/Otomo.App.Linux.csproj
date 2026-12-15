@@ -10,6 +10,8 @@
     <OutputType>Exe</OutputType>
     <RootNamespace>Otomo.App.Linux</RootNamespace>
     <IsPackable>false</IsPackable>
+    <!-- LibraryImport (libsecret, NA-07) generates code that needs it. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <!--

@@ -215,6 +215,85 @@ Native UI is limited to the splash screen, the embedded-server error screen (log
 - **Test of a published folder (NA-06).** `scripts/test-native-linux.sh --published <folder>` (or `--publish`, which runs `publish-desktop.sh linux-x64` first) runs NA-05's scenarios against the Release publish instead of the debug build, in the same headless session, with `DOTNET_ROOT` set to an empty folder, `DOTNET_ROOT_X64` and `DOTNET_HOST_PATH` unset and a `PATH` that holds only links to `node`, `swaymsg`, `grim` and `ss`. Besides NA-05's checks: the folder has an executable `server/linux-x64/otomo-server`, no `wwwroot/_dev`, no `OtomoDevServerDirectory` in `Otomo.App.Linux.dll` and a runtime config without a shared framework; the app's server process runs `server/linux-x64/otomo-server` (`/proc/<pid>/exe`); the app maps `libcoreclr.so` from the publish folder, and neither process maps a file from a .NET installation (every real `dotnet` root on the original `PATH`, `/usr/share/dotnet`, `/usr/lib/dotnet`, `/usr/lib64/dotnet`, `~/.dotnet`; read from `/proc/<pid>/maps`); in place of the contract page, `/_dev/bridge-contract/index.html` answers 404; and a copy of the folder without `server/` looks only at its own `server/linux-x64/otomo-server` and shows the error screen ("The server program is missing from this installation.") with no server started. A copy is needed: links to the original files would not do, because the .NET host resolves them and the app's folder would be the original's. WebKit's remote inspector (`WEBKIT_INSPECTOR_HTTP_SERVER`) works in the Release build too: WebKitGTK serves it whenever the variable is set at launch, independent of the developer extras that only debug builds turn on; whoever can set the app's environment can also run code as the user, so this exposes nothing new.
 - **Checked on Linux (NA-06).** 2026-12-15, GTK 4.24.2, WebKitGTK 2.54.3, runtime 11.0.1 in the publish folder (built with the .NET 11.0.101 SDK, which lives in a user folder managed by mise; the system has a .NET 10 in `/usr/share/dotnet`; the test hid both): `scripts/test-native-linux.sh --published artifacts/desktop/linux-x64` passed all 39 checks: the app started its bundled server from `server/linux-x64/`, reached the overview with SignalR connected and no CSP violation, a killed server restarted (connected again after 3.4 s), closing the window and `SIGTERM` stopped the server gracefully in 0.1 s, the crash budget, keep running and the missing server behaved as in the debug build, and no token appeared in a log. The debug run (`scripts/test-native-linux.sh`) still passes its 29 checks. Not done: a run on a machine or container that has never had .NET (the test hides the installations and proves from the process maps that none is loaded, but `/usr/share/dotnet` exists here); the packages (NA-10). NA-06 stays open until the published app has started without .NET on Windows (with the WebView2 runtime) and macOS.
 - **Open for NA-06 on Windows and macOS.** Windows: run `scripts/publish-desktop.sh win-x64` on Windows (Bash, e.g. Git Bash; or the same `dotnet publish` by hand) and start `artifacts/desktop/win-x64/Otomo.App.exe` on a machine without .NET and without the Windows App Runtime; check that `WindowsAppSDKSelfContained` is enough for an unpackaged app, and the server's start from `server\win-x64\otomo-server.exe` (the locator and the target already use the `.exe` name). macOS: decide where the `.app` keeps the server folder (`Contents/MonoBundle/server/osx-arm64/` matches the locator as it is; Apple expects nested executables in `Contents/MacOS` or `Contents/Helpers`, which would need a locator change), set `OtomoServerBundleDir` for the bundle's build, and check that ad-hoc signing (and later notarization, NA-10) accepts the executable and its `.dylib`s there.
+- **Scope (NA-07).**
+  - **Built here:** everything platform-neutral, in `Otomo.App.Shared` with unit tests: the profile store, pairing over HTTP, the URL rule, switching, removing and the startup choice. Also the Linux storage in the Linux head, the SPA's `/connect` manager with its 401 path, the bridge contract changes, and a headless pairing scenario.
+  - **Left to other tasks:**
+    - The QR scanner on Android and iOS (ZXing.Net.Maui, `IQrCodeScanner`).
+    - The first run of the Essentials storage on Android, iOS, Windows and macOS.
+    - The acceptance run, which pairs the Android app with a dev server over the LAN.
+    - `otomo://pair` deep links, which are NA-08's (see below).
+  - NA-07 stays open until the Android run is done.
+- **Decisions (NA-07, D41, the owner's choices).**
+  - The private-`http://` confirmation is a fourth bridge argument, `{ allowPrivateHttp }`, with the new error codes `confirmation_required` and `pairing_failed`. This settles "Open for NA-07" above.
+  - On Linux, tokens go through libsecret by P/Invoke and preferences into a 0600 file. `Microsoft.Maui.Platforms.Linux.Gtk4.Essentials` is not added; this settles "Essentials on Linux" above.
+  - A remote profile releases the embedded server, and the next launch follows the last active profile.
+  - A 401 in the SPA goes to `/connect?reason=unauthorized`, and the profile is kept.
+- **Shared and heads (NA-07).**
+  - **Storage interfaces.** `Platform/ILocalPreferences` (never secrets) and `Platform/ISecureTokenStore` (throws `SecureStorageUnavailableException` when no store can be used). `AddOtomoApp` registers the MAUI Essentials adapters for them (`EssentialsPreferences`, with the shared name `otomo`, and `EssentialsSecureStorage`) as defaults. `Otomo.App` therefore needs no code for Android, iOS and Windows, but these adapters have run only against fakes.
+  - **Linux head.** `Otomo.App.Linux` replaces both:
+    - `LinuxSecretStore` uses `libsecret-1.so.0` through `LibraryImport`. The calls are `secret_password_storev_sync`, `lookupv_sync` and `clearv_sync`, with the attributes in a `GHashTable`. The schema is `io.otomo.app.Secret` with one string attribute, `key`, stored in the default collection under the label `otomo: <key>`.
+    - Every call runs on the thread pool. Any `GError`, or a missing libsecret, becomes `SecureStorageUnavailableException`; its message carries the error text and never a value.
+    - `JsonFilePreferences` keeps `<appdata>/preferences.json`, a flat string map. It is written 0600 and atomically through `IEmbeddedServerFiles`, and a broken file reads as empty.
+  - **Pairing client.** `Profiles/ServerPairingClient` (`IServerPairingClient`) has its own `HttpClient`: no redirects, no cookies, 30 s timeout.
+    - It pairs with `POST {baseUrl}/api/devices/pair`, sending `{ code, deviceName, platform }` and `X-Otomo-Client`. A path prefix of the base URL is kept. `platform` is spec 03's enum name.
+    - It reads at most 64 KiB of answer. It accepts only a GUID `deviceId` and a token matching `^otd_[A-Za-z0-9_-]{43}$`.
+    - It revokes with `DELETE {baseUrl}/api/devices/{id}`, using the token as bearer, best effort, within 10 s.
+    - Its errors and logs carry the HTTP status and the server's `errorCode` (at most 64 characters of `[a-z0-9_.]`), never the code, the token or the server's text.
+    - `Http/ServerAnswers` holds what it shares with `ServerFileUploader`.
+  - **Profile store.** `Profiles/ServerProfileStore` replaces `ServerProfilesStub`.
+    - **Stored data.** Preferences key `otomo.profiles`, holding JSON `{ version: 1, active, profiles: [{ id, name, kind: "Remote", baseUrl, deviceId, createdAt, lastUsedAt }] }`. The token goes under `otomo.profile.<id>.token`.
+    - **"local".** The desktop's embedded server is the profile `local`, named "This computer". It is not stored as a profile: only `active` can name it. `listProfiles` puts it first, then the remote profiles by last use.
+    - **IDs and URLs.** IDs are version-7 GUIDs. Base URLs are normalized: path kept, trailing `/` removed.
+    - **Loading.** Entries that break the rules (ID, name, kind, URL by D41's rule) are dropped.
+    - **Order of `addProfileByPairing`.**
+      1. Check the URL rule.
+      2. Probe the secure storage (key `otomo.secure-storage.probe`); `unsupported` without it.
+      3. Pair. The device name is the machine name.
+      4. Store the token. If that fails, revoke the new device and answer `unsupported`.
+      5. Revoke the profile's old device when the same URL is paired again.
+      6. Save, activate and raise `ActiveProfileChanged`.
+    - **Missing token.** `switchProfile` to a profile without a readable token answers `not_found` ("pair it again").
+  - **Embedded server.** `Profiles/ILocalServerControl` is `EmbeddedServerManager.ReleaseAsync`.
+    - It stops the server. A server kept under keep-running (no `--parent-pid`) is let go: the manager forgets its process, keeps `embedded.json` and the token file, and stops supervising it.
+    - A later `QuitAsync` does nothing.
+    - The manager clears the active connection only while it is `local`.
+  - **`MainPage`.** It asks the store for the startup profile (`ActivateStartupProfileAsync`). It then shows the embedded server's splash and screens only while `local` is active, and reloads the SPA on every `ActiveProfileChanged`.
+- **SPA (NA-07).** Spec 19 §9.1 describes `/connect` and the 401 path. `maui-bridge.ts` sends `allowPrivateHttp` as a boolean (`false` when absent). The contract page adds three checks:
+  - `http://` to a host name or a public address answers `invalid_argument`.
+  - `http://10.255.255.1:5280` without the flag answers `confirmation_required`.
+  - `removeProfile('local')` answers `invalid_argument` on the desktop and `not_found` on mobile.
+- **Automated test on Linux (NA-07).** Scenario 6 of `scripts/native-linux/app-test.mjs` (`OTOMO_TEST_ONLY=pairing`) works as follows. `docs/guides/native-testing.md` §4 item 11 describes the setup.
+  - **Setup.** It starts `gnome-keyring-daemon` as the Secret Service on the private bus, and a second `otomo-server` in server mode on `127.0.0.1` with its own data folder. That server is the debug build, or the publish's bundled server with `--published`. The test creates the server's owner and pairing codes through its API.
+  - **Pairing.**
+    - A wrong code answers `pairing_failed (HTTP 400)`.
+    - Pairing by manual URL and code switches the app to the server and stops the embedded server.
+    - `getConnection` returns the server and an `otd_` token. The CSP's `connect-src` names only that server, the old embedded origin is refused, and SignalR connects.
+    - The token is in the Secret Service, and `preferences.json` is 0600 without it.
+  - **Switching and removing.**
+    - The next launch opens the remote profile without an embedded server.
+    - `switchProfile('local')` starts the embedded server.
+    - `removeProfile` revokes the device, deletes the token and deletes the profile.
+  - **Revocation.** Pairing again and then revoking on the server sends the app to `/connect?reason=unauthorized`, with the form filled in. Pairing again keeps the profile and replaces the token.
+  - **No Secret Service.** With the keyring daemon stopped, the next launch falls back to `local`, and pairing answers `unsupported`.
+  - **Token scan.** It checks every file under the work folder (except `embedded.token`) and every log for every token the test saw.
+- **Checked on Linux (NA-07).** 2026-12-15, with GTK 4.24.2, WebKitGTK 2.54.3, libsecret 0.21.8, gnome-keyring 51.1 and the .NET 11.0.101 SDK:
+  - `scripts/test-native-linux.sh` (debug builds): 60 checks passed. They include the 30 of the pairing scenario, the contract page (29 passed, 4 skipped; 33 passed with `?sideEffects=1`) and the token scan (9 tokens, 84 files).
+  - `--publish` (Release, .NET hidden, the bundled server as the remote one): 70 checks passed.
+  - `Otomo.App.Shared.Tests`: 341 passed.
+  - The web unit, component and e2e tests passed.
+  - Not checked: `https://` with a real certificate, a private `http://` address seen from another machine, the QR code, and Android and iOS.
+- **Open for NA-07 on Android and iOS.**
+  - **QR scanner.** An `IQrCodeScanner` with ZXing.Net.Maui (the package spec 21 names) in `Otomo.App`, behind the existing contract: text or `null`, at most 4,096 characters. `/connect` already parses the result.
+  - **Storage.** A first run of `EssentialsSecureStorage` (Android Keystore, iOS Keychain) and `EssentialsPreferences`.
+  - **Pairing code.** The server's Settings has no "Pair a device" dialog yet (spec 03 §7 and spec 20 §6.1 place it), so a code for the acceptance run comes from `POST /api/devices/pairing`, for example with the bearer token from `POST /api/auth/token`.
+  - **Acceptance run.** Pair the Android app with a dev server over the LAN. With `http://<LAN address>:5280`, `/connect` asks for the private-`http://` confirmation. Android also needs cleartext traffic allowed for that address: the network security config is not set yet.
+- **Open (NA-07): a reset server.** A remote server that was reset to an empty database answers `needsSetup`. The session guard checks that before anything native (spec 19 §5.2), so the app shows `/setup`, and setting the server up from there would not give the app a session. The proposal is that a native app with a remote profile active treats `needsSetup` like a refused token (`/connect?reason=unauthorized`). This is not changed here, because it changes spec 19 §5.2's order.
+- **For NA-08 and NA-11 (NA-07).**
+  - **NA-08: pairing links.** NA-08 makes `otomo://pair?url=…&code=…` open `/connect` with the link's URL and code filled in, never pairing without the user. `/connect` reads only `reason` today. `lib/native/pairing.ts` is the parser to reuse, and the native side keeps checking the URL and code.
+  - **NA-11, "Allow other devices to connect".** It makes the desktop a server that phones pair with through the same `addProfileByPairing`. A LAN address over `http://` goes through D41's confirmation; a Tailscale `100.64/10` address is private too. NA-11 also needs:
+    - The embedded server to accept device tokens from other machines (spec 03).
+    - `PublicBaseUrl` for the QR payload.
+    - A decision on what `ReleaseAsync` means for a desktop that serves other devices. Today, switching the desktop to a remote profile stops its embedded server unless keep-running is on.
 
 ## 10. Tests
 

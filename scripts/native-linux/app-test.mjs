@@ -3,6 +3,8 @@
 // folders) and these variables: OTOMO_TEST_APP (the app's launcher), OTOMO_TEST_WORK (work folder), XDG_DATA_HOME.
 // With --published (NA-06) also OTOMO_TEST_PUBLISHED (the self-contained publish folder) and OTOMO_TEST_DOTNET_ROOTS
 // (.NET installations no process may load from); the test then runs without DOTNET_ROOT and without dotnet on PATH.
+// NA-07's pairing scenario also needs OTOMO_TEST_REMOTE_SERVER (an otomo-server to run as a second, remote server in
+// server mode) and starts gnome-keyring-daemon on the session's private bus as the Secret Service.
 // The app has no test code: the test reads the process table and files, closes the window with swaymsg, sends
 // signals, and looks into the page through WebKit's remote inspector. Tokens are kept in memory only and never printed.
 import { spawn, execFileSync } from 'node:child_process';
@@ -20,6 +22,7 @@ import {
 	statSync,
 	writeFileSync
 } from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import { delimiter, join } from 'node:path';
 import { Inspector, mask, sleep } from './inspector.mjs';
 
@@ -34,6 +37,10 @@ const SETTINGS_FILE = join(DATA, 'desktop.json');
 const PUBLISHED = process.env.OTOMO_TEST_PUBLISHED || null;
 const BUNDLED_SERVER = PUBLISHED && join(PUBLISHED, 'server', 'linux-x64', 'otomo-server');
 const DOTNET_ROOTS = (process.env.OTOMO_TEST_DOTNET_ROOTS ?? '').split(':').filter(Boolean);
+// NA-07: the server binary the pairing scenario runs as a remote server, its data folder, and the app's preferences.
+const REMOTE_SERVER = process.env.OTOMO_TEST_REMOTE_SERVER || null;
+const REMOTE_DATA = join(WORK, 'remote-server');
+const PREFERENCES_FILE = join(DATA, 'preferences.json');
 
 const results = [];
 const tokens = new Set();
@@ -445,8 +452,327 @@ async function scenarioMissingServer() {
 	check('the app closes from the error screen', true, `exit ${exit.code ?? exit.signal}`);
 }
 
+// --- NA-07: server profiles and pairing ----------------------------------------------------------------------------
+
+/** gnome-keyring-daemon as the Secret Service on the private bus, its keyring in the private XDG_DATA_HOME. */
+class Keyring {
+	static async start() {
+		const log = join(ARTIFACTS, 'keyring.log');
+		const fd = openSync(log, 'a');
+		const child = spawn('gnome-keyring-daemon', ['--foreground', '--unlock', '--components=secrets'], {
+			stdio: ['pipe', fd, fd]
+		});
+		closeSync(fd);
+		started.add(child.pid);
+		// --unlock reads the login keyring's password from stdin: a random one, never written anywhere.
+		child.stdin.end(randomBytes(24).toString('base64url'));
+		const keyring = new Keyring(child);
+		await until(() => keyring.exit !== null || keyring.onBus(), 15_000, 'the Secret Service on the private bus');
+		if (keyring.exit !== null) throw new Error(`gnome-keyring-daemon exited (see ${log})`);
+		return keyring;
+	}
+
+	constructor(child) {
+		this.child = child;
+		this.pid = child.pid;
+		this.exit = null;
+		child.on('exit', (code, signal) => (this.exit = { code, signal }));
+	}
+
+	onBus() {
+		try {
+			return execFileSync('busctl', ['--user', 'list', '--no-pager', '--acquired'], { encoding: 'utf8' }).includes('org.freedesktop.secrets');
+		} catch {
+			return false;
+		}
+	}
+
+	async stop() {
+		this.child.kill('SIGTERM');
+		await until(() => this.exit !== null, 10_000, 'gnome-keyring-daemon to stop');
+	}
+}
+
+/** The secret the app stored under <key>, or null; kept in memory. */
+function secretLookup(key) {
+	try {
+		const value = execFileSync('secret-tool', ['lookup', 'key', key], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+		return value === '' ? null : value;
+	} catch {
+		return null;
+	}
+}
+
+/** A second otomo-server in server mode on 127.0.0.1 with its own data folder, and its owner (NA-07). */
+class RemoteServer {
+	static async start() {
+		const port = await freePort();
+		mkdirSync(REMOTE_DATA, { recursive: true, mode: 0o700 });
+		const log = join(ARTIFACTS, 'remote-server.log');
+		const fd = openSync(log, 'w');
+		const child = spawn(REMOTE_SERVER, ['--mode', 'server', '--data-dir', REMOTE_DATA, '--urls', `http://127.0.0.1:${port}`], {
+			stdio: ['ignore', fd, fd]
+		});
+		closeSync(fd);
+		started.add(child.pid);
+		const server = new RemoteServer(child, port, log);
+		await until(async () => server.exit !== null || (await healthy(port)), 120_000, 'the remote server');
+		if (server.exit !== null) throw new Error(`the remote server exited (see ${log})`);
+		await server.setUp();
+		return server;
+	}
+
+	constructor(child, port, log) {
+		this.child = child;
+		this.pid = child.pid;
+		this.port = port;
+		this.url = `http://127.0.0.1:${port}`;
+		this.logFile = log;
+		this.exit = null;
+		child.on('exit', (code, signal) => (this.exit = { code, signal }));
+	}
+
+	async request(method, path, { body, auth = true } = {}) {
+		const headers = { 'X-Otomo-Client': 'native-test' };
+		if (body !== undefined) headers['content-type'] = 'application/json';
+		if (auth) headers.authorization = `Bearer ${this.token}`;
+		const response = await fetch(this.url + path, {
+			method,
+			headers,
+			body: body === undefined ? undefined : JSON.stringify(body),
+			signal: AbortSignal.timeout(15_000)
+		});
+		const text = await response.text();
+		if (!response.ok) throw new Error(`${method} ${path}: HTTP ${response.status} ${mask(text).slice(0, 200)}`);
+		return text ? JSON.parse(text) : null;
+	}
+
+	/** The owner account and a device token for this test's own calls (the owner's "admin" device). */
+	async setUp() {
+		const password = randomBytes(18).toString('base64url');
+		await this.request('POST', '/api/setup', { auth: false, body: { displayName: 'Pairing test', email: 'owner@example.com', password } });
+		const device = await this.request('POST', '/api/auth/token', {
+			auth: false,
+			body: { email: 'owner@example.com', password, deviceName: 'native-test', platform: 'Linux' }
+		});
+		this.token = device.token;
+		tokens.add(device.token);
+	}
+
+	/** A fresh pairing code (spec 03 §5.6). */
+	async pairingCode() {
+		const pairing = await this.request('POST', '/api/devices/pairing');
+		return pairing;
+	}
+
+	async devices() {
+		return (await this.request('GET', '/api/devices')).items;
+	}
+
+	async revoke(deviceId) {
+		await this.request('DELETE', `/api/devices/${deviceId}`);
+	}
+
+	async stop() {
+		this.child.kill('SIGTERM');
+		await until(() => this.exit !== null, 30_000, 'the remote server to stop');
+	}
+}
+
+function preferences() {
+	return existsSync(PREFERENCES_FILE) ? JSON.parse(readFileSync(PREFERENCES_FILE, 'utf8')) : {};
+}
+
+/** The stored profiles (preferences.json, key otomo.profiles). */
+function storedProfiles() {
+	const raw = preferences()['otomo.profiles'];
+	return raw ? JSON.parse(raw) : null;
+}
+
+/** The connection the bridge gives the page; the token comes back into this process's memory only. */
+async function connection(page) {
+	const c = await page.evaluate(`window.__OTOMO_NATIVE__.invoke('getConnection')`);
+	if (c.token) tokens.add(c.token);
+	return c;
+}
+
+/** Calls a bridge method that does not reload the page; resolves { ok, value } or { ok: false, code, message }. */
+function bridgeCall(page, method, args) {
+	return page.evaluate(`window.__OTOMO_NATIVE__.invoke(${JSON.stringify(method)}, ${JSON.stringify(args)})
+		.then(value => ({ ok: true, value }), e => ({ ok: false, code: e.code, message: e.message }))`, { timeoutMs: 60_000 });
+}
+
+/**
+ * Calls a bridge method that switches the profile (and so reloads the page): the call is not awaited across the
+ * reload. Resolves with the error if the call failed before a reload, else null.
+ */
+async function switchingCall(page, method, args) {
+	await page.evaluate(`(window.__na07Pending = true, window.__na07Outcome = null,
+		window.__OTOMO_NATIVE__.invoke(${JSON.stringify(method)}, ${JSON.stringify(args)})
+			.then(() => (window.__na07Outcome = { ok: true }), e => (window.__na07Outcome = { ok: false, code: e.code, message: e.message })),
+		true)`);
+	const outcome = await page.waitFor(`window.__na07Pending !== true ? { reloaded: true } : (window.__na07Outcome && !window.__na07Outcome.ok ? window.__na07Outcome : false)`, {
+		timeoutMs: 90_000,
+		what: `${method} to switch the profile`
+	});
+	return outcome.reloaded ? null : outcome;
+}
+
+/** The CSP the app serves with the SPA's HTML (D38). */
+function servedCsp(page) {
+	return page.evaluate(`fetch('/', { cache: 'no-store' }).then(r => r.headers.get('content-security-policy'))`);
+}
+
+/** Whether the page may connect to <origin> (a CSP violation, not a network error, when it may not). */
+function connectAllowed(page, origin) {
+	return page.evaluate(`new Promise(resolve => {
+		let violated = false;
+		const onViolation = (e) => { if (e.violatedDirective.startsWith('connect-src')) violated = true; };
+		document.addEventListener('securitypolicyviolation', onViolation);
+		fetch(${JSON.stringify(origin + '/health/ready')}, { cache: 'no-store' })
+			.then(r => ({ fetched: true, status: r.status }), () => ({ fetched: false }))
+			.then(result => setTimeout(() => {
+				document.removeEventListener('securitypolicyviolation', onViolation);
+				resolve({ ...result, violated });
+			}, 300));
+	})`);
+}
+
+async function scenarioPairing() {
+	console.log('\n# 6. Server profiles (NA-07): pair with a second server, switch, remove, revoke, no secure storage');
+	if (!REMOTE_SERVER) throw new Error('OTOMO_TEST_REMOTE_SERVER is not set');
+	const keyring = await Keyring.start();
+	check('gnome-keyring-daemon serves the Secret Service on the private bus only', true, `pid ${keyring.pid}`);
+	const remote = await RemoteServer.start();
+	check('a second otomo-server runs in server mode on 127.0.0.1 with its own data folder', listeningPort(remote.pid) === remote.port, `${remote.url}, pid ${remote.pid}`);
+
+	// --- pair from the app with a manual URL and code
+	const app = await App.launch('pairing');
+	const localServer = await app.server();
+	await app.ready();
+	let page = await app.inspector();
+	await overviewConnected(page);
+	const localPort = listeningPort(localServer);
+
+	const wrong = await bridgeCall(page, 'addProfileByPairing', { url: remote.url, code: 'ZZZZ-ZZZZ', name: 'Remote test', allowPrivateHttp: false });
+	check('a wrong code answers pairing_failed with the server\'s errorCode and status only', !wrong.ok && wrong.code === 'pairing_failed' && /\(HTTP 4\d\d\)\.$/.test(wrong.message), `${wrong.code}: ${wrong.message}`);
+	check('nothing was stored for it', storedProfiles() === null || storedProfiles().profiles.length === 0);
+
+	let pairing = await remote.pairingCode();
+	const failed = await switchingCall(page, 'addProfileByPairing', { url: remote.url, code: pairing.code, name: 'Remote test', allowPrivateHttp: false });
+	check('addProfileByPairing with the manual URL and code succeeds', failed === null, failed ? `${failed.code}: ${failed.message}` : '');
+	await until(() => !alive(localServer), 30_000, 'the embedded server to stop after the switch');
+	check('switching to the remote profile stops the embedded server (keep-running off)', serverChildren(app.pid).length === 0);
+	await page.waitFor(`location.origin === 'app://0.0.0.1' && location.pathname === '/' && ${CONNECTED}`, { timeoutMs: 60_000, what: 'the overview on the remote server' });
+	let conn = await connection(page);
+	let stored = storedProfiles();
+	const profile = stored?.profiles?.[0];
+	check('getConnection returns the remote server, its profile and a device token',
+		conn.baseUrl === remote.url && profile && conn.profileId === profile.id && /^otd_[A-Za-z0-9_-]{43}$/.test(conn.token ?? ''),
+		`${conn.baseUrl} ${conn.profileId}`);
+	check('SignalR is connected to the remote server (overview)', true);
+	const csp = await servedCsp(page);
+	const connectSrc = /connect-src ([^;]*)/.exec(csp ?? '')?.[1] ?? '';
+	check('the CSP\'s connect-src names the remote server and not the embedded one', connectSrc.includes(remote.url) && !connectSrc.includes(`127.0.0.1:${localPort}`), connectSrc);
+	const toLocal = await connectAllowed(page, `http://127.0.0.1:${localPort}`);
+	const toRemote = await connectAllowed(page, remote.url);
+	check('the page may connect to the remote server and is refused the old embedded origin', toRemote.fetched && !toRemote.violated && toLocal.violated, `remote ${JSON.stringify(toRemote)}, embedded ${JSON.stringify(toLocal)}`);
+	const devices = await remote.devices();
+	const appDevice = devices.find((d) => d.id === profile?.deviceId);
+	check('the server lists the app as a Linux device', appDevice && appDevice.platform === 'Linux' && !appDevice.revokedAt, appDevice ? `"${appDevice.name}"` : 'not found');
+	const tokenKey = `otomo.profile.${profile?.id}.token`;
+	check('the device token is in the Secret Service under the profile\'s key', secretLookup(tokenKey) === conn.token);
+	check('preferences.json is 0600 and holds the profile without a token', mode(PREFERENCES_FILE) === '600' && stored.active === profile.id && profile.kind === 'Remote' && profile.baseUrl === remote.url && ![...tokens].some((t) => readFileSync(PREFERENCES_FILE, 'utf8').includes(t)));
+	app.screenshot('remote');
+	let violations = cspViolations(page).filter((m) => !m.includes(`127.0.0.1:${localPort}`));
+	check('no other CSP violation in the console', violations.length === 0, violations.slice(0, 3).join(' / '));
+
+	// --- the next launch follows the last active profile
+	app.closeWindow();
+	await app.exited(35_000);
+	const second = await App.launch('pairing-2');
+	page = await second.inspector();
+	await page.waitFor(`location.origin === 'app://0.0.0.1' && location.pathname === '/' && ${CONNECTED}`, { timeoutMs: 60_000, what: 'the overview on the remote server after a restart' });
+	conn = await connection(page);
+	check('the next launch opens the remote profile and starts no embedded server', conn.baseUrl === remote.url && conn.profileId === profile.id && serverChildren(second.pid).length === 0);
+
+	// --- switch back to "local"
+	const switched = await switchingCall(page, 'switchProfile', { profileId: 'local' });
+	check('switchProfile("local") succeeds', switched === null, switched ? `${switched.code}: ${switched.message}` : '');
+	const local2 = await second.server();
+	await second.ready();
+	await overviewConnected(page);
+	conn = await connection(page);
+	check('switching to "local" starts the embedded server and the SPA connects to it', conn.profileId === 'local' && conn.baseUrl === `http://127.0.0.1:${listeningPort(local2)}`, conn.baseUrl);
+	check('preferences.json names "local" as active', storedProfiles().active === 'local');
+
+	// --- remove the profile
+	const removed = await bridgeCall(page, 'removeProfile', { profileId: profile.id });
+	const listed = await bridgeCall(page, 'listProfiles', {});
+	check('removeProfile removes it from the list', removed.ok && listed.ok && listed.value.length === 1 && listed.value[0].id === 'local', removed.ok ? JSON.stringify(listed.value?.map((p) => p.id)) : `${removed.code}: ${removed.message}`);
+	check('its token is gone from the Secret Service', secretLookup(tokenKey) === null);
+	const revokedOnRemove = (await remote.devices()).find((d) => d.id === profile.deviceId);
+	check('removing revoked the device on the server', revokedOnRemove && revokedOnRemove.revokedAt, revokedOnRemove?.revokedAt ?? 'still active');
+	check('preferences.json holds no remote profile', storedProfiles().profiles.length === 0);
+
+	// --- revocation on the server sends the app to /connect
+	pairing = await remote.pairingCode();
+	const again = await switchingCall(page, 'addProfileByPairing', { url: remote.url, code: pairing.code, name: 'Remote test', allowPrivateHttp: false });
+	check('pairing again succeeds', again === null, again ? `${again.code}: ${again.message}` : '');
+	await page.waitFor(`location.pathname === '/' && ${CONNECTED}`, { timeoutMs: 60_000, what: 'the overview on the remote server' });
+	conn = await connection(page);
+	stored = storedProfiles();
+	const repaired = stored.profiles[0];
+	await remote.revoke(repaired.deviceId);
+	await page.evaluate(`location.assign('/agents'), true`);
+	await page.waitFor(`location.pathname === '/connect' && new URLSearchParams(location.search).get('reason') === 'unauthorized' && !!document.querySelector('[data-testid="connect-unauthorized"]')`, {
+		timeoutMs: 60_000,
+		what: '/connect?reason=unauthorized after the revocation'
+	});
+	const form = await page.evaluate(`({ url: document.getElementById('connect-url')?.value, name: document.getElementById('connect-name')?.value })`);
+	check('revoking the device on the server sends the app to /connect, which offers to pair the same server again', form.url === remote.url && form.name === 'Remote test', JSON.stringify(form));
+	check('the profile and its token are kept after the revocation', storedProfiles().profiles.length === 1 && secretLookup(`otomo.profile.${repaired.id}.token`) === conn.token);
+	second.screenshot('unauthorized');
+
+	pairing = await remote.pairingCode();
+	const renewed = await switchingCall(page, 'addProfileByPairing', { url: remote.url, code: pairing.code, name: 'Remote test', allowPrivateHttp: false });
+	await page.waitFor(`location.pathname === '/' && ${CONNECTED}`, { timeoutMs: 60_000, what: 'the overview after pairing again' });
+	const renewedConn = await connection(page);
+	const after = storedProfiles();
+	check('pairing again from /connect keeps the profile and replaces its token', renewed === null && after.profiles.length === 1 && after.profiles[0].id === repaired.id && renewedConn.token !== conn.token && secretLookup(`otomo.profile.${repaired.id}.token`) === renewedConn.token);
+
+	// --- without a Secret Service: the remote profile cannot open, the desktop falls back to "local"; no pairing
+	second.closeWindow();
+	await second.exited(35_000);
+	await keyring.stop();
+	const third = await App.launch('pairing-3');
+	await third.server();
+	await third.ready();
+	page = await third.inspector();
+	await overviewConnected(page);
+	conn = await connection(page);
+	check('without a Secret Service the next launch falls back to "local"', conn.profileId === 'local' && /device token of the last active server profile .* could not be read/.test(third.log()));
+	pairing = await remote.pairingCode();
+	const refused = await bridgeCall(page, 'addProfileByPairing', { url: remote.url, code: pairing.code, name: 'No storage', allowPrivateHttp: false });
+	check('pairing without a Secret Service answers unsupported and never falls back to a file', !refused.ok && refused.code === 'unsupported' && storedProfiles().profiles.length === 1, `${refused.code}: ${refused.message}`);
+	const stillUsable = (await remote.devices()).filter((d) => !d.revokedAt && d.name !== 'native-test');
+	check('the server keeps only the one paired device active', stillUsable.length === 1, stillUsable.map((d) => d.name).join(', '));
+	third.closeWindow();
+	await third.exited(35_000);
+	await remote.stop();
+	check('the remote server stopped', !alive(remote.pid));
+}
+
+/** Every file under <folder>, recursively. */
+function filesUnder(folder) {
+	if (!existsSync(folder)) return [];
+	return readdirSync(folder, { recursive: true, withFileTypes: true })
+		.filter((e) => e.isFile())
+		.map((e) => join(e.parentPath, e.name));
+}
+
 function scanForTokens() {
-	console.log('\n# 6. The token is in no log');
+	console.log('\n# 7. The tokens are in no log and no file other than embedded.token and the Secret Service');
 	const files = [...appLogs, join(ARTIFACTS, 'sway.log')];
 	const logs = join(DATA, 'logs');
 	if (existsSync(logs)) files.push(...readdirSync(logs).map((f) => join(logs, f)));
@@ -455,10 +781,20 @@ function scanForTokens() {
 		return [...tokens].some((t) => text.includes(t));
 	});
 	check(`no token (${tokens.size} seen) in the app's logs or the server's log files (${files.length} files)`, tokens.size > 0 && hits.length === 0, hits.join(', '));
+	// Everything the test's processes wrote: the app's data folder, both servers' data, the keyring folder (encrypted),
+	// XDG folders and artifacts. embedded.token holds the embedded server's token by design (0600).
+	// Not the copy of the publish folder (scenario 5) or the private bus's sockets.
+	const skip = [join(WORK, 'without-server'), join(WORK, 'runtime')].map((d) => d + '/');
+	const all = filesUnder(WORK).filter((f) => f !== TOKEN_FILE && !skip.some((d) => f.startsWith(d)));
+	const fileHits = all.filter((f) => {
+		const bytes = readFileSync(f);
+		return [...tokens].some((t) => bytes.includes(t));
+	});
+	check(`no token in any other file under the work folder (${all.length} files)`, fileHits.length === 0, fileHits.join(', '));
 }
 
 async function main() {
-	// OTOMO_TEST_ONLY=start,sigterm,crashes,keep,missing runs some of the scenarios (while working on one).
+	// OTOMO_TEST_ONLY=start,sigterm,crashes,keep,missing,pairing runs some of the scenarios (while working on one).
 	const only = process.env.OTOMO_TEST_ONLY?.split(',');
 	const run = (name) => !only || only.includes(name);
 	try {
@@ -469,6 +805,7 @@ async function main() {
 		if (run('crashes')) await scenarioCrashBudget();
 		if (run('keep')) await scenarioKeepRunning();
 		if (PUBLISHED && run('missing')) await scenarioMissingServer();
+		if (run('pairing')) await scenarioPairing();
 		scanForTokens();
 	} catch (e) {
 		check('the test ran to the end', false, mask(e.message));

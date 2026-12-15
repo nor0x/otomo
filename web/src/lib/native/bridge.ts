@@ -28,7 +28,17 @@ export interface NativeBridge {
 	readonly isNative: boolean;
 	getConnection(): Promise<Connection>;
 	listProfiles(): Promise<ServerProfile[]>;
-	addProfileByPairing(url: string, code: string, name: string): Promise<ServerProfile>;
+	/**
+	 * Pairs with the server at `url` and switches to it (reloads the app). `http` works for this device and, with
+	 * `allowPrivateHttp` after the user confirmed the warning, for a private address; without it such a URL rejects
+	 * with `confirmation_required` (spec 21 §6.3).
+	 */
+	addProfileByPairing(
+		url: string,
+		code: string,
+		name: string,
+		options?: { allowPrivateHttp?: boolean }
+	): Promise<ServerProfile>;
 	/** Reloads the app. */
 	switchProfile(profileId: string): Promise<void>;
 	removeProfile(profileId: string): Promise<void>;
@@ -69,7 +79,9 @@ export const nativeBridgeErrorCodes = [
 	'not_found',
 	'not_connected',
 	'unsupported',
-	'upload_failed'
+	'upload_failed',
+	'confirmation_required',
+	'pairing_failed'
 ] as const;
 
 export type NativeBridgeErrorCode = (typeof nativeBridgeErrorCodes)[number];

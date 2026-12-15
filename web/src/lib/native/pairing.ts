@@ -1,0 +1,64 @@
+/**
+ * Pairing links and profile names for `/connect` (spec 03 §5.6, spec 21 §6.3). A pairing link is the QR payload
+ * `otomo://pair?url=<base64url(server URL)>&code=<code>`; it is untrusted text (a scanned code, a pasted link), so it
+ * is parsed strictly and only an http(s) URL and a code come out of it. The native side checks both again.
+ */
+
+export interface PairingTarget {
+	url: string;
+	code: string;
+}
+
+const codePattern = /^[A-Za-z0-9-]{4,32}$/;
+
+function decodeBase64Url(value: string): string | null {
+	if (!/^[A-Za-z0-9_-]+$/.test(value)) return null;
+	try {
+		const base64 = value.replace(/-/g, '+').replace(/_/g, '/');
+		const binary = atob(base64 + '='.repeat((4 - (base64.length % 4)) % 4));
+		return new TextDecoder('utf-8', { fatal: true }).decode(
+			Uint8Array.from(binary, (c) => c.charCodeAt(0))
+		);
+	} catch {
+		return null;
+	}
+}
+
+/** An absolute http(s) URL without user info, query or fragment, as `addProfileByPairing` takes it; else null. */
+export function serverUrl(text: string): string | null {
+	let url: URL;
+	try {
+		url = new URL(text.trim());
+	} catch {
+		return null;
+	}
+	if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+	if (url.username || url.password || url.search || url.hash || !url.hostname) return null;
+	return url.href.replace(/\/+$/, '');
+}
+
+/** The server URL and code of a pairing link, or null when `text` is not one. */
+export function parsePairingLink(text: string): PairingTarget | null {
+	let link: URL;
+	try {
+		link = new URL(text.trim());
+	} catch {
+		return null;
+	}
+	if (link.protocol !== 'otomo:' || link.hostname !== 'pair') return null;
+	const encoded = link.searchParams.get('url');
+	const code = link.searchParams.get('code');
+	if (!encoded || !code || !codePattern.test(code)) return null;
+	const decoded = decodeBase64Url(encoded);
+	const url = decoded && serverUrl(decoded);
+	return url ? { url, code } : null;
+}
+
+/** A name for a new profile: the server's host name. */
+export function suggestProfileName(url: string): string {
+	try {
+		return new URL(url).hostname.replace(/^\[|\]$/g, '') || url;
+	} catch {
+		return url;
+	}
+}

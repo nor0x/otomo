@@ -340,6 +340,93 @@ public sealed class EmbeddedServerManagerTests
     }
 
     [Fact]
+    public async Task Release_stops_the_server_and_clears_only_the_local_connection()
+    {
+        using var f = new EmbeddedServerFakes();
+        await f.Manager.StartAsync(Ct);
+
+        await f.Manager.ReleaseAsync(Ct);
+
+        f.Client.ShutdownRequests.Count.ShouldBe(1);
+        f.Launcher.Last.Exited.IsCompleted.ShouldBeTrue();
+        f.Manager.State.ShouldBe(EmbeddedServerState.Stopped);
+        f.Connection.Current.ShouldBeNull();
+        f.Files.Text(f.TokenPath).ShouldBeNull();
+
+        // A remote profile is active now: quitting the app touches nothing, and the remote connection stays.
+        f.Connection.Set(new Bridge.NativeConnection("https://otomo.example", "otd_x", "remote-1"));
+        await f.Manager.QuitAsync(Ct);
+        f.Connection.Current!.ProfileId.ShouldBe("remote-1");
+    }
+
+    [Fact]
+    public async Task Release_leaves_a_kept_server_running_and_the_next_start_reconnects_to_it()
+    {
+        using var f = new EmbeddedServerFakes();
+        await f.Files.WriteTextAsync(f.SettingsPath, """{ "keepServerRunning": true }""", Ct);
+        await f.Manager.StartAsync(Ct);
+        var process = f.Launcher.Last;
+        var url = f.Manager.BaseUrl;
+
+        await f.Manager.ReleaseAsync(Ct);
+
+        f.Client.ShutdownRequests.ShouldBeEmpty();
+        process.Exited.IsCompleted.ShouldBeFalse();
+        f.Manager.State.ShouldBe(EmbeddedServerState.Stopped);
+        f.Connection.Current.ShouldBeNull();
+        f.Files.Text(f.InfoPath).ShouldNotBeNull();
+        f.Files.Text(f.TokenPath).ShouldNotBeNull();
+
+        // Quitting while a remote profile is active leaves it running and recorded.
+        await f.Manager.QuitAsync(Ct);
+        process.Exited.IsCompleted.ShouldBeFalse();
+        f.Files.Text(f.InfoPath).ShouldNotBeNull();
+
+        // A crash while released is not restarted: the server is no longer this app run's to supervise.
+        await f.Manager.StartAsync(Ct);
+        f.Launcher.Started.Count.ShouldBe(1, "reconnected, not started again");
+        f.Manager.BaseUrl.ShouldBe(url);
+        f.Connection.Current!.ProfileId.ShouldBe("local");
+    }
+
+    [Fact]
+    public async Task Release_without_a_process_leaves_a_server_recorded_by_an_earlier_run_alone()
+    {
+        using var f = new EmbeddedServerFakes();
+        await f.Files.WriteTextAsync(f.SettingsPath, """{ "keepServerRunning": true }""", Ct);
+        await f.Manager.StartAsync(Ct);
+        var process = f.Launcher.Last;
+        await f.Manager.QuitAsync(Ct);
+
+        // The next app run starts with a remote profile: the manager never started, then the user switches profiles.
+        var next = f.NextAppRun();
+        await next.ReleaseAsync(Ct);
+        await next.QuitAsync(Ct);
+
+        process.Exited.IsCompleted.ShouldBeFalse();
+        f.Client.ShutdownRequests.ShouldBeEmpty();
+        f.Files.Text(f.InfoPath).ShouldNotBeNull();
+        f.Files.Text(f.TokenPath).ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task A_released_kept_server_that_crashes_is_not_restarted()
+    {
+        using var f = new EmbeddedServerFakes();
+        await f.Files.WriteTextAsync(f.SettingsPath, """{ "keepServerRunning": true }""", Ct);
+        await f.Manager.StartAsync(Ct);
+        await f.Manager.ReleaseAsync(Ct);
+        f.Connection.Set(new Bridge.NativeConnection("https://otomo.example", "otd_x", "remote-1"));
+
+        f.Launcher.Last.Exit(1);
+        await Task.Delay(50, Ct);
+
+        f.Launcher.Started.Count.ShouldBe(1);
+        f.Manager.State.ShouldBe(EmbeddedServerState.Stopped);
+        f.Connection.Current!.ProfileId.ShouldBe("remote-1");
+    }
+
+    [Fact]
     public async Task The_next_app_run_reconnects_to_a_server_kept_running()
     {
         using var f = new EmbeddedServerFakes();

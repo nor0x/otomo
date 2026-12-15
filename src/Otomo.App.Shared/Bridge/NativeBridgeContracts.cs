@@ -41,8 +41,11 @@ public sealed record NativeFileDto(Guid Id, string FileName, string MimeType, lo
 /// <summary>Arguments of <c>openExternal</c>.</summary>
 public sealed record OpenExternalArgs(string? Url);
 
-/// <summary>Arguments of <c>addProfileByPairing(url, code, name)</c>.</summary>
-public sealed record AddProfileByPairingArgs(string? Url, string? Code, string? Name);
+/// <summary>
+/// Arguments of <c>addProfileByPairing(url, code, name, { allowPrivateHttp })</c>. <paramref name="AllowPrivateHttp"/>
+/// says the user confirmed an unencrypted connection to a private address (spec 21 §6.3, §9.1); absent means false.
+/// </summary>
+public sealed record AddProfileByPairingArgs(string? Url, string? Code, string? Name, bool? AllowPrivateHttp = null);
 
 /// <summary>Arguments of <c>switchProfile(profileId)</c> and <c>removeProfile(profileId)</c>.</summary>
 public sealed record ProfileIdArgs(string? ProfileId);
@@ -95,9 +98,19 @@ public static class NativeBridgeErrorCodes
     /// <summary>The active server refused a file upload, or could not be reached.</summary>
     public const string UploadFailed = "upload_failed";
 
+    /// <summary>
+    /// The pairing URL is <c>http</c> to a private address and the user has not confirmed the unencrypted connection;
+    /// the page asks and calls again with <c>allowPrivateHttp</c> (spec 21 §6.3, NA-07).
+    /// </summary>
+    public const string ConfirmationRequired = "confirmation_required";
+
+    /// <summary>The server refused the pairing (wrong or expired code, rate limit), gave no device token, or could not be reached.</summary>
+    public const string PairingFailed = "pairing_failed";
+
     /// <summary>Every code, in the order above.</summary>
     public static IReadOnlyList<string> All { get; } =
-        [BadRequest, Forbidden, UnknownMethod, InvalidArgument, Cancelled, InternalError, NotFound, NotConnected, Unsupported, UploadFailed];
+        [BadRequest, Forbidden, UnknownMethod, InvalidArgument, Cancelled, InternalError, NotFound, NotConnected, Unsupported, UploadFailed,
+         ConfirmationRequired, PairingFailed];
 }
 
 /// <summary>A failure the caller should see with its code (<c>invalid_argument</c>, …); other exceptions become <c>internal_error</c>.</summary>

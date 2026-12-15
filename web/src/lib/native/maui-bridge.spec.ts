@@ -27,6 +27,9 @@ describe('createMauiBridge', () => {
 		await bridge.getConnection();
 		await bridge.listProfiles();
 		await bridge.addProfileByPairing('https://otomo.test', 'K7QP-M3XD', 'Home');
+		await bridge.addProfileByPairing('http://192.168.1.2', 'K7QP-M3XD', 'NAS', {
+			allowPrivateHttp: true
+		});
 		await bridge.switchProfile('p1');
 		await bridge.removeProfile('p2');
 		await bridge.scanQrCode();
@@ -42,7 +45,14 @@ describe('createMauiBridge', () => {
 		expect(invoke.mock.calls).toEqual([
 			['getConnection', undefined],
 			['listProfiles', undefined],
-			['addProfileByPairing', { url: 'https://otomo.test', code: 'K7QP-M3XD', name: 'Home' }],
+			[
+				'addProfileByPairing',
+				{ url: 'https://otomo.test', code: 'K7QP-M3XD', name: 'Home', allowPrivateHttp: false }
+			],
+			[
+				'addProfileByPairing',
+				{ url: 'http://192.168.1.2', code: 'K7QP-M3XD', name: 'NAS', allowPrivateHttp: true }
+			],
 			['switchProfile', { profileId: 'p1' }],
 			['removeProfile', { profileId: 'p2' }],
 			['scanQrCode', undefined],

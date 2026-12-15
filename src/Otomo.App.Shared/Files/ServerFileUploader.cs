@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Otomo.App.Shared.Bridge;
+using Otomo.App.Shared.Http;
 using Otomo.App.Shared.Platform;
 
 namespace Otomo.App.Shared.Files;
@@ -19,9 +20,6 @@ public sealed partial class ServerFileUploader(HttpClient http, INativePlatform 
     /// <summary>The <c>origin</c> form field: files the user attaches to a chat message (spec 02 <c>FileOrigin</c>).</summary>
     public const string Origin = "ChatUpload";
 
-    /// <summary>Bodies of the server's answers are small; anything longer is not read.</summary>
-    private const int MaxResponseBytes = 64 * 1024;
-
     /// <summary>
     /// The client the app uploads with. <see cref="HttpClientHandler"/> is the platform's native handler on Android
     /// and iOS. Large uploads over a slow network take long; a connection that stalls fails after an hour.
@@ -33,9 +31,7 @@ public sealed partial class ServerFileUploader(HttpClient http, INativePlatform 
     public static Uri FilesUrl(string baseUrl)
     {
         ArgumentNullException.ThrowIfNull(baseUrl);
-        var url = new Uri(baseUrl, UriKind.Absolute);
-        var builder = new UriBuilder(url) { Path = url.AbsolutePath.TrimEnd('/') + "/api/files", Query = "", Fragment = "" };
-        return builder.Uri;
+        return ServerAnswers.Api(baseUrl, "/api/files");
     }
 
     public async Task<NativeFileDto> UploadAsync(NativeConnection connection, PickedFile file, CancellationToken ct)
@@ -78,11 +74,11 @@ public sealed partial class ServerFileUploader(HttpClient http, INativePlatform 
 
         using (response)
         {
-            var body = await ReadBodyAsync(response, ct).ConfigureAwait(false);
+            var body = await ServerAnswers.ReadBodyAsync(response, ct).ConfigureAwait(false);
             var status = (int)response.StatusCode;
             if (!response.IsSuccessStatusCode)
             {
-                var errorCode = ProblemErrorCode(body);
+                var errorCode = ServerAnswers.ProblemErrorCode(body);
                 LogRefused(logger, status, errorCode);
                 throw new NativeBridgeException(NativeBridgeErrorCodes.UploadFailed, errorCode is null
                     ? $"The server refused the upload (HTTP {status})."
@@ -98,23 +94,6 @@ public sealed partial class ServerFileUploader(HttpClient http, INativePlatform 
         return new NativeBridgeException(NativeBridgeErrorCodes.UploadFailed, "The server's answer to the upload was not a file.");
     }
 
-    private static async Task<byte[]?> ReadBodyAsync(HttpResponseMessage response, CancellationToken ct)
-    {
-        if (response.Content.Headers.ContentLength > MaxResponseBytes)
-        {
-            return null;
-        }
-        await using var content = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-        var buffer = new byte[MaxResponseBytes + 1];
-        var length = 0;
-        int read;
-        while (length < buffer.Length && (read = await content.ReadAsync(buffer.AsMemory(length), ct).ConfigureAwait(false)) > 0)
-        {
-            length += read;
-        }
-        return length > MaxResponseBytes ? null : buffer[..length];
-    }
-
     private static NativeFileDto? ParseFile(byte[]? body)
     {
         if (body is null)
@@ -126,24 +105,6 @@ public sealed partial class ServerFileUploader(HttpClient http, INativePlatform 
             var file = JsonSerializer.Deserialize(body, NativeBridgeJsonContext.Default.NativeFileDto);
             // Required members can be missing from JSON without an error: check them here.
             return file is { FileName: not null, MimeType: not null, Origin: not null } && file.Id != Guid.Empty ? file : null;
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
-
-    /// <summary>The server's <c>errorCode</c> (spec 00 Problem Details) if it is a short code; the server's other text stays out.</summary>
-    private static string? ProblemErrorCode(byte[]? body)
-    {
-        if (body is null)
-        {
-            return null;
-        }
-        try
-        {
-            var code = JsonSerializer.Deserialize(body, NativeBridgeJsonContext.Default.ServerProblem)?.ErrorCode;
-            return code is { Length: > 0 and <= 64 } && code.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '_' or '.') ? code : null;
         }
         catch (JsonException)
         {
