@@ -17,9 +17,15 @@
 # The pairing scenario (NA-07) runs a second otomo-server in server mode on 127.0.0.1 with its own data folder (the
 # debug build, or the publish's bundled server with --published) and gnome-keyring-daemon as the Secret Service on the
 # private bus, with its keyring in the private XDG_DATA_HOME and a random password it never writes down.
+# The integrations scenario (NA-08) uses two stand-ins, both for the test only and both inside the work folder:
+# scripts/native-linux/notification-server.py owns org.freedesktop.Notifications on the private bus and records what it
+# is sent; a recorder .desktop entry, made the default for http, https, mailto and folders by a private mimeapps.list,
+# writes what the app asks to open into artifacts/opened.txt instead of opening it. The test refuses to run unless GIO
+# resolves each of them to the recorder. The app's own desktop entry (src/Otomo.App.Linux/Packaging) is installed into
+# the private XDG_DATA_HOME, so `gio open otomo://…` reaches the app. File dialogs are driven with wtype.
 # Needs: the .NET SDK (not for --published), sway, dbus-run-session, grim, ss, node (>= 22, for its WebSocket),
-# gnome-keyring-daemon, secret-tool, busctl, and GTK 4 + WebKitGTK 6.0 (with libsecret). The work folder is created
-# under $TMPDIR (default /tmp).
+# gnome-keyring-daemon, secret-tool, busctl, gio, wtype, python3 with PyGObject, and GTK 4 + WebKitGTK 6.0 (with
+# libsecret). The work folder is created under $TMPDIR (default /tmp).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -41,11 +47,13 @@ while (( $# > 0 )); do
   shift
 done
 
-tools=(sway swaymsg dbus-run-session grim ss node gnome-keyring-daemon secret-tool busctl)
+tools=(sway swaymsg dbus-run-session grim ss node gnome-keyring-daemon secret-tool busctl gio wtype python3)
 [[ -n "$PUBLISHED" ]] || tools+=(dotnet)
 for tool in "${tools[@]}"; do
   command -v "$tool" >/dev/null || { echo "missing: $tool" >&2; exit 2; }
 done
+python3 -c 'import gi; gi.require_version("Gio", "2.0"); from gi.repository import Gio' 2>/dev/null \
+  || { echo "missing: PyGObject (python3 -c 'import gi')" >&2; exit 2; }
 
 if [[ $PUBLISH == 1 ]]; then
   "$ROOT/scripts/publish-desktop.sh" linux-x64
@@ -66,7 +74,7 @@ if [[ -n "$PUBLISHED" ]]; then
     if [[ -d "$root/shared/Microsoft.NETCore.App" && " ${DOTNET_ROOTS[*]} " != *" $root "* ]]; then DOTNET_ROOTS+=("$root"); fi
   done
   # Resolved now, before PATH is replaced by a folder with only these tools (see below).
-  for tool in node swaymsg grim ss gnome-keyring-daemon secret-tool busctl; do TOOL_PATHS[$tool]="$(command -v "$tool")"; done
+  for tool in node swaymsg grim ss gnome-keyring-daemon secret-tool busctl gio wtype python3; do TOOL_PATHS[$tool]="$(command -v "$tool")"; done
   NODE="${TOOL_PATHS[node]}"
 else
   if [[ $BUILD == 1 ]]; then
@@ -84,6 +92,36 @@ fi
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/otomo-native-test.XXXXXX")"
 mkdir -p "$WORK/runtime" "$WORK/xdg/data" "$WORK/xdg/config" "$WORK/xdg/cache" "$WORK/xdg/state" "$WORK/artifacts"
 chmod 700 "$WORK/runtime"
+
+# NA-08's recorder stand-in: the default handler for http, https, mailto and folders in this test's XDG folders only.
+mkdir -p "$WORK/xdg/data/applications"
+printf '#!/bin/sh\nfor arg in "$@"; do printf "%%s\\n" "$arg" >> "%s"; done\n' "$WORK/artifacts/opened.txt" > "$WORK/open-recorder.sh"
+chmod +x "$WORK/open-recorder.sh"
+cat > "$WORK/xdg/data/applications/otomo-test-recorder.desktop" <<RECORDER
+[Desktop Entry]
+Type=Application
+Name=otomo test recorder
+Exec=$WORK/open-recorder.sh %u
+NoDisplay=true
+MimeType=x-scheme-handler/http;x-scheme-handler/https;x-scheme-handler/mailto;inode/directory;
+RECORDER
+# The app's desktop entry as packaging installs it (NA-10), with Exec pointing at the app under test.
+sed "s|^Exec=.*|Exec=$APP %u|" "$ROOT/src/Otomo.App.Linux/Packaging/io.otomo.app.desktop" > "$WORK/xdg/data/applications/io.otomo.app.desktop"
+handlers=(x-scheme-handler/http x-scheme-handler/https x-scheme-handler/mailto inode/directory)
+{
+  echo "[Default Applications]"
+  for type in "${handlers[@]}"; do echo "$type=otomo-test-recorder.desktop"; done
+  echo "x-scheme-handler/otomo=io.otomo.app.desktop"
+} > "$WORK/xdg/config/mimeapps.list"
+# The guard: GIO, with the test's XDG folders, must pick the stand-ins; otherwise a real browser or file manager could
+# open on this machine.
+for type in "${handlers[@]}" x-scheme-handler/otomo; do
+  expected=otomo-test-recorder.desktop
+  [[ $type == x-scheme-handler/otomo ]] && expected=io.otomo.app.desktop
+  default="$(env -u XDG_CURRENT_DESKTOP -u DBUS_SESSION_BUS_ADDRESS XDG_DATA_HOME="$WORK/xdg/data" \
+    XDG_CONFIG_HOME="$WORK/xdg/config" gio mime "$type" 2>/dev/null | sed -n 1p)"
+  [[ "$default" == *": $expected" ]] || { echo "refusing to run: GIO opens $type with '${default##*: }', not $expected" >&2; exit 1; }
+done
 
 # A session bus without service folders: nothing (portals, notification daemons) is started on demand.
 cat > "$WORK/bus.conf" <<'EOF'
@@ -163,5 +201,6 @@ env "${unset_env[@]}" \
   GDK_BACKEND=wayland GSETTINGS_BACKEND=memory NO_AT_BRIDGE=1 GTK_A11Y=none \
   Otomo__Sandbox__Provider=None \
   OTOMO_TEST_APP="$APP" OTOMO_TEST_WORK="$WORK" OTOMO_TEST_REMOTE_SERVER="$REMOTE_SERVER" \
+  OTOMO_TEST_NOTIFICATION_SERVER="$ROOT/scripts/native-linux/notification-server.py" \
   "${published_env[@]}" \
   "$NODE" "$ROOT/scripts/native-linux/app-test.mjs"

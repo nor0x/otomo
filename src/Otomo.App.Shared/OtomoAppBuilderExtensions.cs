@@ -14,10 +14,11 @@ public static class OtomoAppBuilderExtensions
     /// <summary>
     /// Registers the shared app services. A head calls it after its backend's <c>UseMauiApp…&lt;App&gt;()</c> and passes
     /// its implementation of the platform services, then registers its web host with <see cref="AddOtomoWebHost{THost}"/>.
-    /// Platform services a head does not register get the shared stand-ins (<see cref="ExternalLauncherStub"/>,
-    /// <see cref="LocalNotificationsStub"/>, <see cref="NoAppBadge"/>, <see cref="NativeFilePickerStub"/>,
-    /// <see cref="ShareSheetStub"/>, <see cref="NoQrCodeScanner"/>; spec 21 §9.1 says which task replaces each). A head
-    /// registers its own with <c>AddSingleton</c>, before or after this call: the last registration wins. Server profiles
+    /// Platform services a head does not register get the shared defaults: MAUI Essentials' launcher, share sheet and
+    /// file picker (<see cref="EssentialsExternalLauncher"/>, <see cref="EssentialsShareSheet"/>,
+    /// <see cref="EssentialsFilePicker"/>), and <see cref="LocalNotificationsStub"/>, <see cref="NoAppBadge"/> and
+    /// <see cref="NoQrCodeScanner"/>, which do nothing (spec 21 §9.1 says which task replaces each). A head registers its
+    /// own with <c>AddSingleton</c>, before or after this call: the last registration wins. Server profiles
     /// (<see cref="ServerProfileStore"/>, NA-07) keep their data in MAUI Essentials' <c>Preferences</c> and
     /// <c>SecureStorage</c> (<see cref="EssentialsPreferences"/>, <see cref="EssentialsSecureStorage"/>) unless the head
     /// registers its own <see cref="ILocalPreferences"/> and <see cref="ISecureTokenStore"/> (the GTK4 head has no
@@ -28,11 +29,11 @@ public static class OtomoAppBuilderExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         builder.Services.AddSingleton<INativePlatform, TPlatform>();
-        builder.Services.TryAddSingleton<IExternalLauncher, ExternalLauncherStub>();
+        builder.Services.TryAddSingleton<IExternalLauncher>(_ => new EssentialsExternalLauncher(Launcher.Default));
         builder.Services.TryAddSingleton<ILocalNotifications, LocalNotificationsStub>();
         builder.Services.TryAddSingleton<IAppBadge, NoAppBadge>();
-        builder.Services.TryAddSingleton<INativeFilePicker, NativeFilePickerStub>();
-        builder.Services.TryAddSingleton<IShareSheet, ShareSheetStub>();
+        builder.Services.TryAddSingleton<INativeFilePicker>(_ => new EssentialsFilePicker(FilePicker.Default, DeviceInfo.Current.Platform));
+        builder.Services.TryAddSingleton<IShareSheet>(_ => new EssentialsShareSheet(Share.Default));
         builder.Services.TryAddSingleton<IQrCodeScanner, NoQrCodeScanner>();
         builder.Services.TryAddSingleton(TimeProvider.System);
         builder.Services.TryAddSingleton<ILocalPreferences>(_ => new EssentialsPreferences(Preferences.Default));
@@ -43,7 +44,11 @@ public static class OtomoAppBuilderExtensions
         builder.Services.AddSingleton<IServerProfiles>(sp => sp.GetRequiredService<ServerProfileStore>());
         builder.Services.AddSingleton(sp => new ServerFileUploader(
             ServerFileUploader.CreateHttpClient(), sp.GetRequiredService<INativePlatform>(), sp.GetRequiredService<ILogger<ServerFileUploader>>()));
+        builder.Services.AddSingleton(sp => new ServerFileDownloader(
+            ServerFileDownloader.CreateHttpClient(), sp.GetRequiredService<INativePlatform>(), sp.GetRequiredService<ILogger<ServerFileDownloader>>()));
         builder.Services.AddSingleton<ActiveConnection>();
+        // Deep links and clicked notifications (spec 21 §6.5, D42): every head hands its otomo:// links to the router.
+        builder.Services.AddSingleton<DeepLinkRouter>();
         builder.Services.AddSingleton<NativeBridgeTarget>();
         builder.Services.AddSingleton<NativeBridgeDispatcher>();
         builder.Services.AddTransient<MainPage>();
@@ -54,7 +59,7 @@ public static class OtomoAppBuilderExtensions
     /// Desktop heads only (D2): registers <see cref="EmbeddedServerManager"/>, which <see cref="MainPage"/> starts before it
     /// loads the SPA (spec 21 §5.4, §6.2), with the head's app-data folder. The process launcher, HTTP client, files and
     /// ports get the shared implementations unless the head registered its own; "Open data folder" gets
-    /// <see cref="FolderLauncherStub"/> until NA-08. Mobile heads never call it: without the manager no server starts.
+    /// <see cref="ProcessFolderLauncher"/> (Windows, macOS) unless the head registered its own (Linux). Mobile heads never call it: without the manager no server starts.
     /// It must come before the first resolution of <see cref="ServerProfileStore"/> (any time before <c>Build()</c>).
     /// </summary>
     public static MauiAppBuilder AddOtomoEmbeddedServer<TAppData>(this MauiAppBuilder builder)
@@ -70,7 +75,7 @@ public static class OtomoAppBuilderExtensions
         builder.Services.TryAddSingleton<IEmbeddedServerClient>(_ => new EmbeddedServerClient(EmbeddedServerClient.CreateHttpClient()));
         builder.Services.TryAddSingleton<IEmbeddedServerFiles, EmbeddedServerFiles>();
         builder.Services.TryAddSingleton<ILoopbackPorts, LoopbackPorts>();
-        builder.Services.TryAddSingleton<IFolderLauncher, FolderLauncherStub>();
+        builder.Services.TryAddSingleton<IFolderLauncher, ProcessFolderLauncher>();
         builder.Services.AddSingleton<EmbeddedServerManager>();
         // The profile "local" (spec 21 §4): the profile store releases it when a remote profile becomes active.
         builder.Services.AddSingleton<ILocalServerControl>(sp => sp.GetRequiredService<EmbeddedServerManager>());

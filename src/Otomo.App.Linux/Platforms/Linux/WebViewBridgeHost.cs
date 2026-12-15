@@ -68,6 +68,10 @@ internal sealed partial class WebViewBridgeHost : IOtomoWebHost
 
     public View View => _control;
 
+    public WebPageState PageState { get; private set; }
+
+    public event EventHandler<WebPageState>? PageStateChanged;
+
     /// <summary>Never raised: the script-message handler replies, so every call goes through the dispatcher.</summary>
     public event EventHandler<string>? MessageFromJs
     {
@@ -133,6 +137,27 @@ internal sealed partial class WebViewBridgeHost : IOtomoWebHost
         }
         content.OnScriptMessageWithReplyReceived += OnScriptMessage;
         view.OnDecidePolicy += OnDecidePolicy;
+        // Deep links wait for the page: its injected receiver exists once the load has finished (DeepLinkRouter).
+        view.OnLoadChanged += (_, e) =>
+        {
+            var state = e.LoadEvent switch
+            {
+                WebKit.LoadEvent.Started => WebPageState.Loading,
+                WebKit.LoadEvent.Finished => WebPageState.Loaded,
+                _ => PageState,
+            };
+            if (state != PageState)
+            {
+                PageState = state;
+                PageStateChanged?.Invoke(this, state);
+            }
+            // The page takes the keyboard focus of the window: without it keys reach nothing until a click, and the page
+            // reports document.hasFocus() false even while the window is in front (the SPA notifies only when it is false).
+            if (e.LoadEvent == WebKit.LoadEvent.Finished)
+            {
+                view.GrabFocus();
+            }
+        };
     }
 
     private void Serve(WebKit.URISchemeRequest request)

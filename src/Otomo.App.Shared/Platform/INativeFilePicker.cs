@@ -11,7 +11,7 @@ public sealed record FilePickRequest(bool Multiple, IReadOnlyList<string> Accept
 /// <param name="OpenReadAsync">Opens the file for reading.</param>
 public sealed record PickedFile(string FileName, string? ContentType, Func<CancellationToken, Task<Stream>> OpenReadAsync);
 
-/// <summary>The platform's file dialog (spec 21 §5.3). Each head implements it in NA-08.</summary>
+/// <summary>The platform's file dialog (spec 21 §5.3): Essentials' <c>FilePicker</c> by default, <c>Gtk.FileDialog</c> on Linux.</summary>
 public interface INativeFilePicker
 {
     /// <summary>Asks the user for files; empty when the user dismisses the dialog.</summary>

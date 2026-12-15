@@ -14,7 +14,7 @@ namespace Otomo.App.Shared.Bridge;
 /// </summary>
 /// <remarks>
 /// NA-04 builds the contract; what the platform services do is NA-07's (profiles, QR scanner) and NA-08's
-/// (notifications, badge, file picker, share, external launcher). Until then the heads get stand-ins (spec 21 §9.1).
+/// (notifications, badge, file picker, share, external launcher; spec 21 §9.1, D42).
 /// </remarks>
 public sealed class NativeBridgeTarget(
     ActiveConnection connection,
@@ -25,7 +25,8 @@ public sealed class NativeBridgeTarget(
     INativeFilePicker filePicker,
     ServerFileUploader uploader,
     IShareSheet shareSheet,
-    IQrCodeScanner qrCodeScanner)
+    IQrCodeScanner qrCodeScanner,
+    ServerFileDownloader downloader)
 {
     public const int MaxNotificationTitleLength = 200;
     public const int MaxNotificationBodyLength = 2000;
@@ -150,8 +151,9 @@ public sealed class NativeBridgeTarget(
     /// <summary>
     /// Opens the share sheet: at least one of <c>title</c> (one line, up to 200 characters), <c>text</c> (up to 10,000),
     /// <c>url</c> (absolute http or https) and <c>fileId</c> (a GUID; needs an active connection, where the file is).
+    /// A file is downloaded from the active server first and shared as a file, never as a link (D42).
     /// </summary>
-    public Task ShareAsync(ShareArgs args, CancellationToken ct)
+    public async Task ShareAsync(ShareArgs args, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(args);
         if (args.Title is null && args.Text is null && args.Url is null && args.FileId is null)
@@ -161,19 +163,17 @@ public sealed class NativeBridgeTarget(
         var title = args.Title is null ? null : Line(args.Title, MaxShareTitleLength, "share takes a title of 1 to 200 characters on one line.");
         var text = args.Text is null ? null : Text(args.Text, MaxShareTextLength, "share takes a text of at most 10000 characters.");
         var url = args.Url is null ? null : WebUrl(args.Url, "share takes an absolute http or https url of at most 2048 characters, without user info.");
-        Guid? fileId = null;
+        DownloadedFile? file = null;
         if (args.FileId is not null)
         {
             if (!Guid.TryParseExact(args.FileId, "D", out var id) || id == Guid.Empty)
             {
                 throw Invalid("share takes a fileId that is a GUID.");
             }
-            if (connection.Current is null)
-            {
-                throw new NativeBridgeException(NativeBridgeErrorCodes.NotConnected, "A file can be shared only while the app is connected to its server.");
-            }
-            fileId = id;
+            var current = connection.Current
+                ?? throw new NativeBridgeException(NativeBridgeErrorCodes.NotConnected, "A file can be shared only while the app is connected to its server.");
+            file = await downloader.DownloadAsync(current, id, ct).ConfigureAwait(false);
         }
-        return shareSheet.ShareAsync(new ShareContent(title, text, url, fileId), ct);
+        await shareSheet.ShareAsync(new ShareContent(title, text, url, file), ct).ConfigureAwait(false);
     }
 }

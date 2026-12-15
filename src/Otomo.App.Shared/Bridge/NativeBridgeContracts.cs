@@ -107,10 +107,13 @@ public static class NativeBridgeErrorCodes
     /// <summary>The server refused the pairing (wrong or expired code, rate limit), gave no device token, or could not be reached.</summary>
     public const string PairingFailed = "pairing_failed";
 
+    /// <summary>A file to share could not be downloaded from the active server: refused, too large, or unreachable (D42).</summary>
+    public const string DownloadFailed = "download_failed";
+
     /// <summary>Every code, in the order above.</summary>
     public static IReadOnlyList<string> All { get; } =
         [BadRequest, Forbidden, UnknownMethod, InvalidArgument, Cancelled, InternalError, NotFound, NotConnected, Unsupported, UploadFailed,
-         ConfirmationRequired, PairingFailed];
+         ConfirmationRequired, PairingFailed, DownloadFailed];
 }
 
 /// <summary>A failure the caller should see with its code (<c>invalid_argument</c>, …); other exceptions become <c>internal_error</c>.</summary>

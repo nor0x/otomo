@@ -63,6 +63,8 @@ function contractHost(connected = false): NativeHost {
 				if (a.url !== null && !/^https?:\/\//.test(text(a.url))) refuse('invalid_argument');
 				if (a.fileId !== null && !/^[0-9a-f-]{36}$/.test(text(a.fileId)))
 					refuse('invalid_argument');
+				// The test server has no files: the download answers 404.
+				if (a.fileId !== null) refuse(connected ? 'not_found' : 'not_connected');
 				return null;
 			case 'openExternal':
 				if (!/^(https?|mailto):/.test(text(a.url))) refuse('invalid_argument');

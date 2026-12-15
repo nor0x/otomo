@@ -5,9 +5,13 @@
 // (.NET installations no process may load from); the test then runs without DOTNET_ROOT and without dotnet on PATH.
 // NA-07's pairing scenario also needs OTOMO_TEST_REMOTE_SERVER (an otomo-server to run as a second, remote server in
 // server mode) and starts gnome-keyring-daemon on the session's private bus as the Secret Service.
+// NA-08's integrations scenario also needs OTOMO_TEST_NOTIFICATION_SERVER (the notification stand-in, run on the
+// private bus) and the recorder stand-in the shell script installs (artifacts/opened.txt); file dialogs are driven
+// with wtype.
 // The app has no test code: the test reads the process table and files, closes the window with swaymsg, sends
-// signals, and looks into the page through WebKit's remote inspector. Tokens are kept in memory only and never printed.
-import { spawn, execFileSync } from 'node:child_process';
+// signals, types with wtype, and looks into the page through WebKit's remote inspector. Tokens are kept in memory only
+// and never printed.
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { createServer } from 'node:net';
 import {
 	closeSync,
@@ -23,6 +27,7 @@ import {
 	writeFileSync
 } from 'node:fs';
 import { randomBytes } from 'node:crypto';
+import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { Inspector, mask, sleep } from './inspector.mjs';
 
@@ -41,6 +46,11 @@ const DOTNET_ROOTS = (process.env.OTOMO_TEST_DOTNET_ROOTS ?? '').split(':').filt
 const REMOTE_SERVER = process.env.OTOMO_TEST_REMOTE_SERVER || null;
 const REMOTE_DATA = join(WORK, 'remote-server');
 const PREFERENCES_FILE = join(DATA, 'preferences.json');
+// NA-08: the stand-ins' records.
+const NOTIFICATION_SERVER = process.env.OTOMO_TEST_NOTIFICATION_SERVER || null;
+const NOTIFICATIONS_FILE = join(ARTIFACTS, 'notifications.jsonl');
+const OPENED_FILE = join(ARTIFACTS, 'opened.txt');
+const PAIR_LINK = `otomo://pair?url=${Buffer.from('https://otomo.example.com').toString('base64url')}&code=K7QP-M3XD`;
 
 const results = [];
 const tokens = new Set();
@@ -127,12 +137,12 @@ function mapped(pid, name) {
 }
 
 class App {
-	static async launch(name, launcher = APP) {
+	static async launch(name, launcher = APP, args = []) {
 		const inspectorPort = await freePort();
 		const log = join(ARTIFACTS, `app-${name}.log`);
 		appLogs.push(log);
 		const fd = openSync(log, 'w');
-		const child = spawn(launcher, [], {
+		const child = spawn(launcher, args, {
 			env: { ...process.env, WEBKIT_INSPECTOR_HTTP_SERVER: `127.0.0.1:${inspectorPort}` },
 			stdio: ['ignore', fd, fd]
 		});
@@ -312,7 +322,9 @@ async function scenarioStartKillQuit() {
 	} else {
 		const contract = await contractPage(page, false);
 		check('bridge contract page passes', contract.status === 'pass', `${contract.passed} passed, ${contract.failed} failed, ${contract.skipped} skipped${contract.rows.length ? `; ${contract.rows.join('; ')}` : ''}`);
-		const contractSide = await contractPage(page, true);
+		// Its pickAndUploadFiles call opens the GTK file dialog (NA-08): Escape dismisses it, which resolves with [].
+		const dismissed = dismissDialogs('Attach files');
+		const contractSide = await contractPage(page, true).finally(() => dismissed.stop());
 		check('bridge contract page with ?sideEffects=1 passes', contractSide.status === 'pass', `${contractSide.passed} passed, ${contractSide.failed} failed, ${contractSide.skipped} skipped${contractSide.rows.length ? `; ${contractSide.rows.join('; ')}` : ''}`);
 		app.screenshot('contract');
 		await page.evaluate(`location.assign('/'), true`);
@@ -379,6 +391,14 @@ async function scenarioCrashBudget() {
 	await sleep(3000);
 	check('after 3 restarts the 4th crash is final: no server runs', serverChildren(app.pid).length === 0);
 	app.screenshot('error-screen');
+	// NA-08: "Open data folder" (keyboard: the last control of the window) opens the folder with the default handler.
+	const openedBefore = opened().length;
+	wtype('-M', 'shift', '-k', 'Tab', '-m', 'shift');
+	await sleep(300);
+	wtype('-k', 'space');
+	const folder = await until(() => opened().slice(openedBefore)[0], 15_000, 'the data folder at the recorder').catch(() => null);
+	check('"Open data folder" opens the data folder with the default handler (the recorder)', [DATA, `file://${encodeURI(DATA)}`].includes(folder), folder ?? 'nothing opened');
+	check('it did not restart the server', serverChildren(app.pid).length === 0);
 	app.closeWindow();
 	const exit = await app.exited(35_000);
 	check('the app closes from the error screen', true, `exit ${exit.code ?? exit.signal}`);
@@ -763,6 +783,289 @@ async function scenarioPairing() {
 	check('the remote server stopped', !alive(remote.pid));
 }
 
+// --- NA-08: notifications, deep links, opening outside the app, file dialogs ----------------------------------------
+
+/** The notification stand-in (scripts/native-linux/notification-server.py) on the private bus. */
+class NotificationServer {
+	static async start() {
+		if (!NOTIFICATION_SERVER) throw new Error('OTOMO_TEST_NOTIFICATION_SERVER is not set');
+		const log = join(ARTIFACTS, 'notification-server.log');
+		const fd = openSync(log, 'a');
+		const child = spawn('python3', ['-I', NOTIFICATION_SERVER, NOTIFICATIONS_FILE, WORK], { stdio: ['ignore', fd, fd] });
+		closeSync(fd);
+		started.add(child.pid);
+		const server = new NotificationServer(child);
+		await until(() => server.exit !== null || server.onBus(), 15_000, 'the notification stand-in on the private bus');
+		if (server.exit !== null) throw new Error(`the notification stand-in exited (see ${log})`);
+		return server;
+	}
+
+	constructor(child) {
+		this.child = child;
+		this.pid = child.pid;
+		this.exit = null;
+		child.on('exit', (code, signal) => (this.exit = { code, signal }));
+	}
+
+	onBus() {
+		try {
+			return execFileSync('busctl', ['--user', 'list', '--no-pager', '--acquired'], { encoding: 'utf8' }).includes('org.freedesktop.Notifications');
+		} catch {
+			return false;
+		}
+	}
+
+	/** What the stand-in was sent, in order. */
+	records() {
+		if (!existsSync(NOTIFICATIONS_FILE)) return [];
+		return readFileSync(NOTIFICATIONS_FILE, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+	}
+
+	/** What a notification server does when the user clicks notification <id>: ActionInvoked(id, "default"). */
+	click(id) {
+		execFileSync('busctl', ['--user', 'call', 'org.freedesktop.Notifications', '/org/freedesktop/Notifications',
+			'io.otomo.Test.Notifications', 'Click', 'us', String(id), 'default']);
+	}
+
+	async stop() {
+		this.child.kill('SIGTERM');
+		await until(() => this.exit !== null, 10_000, 'the notification stand-in to stop');
+	}
+}
+
+/** What the app asked the default handlers to open (the recorder stand-in), in order. */
+function opened() {
+	return existsSync(OPENED_FILE) ? readFileSync(OPENED_FILE, 'utf8').split('\n').filter(Boolean) : [];
+}
+
+/**
+ * Types into the focused window of the headless session (wtype's arguments). The session has no keyboard of its own
+ * (WLR_LIBINPUT_NO_DEVICES): each wtype adds a virtual one, and GTK would lose the first key while it appears; the
+ * pause first avoids that. {@link Keyboard} keeps one keyboard present throughout.
+ */
+function wtype(...args) {
+	execFileSync('wtype', ['-s', '150', ...args], { stdio: 'ignore', timeout: 15_000 });
+}
+
+/**
+ * An idle virtual keyboard for the whole run (a wtype that only sleeps). Without any keyboard on the seat GTK treats
+ * the window as inactive between wtype calls, so the page would lose focus whenever one ends.
+ */
+function startKeyboard() {
+	const child = spawn('wtype', ['-s', String(2 * 60 * 60 * 1000)], { stdio: 'ignore' });
+	started.add(child.pid);
+	return child;
+}
+
+/** Whether a window titled <title> is open in the headless session. */
+function windowOpen(title) {
+	const tree = JSON.parse(execFileSync('swaymsg', ['-t', 'get_tree', '-r'], { encoding: 'utf8' }));
+	const walk = (node) => node.name === title || [...(node.nodes ?? []), ...(node.floating_nodes ?? [])].some(walk);
+	return walk(tree);
+}
+
+/** Presses Escape in every window titled <title> that opens until stop() is called. */
+function dismissDialogs(title) {
+	let running = true;
+	const loop = (async () => {
+		while (running) {
+			if (windowOpen(title)) {
+				await sleep(500);
+				wtype('-k', 'Escape');
+			}
+			await sleep(300);
+		}
+	})();
+	return { stop: () => ((running = false), loop) };
+}
+
+/** Starts the app's launcher with <args> and waits for it to end (a link for a running instance). */
+function runLauncher(args) {
+	const startedAt = Date.now();
+	const result = spawnSync(APP, args, { encoding: 'utf8', timeout: 30_000, killSignal: 'SIGKILL' });
+	return { status: result.status, stderr: mask(result.stderr ?? ''), seconds: (Date.now() - startedAt) / 1000 };
+}
+
+/** The pairing form of /connect, read in the page. */
+function pairingForm(page) {
+	return page.evaluate(`({ path: location.pathname, search: location.search,
+		url: document.getElementById('connect-url')?.value, code: document.getElementById('connect-code')?.value,
+		name: document.getElementById('connect-name')?.value })`);
+}
+
+const FILLED_FROM_LINK = `location.pathname === '/connect' && document.getElementById('connect-url')?.value === 'https://otomo.example.com'`;
+
+/** Starts a bridge call that waits for a dialog; its outcome lands in window[<key>]. */
+function startCall(page, key, method, args) {
+	return page.evaluate(`(window.${key} = null, window.__OTOMO_NATIVE__.invoke(${JSON.stringify(method)}, ${JSON.stringify(args)})
+		.then(value => (window.${key} = { ok: true, value }), e => (window.${key} = { ok: false, code: e.code, message: e.message })), true)`);
+}
+
+function shareFolders() {
+	return readdirSync(tmpdir()).filter((n) => n.startsWith('otomo-share-'));
+}
+
+async function scenarioIntegrations(notifications) {
+	console.log('\n# 8. Integrations (NA-08): notifications, deep links, opening outside the app, file dialogs');
+	const app = await App.launch('integrations');
+	await app.server();
+	await app.ready();
+	const page = await app.inspector();
+	await overviewConnected(page);
+
+	// --- the SPA notifies only while the window has no focus: WebKitGTK must report that
+	const atStart = await page.evaluate('document.hasFocus()');
+	execFileSync('swaymsg', ['workspace', 'na08-away'], { stdio: 'ignore' });
+	const blurred = await page.waitFor('!document.hasFocus()', { timeoutMs: 10_000, what: 'the page to lose focus' }).then(() => true, () => false);
+	execFileSync('swaymsg', ['workspace', '1'], { stdio: 'ignore' });
+	const focused = await page.waitFor('document.hasFocus()', { timeoutMs: 10_000, what: 'the page to get focus back' }).then(() => true, () => false);
+	check('the page has focus at the start, loses it while the window is on another workspace and has it again after', atStart && blurred && focused, `hasFocus(): start ${atStart}, away ${!blurred}, back ${focused}`);
+
+	// --- notify, then a click opens the route
+	const before = notifications.records().length;
+	const sent = await bridgeCall(page, 'notify', { title: 'Approval needed', body: 'NA-08 headless test', route: '/inbox' });
+	const record = await until(() => notifications.records().slice(before).find((r) => r.summary === 'Approval needed'), 15_000, 'the notification at the stand-in').catch(() => null);
+	check('notify reaches the notification server through GLib with title, body, app and a click action',
+		sent.ok && record && record.body === 'NA-08 headless test' && record.actions.includes('default') && record.hints['desktop-entry'] === 'io.otomo.app',
+		record ? `app "${record.appName}", actions ${JSON.stringify(record.actions)}, hints ${JSON.stringify(record.hints)}` : sent.ok ? 'not received' : `${sent.code}: ${sent.message}`);
+	const again = await bridgeCall(page, 'notify', { title: 'Approval needed', body: 'the same route again', route: '/inbox' });
+	const replaced = await until(() => notifications.records().slice(before).find((r) => r.body === 'the same route again'), 15_000, 'the second notification').catch(() => null);
+	check('a second notification for the same route replaces the first', again.ok && replaced && replaced.replacesId === record?.id, replaced ? `replaces ${replaced.replacesId}` : 'not received');
+	await page.evaluate(`location.assign('/agents'), true`);
+	await page.waitFor(`location.pathname === '/agents'`, { what: '/agents' });
+	await sleep(1000);
+	notifications.click(replaced?.id ?? record?.id ?? 0);
+	const clicked = await page.waitFor(`location.pathname === '/inbox'`, { timeoutMs: 15_000, what: 'the route of the clicked notification' }).then(() => true, () => false);
+	check('clicking the notification opens its route in the SPA', clicked);
+
+	// --- otomo:// links to the running app
+	const forwarded = runLauncher(['otomo://open?route=%2Fagents']);
+	const followed = await page.waitFor(`location.pathname === '/agents'`, { timeoutMs: 15_000, what: '/agents from the link' }).then(() => true, () => false);
+	check('a second launch with otomo://open hands the link to the running app and ends', forwarded.status === 0 && followed && forwarded.seconds < 15, `exit ${forwarded.status} after ${forwarded.seconds.toFixed(1)} s`);
+	const profilesBefore = JSON.stringify(storedProfiles());
+	execFileSync('gio', ['open', PAIR_LINK], { stdio: 'ignore', timeout: 30_000 });
+	const paired = await page.waitFor(FILLED_FROM_LINK, { timeoutMs: 20_000, what: '/connect filled in from the pairing link' }).then(() => true, () => false);
+	const form = await pairingForm(page);
+	check('gio open otomo://pair (the desktop entry) opens /connect with the server and code filled in',
+		paired && form.code === 'K7QP-M3XD' && form.name === 'otomo.example.com', JSON.stringify(form));
+	check('the pairing link pairs nothing by itself and leaves no ?pair= in the address', !form.search.includes('pair=') && JSON.stringify(storedProfiles()) === profilesBefore, form.search);
+	app.screenshot('pair-link');
+	const refused = runLauncher(['otomo://open?route=%2F%2Fevil.example']);
+	await sleep(1500);
+	const still = await page.evaluate('location.pathname');
+	check('a link the app refuses is not sent (exit 2) and the page stays', refused.status === 2 && still === '/connect', `exit ${refused.status}, ${still}`);
+	check('the launcher started no second server', serverChildren(app.pid).length === 1);
+
+	// --- opening outside the app: the recorder stands in for the browser and the mail program
+	await page.evaluate(`location.assign('/'), true`);
+	await overviewConnected(page);
+	const openedBefore = opened().length;
+	const web = await bridgeCall(page, 'openExternal', { url: 'https://example.com/na08?x=1' });
+	const mail = await bridgeCall(page, 'openExternal', { url: 'mailto:someone@example.com?subject=na08' });
+	await page.evaluate(`(() => { const a = document.createElement('a'); a.id = 'na08-link'; a.href = 'https://example.org/na08-link';
+		a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'link'; document.body.append(a); a.focus(); return true; })()`);
+	wtype('-k', 'Return');
+	const urls = await until(() => { const o = opened().slice(openedBefore); return o.length >= 3 && o; }, 15_000, 'three URLs at the recorder').catch(() => opened().slice(openedBefore));
+	check('openExternal (https, mailto) and a link to another site go to the default handlers',
+		web.ok && mail.ok && urls.includes('https://example.com/na08?x=1') && urls.includes('mailto:someone@example.com?subject=na08') && urls.includes('https://example.org/na08-link'),
+		JSON.stringify(urls));
+	await page.evaluate(`document.getElementById('na08-link')?.remove(), true`);
+	const javascript = await bridgeCall(page, 'openExternal', { url: 'file:///etc/passwd' });
+	check('openExternal refuses a file: URL and the recorder gets nothing more', !javascript.ok && javascript.code === 'invalid_argument' && opened().length === openedBefore + urls.length);
+
+	// --- a file pick through the GTK file dialog (typed with wtype), uploaded to the active server
+	const uploadDir = join(WORK, 'upload');
+	mkdirSync(uploadDir, { recursive: true });
+	const content = `NA-08 upload ${randomBytes(8).toString('hex')}\n`;
+	const uploadPath = join(uploadDir, 'na08-upload.txt');
+	writeFileSync(uploadPath, content);
+	await startCall(page, '__na08Pick', 'pickAndUploadFiles', { multiple: false, accept: ['.txt'] });
+	const dialogShown = await until(() => windowOpen('Attach a file'), 15_000, 'the file dialog').then(() => true, () => false);
+	await sleep(800);
+	app.screenshot('file-dialog');
+	wtype('-M', 'ctrl', 'l', '-m', 'ctrl');
+	await sleep(500);
+	wtype('-M', 'ctrl', 'a', '-m', 'ctrl');
+	wtype(uploadPath);
+	await sleep(500);
+	wtype('-k', 'Return');
+	const pick = await page.waitFor('window.__na08Pick', { timeoutMs: 60_000, what: 'the picked file to upload' }).catch(() => null);
+	const file = pick?.ok ? pick.value[0] : null;
+	check('pickAndUploadFiles opens the GTK file dialog; the typed path is picked and uploaded',
+		dialogShown && pick?.ok && pick.value.length === 1 && file.fileName === 'na08-upload.txt' && file.sizeBytes === Buffer.byteLength(content),
+		pick ? (pick.ok ? JSON.stringify(pick.value.map((f) => [f.fileName, f.sizeBytes])) : `${pick.code}: ${pick.message}`) : `dialog ${dialogShown}, no answer`);
+	let conn = null;
+	if (file) {
+		conn = await connection(page);
+		const response = await fetch(`${conn.baseUrl}/api/files/${file.id}?download=true`, {
+			headers: { authorization: `Bearer ${conn.token}`, 'X-Otomo-Client': 'native-test' }
+		});
+		check('the active profile\'s server has the file with its content', response.ok && (await response.text()) === content, `HTTP ${response.status}`);
+	}
+	await sleep(500);
+	check('no file dialog is left open', !windowOpen('Attach a file'));
+
+	// --- dismissing the dialog resolves with no files
+	await startCall(page, '__na08Cancel', 'pickAndUploadFiles', { multiple: true, accept: null });
+	await until(() => windowOpen('Attach files'), 15_000, 'the file dialog').catch(() => null);
+	await sleep(800);
+	wtype('-k', 'Escape');
+	const cancelled = await page.waitFor('window.__na08Cancel', { timeoutMs: 30_000, what: 'the dismissed dialog' }).catch(() => null);
+	check('dismissing the file dialog resolves with no files', cancelled?.ok && cancelled.value.length === 0, JSON.stringify(cancelled));
+
+	// --- share a file: downloaded from the server, saved where the Save dialog says (Linux has no share sheet)
+	if (file) {
+		const savedPath = join(WORK, 'saved', 'na08-copy.txt');
+		mkdirSync(join(WORK, 'saved'), { recursive: true });
+		const foldersBefore = shareFolders();
+		await startCall(page, '__na08Share', 'share', { title: null, text: null, url: null, fileId: file.id });
+		const saveShown = await until(() => windowOpen('Save a copy'), 30_000, 'the Save dialog').then(() => true, () => false);
+		await sleep(800);
+		app.screenshot('save-dialog');
+		wtype('-M', 'ctrl', 'a', '-m', 'ctrl');
+		wtype(savedPath);
+		await sleep(500);
+		wtype('-k', 'Return');
+		const shared = await page.waitFor('window.__na08Share', { timeoutMs: 30_000, what: 'the share to finish' }).catch(() => null);
+		check('share with a fileId downloads the file and saves it through the Save dialog',
+			saveShown && shared?.ok && existsSync(savedPath) && readFileSync(savedPath, 'utf8') === content,
+			shared ? (shared.ok ? savedPath : `${shared.code}: ${shared.message}`) : `dialog ${saveShown}, no answer`);
+		const leftover = shareFolders().filter((n) => !foldersBefore.includes(n));
+		check('the downloaded copy is deleted afterwards', leftover.length === 0, leftover.join(', '));
+	}
+	const missing = await bridgeCall(page, 'share', { title: null, text: null, url: null, fileId: '00000000-0000-7000-8000-000000000000' });
+	check('sharing a file the server does not have answers not_found, without a token in the message',
+		!missing.ok && missing.code === 'not_found' && ![...tokens].some((t) => (missing.message ?? '').includes(t)), `${missing.code}: ${missing.message}`);
+
+	app.closeWindow();
+	await app.exited(35_000);
+}
+
+async function scenarioLaunchLinks() {
+	console.log('\n# 9. otomo:// links as the launch argument (NA-08)');
+	const open = await App.launch('link-open', APP, ['otomo://open?route=%2Fagents']);
+	await open.server();
+	await open.ready();
+	let page = await open.inspector();
+	const arrived = await page.waitFor(`location.origin === 'app://0.0.0.1' && location.pathname === '/agents'`, { timeoutMs: 60_000, what: '/agents from the launch link' }).then(() => true, () => false);
+	check('launched with otomo://open, the app starts and opens the route once the page has loaded', arrived, await page.evaluate('location.pathname'));
+	open.closeWindow();
+	await open.exited(35_000);
+
+	const profilesBefore = JSON.stringify(storedProfiles());
+	const pair = await App.launch('link-pair', APP, [PAIR_LINK]);
+	await pair.server();
+	await pair.ready();
+	page = await pair.inspector();
+	const filled = await page.waitFor(FILLED_FROM_LINK, { timeoutMs: 60_000, what: '/connect filled in from the launch link' }).then(() => true, () => false);
+	const form = await pairingForm(page);
+	check('launched with otomo://pair, the app opens /connect filled in and pairs nothing',
+		filled && form.code === 'K7QP-M3XD' && JSON.stringify(storedProfiles()) === profilesBefore, JSON.stringify(form));
+	pair.screenshot('launch-pair');
+	pair.closeWindow();
+	await pair.exited(35_000);
+}
+
 /** Every file under <folder>, recursively. */
 function filesUnder(folder) {
 	if (!existsSync(folder)) return [];
@@ -794,18 +1097,27 @@ function scanForTokens() {
 }
 
 async function main() {
-	// OTOMO_TEST_ONLY=start,sigterm,crashes,keep,missing,pairing runs some of the scenarios (while working on one).
+	// OTOMO_TEST_ONLY=start,sigterm,crashes,keep,missing,pairing,integrations,links runs some of the scenarios.
 	const only = process.env.OTOMO_TEST_ONLY?.split(',');
 	const run = (name) => !only || only.includes(name);
+	let notifications = null;
+	let keyboard = null;
 	try {
 		let token = null;
 		if (PUBLISHED) checkPublishFolder();
+		// NA-08: notifications from every scenario (the contract page's too) go to the stand-in; a keyboard for wtype.
+		notifications = await NotificationServer.start();
+		keyboard = startKeyboard();
 		if (run('start')) token = await scenarioStartKillQuit();
 		if (run('sigterm')) await scenarioSigterm(token);
 		if (run('crashes')) await scenarioCrashBudget();
 		if (run('keep')) await scenarioKeepRunning();
 		if (PUBLISHED && run('missing')) await scenarioMissingServer();
 		if (run('pairing')) await scenarioPairing();
+		if (run('integrations')) await scenarioIntegrations(notifications);
+		if (run('links')) await scenarioLaunchLinks();
+		await notifications.stop();
+		keyboard.kill('SIGTERM');
 		scanForTokens();
 	} catch (e) {
 		check('the test ran to the end', false, mask(e.message));

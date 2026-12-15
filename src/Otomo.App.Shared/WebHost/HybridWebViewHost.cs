@@ -48,7 +48,7 @@ public sealed partial class HybridWebViewHost : IOtomoWebHost
         // Read before the control asks for them: the response's headers (CSP) must be known when the request arrives.
         _documents = Documents.ToDictionary(path => path, path => Task.Run(() => ReadDocumentAsync(path)), StringComparer.Ordinal);
         _view = new HybridWebView { HybridRoot = Root, DefaultFile = BundledSpaFiles.IndexFile };
-        _view.SetInvokeJavaScriptTarget(new InvokeTarget(dispatcher), NativeBridgeJsonContext.Default);
+        _view.SetInvokeJavaScriptTarget(new InvokeTarget(dispatcher, PageCalled), NativeBridgeJsonContext.Default);
         _view.WebResourceRequested += OnWebResourceRequested;
         _view.RawMessageReceived += (_, e) =>
         {
@@ -65,6 +65,24 @@ public sealed partial class HybridWebViewHost : IOtomoWebHost
     public View View => _view;
 
     public event EventHandler<string>? MessageFromJs;
+
+    /// <summary>
+    /// The control loads the page by itself, and has no portable "loaded" event: the page counts as loaded once its
+    /// injected script has made its first bridge call (the SPA asks <c>getConnection</c> when it starts). Not run on any
+    /// platform yet (spec 21 §9.1, NA-08).
+    /// </summary>
+    public WebPageState PageState { get; private set; } = WebPageState.Loading;
+
+    public event EventHandler<WebPageState>? PageStateChanged;
+
+    private void PageCalled()
+    {
+        if (PageState != WebPageState.Loaded)
+        {
+            PageState = WebPageState.Loaded;
+            PageStateChanged?.Invoke(this, WebPageState.Loaded);
+        }
+    }
 
     /// <summary>The control loads the bundled SPA by itself once it is shown; a server URL is not supported here.</summary>
     public Task LoadAsync(WebHostSource source, CancellationToken ct)
@@ -159,8 +177,12 @@ public sealed partial class HybridWebViewHost : IOtomoWebHost
     private static partial void LogIndexFailed(ILogger logger, Exception exception);
 
     /// <summary>What <c>InvokeDotNet</c> calls: one method that takes the bridge request and returns the reply.</summary>
-    public sealed class InvokeTarget(NativeBridgeDispatcher dispatcher)
+    public sealed class InvokeTarget(NativeBridgeDispatcher dispatcher, Action called)
     {
-        public Task<string> Invoke(string request) => dispatcher.DispatchAsync(request, CancellationToken.None);
+        public Task<string> Invoke(string request)
+        {
+            called();
+            return dispatcher.DispatchAsync(request, CancellationToken.None);
+        }
     }
 }
