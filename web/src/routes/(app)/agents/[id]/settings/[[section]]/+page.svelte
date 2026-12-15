@@ -15,6 +15,7 @@
 	import SectionGeneral from '#lib/components/agents/section-general.svelte';
 	import SectionInstructions from '#lib/components/agents/section-instructions.svelte';
 	import SectionModel from '#lib/components/agents/section-model.svelte';
+	import SectionHarness from '#lib/components/agents/section-harness.svelte';
 	import SectionTools from '#lib/components/agents/section-tools.svelte';
 	import SectionSandbox from '#lib/components/agents/section-sandbox.svelte';
 	import SectionSkills from '#lib/components/agents/section-skills.svelte';
@@ -326,6 +327,14 @@
 				<SectionInstructions bind:config={draft.config} agentName={draft.name} issues={allErrors} />
 			{:else if section === 'model'}
 				<SectionModel bind:config={draft.config} errors={allErrors} {warnings} />
+			{:else if section === 'harness'}
+				<SectionHarness
+					bind:config={draft.config}
+					agentId={agent.id}
+					savedExternal={agent.currentVersion.config.harness.kind === 'ExternalCli'}
+					errors={allErrors}
+					{warnings}
+				/>
 			{:else if section === 'tools'}
 				<SectionTools
 					bind:config={draft.config}

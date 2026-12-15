@@ -1,14 +1,24 @@
 <script lang="ts">
-	import { AlertTriangle, Archive, ChevronRight, Info, RotateCcw } from '@lucide/svelte';
+	import {
+		AlertTriangle,
+		Archive,
+		ChevronRight,
+		Info,
+		RotateCcw,
+		Settings,
+		Terminal
+	} from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import {
 		retryRun,
 		type CompactionPayload,
 		type DelegationPayload,
 		type ErrorPayload,
+		type ExternalEventPayload,
 		type NoticePayload,
 		type ThreadEntry
 	} from '#lib/api/threads.ts';
+	import { page } from '$app/state';
 	import { ApiError } from '#lib/api/errors.ts';
 	import type { ArtifactPublishedPayload } from '#lib/api/artifacts.ts';
 	import ArtifactCard from '#lib/components/artifacts/artifact-card.svelte';
@@ -18,17 +28,37 @@
 	import { cn, newRequestId } from '#lib/utils.ts';
 
 	// Entries that are not messages, tool calls or input requests: notices, errors, compaction summaries, artifact
-	// cards (spec 14) and delegation cards (spec 17).
+	// cards (spec 14), delegation cards (spec 17) and events of external CLIs that otomo does not map (spec 08, shown
+	// as text only: CLI output is untrusted).
 
 	let {
 		kind,
 		entry
 	}: {
-		kind: 'notice' | 'error' | 'compaction' | 'artifact' | 'delegation';
+		kind: 'notice' | 'error' | 'compaction' | 'artifact' | 'delegation' | 'external';
 		entry: ThreadEntry;
 	} = $props();
 
 	let summaryOpen = $state(false);
+
+	// What an external CLI agent's error asks the user to do, in the agent's Harness settings.
+	function actionLabel(action: string | null | undefined): string | null {
+		switch (action) {
+			case 'install':
+				return t('chat.error.action.install');
+			case 'signIn':
+				return t('chat.error.action.signIn');
+			case 'acknowledgeTerms':
+				return t('chat.error.action.acknowledgeTerms');
+			default:
+				return null;
+		}
+	}
+
+	function eventType(payload: ExternalEventPayload): string {
+		const event = payload.event as { type?: unknown } | null;
+		return typeof event?.type === 'string' ? event.type : payload.source;
+	}
 	let retrying = $state(false);
 
 	async function retry(runId: string) {
@@ -71,6 +101,16 @@
 			<p class="font-medium">{t('chat.error.title')}</p>
 			<p class="break-words text-muted-foreground">{error.message}</p>
 		</div>
+		{#if actionLabel(error.action) && page.params.id}
+			<Button
+				variant="outline"
+				size="sm"
+				href="/agents/{page.params.id}/settings/harness"
+				data-testid="error-action"
+			>
+				<Settings />{actionLabel(error.action)}
+			</Button>
+		{/if}
 		{#if error.retryable && entry.runId}
 			{@const runId = entry.runId}
 			<Button variant="outline" size="sm" disabled={retrying} onclick={() => retry(runId)}>
@@ -97,6 +137,19 @@
 	</div>
 {:else if kind === 'artifact'}
 	<ArtifactCard payload={entry.payload as ArtifactPublishedPayload} />
+{:else if kind === 'external'}
+	{@const external = entry.payload as ExternalEventPayload}
+	<details class="text-xs text-muted-foreground" data-testid="external-event">
+		<summary class="flex cursor-pointer items-center gap-1.5">
+			<Terminal class="size-3.5" />{t('chat.externalEvent', { type: eventType(external) })}
+		</summary>
+		<pre
+			class="mt-2 max-h-64 overflow-auto rounded-md bg-muted p-3 break-all whitespace-pre-wrap">{JSON.stringify(
+				external.event,
+				null,
+				2
+			)}</pre>
+	</details>
 {:else}
 	<DelegationCard payload={entry.payload as DelegationPayload} />
 {/if}

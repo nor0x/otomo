@@ -76,6 +76,14 @@ export interface ErrorPayload {
 	code: string;
 	message: string;
 	retryable: boolean;
+	/** What the user can do about it (external CLI agents, spec 08): install, signIn or acknowledgeTerms. */
+	action?: string | null;
+}
+
+/** An event of an external CLI otomo does not map (spec 08 §6.3): shown as text, never interpreted. */
+export interface ExternalEventPayload {
+	source: string;
+	event: unknown;
 }
 
 export interface CompactionPayload {

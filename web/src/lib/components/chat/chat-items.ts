@@ -38,6 +38,7 @@ export type ChatItem =
 	| { kind: 'tool-group'; key: string; calls: ToolCallView[] }
 	| { kind: 'notice'; key: string; entry: ThreadEntry }
 	| { kind: 'error'; key: string; entry: ThreadEntry }
+	| { kind: 'external'; key: string; entry: ThreadEntry }
 	| { kind: 'compaction'; key: string; entry: ThreadEntry }
 	| { kind: 'input'; key: string; entry: ThreadEntry; response: InputResponsePayload | null }
 	| { kind: 'artifact'; key: string; entry: ThreadEntry }
@@ -139,7 +140,10 @@ export function buildItems(
 			case 'delegation':
 				items.push({ kind: 'delegation', key, entry });
 				break;
-			// input.response is shown on its request; external.event comes with spec 08.
+			case 'external.event':
+				items.push({ kind: 'external', key, entry });
+				break;
+			// input.response is shown on its request.
 		}
 	}
 	return groupReadOnly(items);

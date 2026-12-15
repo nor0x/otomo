@@ -176,7 +176,9 @@ describe('buildItems', () => {
 			'compaction',
 			'input',
 			'artifact',
-			'delegation'
+			'delegation',
+			// Events of external CLIs that otomo does not map (spec 08), shown as text.
+			'external'
 		]);
 		expect(items[4].kind === 'input' && items[4].response?.answeredBy).toBe('User');
 	});

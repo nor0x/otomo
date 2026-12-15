@@ -15,6 +15,7 @@
 		ScrollText,
 		Settings,
 		SquareTerminal,
+		Terminal,
 		Trash2
 	} from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
@@ -22,6 +23,8 @@
 	import { goto } from '$app/navigation';
 	import { ApiError } from '#lib/api/errors.ts';
 	import { allEntries, archiveThread, deleteThread, updateThread } from '#lib/api/threads.ts';
+	import { openThreadTerminal, type TerminalLaunch } from '#lib/api/external-cli.ts';
+	import CliTerminalDialog from '#lib/components/agents/cli-terminal-dialog.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Dialog from '#lib/components/ui/dialog.svelte';
 	import Menu, { type MenuItem } from '#lib/components/ui/menu.svelte';
@@ -33,17 +36,20 @@
 	// Header buttons and the thread menu (spec 19 §6.3). Terminal opens the sandbox terminal beside the chat,
 	// Computer the agent's computer page (spec 09), Artifacts the thread's artifacts beside the chat (spec 14), Trace
 	// the trace of the thread's runs beside the chat (spec 18). The menu also has Trace (the header hides its buttons
-	// on narrow screens) and the agent's logs.
+	// on narrow screens) and the agent's logs. External CLI agents (spec 08 §6.6) also get "Open in terminal": the thread's
+	// CLI session, resumed interactively in the sandbox (not mirrored into the thread).
 
 	let {
 		agentId,
 		agentName,
+		externalCli = false,
 		modelId,
 		store,
 		onrename
 	}: {
 		agentId: string;
 		agentName: string;
+		externalCli?: boolean;
 		modelId: string | null;
 		store: ThreadStore | null;
 		onrename: () => void;
@@ -52,6 +58,8 @@
 	const queryClient = useQueryClient();
 	let deleteOpen = $state(false);
 	let busy = $state(false);
+	let launch = $state<TerminalLaunch | null>(null);
+	let terminalOpen = $state(false);
 
 	const thread = $derived(store?.thread ?? null);
 
@@ -92,6 +100,15 @@
 		if (!ok) return;
 		thread.archived = archive;
 		if (archive) await goto(`/agents/${agentId}`);
+	}
+
+	async function openCliTerminal() {
+		if (!thread) return;
+		const id = thread.id;
+		await act(async () => {
+			launch = await openThreadTerminal(id);
+			terminalOpen = true;
+		});
 	}
 
 	async function remove() {
@@ -137,6 +154,15 @@
 						onselect: () => void togglePin()
 					},
 					{ label: t('chat.thread.rename'), icon: Pencil, onselect: onrename },
+					...(externalCli
+						? [
+								{
+									label: t('chat.header.cliTerminal'),
+									icon: Terminal,
+									onselect: () => void openCliTerminal()
+								}
+							]
+						: []),
 					{
 						label: t('chat.header.trace'),
 						icon: ListTree,
@@ -188,6 +214,19 @@
 		<PanelLeft />
 	</Button>
 	<div class="hidden items-center gap-1 sm:flex">
+		{#if externalCli && thread}
+			<Button
+				variant="ghost"
+				size="icon"
+				aria-label={t('chat.header.cliTerminal')}
+				title={t('chat.header.cliTerminal')}
+				disabled={busy}
+				onclick={() => void openCliTerminal()}
+				data-testid="cli-terminal-open"
+			>
+				<Terminal />
+			</Button>
+		{/if}
 		<Button
 			variant="ghost"
 			size="icon"
@@ -273,3 +312,10 @@
 		</div>
 	</div>
 </Dialog>
+
+<CliTerminalDialog
+	bind:open={terminalOpen}
+	{launch}
+	title={t('chat.cliTerminal.title')}
+	notice={t('chat.cliTerminal.notice')}
+/>
