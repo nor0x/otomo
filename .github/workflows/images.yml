@@ -1,0 +1,137 @@
+# Sandbox images otomo-sandbox-base and otomo-sandbox-full (spec 22 §5.5, DP-04).
+# Each architecture builds natively (ubuntu-24.04 and ubuntu-24.04-arm) with docker buildx bake and a registry build
+# cache, then passes the smoke test (sandboxd answers /v1/health with the right capabilities and version). Pushes to main
+# publish `edge`, `v*` tags publish `<version>`, `<major>.<minor>` and `latest`, both also `sha-<commit>`. Pull requests
+# build and test only. Tags follow the server version (spec 22 §5.4): servers built from main default to the `edge`
+# sandbox image, releases to their own version (D36).
+# Actions are pinned by commit SHA (DP-10); everything else is the docker CLI.
+name: Sandbox images
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    paths:
+      - 'sandbox/**'
+      - 'src/Otomo.Sandboxd/**'
+      - 'src/Otomo.Sandbox/Contracts/**'
+      - 'Directory.Build.props'
+      - 'Directory.Packages.props'
+      - 'global.json'
+      - '.github/workflows/images.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Only pushes to main and v* tags publish; pull requests and manual runs build and test.
+  PUBLISH: ${{ github.event_name == 'push' }}
+
+jobs:
+  build:
+    name: Build and smoke test (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Image names and version
+        run: |
+          echo "REPO=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+          echo "SHA_TAG=sha-${GITHUB_SHA::12}" >> "$GITHUB_ENV"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+            echo "OTOMO_VERSION=$version" >> "$GITHUB_ENV"
+          else
+            version="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)"
+          fi
+          echo "EXPECTED_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Log in to ghcr.io
+        if: env.PUBLISH == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      # The docker-container driver can export the registry cache.
+      - name: Buildx builder
+        run: docker buildx create --name otomo --driver docker-container --use
+      - name: Build (bake, ${{ matrix.arch }})
+        run: |
+          cache=()
+          for t in base full; do
+            cache+=(--set "$t.cache-from=type=registry,ref=$REPO/otomo-sandbox-$t:buildcache-$ARCH")
+            if [ "$PUBLISH" = true ]; then
+              cache+=(--set "$t.cache-to=type=registry,ref=$REPO/otomo-sandbox-$t:buildcache-$ARCH,mode=max")
+            fi
+          done
+          TAG=ci docker buildx bake -f sandbox/images/docker-bake.hcl \
+            --set "*.platform=linux/$ARCH" "${cache[@]}" --load
+      - name: Smoke test otomo-sandbox-base
+        run: sandbox/images/smoke-test.sh otomo-sandbox-base:ci shell,office-gen "$EXPECTED_VERSION"
+      - name: Smoke test otomo-sandbox-full
+        run: sandbox/images/smoke-test.sh otomo-sandbox-full:ci shell,office-gen,office-convert,browser,desktop "$EXPECTED_VERSION"
+      # One tag per architecture; the publish job joins them into multi-arch tags.
+      - name: Push the ${{ matrix.arch }} images
+        if: env.PUBLISH == 'true'
+        run: |
+          for t in base full; do
+            docker tag "otomo-sandbox-$t:ci" "$REPO/otomo-sandbox-$t:$SHA_TAG-$ARCH"
+            docker push "$REPO/otomo-sandbox-$t:$SHA_TAG-$ARCH"
+          done
+
+  publish:
+    name: Publish multi-arch tags
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Log in to ghcr.io
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Tags
+        run: |
+          tags="sha-${GITHUB_SHA::12}"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+            tags="$tags $version"
+            # Prereleases (1.2.0-rc.1) get only their own tag.
+            if [[ "$version" != *-* ]]; then
+              tags="$tags ${version%.*} latest"
+            fi
+          else
+            tags="$tags edge"
+          fi
+          echo "TAGS=$tags" >> "$GITHUB_ENV"
+          echo "REPO=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+          echo "SHA_TAG=sha-${GITHUB_SHA::12}" >> "$GITHUB_ENV"
+      - name: Create multi-arch tags
+        run: |
+          for t in base full; do
+            image="$REPO/otomo-sandbox-$t"
+            args=()
+            for tag in $TAGS; do args+=(-t "$image:$tag"); done
+            docker buildx imagetools create "${args[@]}" "$image:$SHA_TAG-amd64" "$image:$SHA_TAG-arm64"
+            docker buildx imagetools inspect "$image:$SHA_TAG"
+          done

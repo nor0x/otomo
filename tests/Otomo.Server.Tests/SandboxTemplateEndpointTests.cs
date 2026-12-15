@@ -32,6 +32,16 @@ public sealed class SandboxTemplateEndpointTests
     }
 
     [Fact]
+    public async Task An_empty_base_image_setting_keeps_the_default_image()
+    {
+        // `OTOMO__SANDBOX__BASEIMAGE: ${OTOMO_SANDBOX_IMAGE:-}` in deploy/docker-compose.yml gives "" when unset (spec 22 DP-04).
+        await using var app = SandboxTestApp.Create(new() { ["Otomo:Sandbox:BaseImage"] = "" });
+        using var client = await app.AuthenticatedClientAsync();
+        var list = await client.GetFromJsonAsync<List<SandboxTemplateDto>>("/api/sandbox-templates", OtomoJson.Options, Ct);
+        list!.ShouldHaveSingleItem().BaseImage.ShouldBe(SandboxOptions.DefaultBaseImage);
+    }
+
+    [Fact]
     public async Task The_built_in_default_template_is_seeded_read_only_and_can_be_copied()
     {
         await using var app = SandboxTestApp.Create();

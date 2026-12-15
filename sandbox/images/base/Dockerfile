@@ -10,6 +10,8 @@ ARG DEBIAN_IMAGE=debian:trixie-slim
 FROM --platform=$BUILDPLATFORM ${DOTNET_SDK_IMAGE} AS sandboxd-build
 ARG TARGETARCH
 ARG BUILDARCH
+# The release version (spec 22 §5.4): sandboxd reports it in /v1/health. Empty uses Directory.Build.props.
+ARG OTOMO_VERSION=
 RUN apt-get update \
  && apt-get install -y --no-install-recommends clang lld llvm \
  && if [ "$TARGETARCH" != "$BUILDARCH" ]; then \
@@ -25,6 +27,7 @@ COPY src/Otomo.Sandbox/Contracts/SandboxdContracts.cs src/Otomo.Sandbox/Contract
 COPY src/Otomo.Sandboxd/ src/Otomo.Sandboxd/
 RUN case "$TARGETARCH" in amd64) rid=linux-x64; objcopy=x86_64-linux-gnu-objcopy ;; arm64) rid=linux-arm64; objcopy=aarch64-linux-gnu-objcopy ;; *) echo "unsupported $TARGETARCH"; exit 1 ;; esac \
  && extra="" && if [ "$TARGETARCH" != "$BUILDARCH" ]; then extra="-p:ObjCopyName=$objcopy"; fi \
+ && if [ -n "$OTOMO_VERSION" ]; then extra="$extra -p:Version=$OTOMO_VERSION"; fi \
  && dotnet publish src/Otomo.Sandboxd -c Release -r "$rid" -o /out $extra \
  && test -x /out/otomo-sandboxd
 
