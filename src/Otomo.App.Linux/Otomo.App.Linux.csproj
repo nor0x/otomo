@@ -12,6 +12,21 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
+  <!--
+    Publishing (NA-06, D40): `dotnet publish -r linux-x64` (scripts/publish-desktop.sh) gives a self-contained folder
+    that runs without .NET installed: the launcher Otomo.App.Linux, the runtime, wwwroot/ (the SPA) and
+    server/<rid>/otomo-server (BundleServer.targets). Not single-file (wwwroot is a folder beside it anyway), not trimmed
+    (MAUI and GirCore use reflection). Native UI text is English only, so MAUI's other resource languages stay out; so
+    do symbols and XML docs.
+  -->
+  <PropertyGroup>
+    <SelfContained Condition="'$(SelfContained)' == '' and '$(RuntimeIdentifier)' != ''">true</SelfContained>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <PublishDocumentationFiles>false</PublishDocumentationFiles>
+    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+    <PublishReferencesSymbols>false</PublishReferencesSymbols>
+  </PropertyGroup>
+
   <ItemGroup>
     <!-- The GTK4 backend's APIs are marked linux-only (CA1416); so is this head. -->
     <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">

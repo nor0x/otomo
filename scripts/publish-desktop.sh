@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Publishes a desktop app for one runtime ID into artifacts/desktop/<rid>/ (spec 21 NA-06, D40): the head, self-contained
+# (runs without .NET installed), with the SPA in wwwroot/ and the self-contained otomo-server in server/<rid>/, which
+# BundleServer.targets publishes from src/Otomo.Server.Host (or copies from -p:OtomoServerPrebuiltDir=<folder>).
+# Packaging that folder (AppImage, MSIX and zip, .app) and signing are NA-10.
+#
+# Usage: scripts/publish-desktop.sh <rid> [extra dotnet publish arguments]
+#   <rid>  linux-x64, linux-arm64 (Linux GTK4 head), win-x64, win-arm64 (Otomo.App, on Windows),
+#          osx-arm64, osx-x64 (Otomo.App.MacOS, on macOS)
+#   e.g.   scripts/publish-desktop.sh linux-x64 -p:Version=0.2.0 -p:OtomoSpaPrebuiltDir=web/build
+# Builds the SPA from source unless -p:OtomoSpaPrebuiltDir is passed (web/node_modules must exist: npm --prefix web ci).
+# Only linux-x64 has been run (spec 21 §9.1); the Windows and macOS rows are what NA-06 expects there.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+(( $# >= 1 )) || { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+RID="$1"
+shift
+
+case "$RID" in
+  linux-x64|linux-arm64)
+    head=(src/Otomo.App.Linux/Otomo.App.Linux.csproj) ;;
+  win-x64|win-arm64)
+    # Unpackaged with the Windows App SDK inside, so neither .NET nor the Windows App Runtime must be installed.
+    head=(src/Otomo.App/Otomo.App.csproj -f net11.0-windows10.0.19041.0
+          -p:OtomoAppTargetFrameworks=net11.0-windows10.0.19041.0 -p:WindowsPackageType=None
+          -p:WindowsAppSDKSelfContained=true) ;;
+  osx-arm64|osx-x64)
+    # Open (spec 21 §9.1): the server must end up inside the .app, where AppContext.BaseDirectory is Contents/MonoBundle.
+    head=(src/Otomo.App.MacOS/Otomo.App.MacOS.csproj) ;;
+  *)
+    echo "unknown runtime ID: $RID (linux-x64, linux-arm64, win-x64, win-arm64, osx-arm64, osx-x64)" >&2
+    exit 2 ;;
+esac
+
+OUT="$ROOT/artifacts/desktop/$RID"
+rm -rf "$OUT"
+echo "Publishing the desktop app for $RID into $OUT"
+dotnet publish "${head[@]}" -c Release -r "$RID" --self-contained -nologo -o "$OUT" "$@"
+
+exe=otomo-server
+[[ $RID == win-* ]] && exe=otomo-server.exe
+[[ -f "$OUT/server/$RID/$exe" ]] || { echo "missing: $OUT/server/$RID/$exe" >&2; exit 1; }
+for d in "$OUT" "$OUT/server/$RID" "$OUT/wwwroot"; do du -sh "$d"; done

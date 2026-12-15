@@ -9,7 +9,9 @@ Which web host each platform uses, and what the NA-01 spike found there, is in d
 
 ## 1. Before you start
 
-- A build of the app for the platform (NA-10 artifacts, or `dotnet build` of the head).
+- A build of the app for the platform: NA-10 artifacts, a publish folder from `scripts/publish-desktop.sh <rid>` (NA-06:
+  self-contained, with the server in `server/<rid>/`), or `dotnet build` of the head (debug builds find the server in
+  `src/Otomo.Server.Host/bin/Debug`).
 - A remote otomo server reachable over `https://` with a certificate the device trusts, and its owner account. For pairing
   tests, the server's Settings → Devices.
 - For the embedded server (desktop): nothing else running on the app's data folder.
@@ -38,6 +40,8 @@ Mark each item, or write why it does not apply.
 
 ### 2.2 Embedded server (Windows, macOS, Linux)
 
+- [ ] On a machine without .NET installed, the published app (a package, or `scripts/publish-desktop.sh <rid>`) starts
+      and runs its server from `server/<rid>/` (NA-06).
 - [ ] First launch: the embedded server starts within 60 s, the owner is created automatically, the overview shows.
 - [ ] The connection indicator shows "Connected" (SignalR over `ws://127.0.0.1:<port>`).
 - [ ] Chat with an agent streams answers live.
@@ -51,7 +55,9 @@ Mark each item, or write why it does not apply.
 
 On Linux, `scripts/test-native-linux.sh` checks these items automatically, except the chat (spec 21 NA-05 §9.1): run it
 before a release and after changes to the embedded server manager, and still go through the list by hand on a real
-desktop once. The keep-running setting is `"keepServerRunning": true` in `<appdata>/desktop.json` until the SPA has a
+desktop once. `scripts/test-native-linux.sh --published artifacts/desktop/linux-x64` (or `--publish`) runs the same
+checks against the Release publish with .NET hidden, plus the first item as far as one machine can show it (§4,
+item 10). The keep-running setting is `"keepServerRunning": true` in `<appdata>/desktop.json` until the SPA has a
 place for it (NA-11).
 
 ### 2.3 Remote server and pairing
@@ -193,3 +199,12 @@ real desktop. The same setup suits automated tests on Linux (NA-05) and CI runne
    dconf and the accessibility bus on the private session bus; WebKit's console can contain WebSocket URLs with
    `access_token=`, so mask console messages before keeping them. `RemoteInspector failed to connect to inspector server`
    in the app's log is harmless (it shows in every run).
+10. `--published <folder>` (spec 21 NA-06 §9.1) tests a Release publish from `scripts/publish-desktop.sh linux-x64`. The
+    test hides .NET instead of needing a machine without it: `DOTNET_ROOT` is an empty folder, `PATH` is a folder of
+    links to `node`, `swaymsg`, `grim` and `ss` only (a `dotnet` may sit in `/usr/bin`), and `/proc/<pid>/maps` of the
+    app and its server must show no file from a .NET installation (`libcoreclr.so` comes from the publish folder; the
+    single-file server has the runtime inside). What it learned: WebKit's remote inspector works in a Release build
+    (it needs only `WEBKIT_INSPECTOR_HTTP_SERVER`, not the developer extras), so the page checks run there too, and the
+    contract page answers 404; to test a folder without `server/`, copy it: links would not do, because the .NET host
+    resolves them and the app's folder is then the original's. For a machine that never had .NET, a container or VM
+    with GTK 4 and WebKitGTK 6.0 is still the stronger test.

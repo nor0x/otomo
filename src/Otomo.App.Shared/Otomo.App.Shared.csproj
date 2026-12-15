@@ -17,7 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="BuildSpa.targets;Otomo.App.Heads.props" />
+    <None Include="BuildSpa.targets;BundleServer.targets;Otomo.App.Heads.props" />
   </ItemGroup>
 
   <Import Project="BuildSpa.targets" />

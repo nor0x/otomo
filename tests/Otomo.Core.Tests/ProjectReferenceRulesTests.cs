@@ -92,6 +92,21 @@ public sealed class ProjectReferenceRulesTests
     }
 
     [Fact]
+    public void App_build_files_imported_by_the_heads_reference_no_project()
+    {
+        // Otomo.App.Heads.props, BuildSpa.targets and BundleServer.targets are imported into every head: a reference
+        // there would bypass the check above. The server is bundled as a published binary (D2, spec 21 NA-06).
+        var files = Directory.EnumerateFiles(Path.Combine(RepoPaths.Root, "src", "Otomo.App.Shared"), "*.*")
+            .Where(f => f.EndsWith(".props", StringComparison.Ordinal) || f.EndsWith(".targets", StringComparison.Ordinal))
+            .ToList();
+        files.ShouldNotBeEmpty();
+        foreach (var file in files)
+        {
+            XDocument.Load(file).Descendants("ProjectReference").ShouldBeEmpty($"{Path.GetFileName(file)} references a project");
+        }
+    }
+
+    [Fact]
     public void Apps_have_their_own_solution()
     {
         // otomo.slnx must build without MAUI workloads and without npm; otomo.apps.slnx holds the apps (spec 21 §9.1).
