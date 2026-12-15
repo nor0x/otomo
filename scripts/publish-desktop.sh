@@ -2,7 +2,8 @@
 # Publishes a desktop app for one runtime ID into artifacts/desktop/<rid>/ (spec 21 NA-06, D40): the head, self-contained
 # (runs without .NET installed), with the SPA in wwwroot/ and the self-contained otomo-server in server/<rid>/, which
 # BundleServer.targets publishes from src/Otomo.Server.Host (or copies from -p:OtomoServerPrebuiltDir=<folder>).
-# Packaging that folder (AppImage, MSIX and zip, .app) and signing are NA-10.
+# Packaging that folder (NA-10): scripts/package-linux.sh <rid> makes the AppImage (D45); MSIX and zip, and the .app,
+# are the Windows and macOS packaging tasks (spec 21 §9.1).
 #
 # Usage: scripts/publish-desktop.sh <rid> [extra dotnet publish arguments]
 #   <rid>  linux-x64, linux-arm64 (Linux GTK4 head), win-x64, win-arm64 (Otomo.App, on Windows),
@@ -15,7 +16,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-(( $# >= 1 )) || { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+(( $# >= 1 )) || { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 RID="$1"
 shift
 

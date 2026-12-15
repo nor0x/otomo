@@ -9,9 +9,11 @@ Which web host each platform uses, and what the NA-01 spike found there, is in d
 
 ## 1. Before you start
 
-- A build of the app for the platform: NA-10 artifacts, a publish folder from `scripts/publish-desktop.sh <rid>` (NA-06:
+- A build of the app for the platform: an app package (NA-10: `scripts/package-linux.sh linux-x64` for the AppImage,
+  `scripts/package-android.sh` for the APK, both into `artifacts/packages/`; installing them:
+  [`installing-apps.md`](installing-apps.md)), a publish folder from `scripts/publish-desktop.sh <rid>` (NA-06:
   self-contained, with the server in `server/<rid>/`), or `dotnet build` of the head (debug builds find the server in
-  `src/Otomo.Server.Host/bin/Debug`).
+  `src/Otomo.Server.Host/bin/Debug`). Record which, with its version and version code (D46).
 - A remote otomo server reachable over `https://` with a certificate the device trusts, and its owner account. For pairing
   tests, the server's Settings → Devices.
 - For the embedded server (desktop): nothing else running on the app's data folder.
@@ -164,9 +166,14 @@ KeePassXC) and, for portal file dialogs and notifications, xdg-desktop-portal wi
 - [ ] The file chooser is the desktop's portal dialog where a portal runs (GNOME, KDE), otherwise GTK's own.
 - [ ] Notifications show the app's name and icon, not "dotnet". They need a notification server (the desktop's, or
       mako, dunst, swaync on a bare compositor); without one nothing shows and nothing fails.
-- [ ] The `.desktop` file (`src/Otomo.App.Linux/Packaging/io.otomo.app.desktop`, installed by packaging, NA-10)
-      registers `x-scheme-handler/otomo`: `xdg-mime query default x-scheme-handler/otomo` names the app, and
+- [ ] The AppImage (D45) starts after `chmod +x` on a machine without .NET, and shows the icon in the window list and
+      the dock where the desktop takes it from the desktop entry. Record whether the desktop runs AppImageLauncher, and
+      try once with Gear Lever or AppImageLauncher integration and once by hand ([`installing-apps.md`](installing-apps.md) §2).
+- [ ] The integrated desktop entry (`io.otomo.app.desktop`, with `Exec` pointing at the AppImage) registers
+      `x-scheme-handler/otomo`: `xdg-mime query default x-scheme-handler/otomo` names it, and
       `xdg-open 'otomo://open?route=/inbox'` reaches the running app (the second process ends at once).
+- [ ] "Keep the server running" (§2.2) with the AppImage: after quitting, `grep .mount_otomo /proc/mounts` still lists
+      the first launch's mount while the server runs, and it is gone once the server stops.
 - [ ] Sharing text or a link copies it to the clipboard; sharing a file opens "Save a copy".
 - [ ] Starting the app a second time brings the running window forward instead of opening a second one.
 - [ ] A sandboxed frame (an HTML artifact preview) sees `window.webkit.messageHandlers.otomo` (WebKitGTK offers it to
@@ -194,7 +201,10 @@ Requirements: Windows 10 1809 or newer, or Windows 11, with the WebView2 runtime
 
 ### 3.4 Android
 
-- [ ] The APK installs; the app asks for notification permission (Android 13+) when it first needs it.
+- [ ] The APK installs ([`installing-apps.md`](installing-apps.md) §3); note which one (`-android.apk`, release key,
+      or `-android-debugkey.apk`) and that the launcher shows the icon and the name "otomo". The app asks for
+      notification permission (Android 13+) when it first needs it.
+- [ ] With the release-signed APK: a newer release installs over it and keeps the paired servers.
 - [ ] Scanning the pairing QR code works with the camera (ZXing.Net.Maui).
 - [ ] `otomo://` links open the app (intent filter), from a browser and from another app.
 - [ ] The back button navigates inside the SPA before it leaves the app.
@@ -319,3 +329,24 @@ real desktop. The same setup suits automated tests on Linux (NA-05) and CI runne
       nothing answers. SignalR's own server timeout (30 s from the last message received) drops the connection, 15 to 30 s into the stall; after `SIGCONT` the hub reconnects and
       resyncs, and every query is fetched again (`/api/preferences/…` included, which only the global refetch of D44
       fetches), with no request in the 5 s before the stall.
+14. Packages (spec 21 NA-10 §9.1, D45, D46).
+    - **AppImageLauncher.** Where it is installed, it is the kernel's binfmt handler for AppImages: running any
+      AppImage, also from a script, asks in a dialog on the real desktop whether to integrate it. Scripts and tests
+      start an AppImage only with `APPIMAGELAUNCHER_DISABLE=1`, which makes it run the file as it is, and in an empty
+      environment (no display, no session bus, a private `XDG_RUNTIME_DIR`, `QT_QPA_PLATFORM=offscreen`), so even a
+      handler that ignored the variable could not reach the desktop. `cat /proc/sys/fs/binfmt_misc/appimage-type2`
+      shows whether one is registered.
+    - `scripts/test-packaging.sh` checks the version numbers, `package-linux.sh` on a small stand-in publish folder
+      (layout, files and modes on the mounted image, desktop entry, icons, the start through `AppRun`, refusals) and
+      `package-android.sh`'s signing: some variables only, bad base64, the debug key, and a throwaway JKS keystore made
+      by `keytool` in the work folder (random passwords, kept in memory; afterwards no password in the build output,
+      the packages or `obj/`, `bin/`). The runtime's `--appimage-extract` creates folders 0755, so modes are compared on
+      a mount (`--appimage-mount`). `--skip-android` leaves out the two Android builds.
+    - `scripts/test-native-linux.sh --appimage <file>` runs the `--published` scenarios against the AppImage. Each
+      launch mounts it under the test's `TMPDIR`; where AppImageLauncher's bypass runs it, the app is a child of the
+      launched process, so the test takes the descendant whose executable is `…/usr/lib/otomo/Otomo.App.Linux` (a plain
+      type 2 runtime may start it differently). The app's `APPDIR` names its mount. One more mount, kept for the whole
+      run, gives the contents for the static checks and the remote server of the pairing scenario; the AppImage's desktop
+      entry and icons are installed into the private XDG folders with `Exec=<file> %u`, as integration tools do. The
+      missing-server scenario is left out (`--published` covers it). `--publish` and `--appimage` cannot be combined: run
+      `scripts/publish-desktop.sh linux-x64` and `scripts/package-linux.sh linux-x64` first.
