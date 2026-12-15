@@ -15,6 +15,7 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **Channel** | | The build line an image tag follows: `edge` (every push to `main`, deployed to staging) or a release (a `vX.Y.Z` tag, published as `<version>`, `<major>.<minor>` and `latest`). A server build defaults to the sandbox image of its own channel (D36, spec 22 §5.4). |
 | **Embedded mode** | | The desktop MAUI app runs its bundled otomo server as a managed sidecar process on `127.0.0.1` (D2). |
 | **Server profile** | | A saved connection in a native app: name, base URL, device token. The embedded server is the profile `local`. |
+| **Bundled origin** | | The origin a native app serves its bundled SPA from, such as `app://0.0.0.1` (a custom URI scheme on Linux, D37). The SPA reaches the active server's origin from it with CORS and a bearer token. |
 
 ## Agents & conversations
 

@@ -53,6 +53,8 @@ public interface IOtomoWebHost
 
 Implementations: `HybridWebViewHost` (default where HybridWebView works; uses `InvokeJavaScriptAsync` / JS `window.HybridWebView.InvokeDotNet`), `WebViewBridgeHost` (fallback: plain web view + injected user script + platform script-message handler: WKWebView `WKScriptMessageHandler`, WebKitGTK `UserContentManager` `script-message-received`).
 
+Which host each platform uses is decided in D37. Linux (GTK4) uses `WebViewBridgeHost`: the GTK4 backend has no HybridWebView. The bundled SPA works there for embedded and remote profiles, so `ServerUrl` is only the fallback. The other platforms keep the hosts D37 expects until their spike results are recorded.
+
 ### 5.3 Native bridge target (JS → .NET)
 `NativeBridgeTarget` exposes the methods of the TypeScript `NativeBridge` (spec 19 §5.6): `GetConnection`, `ListProfiles`, `AddProfileByPairing`, `SwitchProfile`, `RemoveProfile`, `ScanQrCode`, `Notify`, `SetBadgeCount`, `PickAndUploadFiles`, `Share`, `OpenExternal`. All arguments and results are JSON-serializable records (source-generated `JsonSerializerContext`). `PickAndUploadFiles` uploads directly with `HttpClient` to `/api/files` of the active profile and returns the DTOs (no large base64 through the bridge).
 
@@ -82,16 +84,16 @@ public sealed class EmbeddedServerManager
 ## 6. Behavior
 
 ### 6.1 Spike (first task, time-boxed to 3 days)
-Build a minimal app on each head that: loads the bundled SPA, calls .NET from JS and back, connects to `http://127.0.0.1:<port>` (embedded server) **and** to an `https://` remote server from the SPA's origin (fetch + WebSocket/SignalR), opens a file picker, shows a notification, handles a deep link. Record per platform: which host works (HybridWebView or fallback), the page origin, mixed-content behavior for loopback HTTP, WebSocket support, and gaps. Write the result as decision **D18** in `docs/decisions.md` and adjust this spec. Decision rules:
+Build a minimal app on each head that: loads the bundled SPA, calls .NET from JS and back, connects to `http://127.0.0.1:<port>` (embedded server) **and** to an `https://` remote server from the SPA's origin (fetch + WebSocket/SignalR), opens a file picker, shows a notification, handles a deep link. Record per platform: which host works (HybridWebView or fallback), the page origin, mixed-content behavior for loopback HTTP, WebSocket support, and gaps. Write the result as decision **D37** in `docs/decisions.md` and adjust this spec. Decision rules:
 - If HybridWebView is unavailable on AppKit or GTK4 → use `WebViewBridgeHost` there.
 - If the bundled-SPA origin cannot call the loopback server (mixed content) on a platform → for **embedded** profiles, load the SPA from the embedded server itself (`ServerUrl` source; same origin, bridge injected by user script).
-- If the AppKit backend is not usable at all → fall back to a **Mac Catalyst** head in `Otomo.App` and note it in D18.
+- If the AppKit backend is not usable at all → fall back to a **Mac Catalyst** head in `Otomo.App` and note it in D37.
 
 ### 6.2 Startup flow
 1. Show a native splash.
 2. Desktop: start the embedded server (unless an active remote profile was last used). Mobile: load the last used remote profile.
 3. No profile (mobile first run) → load the SPA at `/connect`.
-4. Load the SPA (bundled, or from the server per D18) with `__OTOMO_NATIVE__`.
+4. Load the SPA (bundled, or from the server per D37) with `__OTOMO_NATIVE__`.
 5. The SPA asks `GetConnection()` and proceeds with spec 19's session flow.
 
 ### 6.3 Pairing (mobile and remote desktop profiles)
@@ -132,9 +134,9 @@ Native UI is limited to the splash screen, the embedded-server error screen (log
 
 | ID | Task | Acceptance criteria |
 |---|---|---|
-| NA-01 | **Spike** per §6.1 on Windows, macOS (AppKit), Linux (GTK4), Android, iOS; write D18 | D18 recorded with a per-platform table; this spec updated |
+| NA-01 | **Spike** per §6.1 on Windows, macOS (AppKit), Linux (GTK4), Android, iOS; write D37 | D37 recorded with a per-platform table; this spec updated |
 | NA-02 | Project structure: `Otomo.App.Shared`, `Otomo.App`, `Otomo.App.MacOS`, `Otomo.App.Linux`; `BuildSpa` target | All heads build in CI (iOS/macOS on macOS runners) |
-| NA-03 | `IOtomoWebHost` with the implementations D18 requires; `__OTOMO_NATIVE__` injection | SPA loads and round-trips a bridge call on every platform |
+| NA-03 | `IOtomoWebHost` with the implementations D37 requires; `__OTOMO_NATIVE__` injection | SPA loads and round-trips a bridge call on every platform |
 | NA-04 | `NativeBridgeTarget` methods + `maui-bridge.ts` | Bridge contract test page (dev only) passes on each platform |
 | NA-05 | `EmbeddedServerManager` (start, health wait, crash restart, quit, keep-running mode, allow-remote mode) | Manual + automated (Windows/Linux) test: kill the server process → it restarts; quitting the app stops it |
 | NA-06 | Bundle self-contained `otomo-server` per RID into desktop packages | App starts on a machine without .NET installed |
@@ -142,6 +144,16 @@ Native UI is limited to the splash screen, the embedded-server error screen (log
 | NA-08 | Local notifications, badge, deep links, open external, share, file pick + upload | Manual checklist per platform |
 | NA-09 | Mobile lifecycle (resume resync), app lock | Background 10 min → resume shows fresh data |
 | NA-10 | Packaging per §6.7 (unsigned by default, signed when secrets exist) | Release workflow (spec 22) produces installable artifacts |
+
+### 9.1 Implementation notes
+
+- **Decision number (NA-01).** This spec named the spike's decision D18, which was already taken; it is D37.
+- **`__OTOMO_NATIVE__` (NA-01).** Besides `platform` and `version` (§5.3), the injected object carries `invoke(method, args)` (a Promise of the result) and `onDeepLink(handler)` (returns an unsubscribe function), the shape `web/src/lib/native/maui-bridge.ts` already uses. `invoke` gets the TypeScript method names (`getConnection`, `pickAndUploadFiles`, …), which `NativeBridgeTarget` maps to its methods.
+- **Linux web host (NA-01, D37).** Tested with `Microsoft.Maui.Platforms.Linux.Gtk4` 0.1.0-preview.17.26612.1 (MAUI 11.0.10, GirCore 0.8.1) on GTK 4.24 and WebKitGTK 2.54 (API 6.0). `WebViewBridgeHost` takes the `WebKit.WebView` from the backend's `WebViewHandler`. The bundled SPA is served from the URI scheme `app` on host `0.0.0.1`, registered on the web view's `WebContext` as secure and CORS-enabled, so the page origin is `app://0.0.0.1` (already in spec 03's CORS list) and a secure context; unknown hosts and paths outside the SPA folder are refused, and extension-less paths fall back to `index.html`. JS → .NET uses `RegisterScriptMessageHandlerWithReply("otomo")` (`postMessage` returns a Promise), .NET → JS the backend's `RunJavaScriptAsync`. The user script is injected at document start in the top frame only; WebKit's allow-list patterns cannot contain a port, so the script also checks `location.origin`. `decide-policy` keeps navigation on the bundled origin and the active server's origin (§8).
+- **Linux deep links (NA-01, D37).** The GTK4 backend creates its `Gtk.Application` with no flags and no hook, so `HandlesOpen` is off. `Main` takes an `otomo://` argument itself: if the app ID already owns its bus name, it registers a `Gio.Application` with `IsLauncher`, activates the action `app.deep-link` (string parameter) on the running instance and exits; otherwise it starts the app and delivers the link after the page has loaded. The action validates the URI (only `otomo://open?route=/…` with a route that starts with a single `/` is routed; `otomo://pair` goes to pairing, NA-07). GirCore needs `Gio.Module.Initialize()` before this code uses Gio. The `.desktop` file (§6.5) is installed by packaging (NA-10); the backend's own desktop entry is turned off (`CreateDesktopEntry => false`).
+- **Linux notifications and files (NA-01, D37).** `Notify` sends a `Gio.Notification` through the `GApplication` with the default action `app.deep-link` and the route as its target, so a click goes the same way as a deep link. The app sets its application name, or notifications show the process name. `PickAndUploadFiles` uses `Gtk.FileDialog` (`OpenAsync`/`OpenMultipleAsync`, the portal's chooser where xdg-desktop-portal runs); a dismissed dialog (`GLib.GException`) returns an empty list. Linux has no standard badge API, so `SetBadgeCount` does nothing there.
+- **Essentials on Linux (NA-01).** `Microsoft.Maui.Platforms.Linux.Gtk4.Essentials` (Preferences, SecretStorage over Secret Service, FilePicker, Share) is a separate package, not a dependency of the GTK4 backend, and was not used: the spike did everything with GirCore. Whether NA-02/NA-07 add it is still to be decided.
+- **Testing on Linux without a desktop (NA-01).** The spike ran in a headless sway on a private D-Bus session with no activatable services; `docs/guides/native-testing.md` describes the setup, which also suits NA-05's automated Linux tests.
 
 ## 10. Tests
 
@@ -153,3 +165,4 @@ Native UI is limited to the splash screen, the embedded-server error screen (log
 - Tray/menu-bar presence and global hotkey on desktop (depends on backend support).
 - Remote push notifications through a relay (APNs/FCM).
 - Auto-update for desktop apps (e.g. Velopack).
+- The bundled SPA's Content-Security-Policy. Spec 22 §9.1 applies the SPA's policy only to the SPA served by `otomo-server`; the bundled SPA runs without one. The NA-01 spike found that WebKitGTK enforces a policy sent with the `app:` response, and that the server's policy for the active server's host works unchanged there (D37). Proposal: the native host serves the bundled `index.html` with that policy (`'self'` = the bundled origin, `connect-src` = the active server's origin). To decide before NA-03, after checking it on the other web views.
