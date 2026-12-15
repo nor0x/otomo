@@ -400,3 +400,20 @@ The SPA's Content-Security-Policy (spec 22 §9.1) under WebKitGTK:
 - Nothing was loosened. Console messages and `securitypolicyviolation` reports contain the full blocked URL, including `access_token=` on WebSocket URLs: the host never logs them with their query.
 
 **Consequences.** Spec 21 is adjusted: Linux uses `WebViewBridgeHost` with the bundled SPA for embedded and remote profiles; NA-03 builds the bridge as described above, and NA-08 builds Linux deep links on the forwarding launcher (or an upstream hook in the GTK4 backend) and maps a dismissed picker to an empty result. The other four platforms keep the expected hosts in the table until a spike on their hardware replaces "Not tested yet" with results; NA-01 stays open until then. `docs/guides/native-testing.md` has the manual checklist per platform.
+
+---
+
+## D38 — The bundled SPA gets the SPA's Content-Security-Policy
+*Status: accepted, 2026-12-15 (the owner's choice for NA-03; checked on Linux, the other web views not yet)*
+
+**Context.** Spec 22 §9.1 gives the SPA a Content-Security-Policy, but only where `otomo-server` serves it. The native apps load the SPA from their own bundle (spec 21 §5.2, D37), which ran without a policy (spec 21 §11). The NA-01 spike found that WebKitGTK enforces a policy sent with the `app:` response, and that the server's policy for the active server's host works there unchanged: `eval` was blocked, requests to other servers were refused, and the SPA, the bridge and SignalR kept working (D37).
+
+**Decision.** The native web host sends the SPA's policy from spec 22 §9.1 with the bundled `index.html`, with these differences:
+- `'self'` is the bundled origin (`app://0.0.0.1` on Linux; D37 lists the origin per platform).
+- `script-src` is `'self'` plus the SHA-256 of each inline `<script>` in the `index.html` the host serves, computed by the host from that file (and from any script the host itself writes into it). Never `'unsafe-inline'` or `'unsafe-eval'` for scripts.
+- `connect-src` is `'self'` plus the active connection's origin and its WebSocket counterpart: `http://<host>:<port> ws://<host>:<port>` for an `http` server (the embedded server on loopback, or a private address the user confirmed, spec 21 §6.3), `https://<host> wss://<host>` for an `https` one. Without an active connection it is `'self'` only. `Otomo:Cors:AllowedOrigins` is a server setting and plays no part.
+- Every other directive is the one spec 22 §9.1 names, unchanged.
+
+The host computes the policy each time it serves `index.html`, so a profile switch (which reloads the app) gets the new server. User scripts and the host's own JavaScript calls are not subject to the page's policy (D37), so the bridge needs no exception.
+
+**Consequences.** On Linux, `WebViewBridgeHost`'s `app:` scheme handler sends the policy (NA-03). Hosts on the other platforms send it with their `index.html` response (`HybridWebViewHost` through `WebResourceRequested`, the macOS host through its `WKURLSchemeHandler`); whether each web view enforces it is checked when that platform is tested (D37). `img-src`, `media-src` and `frame-src` stay `'self'`, so the bundled SPA cannot load images, media or frames from the server by URL (attachment images in the chat, HTML artifact previews). Those loads do not work in the native apps today anyway: they carry neither a cookie nor the bearer token. The change that makes them work either loads them as `blob:` URLs, which the policy allows, or adds the active connection's origin to those directives with a new decision. WebKitGTK reports `manifest-src` as an unknown directive (a warning, not a violation); it stays, so the policy matches spec 22's.

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Unit tests of the platform-neutral app code (spec 21 §10). In otomo.apps.slnx, not otomo.slnx: building
+    Otomo.App.Shared runs BuildSpa (npm), unless CI passes -p:OtomoSpaPrebuiltDir or -p:OtomoBuildSpa=false.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Shouldly" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Otomo.App.Shared/Otomo.App.Shared.csproj" />
+  </ItemGroup>
+</Project>

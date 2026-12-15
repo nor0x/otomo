@@ -17,6 +17,8 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **Server profile** | | A saved connection in a native app: name, base URL, device token. The embedded server is the profile `local`. |
 | **Bundled origin** | | The origin a native app serves its bundled SPA from, such as `app://0.0.0.1` (a custom URI scheme on Linux, D37). The SPA reaches the active server's origin from it with CORS and a bearer token. |
 | **App head** | | A native app project that starts the shared app code on one or more platforms: `Otomo.App` (Android, iOS, Windows), `Otomo.App.MacOS` (AppKit) and `Otomo.App.Linux` (GTK4). All heads share `Otomo.App.Shared` (spec 21 §5.1). |
+| **Web host** | `IOtomoWebHost` | The part of a native app that owns its web view: it loads the SPA (from the bundle or from a server), injects `window.__OTOMO_NATIVE__` and carries the native bridge. `WebViewBridgeHost` (WebKitGTK, WKWebView) or `HybridWebViewHost`, per platform as D37 decides (spec 21 §5.2). |
+| **Active connection** | `ActiveConnection` | The server a native app talks to now: base URL, token and profile ID of its active server profile, as `NativeBridge.getConnection()` returns them. Its origin is the one the bundled SPA's CSP and the web host's navigation rule admit besides the bundled origin (D38). None until a profile is active (spec 21 NA-05, NA-07). |
 
 ## Agents & conversations
 

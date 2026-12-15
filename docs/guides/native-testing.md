@@ -97,6 +97,8 @@ KeePassXC) and, for portal file dialogs and notifications, xdg-desktop-portal wi
       `xdg-mime query default x-scheme-handler/otomo` names the app, and `xdg-open 'otomo://open?route=/inbox'` reaches
       the running app.
 - [ ] Starting the app a second time brings the running window forward instead of opening a second one.
+- [ ] A sandboxed frame (an HTML artifact preview) sees `window.webkit.messageHandlers.otomo` (WebKitGTK offers it to
+      every frame), but a call from it answers `forbidden` (bridge key, spec 21 §9.1).
 - [ ] Run on both Wayland and X11 (`GDK_BACKEND=x11`) once per release.
 
 ### 3.2 Windows
@@ -148,6 +150,16 @@ real desktop. The same setup suits automated tests on Linux (NA-05) and CI runne
 5. Screenshots with `grim -o HEADLESS-1`, keys with `wtype`. Each `wtype` call loses its first key while the compositor
    takes the new virtual keyboard, so start every call with a harmless key (`wtype -k Shift_L -k Return`). The headless
    seat has no pointer, so clicks cannot be simulated.
-6. Without dconf, GTK's file chooser opens in "Recent", where typing searches instead of opening the location entry. Give
+6. Keep the compositor's sockets out of the user's runtime folder too: start `dbus-run-session` with `XDG_RUNTIME_DIR`
+   pointing at a private folder (mode 0700), and give the app the same.
+7. To look into the page without test code in the app, start a debug build with `WEBKIT_INSPECTOR_HTTP_SERVER=127.0.0.1:<port>`:
+   WebKitGTK then serves its remote inspector there. A small script connects to
+   `ws://127.0.0.1:<port>/socket/1/1/WebPage`, wraps each protocol message in `Target.sendMessageToTarget` for the page
+   target it is told about (`Target.targetCreated`), and uses `Console.enable` (console messages, CSP reports) and
+   `Runtime.evaluate` (there is no `awaitPromise`: evaluate to a Promise, then `Runtime.awaitPromise`). Code evaluated
+   by the inspector is not subject to the page's CSP; to check the CSP, run code as page code (a string timer, an
+   inserted `<script>`). For a navigation with a user gesture, focus a link through the inspector and press Return
+   with `wtype`. NA-03 checked the Linux web host this way (spec 21 §9.1).
+8. Without dconf, GTK's file chooser opens in "Recent", where typing searches instead of opening the location entry. Give
    the dialog an initial folder (`Gtk.FileDialog.SetInitialFolder`); typing a full path that starts with `/` then opens
    the location entry, and Return accepts it.
