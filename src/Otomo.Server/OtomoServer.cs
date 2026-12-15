@@ -15,6 +15,7 @@ using Otomo.Core.Abstractions;
 using Otomo.Core.Entities;
 using Otomo.Durable;
 using Otomo.Durable.EntityFrameworkCore;
+using Otomo.ExternalHarness;
 using Otomo.Mcp;
 using Otomo.Persistence;
 using Otomo.Persistence.Startup;
@@ -283,6 +284,9 @@ public static class OtomoServer
         services.AddScoped<IRuntimeStore, EfRuntimeStore>();
         services.AddScoped<IProjectionHandler<OtomoDbContext>, RuntimeProjectionHandler>();
         services.AddScoped<ThreadService>();
+        // External CLI agents (spec 08): adapters, status checks, install and the terminals that start a command.
+        services.AddOtomoExternalHarness();
+        services.AddSingleton<TerminalLaunches>();
         // Orchestration (spec 17)
         services.AddScoped<Orchestration.DelegationDirectory>();
         services.AddScoped<Otomo.Runtime.Tools.IToolProvider, Orchestration.DelegationToolProvider>();
@@ -354,6 +358,7 @@ public static class OtomoServer
         app.MapFileEndpoints();
         app.MapProviderEndpoints();
         app.MapAgentEndpoints();
+        app.MapExternalCliEndpoints();
         app.MapThreadEndpoints();
         app.MapRunEndpoints();
         app.MapUsageEndpoints();

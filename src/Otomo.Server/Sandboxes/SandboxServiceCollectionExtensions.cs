@@ -15,6 +15,9 @@ public static class SandboxServiceCollectionExtensions
     /// <summary>Testing only (spec 09 §9.1): an in-memory sandbox provider for the Playwright suite. Never on outside tests.</summary>
     public const string FakeSandboxKey = "Otomo:Testing:EnableFakeSandbox";
 
+    /// <summary>Folder of transcripts the fake sandbox's emulated CLIs replay (testing only).</summary>
+    public const string FakeCliDirKey = "Otomo:Testing:FakeCliDir";
+
     /// <summary>Sandboxes (spec 09): provider, engine state, manager, bridge, templates, reaper. Hosted services: <see cref="AddOtomoSandboxWorkers"/>.</summary>
     public static IServiceCollection AddOtomoSandboxes(this IServiceCollection services, IConfiguration configuration)
     {
@@ -30,7 +33,12 @@ public static class SandboxServiceCollectionExtensions
         services.TryAddSingleton<SandboxTokenStore>();
         if (configuration.GetValue(FakeSandboxKey, false))
         {
-            services.TryAddSingleton<FakeSandboxProvider>(sp => new FakeSandboxProvider(sp.GetRequiredService<TimeProvider>()));
+            // With Otomo:Testing:FakeCliDir, external CLI agents' CLIs are emulated with its transcripts (spec 08 EH-10).
+            var fakeCli = configuration[FakeCliDirKey];
+            services.TryAddSingleton<FakeSandboxProvider>(sp => new FakeSandboxProvider(sp.GetRequiredService<TimeProvider>())
+            {
+                ConfigureSession = string.IsNullOrEmpty(fakeCli) ? null : session => FakeCliEmulator.Attach(session, fakeCli),
+            });
             services.TryAddSingleton<ISandboxProvider>(sp => sp.GetRequiredService<FakeSandboxProvider>());
         }
         else

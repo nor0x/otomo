@@ -33,6 +33,8 @@ export OTOMO__SPAROOT="$ROOT/web/build"
 # The fake sandbox engine (spec 09 §9.1): sandboxes, terminals and files without Docker. Testing only.
 export OTOMO__SANDBOX__PROVIDER=Docker
 export OTOMO__TESTING__ENABLEFAKESANDBOX=true
+# Claude Code and Codex in the fake sandbox, replaying these transcripts (spec 08 EH-10); no vendor account is used.
+export OTOMO__TESTING__FAKECLIDIR="$ROOT/tests/fixtures/fake-cli/e2e"
 export OTOMO__TESTING__ENABLEFAKEPROVIDER=true
 # Scripted models of the Fake provider: one per file, named after it (spec 19 §10).
 export OTOMO__TESTING__FAKESCRIPTSDIR="$ROOT/web/tests/e2e/scripts"

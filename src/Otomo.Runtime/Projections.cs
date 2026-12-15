@@ -79,3 +79,20 @@ public sealed record InputRequestCreated(
 
 /// <summary>A pending request was answered, expired or cancelled; applied only while it is still pending.</summary>
 public sealed record InputRequestResolved(Guid InputRequestId, InputRequestStatus Status, JsonElement? Response, Guid? AnsweredByUserId, DateTimeOffset At);
+
+/// <summary>An external CLI reported its session ID (spec 08 §3): <c>AgentThread.ExternalSessionId</c>, used to resume it.</summary>
+public sealed record ExternalSessionSaved(Guid ThreadId, string SessionId);
+
+/// <summary>
+/// An external CLI run's usage (spec 08 §6.2 <c>finish</c>): a <c>UsageRecord</c> with <c>Purpose = Chat</c>, no connection
+/// (<c>Guid.Empty</c>) and <c>ModelId = "&lt;cli&gt;:&lt;model&gt;"</c>; the cost is what the CLI reported, or zero.
+/// </summary>
+public sealed record ExternalUsageRecorded(
+    Guid RunId,
+    Guid AgentId,
+    Guid? StepId,
+    string ModelId,
+    long InputTokens,
+    long OutputTokens,
+    long CachedInputTokens,
+    long CostMicroUsd);

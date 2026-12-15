@@ -17,7 +17,6 @@ using Otomo.Providers.Pipeline;
 using Otomo.Runtime.Artifacts;
 using Otomo.Runtime.Context;
 using Otomo.Runtime.Knowledge;
-using Otomo.Runtime.Notifications;
 using Otomo.Runtime.Outputs;
 using Otomo.Runtime.Projections;
 
@@ -34,7 +33,7 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
     public const string KindName = "otomo.run";
 
     /// <summary>Completed runs shorter than this notify only when they did not start from the user (spec 15 decides later).</summary>
-    public static readonly TimeSpan NotifyCompletedAfter = TimeSpan.FromMinutes(1);
+    public static readonly TimeSpan NotifyCompletedAfter = RunFinalizer.NotifyCompletedAfter;
 
     public override string Name => KindName;
 
@@ -676,58 +675,14 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
     /// <summary>
     /// Ends the run in the context's commit: run row, active-run doc, the next queued message, events and notifications.
     /// </summary>
-    private async Task FinalizeAsync(TaskContext<RunState> ctx, RunOutcome outcome, DateTimeOffset now, CancellationToken ct)
+    private static async Task FinalizeAsync(TaskContext<RunState> ctx, RunOutcome outcome, DateTimeOffset now, CancellationToken ct)
     {
         var s = ctx.State;
-        var tx = ctx.Tx;
-        var storage = ctx.Services.GetRequiredService<IDurableStorage>();
-        var store = ctx.Services.GetRequiredService<IRuntimeStore>();
-        tx.Project(new RunFinished(s.RunId, outcome.Status, now, outcome.ErrorCode, outcome.ErrorMessage, s.StepIndex,
-            s.InputTokens, s.OutputTokens, s.CachedInputTokens, s.CostMicroUsd));
-        ThreadEvents.EmitRunStatus(tx, new RunStatusEventData(s.RunId, s.ThreadId, s.AgentId, outcome.Status, outcome.ErrorCode, outcome.ErrorMessage));
-
-        // The next queued message starts right away; the queue doc is always written to catch concurrent changes.
-        var queueDoc = await storage.GetStateDocAsync(s.ThreadId, ThreadDocs.Queue, ct);
-        var queue = queueDoc is null ? [] : EntryJson.Read<QueueDoc>(queueDoc.Value)?.Items ?? [];
-        if (queue.Count > 0)
-        {
-            var next = queue[0];
-            tx.StartTask(this,
-                NewState(next.RunId, s.ThreadId, s.AgentId, s.AgentVersionId, next.SubmissionId, next.Origin, next.UserId, next.ParentRunId,
-                    next.JobRunId, next.OutputTypeId),
-                StartOptions(next.RunId, s.ThreadId, next.ParentTaskId));
-            tx.SetStateDoc(s.ThreadId, ThreadDocs.ActiveRun, new ActiveRunDoc(next.RunId));
-        }
-        else
-        {
-            tx.DeleteStateDoc(s.ThreadId, ThreadDocs.ActiveRun);
-        }
-        tx.SetStateDoc(s.ThreadId, ThreadDocs.Queue, new QueueDoc([.. queue.Skip(1)]), queueDoc?.Version ?? 0);
-
-        var thread = await store.GetThreadAsync(s.ThreadId, ct);
-        if (thread is not null)
-        {
-            ThreadEvents.EmitThreadUpdated(tx, thread, lastEntryAt: now);
-        }
-        var notify = outcome.Status == RunStatus.Failed
-            || (outcome.Status == RunStatus.Completed && (s.Origin != RunOrigin.User || s.ActiveDuration >= NotifyCompletedAfter));
-        if (notify)
-        {
-            var agent = await store.GetAgentAsync(s.AgentId, ct);
-            var name = agent?.Name ?? "The agent";
-            var failed = outcome.Status == RunStatus.Failed;
-            NotificationCommits.Request(
-                tx,
-                failed ? NotificationKind.RunFailed : NotificationKind.RunCompleted,
-                failed ? $"{name} failed" : $"{name} finished",
-                failed ? outcome.ErrorMessage ?? "The run failed." : thread?.Title ?? "",
-                s.AgentId,
-                s.ThreadId,
-                now);
-        }
+        await RunFinalizer.FinalizeAsync(ctx.Tx, ctx.Services,
+            new RunTotals(s.RunId, s.ThreadId, s.AgentId, s.AgentVersionId, s.Origin, s.StartedAt, s.ActiveDuration, s.StepIndex,
+                s.InputTokens, s.OutputTokens, s.CachedInputTokens, s.CostMicroUsd),
+            outcome, now, ct);
         s.Finalized = true;
-        RuntimeTelemetry.EndRun(s.RunId, outcome.Status, outcome.ErrorCode, s.StartedAt is { } at ? now - at : null,
-            s.InputTokens, s.OutputTokens, s.CostMicroUsd);
     }
 
     // ---------- cancel / unexpected failure ----------

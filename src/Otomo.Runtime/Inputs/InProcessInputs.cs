@@ -12,7 +12,13 @@ namespace Otomo.Runtime.Inputs;
 public sealed class InProcessInputs(DurableHarness harness, InputWaiters waiters, TimeProvider time)
 {
     /// <summary>The answer, or null when the request expired.</summary>
-    public async Task<InputAnswer?> AskAsync(InputRequestDraft draft, TimeSpan timeout, CancellationToken ct)
+    public Task<InputAnswer?> AskAsync(InputRequestDraft draft, TimeSpan timeout, CancellationToken ct) => AskAsync(draft, timeout, also: null, ct);
+
+    /// <summary>
+    /// Like <see cref="AskAsync(InputRequestDraft, TimeSpan, CancellationToken)"/>; <paramref name="also"/> adds to the commit
+    /// that creates the request (it gets the request's ID), e.g. a state doc that remembers it.
+    /// </summary>
+    public async Task<InputAnswer?> AskAsync(InputRequestDraft draft, TimeSpan timeout, Action<CommitBuilder, Guid>? also, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(draft);
         if (draft.WaitingTaskId is not null)
@@ -26,7 +32,11 @@ public sealed class InProcessInputs(DurableHarness harness, InputWaiters waiters
         var wait = waiters.WaitAsync(id, stop.Token);
         try
         {
-            await harness.CommitAsync(tx => InputRequestCommits.Create(tx, draft with { ExpiresAt = draft.ExpiresAt ?? now + timeout }, now, id), ct);
+            await harness.CommitAsync(tx =>
+            {
+                InputRequestCommits.Create(tx, draft with { ExpiresAt = draft.ExpiresAt ?? now + timeout }, now, id);
+                also?.Invoke(tx, id);
+            }, ct);
         }
         catch
         {
@@ -34,6 +44,24 @@ public sealed class InProcessInputs(DurableHarness harness, InputWaiters waiters
             throw;
         }
         var reference = new InputRequestRef(id, draft.AgentId, draft.ThreadId, draft.RunId);
+        return await AwaitAsync(wait, reference, timeout, stop, ct);
+    }
+
+    /// <summary>
+    /// Waits again for a pending request whose asker went away (a server restart ended its wait), e.g. when the same prompt
+    /// comes again. Null when it expires meanwhile.
+    /// </summary>
+    public async Task<InputAnswer?> RejoinAsync(InputRequestRef reference, DateTimeOffset? expiresAt, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var wait = waiters.WaitAsync(reference.Id, stop.Token);
+        var left = (expiresAt ?? time.GetUtcNow() + TimeSpan.FromMinutes(30)) - time.GetUtcNow();
+        return await AwaitAsync(wait, reference, left > TimeSpan.Zero ? left : TimeSpan.FromMilliseconds(1), stop, ct);
+    }
+
+    private async Task<InputAnswer?> AwaitAsync(Task<InputAnswer> wait, InputRequestRef reference, TimeSpan timeout, CancellationTokenSource stop, CancellationToken ct)
+    {
         try
         {
             return await wait.WaitAsync(timeout, time, ct);

@@ -39,7 +39,11 @@ internal sealed record OtomoMcpTool(
     JsonElement Schema,
     ToolRisk Risk,
     bool ForAgents,
-    Func<OtomoMcpCall, CancellationToken, Task<object>> Run);
+    Func<OtomoMcpCall, CancellationToken, Task<object>> Run)
+{
+    /// <summary>False when the tool applies the approval policy itself (<c>permission_prompt</c>: it asks about another tool).</summary>
+    public bool Gated { get; init; } = true;
+}
 
 internal sealed record OtomoMcpCall(IServiceProvider Services, OtomoMcpCaller Caller, JsonElement Arguments)
 {
@@ -58,7 +62,7 @@ internal sealed record OtomoMcpCall(IServiceProvider Services, OtomoMcpCaller Ca
 /// otomo's own MCP server (spec 13 §6.5, MC-07). The caller's identity selects the tools: agents get their own otomo
 /// tools and every call goes through the approval gate with the agent's policy, exactly like native calls (an "ask" without
 /// a run to ask in is refused); users get the workspace tools and are trusted. User tools are never offered to agents.
-/// Tools of later specs (artifacts, knowledge, delegation, permission prompts, workspace control) join this list there;
+/// Tools of later specs (artifacts, knowledge, delegation, permission prompts of spec 08, workspace control) join this list there;
 /// users get the workspace-control tools of spec 17. Delegation and workspace control for agent identities on the bridge
 /// come with external-CLI agents (spec 08); native agents have them as runtime tools.
 /// </summary>
@@ -94,6 +98,7 @@ public static class OtomoMcpServer
             }
             """), ToolRisk.ReadOnly, ForAgents: true, AskUserAsync),
         PublishArtifactTool,
+        PermissionPromptTool.Tool,
 
         // User identity
         new("list_agents", "Lists the agents of the workspace with their status.",
@@ -174,7 +179,7 @@ public static class OtomoMcpServer
             var services = request.Services ?? throw new InvalidOperationException("The MCP server has no services.");
             try
             {
-                if (caller is OtomoMcpCaller.Agent a && await GateAgentCallAsync(services, a, tool, arguments, ct) is { } refused)
+                if (caller is OtomoMcpCaller.Agent a && tool.Gated && await GateAgentCallAsync(services, a, tool, arguments, ct) is { } refused)
                 {
                     return Error(refused.Code, refused.Message);
                 }

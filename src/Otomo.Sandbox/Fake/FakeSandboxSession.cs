@@ -57,6 +57,24 @@ public sealed class FakeSandboxSession : ISandboxSession
 
     public ConcurrentQueue<ProcessStartSpec> ProcessCalls { get; } = new();
 
+    /// <summary>Every file read or downloaded (resolved path), so tests can prove a file's content was never requested.</summary>
+    public ConcurrentQueue<string> FileReads { get; } = new();
+
+    /// <summary>Terminal sessions opened, with the command each was asked to run (null: a login shell).</summary>
+    public ConcurrentQueue<(string Session, string? Command)> TerminalCommands { get; } = new();
+
+    /// <summary>Called when a terminal session opens, with the command it runs (null: a shell).</summary>
+    public Action<string, string?>? OnTerminal { get; set; }
+
+    /// <summary>Stdin writes and closes of processes, in order.</summary>
+    public ConcurrentQueue<(string ProcessId, string Text, bool Close)> StdinWrites { get; } = new();
+
+    /// <summary>Signals sent to processes, in order.</summary>
+    public ConcurrentQueue<(string ProcessId, string Signal)> Signals { get; } = new();
+
+    /// <summary>Keeps processes running on SIGINT (like a CLI that ignores it), so SIGKILL is needed.</summary>
+    public bool IgnoreSigint { get; set; }
+
     /// <summary>Listening ports reported by <see cref="ListPortsAsync"/>; preview requests to them get a small HTML page.</summary>
     public List<ListeningPort> Ports { get; } = [];
 
@@ -107,6 +125,9 @@ public sealed class FakeSandboxSession : ISandboxSession
     }
 
     public void AddFile(string path, string content, string mode = "0644") => AddFile(path, Encoding.UTF8.GetBytes(content), mode);
+
+    /// <summary>Whether a file or folder exists (for scripting; records no access).</summary>
+    public bool Exists(string path) => _nodes.ContainsKey(Resolve(path));
 
     public void AddFile(string path, byte[] content, string mode = "0644")
     {
@@ -202,9 +223,27 @@ public sealed class FakeSandboxSession : ISandboxSession
             process.Stderr.Append(scripted.Stderr);
             process.Info = process.Info with { Status = ProcessStatuses.Exited, ExitCode = scripted.ExitCode, EndedAt = now };
         }
+        if (spec.Stdin is not null)
+        {
+            process.Stdin.Append(spec.Stdin);
+        }
         _processes[id] = process;
         return Task.FromResult(process.Info);
     }
+
+    /// <summary>Appends output to a running fake process, as if it printed it now.</summary>
+    public void AppendProcessOutput(string processId, string stdout, string stderr = "")
+    {
+        var p = _processes[processId];
+        lock (p)
+        {
+            p.Stdout.Append(stdout);
+            p.Stderr.Append(stderr);
+        }
+    }
+
+    /// <summary>The stdin a fake process received so far.</summary>
+    public string ProcessStdin(string processId) => _processes[processId].Stdin.ToString();
 
     /// <summary>Ends a running fake process with output (for processes without a script).</summary>
     public void CompleteProcess(string processId, int exitCode, string stdout = "", string stderr = "")
@@ -235,13 +274,18 @@ public sealed class FakeSandboxSession : ISandboxSession
         var position = offset;
         while (true)
         {
-            var bytes = Encoding.UTF8.GetBytes((stream == ProcessStream.Stdout ? p.Stdout : p.Stderr).ToString());
+            byte[] bytes;
+            var exited = p.Info.Status == ProcessStatuses.Exited;
+            lock (p)
+            {
+                bytes = Encoding.UTF8.GetBytes((stream == ProcessStream.Stdout ? p.Stdout : p.Stderr).ToString());
+            }
             if (position < bytes.Length)
             {
                 yield return bytes.AsMemory((int)position);
                 position = bytes.Length;
             }
-            if (!follow || p.Info.Status == ProcessStatuses.Exited)
+            if (!follow || exited)
             {
                 yield break;
             }
@@ -259,7 +303,9 @@ public sealed class FakeSandboxSession : ISandboxSession
             throw new OtomoException("process_exited", "The process has ended.", 409);
         }
         using var reader = new StreamReader(input);
-        p.Stdin.Append(await reader.ReadToEndAsync(ct));
+        var text = await reader.ReadToEndAsync(ct);
+        StdinWrites.Enqueue((processId, text, close));
+        p.Stdin.Append(text);
     }
 
     public Task SignalProcessAsync(string processId, string signal, CancellationToken ct)
@@ -271,7 +317,8 @@ public sealed class FakeSandboxSession : ISandboxSession
             throw new OtomoException("invalid_signal", "signal must be SIGINT, SIGTERM, SIGKILL or SIGHUP.", 400);
         }
         var p = FindProcess(processId);
-        if (p.Info.Status == ProcessStatuses.Running)
+        Signals.Enqueue((processId, signal));
+        if (p.Info.Status == ProcessStatuses.Running && !(IgnoreSigint && number == 2))
         {
             p.Info = p.Info with { Status = ProcessStatuses.Exited, ExitCode = 128 + number, EndedAt = _time.GetUtcNow() };
         }
@@ -314,6 +361,7 @@ public sealed class FakeSandboxSession : ISandboxSession
     {
         Begin();
         var full = Resolve(path);
+        FileReads.Enqueue(full);
         var node = Get(full);
         if (node.IsDir)
         {
@@ -429,6 +477,7 @@ public sealed class FakeSandboxSession : ISandboxSession
     {
         Begin();
         var full = Resolve(path);
+        FileReads.Enqueue(full);
         var node = Get(full);
         if (OnDownloadArchive?.Invoke(full) is { } crafted)
         {
@@ -527,6 +576,8 @@ public sealed class FakeSandboxSession : ISandboxSession
     public Task<WebSocket> ConnectTerminalAsync(string session, int cols, int rows, string? command, CancellationToken ct)
     {
         Begin();
+        TerminalCommands.Enqueue((session, command));
+        OnTerminal?.Invoke(session, command);
         _terminals.TryAdd(session, _time.GetUtcNow());
         var (client, server) = InMemoryWebSocketPair.Create();
         _ = Task.Run(() => RunEchoTerminalAsync(session, server), CancellationToken.None);

@@ -56,9 +56,10 @@ public sealed record ApprovalPattern(string Text, string ToolGlob, string? KeyGl
                 return null;
             }
         }
-        if (tool.Length == 0 || !tool.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '*' or '?'))
+        // '.' for the tools of external CLI agents (cli.Bash, spec 08 §5.3).
+        if (tool.Length == 0 || !tool.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.' or '*' or '?'))
         {
-            error = $"'{trimmed}' does not start with a tool name (letters, digits, _, -, * and ?).";
+            error = $"'{trimmed}' does not start with a tool name (letters, digits, _, -, ., * and ?).";
             return null;
         }
         return new ApprovalPattern(trimmed, tool, key);

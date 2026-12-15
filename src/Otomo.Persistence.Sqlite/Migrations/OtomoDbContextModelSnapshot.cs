@@ -15,7 +15,7 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261214145116_SettingsConcurrencyStamps";
+    public override string LastMigrationId => "20261214212947_ExternalCliTerms";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -223,6 +223,10 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("Enabled")
                     .HasColumnType("INTEGER")
                     .HasColumnName("enabled");
+
+                b.Property<long?>("ExternalCliTermsAcknowledgedAt")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("external_cli_terms_acknowledged_at");
 
                 b.Property<string>("HarnessKind")
                     .IsRequired()

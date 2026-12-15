@@ -160,6 +160,55 @@ public sealed class AgentConfigValidatorTests
     }
 
     [Fact]
+    public void External_cli_agents_need_a_sandbox_and_warn_about_api_keys_and_bypass()
+    {
+        var cli = new ExternalCliConfig { Cli = ExternalCliKind.ClaudeCode };
+        var config = Valid with { Harness = new HarnessConfig { Kind = HarnessKind.ExternalCli, ExternalCli = cli }, Sandbox = new SandboxSettings { Enabled = false } };
+
+        var noSandbox = Validate(config).Errors.ShouldHaveSingleItem();
+        noSandbox.Field.ShouldBe("sandbox.enabled");
+        noSandbox.Code.ShouldBe("sandbox_required");
+        noSandbox.Message.ShouldContain("the external CLI harness");
+
+        config = config with { Sandbox = new SandboxSettings { Enabled = true } };
+        var plain = Validate(config);
+        plain.IsValid.ShouldBeTrue();
+        plain.Warnings.ShouldBeEmpty();
+
+        var apiKey = config with { Harness = config.Harness with { ExternalCli = cli with { Auth = ExternalCliAuth.ApiKey, ApiKeySecretId = Secret } } };
+        Validate(apiKey).Warnings.ShouldHaveSingleItem().Code.ShouldBe("external_cli_api_key");
+
+        var bypass = config with { Harness = config.Harness with { ExternalCli = cli with { PermissionMode = ExternalPermissionMode.BypassAll } } };
+        var warning = Validate(bypass).Warnings.ShouldHaveSingleItem();
+        warning.Code.ShouldBe("external_cli_bypass_all");
+        warning.Field.ShouldBe("harness.externalCli.permissionMode");
+
+        var codex = config with { Harness = config.Harness with { ExternalCli = cli with { Cli = ExternalCliKind.Codex } } };
+        Validate(codex).Warnings.ShouldHaveSingleItem().Code.ShouldBe("external_cli_no_approvals");
+    }
+
+    [Theory]
+    [InlineData("model", "two words")]
+    [InlineData("cliVersion", "^2.0.0")]
+    [InlineData("cliVersion", "1.0 && rm -rf /")]
+    [InlineData("extraArgs[0]", "")]
+    public void External_cli_values_are_checked(string field, string value)
+    {
+        var cli = field switch
+        {
+            "model" => new ExternalCliConfig { Model = value },
+            "cliVersion" => new ExternalCliConfig { CliVersion = value },
+            _ => new ExternalCliConfig { ExtraArgs = [value] },
+        };
+        var config = Valid with { Harness = new HarnessConfig { Kind = HarnessKind.ExternalCli, ExternalCli = cli }, Sandbox = new SandboxSettings { Enabled = true } };
+
+        var error = Validate(config).Errors.ShouldHaveSingleItem();
+        error.Field.ShouldBe("harness.externalCli." + field);
+        error.Code.ShouldBe("invalid_value");
+        Validate(config with { Harness = config.Harness with { ExternalCli = new ExternalCliConfig { Model = "sonnet", CliVersion = "2.1.346" } } }).IsValid.ShouldBeTrue();
+    }
+
+    [Fact]
     public void Missing_references_are_errors_by_field()
     {
         var config = Valid with

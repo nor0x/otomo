@@ -49,13 +49,13 @@ public sealed class OtomoMcpServerTests
         }
     }
 
-    private static HttpClient BridgeClient(OtomoAppFactory app, Guid agentId) =>
+    internal static HttpClient BridgeClient(OtomoAppFactory app, Guid agentId) =>
         new(new BridgeHandler(app.Services.GetRequiredService<BridgeDispatcher>(), new BridgeIdentity(WellKnownIds.DefaultWorkspace, agentId, Guid.CreateVersion7())))
         {
             BaseAddress = new Uri("http://127.0.0.1:7001"),
         };
 
-    private static async Task<McpClient> ConnectAsync(HttpClient http, Guid? runId = null)
+    internal static async Task<McpClient> ConnectAsync(HttpClient http, Guid? runId = null)
     {
         var headers = new Dictionary<string, string>();
         if (runId is { } id)
@@ -71,7 +71,7 @@ public sealed class OtomoMcpServerTests
         return await McpClient.CreateAsync(transport, cancellationToken: Ct);
     }
 
-    private static string Text(CallToolResult result) => string.Concat(result.Content.OfType<TextContentBlock>().Select(c => c.Text));
+    internal static string Text(CallToolResult result) => string.Concat(result.Content.OfType<TextContentBlock>().Select(c => c.Text));
 
     [Fact]
     public async Task Bridge_identity_sees_only_agent_tools_and_user_sees_user_tools()
@@ -84,7 +84,7 @@ public sealed class OtomoMcpServerTests
         await using (var agent = await ConnectAsync(bridge))
         {
             (await agent.ListToolsAsync(cancellationToken: Ct)).Select(t => t.Name).ShouldBe(OtomoMcpServer.ToolNames(agent: true), ignoreOrder: true);
-            OtomoMcpServer.ToolNames(agent: true).ShouldBe(["get_agent_status", "ask_user", "publish_artifact"], ignoreOrder: true);
+            OtomoMcpServer.ToolNames(agent: true).ShouldBe(["get_agent_status", "ask_user", "publish_artifact", "permission_prompt"], ignoreOrder: true);
             var status = await agent.CallToolAsync("get_agent_status", cancellationToken: Ct);
             (status.IsError ?? false).ShouldBeFalse(Text(status));
             Text(status).ShouldContain(agentId.ToString());
@@ -294,7 +294,7 @@ public sealed class OtomoMcpServerTests
         run.ToolCalls!.Select(c => c.ResultPreview).ShouldBe(["The user said: mango", "The user chose: cancel"], ignoreOrder: true);
     }
 
-    private static async Task<Core.Entities.InputRequest> WaitForPendingAsync(OtomoAppFactory app, InputRequestKind kind)
+    internal static async Task<Core.Entities.InputRequest> WaitForPendingAsync(OtomoAppFactory app, InputRequestKind kind)
     {
         Core.Entities.InputRequest? found = null;
         await WaitUntilAsync(async () =>

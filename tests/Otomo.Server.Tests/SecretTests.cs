@@ -149,7 +149,7 @@ public sealed class SecretTests
     {
         var models = new ScriptedModels();
         models.Script(Turns.Text("done"));
-        await using var app = Create(models);
+        await using var app = SandboxTestApp.Create(models);
         var (client, agentId) = await SetUpAsync(app);
         var secret = await ReadAsync(
             await SendAsync(client, HttpMethod.Post, "/api/secrets", new { name = "Sweep", value = Value }, null), HttpStatusCode.Created);
@@ -158,6 +158,43 @@ public sealed class SecretTests
         var runId = (await SubmitAsync(client, thread.Id, "hello")).RunId;
         await WaitForRunAsync(client, runId, RunStatus.Completed);
 
+        // An external CLI agent with the secret as its API key (spec 08 §6.1): the key goes into the CLI process's
+        // environment only. The CLI prints it (a tool ran `env`, and on stderr); it reaches no entry, row or trace.
+        var external = await CreateAgentAsync(client, ExternalCliEndpointTests.ExternalConfig(auth: ExternalCliAuth.ApiKey) is var c
+            ? c with { Harness = c.Harness with { ExternalCli = c.Harness.ExternalCli! with { ApiKeySecretId = secret.Id } } }
+            : null, "Cli");
+        Guid sandboxId;
+        await using (var db = app.CreateDbContext())
+        {
+            var row = await db.Agents.FindAsync([external], Ct);
+            row!.ExternalCliTermsAcknowledgedAt = DateTimeOffset.UtcNow;
+            sandboxId = row.SandboxId!.Value;
+            await db.SaveChangesAsync(Ct);
+        }
+        await app.Manager().GetSessionAsync(external, Ct);
+        var session = app.Provider().Session(sandboxId);
+        session.OnExec("command -v claude", "2.1.346 (Claude Code)\n");
+        var externalThread = await CreateThreadAsync(client, external);
+        var externalRun = (await SubmitAsync(client, externalThread.Id, "print the environment")).RunId;
+        await WaitUntilAsync(() => Task.FromResult(session.ProcessCalls.Any(p => p.Name?.StartsWith("otomo-run-", StringComparison.Ordinal) == true)), "the CLI to start");
+        var process = session.ProcessCalls.Single(p => p.Name?.StartsWith("otomo-run-", StringComparison.Ordinal) == true);
+        process.Env!["ANTHROPIC_API_KEY"].ShouldBe(Value);
+        process.Command.ShouldNotContain(Value);
+        var processId = (await session.ListProcessesAsync(Ct)).Single(p => p.Name == process.Name).ProcessId;
+        session.AppendProcessOutput(processId, string.Join('\n',
+            """{"type":"system","subtype":"init","session_id":"s1","model":"claude-sonnet-4-6"}""",
+            """{"type":"assistant","message":{"id":"m1","role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"env"}}]}}""",
+            $$$"""{"type":"user","message":{"role":"user","content":[{"tool_use_id":"t1","type":"tool_result","content":"ANTHROPIC_API_KEY={{{Value}}}\nHOME=/home/agent"}]}}""",
+            $$$"""{"type":"assistant","message":{"id":"m2","role":"assistant","content":[{"type":"text","text":"Your key is {{{Value}}}."}]}}""",
+            $$$"""{"type":"mystery","key":"{{{Value}}}"}""",
+            "") + "\n");
+        session.AppendProcessOutput(processId, "", $"fatal: auth failed for {Value}\n");
+        session.CompleteProcess(processId, 1);
+        await WaitForRunAsync(client, externalRun, RunStatus.Failed);
+        var externalEntries = await client.GetStringAsync($"/api/threads/{externalThread.Id}/entries", Ct);
+        externalEntries.ShouldContain("[redacted]");
+        externalEntries.ShouldContain("auth failed for [redacted]");
+
         // Every GET without path parameters, and the secret's own page; streams are cut off after a moment.
         using var doc = JsonDocument.Parse(await client.GetStringAsync("/openapi/v1.json", Ct));
         var paths = doc.RootElement.GetProperty("paths").EnumerateObject()
@@ -165,6 +202,11 @@ public sealed class SecretTests
             .Select(p => p.Name)
             .Append($"/api/secrets/{secret.Id}")
             .Append($"/api/runs/{runId}/trace")
+            .Append($"/api/runs/{externalRun}/trace")
+            .Append($"/api/runs/{externalRun}")
+            .Append($"/api/threads/{externalThread.Id}/entries")
+            .Append($"/api/agents/{external}")
+            .Append($"/api/agents/{external}/external-cli")
             .ToList();
         paths.Count.ShouldBeGreaterThan(20);
         foreach (var path in paths)
@@ -181,6 +223,20 @@ public sealed class SecretTests
             {
                 // A stream (events, logs) that stays open; it carries no stored values.
             }
+        }
+
+        // No row of the database holds the value in plain text: run state, entries, tool calls, traces, outbox.
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        foreach (var file in Directory.EnumerateFiles(app.DataDir, "*.db*", SearchOption.AllDirectories))
+        {
+            byte[] bytes;
+            await using (var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            {
+                using var buffer = new MemoryStream();
+                await stream.CopyToAsync(buffer, Ct);
+                bytes = buffer.ToArray();
+            }
+            bytes.AsSpan().IndexOf(System.Text.Encoding.UTF8.GetBytes(Value)).ShouldBe(-1, file);
         }
     }
 }
