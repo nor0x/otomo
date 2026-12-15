@@ -1,0 +1,153 @@
+# Native app testing
+
+The manual checklist for the native apps (spec 21 §10), one run per platform. Run it on each head before a release and
+after changes to the web host, the bridge, the embedded server manager or packaging. Record the date, the app and
+platform versions and any failures in the pull request or the release notes.
+
+Which web host each platform uses, and what the NA-01 spike found there, is in decision D37. Until the native apps exist
+(NA-02 onwards), the items below say what to check; the commands and paths name the parts that NA-02 to NA-10 build.
+
+## 1. Before you start
+
+- A build of the app for the platform (NA-10 artifacts, or `dotnet build` of the head).
+- A remote otomo server reachable over `https://` with a certificate the device trusts, and its owner account. For pairing
+  tests, the server's Settings → Devices.
+- For the embedded server (desktop): nothing else running on the app's data folder.
+- A small text file and an image to upload.
+- The web view's developer tools, to watch the console (CSP violations, errors):
+
+| Platform | Developer tools |
+|---|---|
+| Linux | WebKit inspector: the app's debug build turns on `enable-developer-extras`; right-click → Inspect Element |
+| Windows | WebView2: F12 or `edge://inspect` |
+| macOS, iOS | Safari → Develop menu (`isInspectable` in debug builds) |
+| Android | `chrome://inspect` with USB debugging |
+
+## 2. Checklist for every platform
+
+Mark each item, or write why it does not apply.
+
+### 2.1 Start and web host
+
+- [ ] The splash shows, then the SPA loads without errors in the console.
+- [ ] `window.__OTOMO_NATIVE__` exists with the right `platform` and `version`, and `invoke` and `onDeepLink`.
+- [ ] The page origin is the one D37 lists (bundled origin, or the server's origin in the fallback), and
+      `isSecureContext` is `true`.
+- [ ] No `securitypolicyviolation` and no "Refused to …" messages in the console while using the app.
+- [ ] A link to another site in a chat message opens in the system browser; the app stays on its page.
+
+### 2.2 Embedded server (Windows, macOS, Linux)
+
+- [ ] First launch: the embedded server starts within 60 s, the owner is created automatically, the overview shows.
+- [ ] The connection indicator shows "Connected" (SignalR over `ws://127.0.0.1:<port>`).
+- [ ] Chat with an agent streams answers live.
+- [ ] Kill the `otomo-server` process: the app restarts it, the SPA reconnects (NA-05).
+- [ ] Kill it four times within 5 minutes: the error screen shows its last log lines, "Restart" and "Open data folder".
+- [ ] Quit the app: the server process ends within 30 s.
+- [ ] With "Keep the server running when the app is closed": quit, the server keeps running; start again, the app
+      reconnects to it.
+- [ ] The token file `<appdata>/embedded.token` has mode 0600 (macOS, Linux) and changes on every launch.
+- [ ] The embedded token appears in no log, not in the app's and not in the server's.
+
+### 2.3 Remote server and pairing
+
+- [ ] Pair with a QR code (mobile, NA-07): Settings → Devices → "Pair a device" on the server, scan, the app opens the
+      server's overview.
+- [ ] Pair by typing the URL and code.
+- [ ] An `http://` URL to a private address asks for confirmation and shows the warning; a public `http://` URL is refused.
+- [ ] The connection indicator shows "Connected" over `wss://`.
+- [ ] The device token is in the platform's secure storage, not in preferences or logs.
+- [ ] Revoke the device on the server: the app returns to `/connect`.
+- [ ] Switch between two profiles; each shows its own data.
+
+### 2.4 Files
+
+- [ ] Attach files in the composer (native picker, `PickAndUploadFiles`): single and multiple files upload and show as
+      chips.
+- [ ] Cancel the picker: nothing is attached and no error shows.
+- [ ] Drag and drop and paste of an image still work where the platform supports them.
+- [ ] Download an artifact; preview an HTML artifact (it renders in its sandboxed frame).
+
+### 2.5 Notifications, badge and deep links
+
+- [ ] With the app in the background, an approval request shows an OS notification.
+- [ ] Clicking it opens the app on the inbox or the thread.
+- [ ] The badge shows the number of pending input requests (where the platform has a badge).
+- [ ] `otomo://open?route=/inbox` opens the app on the inbox, both when the app is running and when it is not.
+- [ ] `otomo://open?route=//example.com` and `otomo://open?route=javascript:alert(1)` do nothing.
+- [ ] `otomo://pair?url=…&code=…` starts pairing (mobile).
+
+### 2.6 Lifecycle (mobile)
+
+- [ ] Put the app in the background for 10 minutes, bring it back: it reconnects and shows fresh data (NA-09).
+- [ ] With "Require device unlock to open otomo": after 5 minutes in the background, the app asks for the device
+      credential.
+
+## 3. Per platform
+
+### 3.1 Linux (GTK4)
+
+Requirements: GTK 4.12 or newer, WebKitGTK 6.0 (`libwebkitgtk-6.0`), a Secret Service provider (GNOME Keyring,
+KeePassXC) and, for portal file dialogs and notifications, xdg-desktop-portal with a backend for the desktop.
+
+- [ ] Record the versions: `pkg-config --modversion gtk4 webkitgtk-6.0` and the desktop (GNOME, KDE, Hyprland, …).
+- [ ] The file chooser is the desktop's portal dialog where a portal runs (GNOME, KDE), otherwise GTK's own.
+- [ ] Notifications show the app's name and icon, not "dotnet".
+- [ ] The `.desktop` file registers `x-scheme-handler/otomo`:
+      `xdg-mime query default x-scheme-handler/otomo` names the app, and `xdg-open 'otomo://open?route=/inbox'` reaches
+      the running app.
+- [ ] Starting the app a second time brings the running window forward instead of opening a second one.
+- [ ] Run on both Wayland and X11 (`GDK_BACKEND=x11`) once per release.
+
+### 3.2 Windows
+
+Requirements: Windows 10 1809 or newer, or Windows 11, with the WebView2 runtime (present on Windows 11).
+
+- [ ] The MSIX installs (sideload) and the zip runs without installation.
+- [ ] `otomo://` links are handled through protocol activation, also when the app is not running.
+- [ ] Notifications appear in the Action Center and clicking one opens the route.
+
+### 3.3 macOS (AppKit)
+
+- [ ] The `.app` starts after unzipping (ad-hoc signed: right-click → Open the first time; signed and notarized builds
+      start directly).
+- [ ] `otomo://` links open the app (`CFBundleURLTypes`).
+- [ ] Notifications ask for permission once; clicking one opens the route.
+- [ ] The Dock badge shows the pending count.
+
+### 3.4 Android
+
+- [ ] The APK installs; the app asks for notification permission (Android 13+) when it first needs it.
+- [ ] Scanning the pairing QR code works with the camera (ZXing.Net.Maui).
+- [ ] `otomo://` links open the app (intent filter), from a browser and from another app.
+- [ ] The back button navigates inside the SPA before it leaves the app.
+
+### 3.5 iOS
+
+- [ ] The TestFlight build installs.
+- [ ] Scanning the pairing QR code works.
+- [ ] `otomo://` links open the app (URL types).
+- [ ] Notifications ask for permission once; the app icon badge shows the pending count.
+- [ ] An `http://` private address works only after the confirmation (App Transport Security exception).
+
+## 4. Testing the Linux app without a desktop
+
+The NA-01 spike ran the GTK4 head on a headless Wayland compositor with its own D-Bus session, so nothing reached the
+real desktop. The same setup suits automated tests on Linux (NA-05) and CI runners without a display.
+
+1. A private session bus **without activatable services**. With the system's service folders, the bus starts
+   xdg-desktop-portal and its backends, which inherit the outer display and open dialogs on the real desktop. A bus
+   configuration with an empty `<servicedir>` and only `<allow ... />` policies avoids that; start it with
+   `dbus-run-session --config-file=<file>` after unsetting `WAYLAND_DISPLAY`, `DISPLAY` and `DBUS_SESSION_BUS_ADDRESS`.
+2. A headless compositor: `WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman sway -c <config>`. The
+   config's `exec` lines write the new `WAYLAND_DISPLAY` to a file for the test and start any helpers.
+3. Separate data folders: point `XDG_DATA_HOME`, `XDG_CONFIG_HOME`, `XDG_CACHE_HOME` and `XDG_STATE_HOME` at a
+   temporary folder, so the app, WebKit and GTK write nothing to the user's folders.
+4. Notifications: a small stand-in for `org.freedesktop.Notifications` on the private bus records `Notify` calls and can
+   emit `ActionInvoked(id, "default")` to simulate a click.
+5. Screenshots with `grim -o HEADLESS-1`, keys with `wtype`. Each `wtype` call loses its first key while the compositor
+   takes the new virtual keyboard, so start every call with a harmless key (`wtype -k Shift_L -k Return`). The headless
+   seat has no pointer, so clicks cannot be simulated.
+6. Without dconf, GTK's file chooser opens in "Recent", where typing searches instead of opening the location entry. Give
+   the dialog an initial folder (`Gtk.FileDialog.SetInitialFolder`); typing a full path that starts with `/` then opens
+   the location entry, and Return accepts it.
