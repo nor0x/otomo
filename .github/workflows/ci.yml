@@ -196,6 +196,123 @@ jobs:
         if: always()
         run: docker compose -f deploy/docker-compose.yml down -v || true
 
+  # Native apps (spec 21 NA-02, spec 22 §5.5): every head builds. Runs when the apps, their packages or this workflow
+  # change. The heads bundle one prebuilt SPA (BuildSpa with OtomoSpaPrebuiltDir), so npm runs once.
+  native-changes:
+    name: Native apps changed?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.filter.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: filter
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          base="$PR_BASE"
+          [ "$EVENT" = push ] && base="$PUSH_BEFORE"
+          if [ "$EVENT" = workflow_dispatch ] || [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "build=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if git diff --name-only "$base" HEAD | grep -Eq '^(src/Otomo\.App|otomo\.apps\.slnx$|Directory\.(Build|Packages)\.props$|global\.json$|\.github/workflows/ci\.yml$)'; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  native-spa:
+    name: Native apps (SPA)
+    needs: native-changes
+    if: needs.native-changes.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        working-directory: web
+      - run: npm run build
+        working-directory: web
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-spa
+          path: web/build
+          if-no-files-found: error
+          retention-days: 1
+
+  native:
+    name: Native app (${{ matrix.head }})
+    needs: native-spa
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - head: linux
+            os: ubuntu-latest
+            project: src/Otomo.App.Linux/Otomo.App.Linux.csproj
+            framework: ''
+          - head: android
+            os: ubuntu-latest
+            project: src/Otomo.App/Otomo.App.csproj
+            framework: net11.0-android
+          - head: windows
+            os: windows-latest
+            project: src/Otomo.App/Otomo.App.csproj
+            framework: net11.0-windows10.0.19041.0
+          - head: ios
+            os: macos-latest
+            project: src/Otomo.App/Otomo.App.csproj
+            framework: net11.0-ios
+          - head: macos
+            os: macos-latest
+            project: src/Otomo.App.MacOS/Otomo.App.MacOS.csproj
+            framework: ''
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-spa
+          path: ${{ runner.temp }}/spa
+      # Installs exactly the workloads the project needs on this OS (none for the GTK4 head).
+      - name: Workloads
+        if: matrix.head != 'linux'
+        run: dotnet workload restore "${{ matrix.project }}"
+      - name: Format (shared code and the GTK4 head)
+        if: matrix.head == 'linux'
+        run: |
+          dotnet format src/Otomo.App.Shared/Otomo.App.Shared.csproj --verify-no-changes
+          dotnet format src/Otomo.App.Linux/Otomo.App.Linux.csproj --verify-no-changes
+      # Debug: builds without signing (iOS simulator); release packages are NA-10. Warnings are errors.
+      - name: Build
+        env:
+          FRAMEWORK: ${{ matrix.framework }}
+          SPA: ${{ runner.temp }}/spa
+        run: |
+          args=()
+          [ -n "$FRAMEWORK" ] && args+=(-f "$FRAMEWORK")
+          if [ "${{ matrix.head }}" = android ]; then
+            args+=(-p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME_21_X64" -p:AcceptAndroidSDKLicenses=true)
+            dotnet build "${{ matrix.project }}" "${args[@]}" -t:InstallAndroidDependencies -p:OtomoBuildSpa=false
+          fi
+          dotnet build "${{ matrix.project }}" "${args[@]}" -c Debug -p:OtomoSpaPrebuiltDir="$SPA"
+
   secrets:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest

@@ -24,7 +24,15 @@ public sealed class ProjectReferenceRulesTests
         ["Otomo.Server"] = ["Otomo.Persistence", "Otomo.Persistence.Sqlite", "Otomo.Persistence.Postgres", "Otomo.Runtime", "Otomo.ExternalHarness"],
         ["Otomo.Server.Host"] = ["Otomo.Server"],
         ["Otomo.Sandboxd"] = [],
+        // Native apps (spec 21 §5.1): the heads share Otomo.App.Shared and nothing else (D2: the desktop bundles the
+        // otomo-server binary, NA-06, and never references the server's projects).
+        ["Otomo.App.Shared"] = [],
+        ["Otomo.App"] = ["Otomo.App.Shared"],
+        ["Otomo.App.MacOS"] = ["Otomo.App.Shared"],
+        ["Otomo.App.Linux"] = ["Otomo.App.Shared"],
     };
+
+    private static readonly string[] AppProjects = ["Otomo.App.Shared", "Otomo.App", "Otomo.App.MacOS", "Otomo.App.Linux"];
 
     public static TheoryData<string> SourceProjects()
     {
@@ -57,6 +65,39 @@ public sealed class ProjectReferenceRulesTests
         var path = Path.Combine(RepoPaths.Root, "src", "Otomo.Core", "Otomo.Core.csproj");
         var packages = XDocument.Load(path).Descendants("PackageReference").Select(e => e.Attribute("Include")!.Value);
         packages.ShouldBeSubsetOf(["Microsoft.Extensions.AI.Abstractions", "Microsoft.Extensions.Identity.Stores"]);
+    }
+
+    [Fact]
+    public void App_projects_and_server_projects_do_not_reference_each_other()
+    {
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(RepoPaths.Root, "src"), "*.csproj", SearchOption.AllDirectories))
+        {
+            var project = Path.GetFileNameWithoutExtension(file);
+            var references = XDocument.Load(file)
+                .Descendants("ProjectReference")
+                .Select(e => Path.GetFileNameWithoutExtension(e.Attribute("Include")!.Value));
+
+            if (AppProjects.Contains(project))
+            {
+                references.ShouldBeSubsetOf(AppProjects, $"{project} may only reference app projects (D2)");
+            }
+            else
+            {
+                references.Intersect(AppProjects).ShouldBeEmpty($"{project} references an app project");
+            }
+        }
+    }
+
+    [Fact]
+    public void Apps_have_their_own_solution()
+    {
+        // otomo.slnx must build without MAUI workloads and without npm; otomo.apps.slnx holds the apps (spec 21 §9.1).
+        static IEnumerable<string> Projects(string solution) => XDocument.Load(Path.Combine(RepoPaths.Root, solution))
+            .Descendants("Project")
+            .Select(e => Path.GetFileNameWithoutExtension(e.Attribute("Path")!.Value));
+
+        Projects("otomo.slnx").Intersect(AppProjects).ShouldBeEmpty();
+        Projects("otomo.apps.slnx").ShouldBe(AppProjects, ignoreOrder: true);
     }
 
     [Fact]
