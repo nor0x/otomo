@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <Import Project="../Otomo.App.Shared/Otomo.App.Heads.props" />
+
+  <!--
+    Linux head (spec 21 §5.1): the GTK4 backend from maui-labs on plain net11.0 (Linux is not a UseMaui target).
+    Its web host is WebViewBridgeHost on WebKitGTK 6.0 (D37, NA-03).
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Otomo.App.Linux</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The GTK4 backend's APIs are marked linux-only (CA1416); so is this head. -->
+    <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">
+      <_Parameter1>linux</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Maui.Platforms.Linux.Gtk4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Otomo.App.Shared/Otomo.App.Shared.csproj" />
+  </ItemGroup>
+
+</Project>

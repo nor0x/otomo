@@ -1,0 +1,12 @@
+<Project>
+
+  <!-- Imported by every app head (spec 21 §5.1): one identity for all platforms. -->
+  <PropertyGroup>
+    <!-- Provisional (spec 21 §9.1): to be confirmed before the first signed release (NA-10). -->
+    <ApplicationId>io.otomo.app</ApplicationId>
+    <ApplicationTitle>otomo</ApplicationTitle>
+    <ApplicationDisplayVersion>$(Version)</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+  </PropertyGroup>
+
+</Project>

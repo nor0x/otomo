@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Code shared by every app head (spec 21 §5.1). Plain net11.0, without UseMaui: the GTK4 head is a plain net11.0
+    project, the MAUI heads (Android, iOS, Windows, macOS) can reference a net11.0 library, and the project builds
+    without MAUI workloads. Platform code lives in the heads, behind the interfaces in Platform/.
+  -->
+  <PropertyGroup>
+    <RootNamespace>Otomo.App.Shared</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <!-- The bundled SPA is build output (BuildSpa); keep its thousands of files out of the project's default items. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);Resources/Raw/wwwroot/**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Maui.Controls" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="BuildSpa.targets;Otomo.App.Heads.props" />
+  </ItemGroup>
+
+  <Import Project="BuildSpa.targets" />
+
+</Project>

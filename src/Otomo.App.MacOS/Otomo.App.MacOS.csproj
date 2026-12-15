@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <Import Project="../Otomo.App.Shared/Otomo.App.Heads.props" />
+
+  <!--
+    macOS head (spec 21 §5.1): the AppKit backend from maui-labs, not Mac Catalyst. Needs the macos and MAUI workloads
+    and Xcode, so it is built on macOS only and is not part of otomo.slnx (spec 21 §9.1).
+    Its web host is expected to be WebViewBridgeHost on WKWebView (D37, not tested yet).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net11.0-macos</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Otomo.App.MacOS</RootNamespace>
+    <UseMaui>true</UseMaui>
+    <SingleProject>true</SingleProject>
+    <IsPackable>false</IsPackable>
+    <SupportedOSPlatformVersion>14.0</SupportedOSPlatformVersion>
+    <ApplicationManifest>Info.plist</ApplicationManifest>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Maui.Controls" />
+    <PackageReference Include="Microsoft.Maui.Platforms.MacOS" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Otomo.App.Shared/Otomo.App.Shared.csproj" />
+  </ItemGroup>
+
+</Project>

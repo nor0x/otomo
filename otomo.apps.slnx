@@ -1,0 +1,12 @@
+<Solution>
+  <!--
+    The native apps (spec 21). Not part of otomo.slnx: Otomo.App and Otomo.App.MacOS need the MAUI workloads, and
+    Otomo.App.Shared builds the SPA with npm (BuildSpa). Otomo.App.Shared and Otomo.App.Linux build with the plain SDK.
+  -->
+  <Folder Name="/src/">
+    <Project Path="src/Otomo.App.Shared/Otomo.App.Shared.csproj" />
+    <Project Path="src/Otomo.App/Otomo.App.csproj" />
+    <Project Path="src/Otomo.App.MacOS/Otomo.App.MacOS.csproj" />
+    <Project Path="src/Otomo.App.Linux/Otomo.App.Linux.csproj" />
+  </Folder>
+</Solution>

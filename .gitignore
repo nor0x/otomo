@@ -29,3 +29,6 @@ web/playwright-report/
 
 # Build outputs of scripts
 /artifacts/
+
+# Native apps: the SPA copy BuildSpa makes (spec 21 §5.1)
+src/Otomo.App.Shared/Resources/Raw/wwwroot/
