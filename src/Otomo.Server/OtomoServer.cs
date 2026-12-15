@@ -244,6 +244,7 @@ public static class OtomoServer
             .SetFallbackPolicy(new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
         services.AddSingleton<SetupState>();
         services.AddSingleton<OperatorConsole>();
+        services.AddSingleton<SpaContentSecurityPolicy>();
         services.AddSingleton<PairingService>();
 
         // Realtime
@@ -332,6 +333,7 @@ public static class OtomoServer
         {
             app.UseForwardedHeaders();
         }
+        app.UseOtomoSecurityHeaders();
         app.UseExceptionHandler();
         app.UseStatusCodePages();
         if (!string.IsNullOrWhiteSpace(options.SpaRoot))

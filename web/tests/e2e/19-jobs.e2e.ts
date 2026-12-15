@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
 import { scriptedAgent, signIn } from './helpers.ts';
 
 // Spec 16 JB-07: create a daily job with the cron builder, run it now with a variable, see its thread.

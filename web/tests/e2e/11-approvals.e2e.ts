@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
 import { scriptedAgent, signIn } from './helpers.ts';
 
 // Spec 15 HL-08: the chat's approval and question cards. The agent asks before `shell` (approval mode Ask) and then

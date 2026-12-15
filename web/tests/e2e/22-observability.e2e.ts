@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from './fixtures.ts';
 import { owner, scriptedAgent, signIn } from './helpers.ts';
 
 // Spec 18 OB-07: the run trace (page and chat panel), logs (global, per run, per agent, live tail), usage and

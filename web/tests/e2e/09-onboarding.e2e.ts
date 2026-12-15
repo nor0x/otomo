@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
 import { signIn } from './helpers.ts';
 
 // Spec 19 UI-13: the onboarding wizard. 01-shell checks that a fresh server opens it right after setup

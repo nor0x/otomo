@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from './fixtures.ts';
 import { fakeConnection, scriptedAgent, signIn } from './helpers.ts';
 
 // Spec 14 OT-09: a scripted agent publishes the fixture artifacts of every kind (tests/fixtures/artifacts) from its

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
 
 // Spec 07 §7: Settings → Diagnostics lists open durable tasks. The e2e server has none at rest.
 // Runs after 01-shell, which created the owner account.
