@@ -188,6 +188,12 @@ internal sealed class FakeServerClient : IEmbeddedServerClient
     public Task<bool> AcceptsTokenAsync(Uri baseUrl, string token, CancellationToken ct) =>
         Task.FromResult(AcceptsToken(baseUrl, token));
 
+    /// <summary>What <c>GET /api/me</c> says about the owner's password; null when it does not answer.</summary>
+    public bool? OwnerHasPassword { get; set; }
+
+    public Task<bool?> OwnerHasPasswordAsync(Uri baseUrl, string token, CancellationToken ct) =>
+        Task.FromResult(AcceptsToken(baseUrl, token) ? OwnerHasPassword : null);
+
     public Task<bool> RequestShutdownAsync(Uri baseUrl, string token, CancellationToken ct)
     {
         ShutdownRequests.Enqueue((baseUrl, token));
@@ -244,9 +250,14 @@ internal sealed class FakePorts : ILoopbackPorts
 
     public ConcurrentDictionary<int, bool> Taken { get; } = new();
 
+    /// <summary>Ports another program holds on some interface: free on loopback (as far as the fake knows), not on 0.0.0.0.</summary>
+    public ConcurrentDictionary<int, bool> TakenElsewhere { get; } = new();
+
     public int Allocate() => Interlocked.Increment(ref _next);
 
     public bool IsFree(int port) => !Taken.ContainsKey(port);
+
+    public bool IsFreeOnAllInterfaces(int port) => !Taken.ContainsKey(port) && !TakenElsewhere.ContainsKey(port);
 }
 
 /// <summary>A clock that moves only when told to; timers (Task.Delay, WaitAsync) fire as it passes their time.</summary>

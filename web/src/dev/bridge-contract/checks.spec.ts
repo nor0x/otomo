@@ -12,6 +12,16 @@ function refuse(code: string): never {
 function contractHost(connected = false, platform: NativeHost['platform'] = 'linux'): NativeHost {
 	const mobile = platform === 'android' || platform === 'ios';
 	const appLock = false;
+	const desktopSharing = connected && !mobile;
+	const desktopState = {
+		available: !mobile,
+		keepServerRunning: false,
+		allowOtherDevices: desktopSharing,
+		port: 5280,
+		publicBaseUrl: desktopSharing ? 'http://192.168.1.10:5280' : null,
+		sharing: mobile ? 'stopped' : desktopSharing ? 'on' : 'off',
+		addresses: mobile ? [] : [{ kind: 'lan', address: '192.168.1.10', interfaceName: 'wlan0' }]
+	};
 	const invoke = (method: string, args?: object) => {
 		const a = (args ?? {}) as Record<string, unknown>;
 		const text = (value: unknown) => (typeof value === 'string' ? value : '');
@@ -80,6 +90,18 @@ function contractHost(connected = false, platform: NativeHost['platform'] = 'lin
 				// Setting what is set asks nothing; anything else would show the device prompt.
 				if (a.enabled !== appLock) refuse('cancelled');
 				return null;
+			case 'getDesktopSettings':
+				return desktopState;
+			case 'setDesktopSettings': {
+				if (typeof a.keepServerRunning !== 'boolean' || typeof a.allowOtherDevices !== 'boolean')
+					refuse('invalid_argument');
+				if (!Number.isInteger(a.port) || (a.port as number) < 1024 || (a.port as number) > 65535)
+					refuse('invalid_argument');
+				if (a.publicBaseUrl !== null && !/^https?:\/\/[^?#]+$/.test(text(a.publicBaseUrl)))
+					refuse('invalid_argument');
+				if (mobile) refuse('unsupported');
+				return { ...desktopState, ...a };
+			}
 			default:
 				return refuse('unknown_method');
 		}
@@ -119,7 +141,9 @@ describe('bridge contract checks', () => {
 			'onDeepLink',
 			'getAppLock',
 			'setAppLock',
-			'onResume'
+			'onResume',
+			'getDesktopSettings',
+			'setDesktopSettings'
 		];
 		const covered = new Set(checks.map((c) => c.method));
 		expect(methods.filter((m) => !covered.has(m))).toEqual([]);
@@ -160,6 +184,33 @@ describe('bridge contract checks', () => {
 		}) as NativeHost;
 		const failed = (await runChecks(context(host))).filter((r) => r.status === 'fail');
 		expect(failed.map((r) => r.method)).toEqual(['getAppLock']);
+	});
+
+	it('fail against a host that refuses no desktop settings or offers them on mobile', async () => {
+		const android = contractHost(false, 'android');
+		const host = Object.freeze({
+			...android,
+			invoke: (method: Parameters<NativeHost['invoke']>[0], args?: object) =>
+				method === 'getDesktopSettings'
+					? Promise.resolve({
+							available: true,
+							keepServerRunning: false,
+							allowOtherDevices: false,
+							port: 22,
+							publicBaseUrl: null,
+							sharing: 'off',
+							addresses: []
+						})
+					: method === 'setDesktopSettings'
+						? Promise.resolve(null)
+						: android.invoke(method, args)
+		}) as NativeHost;
+		const failed = (await runChecks(context(host))).filter((r) => r.status === 'fail');
+		expect(failed.map((r) => r.method)).toEqual([
+			'getDesktopSettings',
+			'setDesktopSettings',
+			'setDesktopSettings'
+		]);
 	});
 
 	it('fail against a host that accepts anything', async () => {

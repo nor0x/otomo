@@ -73,6 +73,9 @@ public sealed class EmbeddedServerManager
     public Task StartAsync(CancellationToken ct);   // idempotent
     public Task StopAsync(CancellationToken ct);
     public Task QuitAsync(CancellationToken ct);    // the app quits: stop, or leave a kept server running (NA-05)
+    public SharingState Sharing { get; }            // Off, On, PortInUse, Stopped: do other devices reach it (NA-11, D48)
+    public Task<DesktopSettings> GetSettingsAsync(CancellationToken ct);              // <appdata>/desktop.json (NA-11)
+    public Task ApplySettingsAsync(DesktopSettings settings, CancellationToken ct);   // saves, restarts when needed (NA-11)
     public event EventHandler<EmbeddedServerState> StateChanged;
     public IReadOnlyList<string> RecentOutput { get; } // last 500 lines for the error screen
 }
@@ -83,7 +86,7 @@ public sealed class EmbeddedServerManager
 - Crash: restart up to 3 times within 5 minutes, then show the error screen with logs and "Restart" / "Open data folder".
 - Quit: `POST /api/internal/shutdown` with the embedded token (server-mode returns 404 for this route), then wait up to 30 s, then kill.
 - Setting "Keep the server running when the app is closed" (desktop): the server is started without `--parent-pid` and keeps running; the app reconnects on next launch by reading `<appdata>/embedded.json` (`port`, token file, pid).
-- Setting "Allow other devices to connect" (NA-11): restarts the server bound to `0.0.0.0:<fixed port>` after the owner has set a password (spec 03); shows the LAN/Tailscale URL and pairing QR.
+- Setting "Allow other devices to connect" (NA-11, D48): restarts the server bound to `0.0.0.0:<fixed port>` (default 5280; `--public-base-url <url>` for the pairing link) after the owner has set a password (spec 03); the embedded token stays loopback-only (D47); Settings → This device shows the LAN/Tailscale URL and the pairing QR (D49). A port that is in use leaves the server on loopback (`portInUse`).
 
 ## 6. Behavior
 
@@ -481,6 +484,103 @@ Native UI is limited to the splash screen, the embedded-server error screen (log
 - **For DP-06 and NA-11 (NA-10).**
   - **DP-06.** It runs the scripts (spec 22 §9.1): `publish-desktop.sh` and `package-linux.sh` on Linux, and `package-android.sh` with the release environment's secrets. It also writes `SHA256SUMS` and links the install guide.
   - **NA-11.** A desktop that serves other devices from an AppImage serves them from the mount of the launch that started the server. With keep-running, that mount outlives the app, as checked.
+- **Scope (NA-11).** The owner chose every recommendation of the scope proposal. In this task:
+  - the server change of spec 03 (D47);
+  - the desktop settings and sharing in the embedded server manager (D48);
+  - address detection;
+  - the bridge methods (D49);
+  - the SPA's section in Settings → This device, with a password form and the pairing dialog;
+  - Android's cleartext config (D50);
+  - the headless Linux check.
+
+  Left to other tasks:
+  - a full Settings → "Devices & pairing" page (spec 20 §6.1: listing and revoking devices, pairing from a browser);
+  - iOS App Transport Security for `http://` servers (the iOS head's own task);
+  - a QR code from the server's own UI in server mode.
+- **Decisions (NA-11).** D47 (the embedded token only from loopback clients; no forwarded headers in embedded mode),
+  D48 (sharing), D49 (the bridge methods and the UI), D50 (Android cleartext). New glossary terms: desktop settings,
+  sharing, network address.
+- **Where it lives (NA-11).**
+  - Server:
+    - `Auth/EmbeddedTokenHandler.IsLoopbackClient` (an IPv4-mapped address counts as its IPv4 form; no address counts
+      as not loopback);
+    - `OtomoServer` (`UseForwardedHeaders` in server mode only);
+    - `Hosting/CommandLine` (`--public-base-url`);
+    - `StartupService` (the warning).
+  - App:
+    - `EmbeddedServer/EmbeddedServerJson.cs` (`DesktopSettings`, and `EmbeddedServerInfo` with `allowOtherDevices` and
+      `publicBaseUrl`);
+    - `EmbeddedServerManager` (`Sharing`, `GetSettingsAsync`, `ApplySettingsAsync`, `OwnerHasPasswordAsync`);
+    - `LoopbackPorts.IsFreeOnAllInterfaces`;
+    - `EmbeddedServerClient.OwnerHasPasswordAsync`;
+    - `DesktopSettingsService.cs` (`IDesktopSettings`: `EmbeddedDesktopSettings` on desktops, `NoDesktopSettings`
+      elsewhere; `CheckPublicBaseUrl`);
+    - `Platform/INetworkAddresses.cs` and `NetworkAddressRule.cs` (`SystemNetworkAddresses` from the BCL's
+      `NetworkInterface`);
+    - `NativeBridgeTarget.GetDesktopSettingsAsync` and `SetDesktopSettingsAsync`.
+  - Android: `Platforms/Android/Resources/xml/network_security_config.xml` and the `MixedContentMode` mapping in
+    `MauiProgram`.
+  - SPA: spec 19 §9.1.
+- **Clarifications (NA-11).**
+  - **What "fixed port" means.** The port is a setting (default 5280, 1024–65535), used only while sharing; without
+    sharing the server keeps a loopback port as before.
+  - **Turning sharing on needs the local server running.** The password check asks the running embedded server. If
+    "This computer" is not the active profile, `setDesktopSettings` answers `not_connected`. Turning it off, and every
+    other change, works without it and is saved for the next start.
+  - **`publicBaseUrl` is required while sharing.** It must be `https://`, or `http://` to a private IPv4 address on the
+    same port with no path (D41's private ranges, Tailscale's `100.64/10` included). It need not be one of the detected
+    addresses, because a VPN or a second network can have others. The SPA preselects the first detected address and
+    warns when the saved one is no longer this computer's.
+  - **Restart rules.** A restart keeps the token and does not count toward the crash budget. A kept server is
+    reconnected only if its `embedded.json` matches the settings (sharing, port, address); otherwise it is shut down
+    with its token and started again.
+  - **`ReleaseAsync` is unchanged** (NA-07's open point). A desktop that switches to a remote profile stops serving
+    other devices unless keep-running is on.
+  - **The app reloads.** When sharing moves the server to the fixed port, `MainPage` loads the SPA again (its URL
+    changed). The settings form remembers its route, and the root layout returns there (spec 19 §9.1). Turning sharing
+    off keeps the port, if it is free, so the page does not reload.
+  - **Interface names** shown in the SPA are cut to letters, digits and `-_.:@ ` (32 characters), because they come
+    from the OS (D16).
+- **Checked on Linux (NA-11).** 2026-12-15, same versions as NA-10.
+  - **.NET tests.**
+    - `Otomo.Server.Tests` `EmbeddedModeTests`: the embedded token over 9 client addresses (only the loopback forms
+      accepted), shutdown from another machine refused, a device paired from another address, `X-Forwarded-For`
+      ignored in embedded mode, `--public-base-url`, and the pairing link's URL.
+    - `Otomo.App.Shared.Tests`: sharing and restarts, settings and the password check, address rules, the bridge
+      methods with their argument checks and the JSON shape, and the client's `hasPassword`.
+  - **vitest:** the bridges, the server settings section, the pairing dialog, the QR code, the return route and the
+    contract checks.
+  - **The headless sharing phase** (`scripts/test-native-linux.sh`, scenario 8, in a private network namespace with
+    10.77.0.1 on `lan0` and 100.100.77.1 on `ts-test0`, docs/guides/native-testing.md §4 item 15):
+    - Sharing off: loopback only. The SPA asks for a password first, then the server moves to `0.0.0.0:5280` with
+      `--public-base-url` and the same token, and the page comes back to the settings.
+    - The embedded token is refused over both addresses (also with `X-Forwarded-For: 127.0.0.1`), and so is
+      shutdown.
+    - The pairing dialog's code, address, link and QR code (read back with `zbarimg`).
+    - A client pairs over 10.77.0.1. Its device token works over both addresses for REST and SignalR.
+    - Keep running: the shared server outlives the app and is reconnected.
+    - Both turned off: loopback only again, and the client is refused.
+    - Port 5280 taken: `portInUse` on loopback, and sharing starts once the port is free.
+    - No token, password or code in any file or log.
+  - **Runs:** every run had both phases, the main one and sharing.
+    - `scripts/test-native-linux.sh` (Debug): 86 and 36 checks passed.
+    - `--publish`: 96 and 36 passed.
+    - `--appimage` on a fresh `scripts/package-linux.sh linux-x64` build (152,893,944 bytes): 100 and 36 passed.
+    - `dotnet test --solution otomo.slnx`: 1,307 of 1,312 passed and 3 were skipped. The 2 failures are on the known
+      list: the vim terminal test (vim is not installed) and the webhook redelivery test, which passed when run alone.
+    - `Otomo.App.Shared.Tests`: 524 passed.
+    - Web: vitest 310 and the node tests 25; Playwright e2e 47 (the root layout changed).
+  - **Android:** the head builds with zero warnings. The generated resources hold `network_security_config.xml`, and
+    the merged manifest points to it.
+- **Open (NA-11), the criterion.**
+  - Pair the Android app with a desktop over a real LAN (docs/guides/native-testing.md §2.3a). That covers:
+    - the firewall prompts of Windows and macOS and a Linux host firewall;
+    - Wi-Fi client isolation;
+    - D50's cleartext and mixed-content settings on a device;
+    - the camera scanner (ZXing.Net.Maui, NA-07).
+  - Both settings changed from the SPA on Windows and macOS. Neither has been built. The address rule uses the BCL
+    there; whether Windows reports a Wi-Fi adapter's gateway as expected is unchecked.
+  - iOS needs its own App Transport Security exception for `http://` servers before it can pair with a desktop.
 
 ## 10. Tests
 

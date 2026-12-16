@@ -34,6 +34,10 @@ internal sealed class StartupService(
         if (o.Mode == OtomoHostMode.Embedded)
         {
             await EnsureEmbeddedOwnerAsync(cancellationToken);
+            if (o.Proxy.Trusted)
+            {
+                logger.LogWarning("Otomo:Proxy:Trusted is ignored in embedded mode: the embedded token is accepted only from this computer");
+            }
         }
         CheckBindSafety(o);
     }

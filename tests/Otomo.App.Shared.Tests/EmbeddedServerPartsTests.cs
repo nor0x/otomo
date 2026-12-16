@@ -101,6 +101,25 @@ public sealed class EmbeddedServerPartsTests : IDisposable
         ]);
     }
 
+    [Theory]
+    [InlineData("""{"userId":"x","hasPassword":true}""", true)]
+    [InlineData("""{"hasPassword":false}""", false)]
+    [InlineData("""{"hasPassword":"yes"}""", null)]
+    [InlineData("""[]""", null)]
+    [InlineData("""not json""", null)]
+    public async Task Client_reads_whether_the_owner_has_a_password(string body, bool? expected)
+    {
+        using var http = new HttpClient(new BodyHandler(body));
+        (await new EmbeddedServerClient(http).OwnerHasPasswordAsync(new Uri("http://127.0.0.1:41000/"), "ote_good", Ct)).ShouldBe(expected);
+    }
+
+    [Fact]
+    public async Task Client_has_no_password_answer_from_a_server_that_refuses_the_token()
+    {
+        using var http = new HttpClient(new RecordingHandler(_ => HttpStatusCode.Unauthorized));
+        (await new EmbeddedServerClient(http).OwnerHasPasswordAsync(new Uri("http://127.0.0.1:41000/"), "ote_bad", Ct)).ShouldBeNull();
+    }
+
     [Fact]
     public async Task Client_answers_false_when_the_server_cannot_be_reached()
     {
@@ -164,6 +183,12 @@ public sealed class EmbeddedServerPartsTests : IDisposable
 
         launcher.Attach(Environment.ProcessId).ShouldBeNull("this test process is no otomo-server");
         launcher.Attach(int.MaxValue).ShouldBeNull();
+    }
+
+    private sealed class BodyHandler(string body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) });
     }
 
     private sealed class RecordingHandler(Func<HttpRequestMessage, HttpStatusCode> answer) : HttpMessageHandler

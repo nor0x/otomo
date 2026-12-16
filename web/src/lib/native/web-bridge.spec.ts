@@ -191,6 +191,19 @@ describe('web bridge', () => {
 		});
 	});
 
+	it('has no desktop settings', async () => {
+		const bridge = createWebBridge(environment().env);
+		expect((await bridge.getDesktopSettings()).available).toBe(false);
+		await expect(
+			bridge.setDesktopSettings({
+				keepServerRunning: false,
+				allowOtherDevices: false,
+				port: 5280,
+				publicBaseUrl: null
+			})
+		).rejects.toMatchObject({ name: 'UnsupportedError' });
+	});
+
 	it('offers no app lock and no native resume events', async () => {
 		const bridge = createWebBridge(environment().env);
 		expect(await bridge.getAppLock()).toEqual({ available: false, enabled: false });

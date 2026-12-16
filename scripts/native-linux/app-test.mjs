@@ -25,6 +25,7 @@ import {
 	openSync,
 	readFileSync,
 	readdirSync,
+	readlinkSync,
 	realpathSync,
 	statSync,
 	writeFileSync
@@ -1240,6 +1241,298 @@ async function scenarioResume() {
 	await app.exited(35_000);
 }
 
+// --- NA-11: other devices connect over a private network ----------------------------------------------------------
+
+// The shell script runs this phase in a private network namespace (unshare): a "LAN" interface lan0 with 10.77.0.1/24
+// and a default route, and a "Tailscale" interface ts-test0 with 100.100.77.1. Nothing outside the namespace can
+// reach what the app binds there.
+const LAN = '10.77.0.1';
+const TAILSCALE = '100.100.77.1';
+const SHARED_PORT = 5280;
+
+/** The addresses <pid> listens on (`ss`, in this network namespace). */
+function listenAddresses(pid) {
+	const out = execFileSync('ss', ['-Hltnp'], { encoding: 'utf8' });
+	return out.split('\n').filter((l) => l.includes(`pid=${pid},`)).map((l) => l.trim().split(/\s+/)[3]);
+}
+
+/** The command-line value after <flag> of <pid>, or null. */
+function argAfter(pid, flag) {
+	const args = cmdline(pid);
+	const i = args.indexOf(flag);
+	return i >= 0 ? (args[i + 1] ?? null) : null;
+}
+
+/** An HTTP call from this process ("the phone" when it goes to a LAN address): { status, json } or { status: 0, error }. */
+async function call(url, { method = 'GET', token, body, headers = {} } = {}) {
+	const h = { 'X-Otomo-Client': 'native-test', ...headers };
+	if (token) h.authorization = `Bearer ${token}`;
+	if (body !== undefined) h['content-type'] = 'application/json';
+	try {
+		const response = await fetch(url, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(10_000) });
+		const text = await response.text();
+		let json = null;
+		try {
+			json = JSON.parse(text);
+		} catch {
+			// not JSON
+		}
+		return { status: response.status, json };
+	} catch (e) {
+		return { status: 0, error: e.cause?.code ?? e.message };
+	}
+}
+
+/** Connects to the events hub at <origin> with <token> and finishes SignalR's handshake: 'ok' or what went wrong. */
+async function hubConnects(origin, token) {
+	const negotiated = await call(`${origin}/hubs/events/negotiate?negotiateVersion=1`, { method: 'POST', token });
+	if (negotiated.status !== 200) return `negotiate: HTTP ${negotiated.status}`;
+	const id = negotiated.json.connectionToken ?? negotiated.json.connectionId;
+	const ws = new WebSocket(`${origin.replace(/^http/, 'ws')}/hubs/events?id=${encodeURIComponent(id)}&access_token=${encodeURIComponent(token)}`);
+	return new Promise((resolve) => {
+		const timer = setTimeout(() => (ws.close(), resolve('no handshake in 10 s')), 10_000);
+		ws.onopen = () => ws.send('{"protocol":"json","version":1}\u001e');
+		ws.onmessage = (e) => {
+			clearTimeout(timer);
+			ws.close();
+			resolve(String(e.data).startsWith('{}') ? 'ok' : `handshake: ${mask(String(e.data).slice(0, 80))}`);
+		};
+		ws.onerror = () => (clearTimeout(timer), resolve('WebSocket error'));
+	});
+}
+
+/** Sets an input of the page the way typing does (Svelte's bind:value listens to input events). */
+function fill(page, selector, value) {
+	return page.evaluate(`(() => {
+		const el = document.querySelector(${JSON.stringify(selector)});
+		Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ${JSON.stringify(value)});
+		el.dispatchEvent(new Event('input', { bubbles: true }));
+		return true;
+	})()`);
+}
+
+function click(page, selector) {
+	return page.evaluate(`(document.querySelector(${JSON.stringify(selector)}).click(), true)`);
+}
+
+const SHARING_STATUS = `document.querySelector('[data-testid="desktop-sharing-status"]')?.textContent ?? ''`;
+
+async function openDesktopSettings(page) {
+	// The old page is marked, so the wait below sees only the new one (it may be on the same route).
+	await page.evaluate(`(window.__na11Old = true, location.assign('/settings/device'), true)`);
+	await page.waitFor(`window.__na11Old !== true && location.pathname === '/settings/device' && !!document.querySelector('[data-testid="desktop-server-settings"]')`, {
+		timeoutMs: 60_000,
+		what: 'Settings → This device with the desktop server settings'
+	});
+}
+
+function readSettings() {
+	return JSON.parse(readFileSync(SETTINGS_FILE, 'utf8'));
+}
+
+/** The QR code on screen, read back with zbarimg from a screenshot, or null without zbarimg. */
+function scanQrCode(app) {
+	const shot = join(ARTIFACTS, `${app.name}-pair.png`);
+	app.screenshot('pair');
+	const result = spawnSync('zbarimg', ['--quiet', '--raw', shot], { encoding: 'utf8' });
+	if (result.error) return null;
+	return result.stdout.trim();
+}
+
+async function scenarioSharing() {
+	console.log('\n# 8. Allow other devices to connect (NA-11), in a private network namespace with a LAN and a Tailscale address');
+	const hostNetns = process.env.OTOMO_TEST_HOST_NETNS ?? '';
+	const netns = readlinkSync('/proc/self/ns/net');
+	const links = execFileSync('ip', ['-o', 'link', 'show'], { encoding: 'utf8' }).split('\n').filter(Boolean).map((l) => l.split(':')[1].trim().replace(/@.*/, ''));
+	const addresses = execFileSync('ip', ['-o', '-4', 'addr', 'show'], { encoding: 'utf8' });
+	const isolated = hostNetns !== '' && netns !== hostNetns && links.sort().join(',') === 'lan0,lo,ts-test0' && addresses.includes(`${LAN}/24`) && addresses.includes(`${TAILSCALE}/32`);
+	check('the test runs in its own network namespace with only lo, lan0 and ts-test0', isolated, `${netns} (outside: ${hostNetns}); ${links.join(', ')}`);
+	if (!isolated) throw new Error('refusing to let the app listen on other interfaces than the test\'s own');
+	if (readlinkSync('/proc/self/ns/user') === process.env.OTOMO_TEST_HOST_USERNS) throw new Error('not in a user namespace');
+	check('this user namespace maps the test back to its own uid', process.getuid() === Number(process.env.OTOMO_TEST_UID), `uid ${process.getuid()}`);
+
+	// --- sharing off: the server listens on loopback only
+	const app = await App.launch('share-1');
+	let server = await app.server();
+	await app.ready();
+	let page = await app.inspector();
+	await overviewConnected(page);
+	const token = readToken();
+	const loopbackPort = listeningPort(server);
+	check('with sharing off the server listens on 127.0.0.1 only', listenAddresses(server).every((a) => a.startsWith('127.0.0.1:')), listenAddresses(server).join(', '));
+	let state = await bridgeCall(page, 'getDesktopSettings', {});
+	check('getDesktopSettings: available, off, port 5280, the LAN address first and then the Tailscale one',
+		state.ok && state.value.available && state.value.sharing === 'off' && !state.value.allowOtherDevices && state.value.port === SHARED_PORT &&
+			JSON.stringify(state.value.addresses) === JSON.stringify([{ kind: 'lan', address: LAN, interfaceName: 'lan0' }, { kind: 'tailscale', address: TAILSCALE, interfaceName: 'ts-test0' }]),
+		state.ok ? JSON.stringify(state.value.addresses) : `${state.code}: ${state.message}`);
+	const closed = await call(`http://${LAN}:${loopbackPort}/health/ready`);
+	check('nothing answers on the LAN address', closed.status === 0, closed.error ?? `HTTP ${closed.status}`);
+	const early = await bridgeCall(page, 'setDesktopSettings', { keepServerRunning: false, allowOtherDevices: true, port: SHARED_PORT, publicBaseUrl: `http://${LAN}:${SHARED_PORT}` });
+	check('turning sharing on before the owner has a password answers password_required', !early.ok && early.code === 'password_required', early.ok ? 'resolved' : early.code);
+	const publicHttp = await bridgeCall(page, 'setDesktopSettings', { keepServerRunning: false, allowOtherDevices: true, port: SHARED_PORT, publicBaseUrl: `http://203.0.113.9:${SHARED_PORT}` });
+	const otherPort = await bridgeCall(page, 'setDesktopSettings', { keepServerRunning: false, allowOtherDevices: true, port: SHARED_PORT, publicBaseUrl: `http://${LAN}:5281` });
+	check('http is refused for a public address and for a private one on another port (invalid_argument, before the password)',
+		!publicHttp.ok && publicHttp.code === 'invalid_argument' && !otherPort.ok && otherPort.code === 'invalid_argument',
+		`${publicHttp.code}, ${otherPort.code}`);
+
+	// --- the SPA: the owner's password, then "Allow other devices to connect"
+	await openDesktopSettings(page);
+	await click(page, '[data-testid="desktop-allow-other-devices"]');
+	await page.waitFor(`!!document.querySelector('[data-testid="desktop-password"]')`, { what: 'the password form' });
+	const saveDisabled = await page.evaluate(`document.querySelector('[data-testid="desktop-save"]').disabled`);
+	const chosen = await page.evaluate(`document.querySelector('[data-testid="desktop-address"]:checked')?.value ?? null`);
+	check('the SPA asks for a password first, Save waits for it, and the LAN address is chosen', saveDisabled && chosen === LAN, `save disabled: ${saveDisabled}, chosen ${chosen}`);
+	const password = randomBytes(18).toString('base64url');
+	tokens.add(password);
+	await fill(page, '#desktop-password-new', password);
+	await fill(page, '#desktop-password-repeat', password);
+	await click(page, '[data-testid="desktop-password"] button[type="submit"]');
+	await page.waitFor(`!document.querySelector('[data-testid="desktop-password"]') && !document.querySelector('[data-testid="desktop-save"]').disabled`, { what: 'the password to be set' });
+	const me = await call(`http://127.0.0.1:${loopbackPort}/api/me`, { token });
+	check('the owner has a password now (GET /api/me with the embedded token)', me.status === 200 && me.json.hasPassword === true, `HTTP ${me.status}`);
+
+	await click(page, '[data-testid="desktop-save"]');
+	// The server moves to the fixed port: the app loads the SPA again, which comes back to the settings (D48).
+	const previous = server;
+	await until(() => !alive(previous), 30_000, 'the server to restart for the new settings');
+	server = await app.server();
+	await until(() => listenAddresses(server).includes(`0.0.0.0:${SHARED_PORT}`), 60_000, `the server on 0.0.0.0:${SHARED_PORT}`);
+	await page.waitFor(`location.pathname === '/settings/device' && (${SHARING_STATUS}).includes('http://${LAN}:${SHARED_PORT}')`, { timeoutMs: 90_000, what: 'the settings again, sharing on' });
+	check(`saving restarts the server on 0.0.0.0:${SHARED_PORT}, with --public-base-url and the same token`,
+		argAfter(server, '--urls') === `http://0.0.0.0:${SHARED_PORT}` && argAfter(server, '--public-base-url') === `http://${LAN}:${SHARED_PORT}` && readToken() === token,
+		listenAddresses(server).join(', '));
+	check('the reloaded SPA came back to Settings → This device and shows the address', true);
+	let conn = await connection(page);
+	check('the app itself still connects through 127.0.0.1', conn.baseUrl === `http://127.0.0.1:${SHARED_PORT}` && conn.token === token, conn.baseUrl);
+	let saved = readSettings();
+	check('desktop.json holds the settings and no token', saved.allowOtherDevices === true && saved.port === SHARED_PORT && saved.publicBaseUrl === `http://${LAN}:${SHARED_PORT}` && ![...tokens].some((t) => readFileSync(SETTINGS_FILE, 'utf8').includes(t)), JSON.stringify(saved));
+
+	// --- the embedded token works from loopback only (D47)
+	const local = await call(`http://127.0.0.1:${SHARED_PORT}/api/me`, { token });
+	const overLan = await call(`http://${LAN}:${SHARED_PORT}/api/me`, { token });
+	const overTailscale = await call(`http://${TAILSCALE}:${SHARED_PORT}/api/me`, { token });
+	const forwarded = await call(`http://${LAN}:${SHARED_PORT}/api/me`, { token, headers: { 'X-Forwarded-For': '127.0.0.1' } });
+	check('the embedded token works over 127.0.0.1 and is refused over the LAN and Tailscale addresses, X-Forwarded-For or not',
+		local.status === 200 && overLan.status === 401 && overTailscale.status === 401 && forwarded.status === 401,
+		`loopback ${local.status}, LAN ${overLan.status}, Tailscale ${overTailscale.status}, forwarded ${forwarded.status}`);
+	const shutdown = await call(`http://${LAN}:${SHARED_PORT}/api/internal/shutdown`, { method: 'POST', token });
+	await sleep(1000);
+	check('a shutdown request with the embedded token over the LAN is refused and the server keeps running', shutdown.status === 401 && alive(server) && (await healthy(SHARED_PORT)), `HTTP ${shutdown.status}`);
+
+	// --- pair a "phone" (this process, over the LAN address) with the code the SPA shows
+	await click(page, '[data-testid="desktop-pair"]');
+	await page.waitFor(`!!document.querySelector('[data-testid="pair-code"]')`, { what: 'the pairing dialog' });
+	await sleep(500);
+	const shown = await page.evaluate(`({
+		code: document.querySelector('[data-testid="pair-code"]').textContent.trim(),
+		server: document.querySelector('[data-testid="pair-server"]').textContent.trim(),
+		link: document.querySelector('[data-testid="pair-link"]').textContent.trim(),
+		modules: Number(document.querySelector('[data-testid="qr-code"]')?.dataset.modules)
+	})`);
+	tokens.add(shown.code);
+	const link = new URL(shown.link);
+	const linkUrl = Buffer.from(link.searchParams.get('url') ?? '', 'base64url').toString();
+	check('the dialog shows the code, the server address and the otomo://pair link with them',
+		shown.server === `http://${LAN}:${SHARED_PORT}` && link.protocol === 'otomo:' && linkUrl === shown.server && link.searchParams.get('code') === shown.code && shown.modules > 20,
+		`${shown.server}, ${shown.modules} modules`);
+	const scanned = scanQrCode(app);
+	if (scanned === null) console.log('note  zbarimg is not installed: the QR code was not read back');
+	else check('the QR code on screen reads back as the link', scanned === shown.link);
+	const paired = await call(`http://${LAN}:${SHARED_PORT}/api/devices/pair`, { method: 'POST', body: { code: shown.code, deviceName: 'Test phone', platform: 'Android' } });
+	const phone = paired.json?.token;
+	if (phone) tokens.add(phone);
+	check('the phone pairs over the LAN address and gets a device token', paired.status === 200 && /^otd_[A-Za-z0-9_-]{43}$/.test(phone ?? ''), `HTTP ${paired.status}`);
+	const reused = await call(`http://${LAN}:${SHARED_PORT}/api/devices/pair`, { method: 'POST', body: { code: shown.code, deviceName: 'Second phone', platform: 'Android' } });
+	check('the code works once', reused.status >= 400 && reused.status < 500, `HTTP ${reused.status}`);
+	const phoneMe = await call(`http://${LAN}:${SHARED_PORT}/api/me`, { token: phone });
+	check('the device token works over the LAN (REST)', phoneMe.status === 200 && phoneMe.json.authKind === 'device', `HTTP ${phoneMe.status} ${phoneMe.json?.authKind}`);
+	const hub = await hubConnects(`http://${LAN}:${SHARED_PORT}`, phone);
+	check('the device token works over the LAN (SignalR)', hub === 'ok', hub);
+	const viaTailscale = await call(`http://${TAILSCALE}:${SHARED_PORT}/api/me`, { token: phone });
+	check('and over the Tailscale address', viaTailscale.status === 200, `HTTP ${viaTailscale.status}`);
+	await page.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })), true`);
+
+	// --- the SPA again: keep running and the Tailscale address; the port stays, so no reload
+	await openDesktopSettings(page);
+	await click(page, '[data-testid="desktop-keep-running"]');
+	await page.evaluate(`[...document.querySelectorAll('[data-testid="desktop-address"]')].find(r => r.value === ${JSON.stringify(TAILSCALE)}).click(), true`);
+	await page.evaluate(`window.__na11NoReload = true`);
+	const before = server;
+	await click(page, '[data-testid="desktop-save"]');
+	await page.waitFor(`(document.querySelector('[data-testid="desktop-message"]')?.textContent ?? '').includes('Saved.')`, { timeoutMs: 90_000, what: 'Saved.' });
+	server = serverChildren(app.pid)[0] ?? null;
+	await until(() => listenAddresses(server).includes(`0.0.0.0:${SHARED_PORT}`), 60_000, 'the restarted server');
+	check('keep running and the Tailscale address: the server restarts without --parent-pid and with the new address; the page did not reload',
+		server !== before && !cmdline(server).includes('--parent-pid') && argAfter(server, '--public-base-url') === `http://${TAILSCALE}:${SHARED_PORT}` && (await page.evaluate('window.__na11NoReload === true')),
+		`${argAfter(server, '--urls')} ${argAfter(server, '--public-base-url')}`);
+	saved = readSettings();
+	check('desktop.json: keep running, sharing, the Tailscale address', saved.keepServerRunning === true && saved.allowOtherDevices === true && saved.publicBaseUrl === `http://${TAILSCALE}:${SHARED_PORT}`, JSON.stringify(saved));
+	const info = existsSync(INFO_FILE) ? JSON.parse(readFileSync(INFO_FILE, 'utf8')) : null;
+	check('embedded.json records the kept server as serving other devices at that address', info?.pid === server && info.allowOtherDevices === true && info.publicBaseUrl === `http://${TAILSCALE}:${SHARED_PORT}`, JSON.stringify(info));
+	check('the paired phone still works after the restart', (await call(`http://${LAN}:${SHARED_PORT}/api/me`, { token: phone })).status === 200);
+
+	// --- closed app: the kept server still serves the phone; the next launch reconnects to it
+	app.closeWindow();
+	await app.exited(35_000);
+	await sleep(2000);
+	check('with the app closed the kept server still listens on 0.0.0.0 and serves the phone',
+		alive(server) && listenAddresses(server).includes(`0.0.0.0:${SHARED_PORT}`) && (await call(`http://${LAN}:${SHARED_PORT}/api/me`, { token: phone })).status === 200);
+	const second = await App.launch('share-2');
+	await second.ready();
+	page = await second.inspector();
+	await overviewConnected(page);
+	state = await bridgeCall(page, 'getDesktopSettings', {});
+	check('the next launch reconnects to the kept, shared server', /Reconnected to the embedded server kept running/.test(second.log()) && serverChildren(second.pid).length === 0 && state.ok && state.value.sharing === 'on', state.ok ? state.value.sharing : state.code);
+
+	// --- the SPA: both off again; the port stays free on loopback, so the page does not reload
+	await openDesktopSettings(page);
+	await click(page, '[data-testid="desktop-allow-other-devices"]');
+	await click(page, '[data-testid="desktop-keep-running"]');
+	await click(page, '[data-testid="desktop-save"]');
+	await until(() => !alive(server), 30_000, 'the kept server to stop');
+	server = await second.server();
+	await page.waitFor(`location.pathname === '/settings/device' && !!document.querySelector('[data-testid="desktop-allow-other-devices"]') && !document.querySelector('[data-testid="desktop-allow-other-devices"]').checked && !(${SHARING_STATUS}).includes('connect at')`, { timeoutMs: 90_000, what: 'the settings with sharing off' });
+	await until(() => listenAddresses(server).length > 0, 30_000, 'the restarted server to listen');
+	const lanAfter = await call(`http://${LAN}:${SHARED_PORT}/api/me`, { token: phone });
+	check('turning both off restarts the server on 127.0.0.1 only (watching the app again); the phone cannot connect',
+		listenAddresses(server).every((a) => a.startsWith('127.0.0.1:')) && cmdline(server).includes('--parent-pid') && lanAfter.status === 0,
+		`${listenAddresses(server).join(', ')}; LAN: ${lanAfter.error ?? lanAfter.status}`);
+	saved = readSettings();
+	check('desktop.json: both off, the port and address kept for next time', saved.keepServerRunning === false && saved.allowOtherDevices === false && saved.port === SHARED_PORT, JSON.stringify(saved));
+	second.closeWindow();
+	await second.exited(35_000);
+	await until(() => !alive(server), 30_000, 'the server to stop with the app');
+
+	// --- the fixed port is taken: sharing waits, and saving again once it is free starts it
+	const blocker = createServer();
+	await new Promise((resolve, reject) => blocker.once('error', reject).listen(SHARED_PORT, '0.0.0.0', resolve));
+	writeFileSync(SETTINGS_FILE, JSON.stringify({ ...saved, allowOtherDevices: true, publicBaseUrl: `http://${LAN}:${SHARED_PORT}` }));
+	const third = await App.launch('share-3');
+	server = await third.server();
+	await third.ready();
+	page = await third.inspector();
+	await overviewConnected(page);
+	state = await bridgeCall(page, 'getDesktopSettings', {});
+	check('with the port taken the server runs on a loopback port and sharing says portInUse',
+		state.ok && state.value.sharing === 'portInUse' && listenAddresses(server).every((a) => a.startsWith('127.0.0.1:')) && /Port 5280 is in use/.test(third.log()),
+		state.ok ? `${state.value.sharing}; ${listenAddresses(server).join(', ')}` : state.code);
+	await openDesktopSettings(page);
+	const shownInUse = await page.evaluate(SHARING_STATUS);
+	check('the SPA says the port is used by another program', /Port 5280 is used by another program/.test(shownInUse), shownInUse);
+	await new Promise((resolve) => blocker.close(resolve));
+	// Saving the same settings again retries the port (a reload follows: the server moves to it).
+	await page.evaluate(`(window.__OTOMO_NATIVE__.invoke('setDesktopSettings', ${JSON.stringify({ keepServerRunning: false, allowOtherDevices: true, port: SHARED_PORT, publicBaseUrl: `http://${LAN}:${SHARED_PORT}` })}).catch(() => {}), true)`);
+	const waiting = server;
+	await until(() => !alive(waiting), 30_000, 'the server to restart');
+	server = await third.server();
+	await until(() => listenAddresses(server).includes(`0.0.0.0:${SHARED_PORT}`), 60_000, 'the server on the freed port');
+	check('once the port is free, saving again moves the server to it', true, listenAddresses(server).join(', '));
+	third.closeWindow();
+	await third.exited(35_000);
+	await until(() => !alive(server), 30_000, 'the server to stop with the app');
+	check('the server stopped with the app; embedded.json and the token file are gone', !existsSync(INFO_FILE) && !existsSync(TOKEN_FILE));
+}
+
 function filesUnder(folder) {
 	if (!existsSync(folder)) return [];
 	return readdirSync(folder, { recursive: true, withFileTypes: true })
@@ -1270,14 +1563,15 @@ function scanForTokens() {
 	check(`no token in any other file under the work folder (${all.length} files)`, fileHits.length === 0, fileHits.join(', '));
 }
 
-async function main() {
-	// OTOMO_TEST_ONLY=start,sigterm,crashes,keep,missing,pairing,integrations,links,resume runs some of the scenarios.
+/** Every scenario but NA-11's, in the test's own network namespace. */
+async function mainPhase(token) {
+	// OTOMO_TEST_ONLY=start,sigterm,crashes,keep,missing,pairing,integrations,links,resume,sharing runs some of the
+	// scenarios; sharing runs as a second phase of the shell script (OTOMO_TEST_PHASE=sharing).
 	const only = process.env.OTOMO_TEST_ONLY?.split(',');
 	const run = (name) => !only || only.includes(name);
 	let notifications = null;
 	let keyboard = null;
 	try {
-		let token = null;
 		if (PUBLISHED) checkPublishFolder();
 		// NA-08: notifications from every scenario (the contract page's too) go to the stand-in; a keyboard for wtype.
 		notifications = await NotificationServer.start();
@@ -1295,6 +1589,22 @@ async function main() {
 		keyboard.kill('SIGTERM');
 		if (APPIMAGE) check('no AppImage mount of the app is left', appimageMounts().length === 0, appimageMounts().join(', '));
 		scanForTokens();
+	} catch (e) {
+		keyboard?.kill('SIGTERM');
+		throw e;
+	}
+	return token;
+}
+
+async function main() {
+	try {
+		if (process.env.OTOMO_TEST_PHASE === 'sharing') {
+			// NA-11, its own phase in a private network namespace (see test-native-linux.sh).
+			await scenarioSharing();
+			scanForTokens();
+		} else {
+			await mainPhase(null);
+		}
 	} catch (e) {
 		check('the test ran to the end', false, mask(e.message));
 	} finally {

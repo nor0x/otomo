@@ -66,6 +66,12 @@ public sealed record ShareArgs(string? Title, string? Text, string? Url, string?
 public sealed record SetAppLockArgs(bool? Enabled);
 
 /// <summary>
+/// Arguments of <c>setDesktopSettings({ keepServerRunning, allowOtherDevices, port, publicBaseUrl })</c> (D49): the whole
+/// settings, not a change; <paramref name="PublicBaseUrl"/> may be null while other devices are not allowed.
+/// </summary>
+public sealed record SetDesktopSettingsArgs(bool? KeepServerRunning, bool? AllowOtherDevices, int? Port, string? PublicBaseUrl);
+
+/// <summary>
 /// The <c>code</c> of a <see cref="NativeBridgeError"/>; <c>maui-bridge.ts</c> has the same list
 /// (<c>NativeBridgeErrorCode</c>). A new code belongs in both.
 /// </summary>
@@ -119,10 +125,13 @@ public static class NativeBridgeErrorCodes
     /// </summary>
     public const string Locked = "locked";
 
+    /// <summary>Other devices may connect only once the owner has a password (spec 21 §5.4, NA-11, D48).</summary>
+    public const string PasswordRequired = "password_required";
+
     /// <summary>Every code, in the order above.</summary>
     public static IReadOnlyList<string> All { get; } =
         [BadRequest, Forbidden, UnknownMethod, InvalidArgument, Cancelled, InternalError, NotFound, NotConnected, Unsupported, UploadFailed,
-         ConfirmationRequired, PairingFailed, DownloadFailed, Locked];
+         ConfirmationRequired, PairingFailed, DownloadFailed, Locked, PasswordRequired];
 }
 
 /// <summary>A failure the caller should see with its code (<c>invalid_argument</c>, …); other exceptions become <c>internal_error</c>.</summary>
@@ -145,6 +154,8 @@ public sealed class NativeBridgeException(string code, string message) : Excepti
 [JsonSerializable(typeof(ShareArgs))]
 [JsonSerializable(typeof(SetAppLockArgs))]
 [JsonSerializable(typeof(Lifecycle.AppLockSetting))]
+[JsonSerializable(typeof(SetDesktopSettingsArgs))]
+[JsonSerializable(typeof(EmbeddedServer.DesktopSettingsState))]
 [JsonSerializable(typeof(NativeServerProfile))]
 [JsonSerializable(typeof(IReadOnlyList<NativeServerProfile>))]
 [JsonSerializable(typeof(NativeFileDto))]

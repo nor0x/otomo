@@ -77,6 +77,46 @@ export interface NativeBridge {
 	 * of the SPA's resume handling; the browser has only its own `visibilitychange`, so it never calls the handler.
 	 */
 	onResume(handler: (info: { backgroundMs: number }) => void): () => void;
+	/**
+	 * The desktop settings (spec 21 NA-11, D48, D49): keep the server running, let other devices connect, the fixed port
+	 * and the address they use, whether the server serves them now, and this computer's LAN and Tailscale addresses.
+	 * `available` only in the desktop apps.
+	 */
+	getDesktopSettings(): Promise<DesktopSettingsState>;
+	/**
+	 * Replaces the desktop settings and restarts the embedded server when it has to; resolves with the new state once it
+	 * runs again. Rejects with `password_required` when other devices are turned on before the owner has a password,
+	 * `not_connected` when this computer's server is not the active one, `invalid_argument` for an address other devices
+	 * cannot use, and `unsupported` outside the desktop apps.
+	 */
+	setDesktopSettings(settings: DesktopSettings): Promise<DesktopSettingsState>;
+}
+
+/** The desktop settings `setDesktopSettings` takes (D48). */
+export interface DesktopSettings {
+	keepServerRunning: boolean;
+	allowOtherDevices: boolean;
+	/** 1024–65535; the server listens on it on every interface while other devices may connect. */
+	port: number;
+	/** What other devices use (the pairing link's server): `https://…`, or `http://<private address>:<port>`. */
+	publicBaseUrl: string | null;
+}
+
+/** An address of this computer other devices could use (glossary: network address). */
+export interface NetworkAddress {
+	kind: 'lan' | 'tailscale';
+	address: string;
+	interfaceName: string;
+}
+
+/** Whether the embedded server serves other devices now (glossary: sharing). */
+export type SharingState = 'off' | 'on' | 'portInUse' | 'stopped';
+
+/** What `getDesktopSettings` returns. */
+export interface DesktopSettingsState extends DesktopSettings {
+	available: boolean;
+	sharing: SharingState;
+	addresses: NetworkAddress[];
 }
 
 /** The app lock setting (`NativeBridge.getAppLock()`). */
@@ -110,7 +150,8 @@ export const nativeBridgeErrorCodes = [
 	'confirmation_required',
 	'pairing_failed',
 	'download_failed',
-	'locked'
+	'locked',
+	'password_required'
 ] as const;
 
 export type NativeBridgeErrorCode = (typeof nativeBridgeErrorCodes)[number];

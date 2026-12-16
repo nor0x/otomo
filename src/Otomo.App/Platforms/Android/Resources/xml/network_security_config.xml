@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  D50: the app may talk http:// to a server the user paired with over a private address after confirming the warning
+  (spec 21 §6.3, D41), such as a desktop that lets other devices connect (NA-11). Android cannot allow cleartext by IP
+  range, so it is allowed here and the app's own rules decide where it goes: D41's pairing rule (https, loopback, or a
+  confirmed private IP literal) and the bundled SPA's Content-Security-Policy (D38), whose connect-src names only the
+  active server. Certificates: the system's only, never ones the user added.
+-->
+<network-security-config>
+	<base-config cleartextTrafficPermitted="true">
+		<trust-anchors>
+			<certificates src="system" />
+		</trust-anchors>
+	</base-config>
+</network-security-config>
