@@ -38,7 +38,7 @@ public sealed class NativeBridgeTarget(
     public const int MaxShareTitleLength = 200;
     public const int MaxShareTextLength = 10_000;
     public const int MaxAcceptEntries = 50;
-    public const int MaxScannedTextLength = 4096;
+    public const int MaxScannedTextLength = ScannedText.MaxLength;
 
     /// <summary>The active connection, or <see cref="NativeConnection.None"/> until a profile is active (NA-05, NA-07).</summary>
     public Task<NativeConnection> GetConnectionAsync(CancellationToken ct)
@@ -97,7 +97,7 @@ public sealed class NativeBridgeTarget(
     public async Task<string?> ScanQrCodeAsync(CancellationToken ct)
     {
         var text = await qrCodeScanner.ScanAsync(ct).ConfigureAwait(false);
-        return text is { Length: > 0 and <= MaxScannedTextLength } ? text : null;
+        return ScannedText.IsUsable(text) ? text : null;
     }
 
     /// <summary>Shows a local notification: <c>title</c> one line of 1–200 characters, <c>body</c> up to 2,000, <c>route</c> a <see cref="SpaRoute"/>.</summary>

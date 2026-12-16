@@ -2,7 +2,7 @@ namespace Otomo.App.Shared.Platform;
 
 /// <summary>
 /// For a platform without a QR scanner: always null (spec 19 §5.6: "mobile only; null if unsupported"). The desktop
-/// heads use it; Android and iOS until NA-07 brings their scanners.
+/// heads use it; Android and iOS register <c>ZxingQrCodeScanner</c> (NA-07).
 /// </summary>
 public sealed class NoQrCodeScanner : IQrCodeScanner
 {

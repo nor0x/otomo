@@ -7,4 +7,8 @@
 	<uses-permission android:name="android.permission.INTERNET" />
 	<!-- The app lock's BiometricPrompt (spec 21 §6.6, NA-09). -->
 	<uses-permission android:name="android.permission.USE_BIOMETRIC" />
+	<!-- The QR scanner for pairing (spec 21 NA-07), asked for when the user scans. Not required: without a camera the
+	     app installs and pairs by URL and code. -->
+	<uses-permission android:name="android.permission.CAMERA" />
+	<uses-feature android:name="android.hardware.camera" android:required="false" />
 </manifest>

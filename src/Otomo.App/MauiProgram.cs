@@ -1,6 +1,9 @@
 using Otomo.App.Shared;
 using Otomo.App.Shared.Platform;
 using Otomo.App.Shared.WebHost;
+#if ANDROID || IOS
+using ZXing.Net.Maui.Controls;
+#endif
 
 namespace Otomo.App;
 
@@ -19,6 +22,11 @@ public static class MauiProgram
 #endif
             // D37 expects HybridWebView on Android, iOS and Windows; not run on any of them yet (spec 21 §9.1).
             .AddOtomoWebHost<HybridWebViewHost>();
+#if ANDROID || IOS
+        // The camera QR scanner for pairing (spec 21 NA-07); the desktop heads keep NoQrCodeScanner.
+        builder.UseBarcodeReader();
+        builder.Services.AddSingleton<IQrCodeScanner, ZxingQrCodeScanner>();
+#endif
 #if ANDROID
         // The app lock's prompt (spec 21 §6.6, D43); iOS gets its own with NA-09's iOS part, Windows has none.
         builder.Services.AddSingleton<IDeviceAuthenticator, AndroidDeviceAuthenticator>();

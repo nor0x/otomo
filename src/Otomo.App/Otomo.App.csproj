@@ -50,6 +50,12 @@
     <PackageReference Include="Microsoft.Maui.Controls" />
   </ItemGroup>
 
+  <!-- The camera QR scanner (NA-07, QrCodeScanning.cs): only the mobile heads scan; Windows keeps NoQrCodeScanner. -->
+  <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android' or $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">
+    <PackageReference Include="ZXing.Net.Maui" />
+    <PackageReference Include="ZXing.Net.Maui.Controls" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="../Otomo.App.Shared/Otomo.App.Shared.csproj" />
   </ItemGroup>
