@@ -23,12 +23,12 @@
 	} from '@lucide/svelte';
 	import type { Component } from 'svelte';
 	import { getConnection } from '#lib/api/client.ts';
+	import { formatDuration } from '#lib/i18n/format.ts';
 	import { t } from '#lib/i18n/t.ts';
 	import { cn } from '#lib/utils.ts';
 	import {
 		browserUrl,
 		citationSource,
-		formatDuration,
 		knowledgeCitations,
 		prettyArguments,
 		resultImages,

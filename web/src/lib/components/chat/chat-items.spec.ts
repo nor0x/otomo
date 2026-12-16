@@ -6,7 +6,6 @@ import {
 	buildItems,
 	citationSource,
 	knowledgeCitations,
-	formatDuration,
 	groupLabel,
 	summarizeArguments,
 	type ChatItem
@@ -209,15 +208,6 @@ describe('summarizeArguments', () => {
 		expect(summarizeArguments('shell', JSON.stringify({ command: 'x'.repeat(200) }))).toHaveLength(
 			120
 		);
-	});
-});
-
-describe('formatDuration', () => {
-	it('formats milliseconds, seconds and minutes', () => {
-		expect(formatDuration(420)).toBe('420 ms');
-		expect(formatDuration(2500)).toBe('2.5 s');
-		expect(formatDuration(42_000)).toBe('42 s');
-		expect(formatDuration(125_000)).toBe('2 min 5 s');
 	});
 });
 

@@ -45,6 +45,42 @@ export function numberFormat(options?: Intl.NumberFormatOptions): Intl.NumberFor
 	return new Intl.NumberFormat(formatLocale(), options);
 }
 
+type DurationUnit = 'millisecond' | 'second' | 'minute' | 'hour';
+
+function unit(value: number, name: DurationUnit, fractionDigits = 0): string {
+	return numberFormat({
+		style: 'unit',
+		unit: name,
+		unitDisplay: 'short',
+		minimumFractionDigits: fractionDigits,
+		maximumFractionDigits: fractionDigits
+	}).format(value);
+}
+
+/** Two units side by side, as the locale writes them ("3 min, 5 sec" or "3 min 5 sec"). */
+function pair(first: string, second: string): string {
+	return new Intl.ListFormat(formatLocale(), { type: 'unit', style: 'narrow' }).format([
+		first,
+		second
+	]);
+}
+
+/**
+ * A duration in milliseconds with the locale's short unit names (UI-14): in English "320 ms", "4.2 sec", "3 min 5 sec",
+ * "2 hr 4 min"; "–" when there is none.
+ */
+export function formatDuration(ms: number | null | undefined): string {
+	if (ms === null || ms === undefined || !Number.isFinite(ms)) return '–';
+	if (ms < 1000) return unit(Math.round(ms), 'millisecond');
+	const seconds = ms / 1000;
+	if (seconds < 10) return unit(Math.round(seconds * 10) / 10, 'second', 1);
+	const total = Math.round(seconds);
+	if (total < 60) return unit(total, 'second');
+	const minutes = Math.floor(total / 60);
+	if (minutes < 60) return pair(unit(minutes, 'minute'), unit(total % 60, 'second'));
+	return pair(unit(Math.floor(minutes / 60), 'hour'), unit(minutes % 60, 'minute'));
+}
+
 const relative = new Intl.RelativeTimeFormat(formatLocale(), { numeric: 'auto', style: 'short' });
 
 const steps: [Intl.RelativeTimeFormatUnit, number][] = [

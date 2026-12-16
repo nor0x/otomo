@@ -7,7 +7,7 @@
 	import { ApiError } from '#lib/api/errors.ts';
 	import { downloadDiagnosticsBundle, getDiagnostics, queryKeys } from '#lib/api/diagnostics.ts';
 	import { formatBytes } from '#lib/api/sandboxes.ts';
-	import { formatDuration } from '#lib/components/usage/format.ts';
+	import { formatDuration } from '#lib/i18n/format.ts';
 	import { t } from '#lib/i18n/t.ts';
 	import ConfirmPasswordDialog from './confirm-password-dialog.svelte';
 

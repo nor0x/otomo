@@ -284,14 +284,6 @@ export function summarizeArguments(name: string, argumentsJson: string): string 
 	return summary.length > 120 ? `${summary.slice(0, 119)}…` : summary;
 }
 
-export function formatDuration(ms: number): string {
-	if (ms < 1000) return `${Math.round(ms)} ms`;
-	const s = ms / 1000;
-	if (s < 60) return `${s < 10 ? s.toFixed(1) : Math.round(s)} s`;
-	const m = Math.floor(s / 60);
-	return `${m} min ${Math.round(s % 60)} s`;
-}
-
 /**
  * The page a browser tool worked on (spec 10 §7): the URL from its result ("Page: … — <url> (tab …)", "Screenshot
  * of <url> saved as …"), else the `url` argument; null for other tools or before there is one.

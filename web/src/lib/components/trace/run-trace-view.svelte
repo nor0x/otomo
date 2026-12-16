@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { scrollable } from '#lib/components/ui/scrollable.ts';
-	import { formatDateTime, formatTime } from '#lib/i18n/format.ts';
+	import { formatDateTime, formatDuration, formatTime } from '#lib/i18n/format.ts';
 	import {
 		Bot,
 		ChevronRight,
@@ -24,7 +24,7 @@
 		type TraceItemKind
 	} from '#lib/api/trace.ts';
 	import { formatTokens, formatUsd } from '#lib/api/usage.ts';
-	import { formatDuration, microUsd } from '#lib/components/usage/format.ts';
+	import { microUsd } from '#lib/components/usage/format.ts';
 	import { seriesColor } from '#lib/components/charts/chart.ts';
 	import { t, type MessageKey } from '#lib/i18n/t.ts';
 	import { cn } from '#lib/utils.ts';
