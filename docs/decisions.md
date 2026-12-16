@@ -750,3 +750,17 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 
 **Consequences.** Passkeys are optional and add no package. A server reached by IP address, or by a host name that differs from the one a passkey was made for, offers no passkey sign-in. Identity keeps no time of last use, so the list shows the date added only. The migration shortens Identity's external-login and token key columns to 128 and the phone number to 256 characters on PostgreSQL; otomo stores none of them.
 
+---
+
+## D58 — A native app on a remote profile treats a server that needs setup like a refused token
+*Status: accepted, 2026-12-16 (the owner's choice for spec 21 NA-07)*
+
+**Context.** A remote server that was reset to an empty database answers `needsSetup` in `/api/meta`. The SPA's session guard (spec 19 §5.2) checks that before anything else and sends every client to `/setup`. In a native app that has paired with the server, setting it up from there would make an owner with a password, but would give the app no session: the app signs in only with a device token (D41), and the reset server no longer knows the app's device. The app would sit on a setup page that cannot lead back into it.
+
+**Decision.**
+- In a native app whose active profile is a remote one (`Connection.profileId` set and not `local`), `needsSetup` goes to `/connect?reason=unauthorized`, as a refused token does (D41). `/connect` stays put. The profile is kept, so the user can pair again once the server is set up, or remove it.
+- The browser, and the desktop app on its own embedded server (`local`), still go to `/setup`.
+- `/connect` keeps its text ("The device was signed out on the server, or the server was reset."); no new reason.
+
+**Consequences.** Spec 19 §5.2's order changes for native remote profiles only: the guard checks `needsSetup` together with the profile. Setting up a reset server happens in a browser (or on the server's machine); the app then pairs again with a new code from Settings → Devices & pairing.
+

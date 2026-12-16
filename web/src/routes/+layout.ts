@@ -3,7 +3,7 @@ import { goto } from '$app/navigation';
 import { ApiError } from '#lib/api/errors.ts';
 import { api, configureApi, unwrap } from '#lib/api/client.ts';
 import { getBridge } from '#lib/native/index.ts';
-import { guardRedirect, unauthorizedNativeRoute } from '#lib/session-guard.ts';
+import { guardRedirect, isRemoteProfile, unauthorizedNativeRoute } from '#lib/session-guard.ts';
 import { session } from '#lib/state/session.svelte.ts';
 import type { LayoutLoad } from './$types';
 
@@ -11,12 +11,15 @@ export const ssr = false;
 export const prerender = false;
 
 let configured = false;
+/** The active native profile; the app reloads the page when it changes (spec 21 §9.1 NA-07). */
+let profileId: string | null = null;
 
 async function configure(): Promise<boolean> {
 	if (configured) return true;
 	const bridge = getBridge();
 	const connection = await bridge.getConnection();
 	if (bridge.isNative && !connection.baseUrl) return false;
+	profileId = connection.profileId;
 	configureApi(
 		{ baseUrl: connection.baseUrl, token: connection.token, client: bridge.platform },
 		{
@@ -69,7 +72,15 @@ export const load: LayoutLoad = async ({ url, untrack }) => {
 	session.meta = meta;
 	session.me = me;
 
-	const target = guardRedirect(pathname, search, meta, me, getBridge().isNative);
+	const native = getBridge().isNative;
+	const target = guardRedirect(
+		pathname,
+		search,
+		meta,
+		me,
+		native,
+		native && isRemoteProfile(profileId)
+	);
 	if (target && target !== pathname + search) redirect(307, target);
 	return { meta, me };
 };
