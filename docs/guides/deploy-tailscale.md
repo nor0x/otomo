@@ -53,36 +53,13 @@ in `publicBaseUrl`.
 Install the app ([installing-apps.md](installing-apps.md)) and join the phone to the tailnet with the Tailscale app.
 
 - **A desktop:** Settings → This device → **Pair a device** shows a QR code; scan it in the phone's app.
-- **A server (compose or bare metal):** the web UI has no pairing page yet (Settings → Devices & pairing is still to be
-  built, spec 20 §6.1). Until then, create a pairing link with the API from any computer in the tailnet, as below, and
-  paste it into the app's connect screen, which accepts a pasted `otomo://pair?…` link. The link works once, for 5
-  minutes.
+- **A server (compose or bare metal):** open otomo in a browser on any computer in the tailnet, go to Settings →
+  **Devices & pairing** and choose **Pair a device**. It asks for your password again (a pairing code lets a new device
+  sign in to your account), then shows a QR code, the server address and a code. Scan the QR code in the phone's app,
+  or enter the address and the code on its connect screen. The code works once, for 5 minutes. If the dialog warns
+  that other devices cannot reach the address, `PublicBaseUrl` is not set (§3).
 
-The commands need `curl` and `jq`. The password is read without echo and reaches `jq` through the environment, never
-on a command line:
-
-```bash
-OTOMO_URL=https://<machine>.<tailnet>.ts.net
-```
-```bash
-read -rp "Email: " OTOMO_EMAIL && read -rsp "Password: " OTOMO_PASSWORD && echo && export OTOMO_EMAIL OTOMO_PASSWORD
-```
-
-Sign in (the session cookie goes into the file `otomo-cookies`):
-
-<!-- test-guides: pair-login -->
-```bash
-jq -n '{email: env.OTOMO_EMAIL, password: env.OTOMO_PASSWORD}' | curl -fsS -c otomo-cookies -H 'X-Otomo-Client: curl' -H 'Content-Type: application/json' --data-binary @- "$OTOMO_URL/api/auth/login" && unset OTOMO_PASSWORD
-```
-<!-- test-guides: end -->
-
-Create the pairing link, and remove the cookie file:
-
-<!-- test-guides: pair-code -->
-```bash
-curl -fsS -b otomo-cookies -H 'X-Otomo-Client: curl' -H 'Content-Type: application/json' -d '{}' "$OTOMO_URL/api/devices/pairing" | jq -r .qrPayload; rm -f otomo-cookies
-```
-<!-- test-guides: end -->
+The same page lists the paired devices. Revoke a phone you no longer use there: its token stops working at once.
 
 The phone keeps the address it paired with; if the machine's tailnet name changes, pair again.
 
@@ -91,6 +68,6 @@ The phone keeps the address it paired with; if the machine's tailnet name change
 Tailscale needs an account and a tailnet, so the script never runs `tailscale`. Its `tailscale` phase checks the part
 that is otomo's: the compose server on loopback, reached through a local HTTPS proxy (Caddy with its own local CA) that
 otomo does not trust, as it does not trust `tailscale serve`, with `PublicBaseUrl` set to an `https://…ts.net` address.
-`/api/meta` over HTTPS reports that address, and the two pairing commands above, run as written, sign in and print a
-pairing link whose `url` is that address, then remove the cookie file. Only a real tailnet shows the certificate,
-MagicDNS, `tailscale serve` itself and a phone pairing over it.
+`/api/meta` over HTTPS reports that address, and a pairing code made through that proxy (signed in, the password
+confirmed, as the Devices & pairing page does) has a link whose `url` is that address. Only a real tailnet shows the
+certificate, MagicDNS, `tailscale serve` itself and a phone pairing over it.

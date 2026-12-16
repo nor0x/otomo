@@ -62,3 +62,23 @@ export function suggestProfileName(url: string): string {
 		return url;
 	}
 }
+
+/**
+ * Whether other devices cannot reach `url` because its host is this machine's own (D56): `localhost` and `*.localhost`,
+ * `127.0.0.0/8`, `0.0.0.0`, `::1`, `::` and their IPv4-mapped forms. A pairing link with such an address only works on
+ * the server's own computer; the server's `PublicBaseUrl` decides the address instead.
+ */
+export function isLoopbackUrl(url: string): boolean {
+	let host: string;
+	try {
+		host = new URL(url).hostname.toLowerCase().replace(/^\[|\]$/g, '');
+	} catch {
+		return false;
+	}
+	if (host === 'localhost' || host.endsWith('.localhost')) return true;
+	if (host === '::1' || host === '::' || host === '0.0.0.0') return true;
+	// The URL parser writes IPv4 in dotted form and an IPv4-mapped IPv6 address as ::ffff:7f00:1.
+	const mapped = /^::ffff:([0-9a-f]{1,4}):[0-9a-f]{1,4}$/.exec(host);
+	if (mapped) return parseInt(mapped[1], 16) >> 8 === 127 || parseInt(mapped[1], 16) === 0;
+	return /^127\.\d+\.\d+\.\d+$/.test(host);
+}

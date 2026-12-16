@@ -11,7 +11,7 @@
 #                       backup    backup-restore.md with compose (SQLite): backups through the API, copy off and back,
 #                                 a wrong passphrase refused, stop → restore → start
 #                       tailscale deploy-tailscale.md without Tailscale: an HTTPS proxy otomo does not trust, an
-#                                 https PublicBaseUrl, the guide's pairing commands
+#                                 https PublicBaseUrl, a pairing code through the proxy
 #                       caddy     deploy-caddy.md: the guide's Caddyfile with `tls internal` in front of a fresh server
 #                                 with Proxy:Trusted (redirect, UI, setup token, Secure cookie, WebSocket 101)
 #                       postgres  deploy-postgres.md and backup-restore.md: the postgres profile, pg_dump/pg_restore and
@@ -248,8 +248,7 @@ if wants docs; then
   check "installing-apps.md links the bare-metal guide" guide_has installing-apps.md "deploy-bare-metal.md"
   check "the bare-metal guide shows one unit" equals "$(block deploy-bare-metal.md unit | grep -c '^ExecStart=')" 1
   check "the Caddy guide's Caddyfile proxies to loopback" contains "$(block deploy-caddy.md caddyfile)" "reverse_proxy 127.0.0.1:8080"
-  check "the Tailscale guide has the pairing commands" bash -c '[[ -n "$1" && -n "$2" ]]' _ \
-    "$(block deploy-tailscale.md pair-login)" "$(block deploy-tailscale.md pair-code)"
+  check "the Tailscale guide pairs through Settings → Devices & pairing" guide_has deploy-tailscale.md "Devices & pairing"
   for g in deploy-compose.md deploy-bare-metal.md deploy-caddy.md; do
     check "$g keeps the defaults safe (loopback, setup token, T4 or proxy trust)" bash -c '
       grep -qF "127.0.0.1" "$1" && grep -qi "setup token" "$1" && grep -qE "T4|X-Forwarded" "$1"' _ "$GUIDES/$g"
@@ -318,7 +317,7 @@ fi
 
 # === tailscale ==========================================================================================================
 if wants tailscale; then
-  log "tailscale: an HTTPS proxy otomo does not trust, an https PublicBaseUrl, the guide's pairing commands"
+  log "tailscale: an HTTPS proxy otomo does not trust, an https PublicBaseUrl, a pairing code through the proxy"
   TS_HOST="otomo-guides.example.ts.net"
   TS_PORT="$(free_port)"
   set_env "$DIR/.env" OTOMO_PUBLIC_BASE_URL "https://$TS_HOST"
@@ -330,22 +329,26 @@ if wants tailscale; then
   docker run -d --name "$TS_CTR" --network "${PROJECT}_default" -p "127.0.0.1:$TS_PORT:443" \
     -v "$WORK/ts/Caddyfile:/etc/caddy/Caddyfile:ro" "$CADDY_IMAGE" >/dev/null
   for _ in $(seq 1 30); do docker cp "$TS_CTR:/data/caddy/pki/authorities/local/root.crt" "$WORK/ts/root.crt" >/dev/null 2>&1 && break; sleep 1; done
-  # The guide's commands run as written: curl finds the name and the local CA through this run's own .curlrc.
+  # curl finds the name and the local CA through this run's own .curlrc. A pairing code needs a fresh authentication
+  # (D56): sign in, confirm the password, then ask for the code, as Settings → Devices & pairing does.
   printf 'resolve = %s:%s:127.0.0.1\ncacert = %s\n' "$TS_HOST" "$TS_PORT" "$WORK/ts/root.crt" > "$WORK/ts/curl/.curlrc"
   export CURL_HOME="$WORK/ts/curl" OTOMO_URL="https://$TS_HOST:$TS_PORT"
-  check "the guide sets OTOMO_URL" guide_has deploy-tailscale.md 'OTOMO_URL=https://<machine>.<tailnet>.ts.net'
   check "/api/meta over HTTPS reports the https address" meta_has "$OTOMO_URL" ".publicBaseUrl == \"https://$TS_HOST\""
-  pair_login() { (cd "$WORK/ts" && OTOMO_EMAIL="$OWNER_EMAIL" OTOMO_PASSWORD="$OWNER_PASSWORD" bash -c "$(block deploy-tailscale.md pair-login)") >/dev/null && [[ -s "$WORK/ts/otomo-cookies" ]]; }
-  check "the guide's sign-in command" pair_login
-  PAIR="$(cd "$WORK/ts" && bash -c "$(block deploy-tailscale.md pair-code)" 2>>"$WORK/checks.log" || true)"
-  check "the guide's pairing command prints an otomo://pair link" bash -c '[[ "$1" =~ ^otomo://pair\?url=[A-Za-z0-9_-]+\&code=[A-Z0-9]{4}-[A-Z0-9]{4}$ ]]' _ "$PAIR"
+  ts_curl() { curl -fsS -b "$WORK/ts/otomo-cookies" -c "$WORK/ts/otomo-cookies" -H 'X-Otomo-Client: curl' -H 'Content-Type: application/json' "$@"; }
+  pair_login() {
+    login_json | ts_curl --data-binary @- "$OTOMO_URL/api/auth/login" >/dev/null &&
+      jq -n '{password: env.OWNER_PASSWORD}' | ts_curl --data-binary @- "$OTOMO_URL/api/auth/confirm" >/dev/null
+  }
+  check "the owner signs in and confirms the password through the proxy" pair_login
+  PAIR="$(ts_curl -d '{}' "$OTOMO_URL/api/devices/pairing" 2>>"$WORK/checks.log" | jq -r .qrPayload || true)"
+  rm -f "$WORK/ts/otomo-cookies"
+  check "a pairing code through the proxy has an otomo://pair link" bash -c '[[ "$1" =~ ^otomo://pair\?url=[A-Za-z0-9_-]+\&code=[A-Z0-9]{4}-[A-Z0-9]{4}$ ]]' _ "$PAIR"
   pair_url() {
     local b64; b64="$(printf '%s' "$1" | sed 's/.*url=\([^&]*\).*/\1/' | tr '_-' '/+')"
     while (( ${#b64} % 4 )); do b64+='='; done
     printf '%s' "$b64" | base64 -d
   }
   check "the link's url is the public https address" equals "$(pair_url "$PAIR")" "https://$TS_HOST"
-  check "the cookie file is gone" test ! -e "$WORK/ts/otomo-cookies"
   unset CURL_HOME
   docker rm -f "$TS_CTR" >/dev/null
 fi

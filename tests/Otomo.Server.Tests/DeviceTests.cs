@@ -86,6 +86,7 @@ public sealed class DeviceTests
     {
         await using var app = new OtomoAppFactory();
         using var owner = await app.AuthenticatedClientAsync();
+        await ConfirmAsync(owner);
         var pairing = await (await owner.PostAsync("/api/devices/pairing", null, Ct)).Content.ReadFromJsonAsync<PairingResponse>(Ct);
         pairing!.Code.ShouldMatch("^[A-Z2-9]{4}-[A-Z2-9]{4}$");
         pairing.QrPayload.ShouldStartWith("otomo://pair?url=");
@@ -105,6 +106,7 @@ public sealed class DeviceTests
     {
         await using var app = new OtomoAppFactory();
         using var owner = await app.AuthenticatedClientAsync();
+        await ConfirmAsync(owner);
         var pairing = await (await owner.PostAsync("/api/devices/pairing", null, Ct)).Content.ReadFromJsonAsync<PairingResponse>(Ct);
 
         app.Clock.Advance(TimeSpan.FromMinutes(5) + TimeSpan.FromSeconds(1));
@@ -112,6 +114,63 @@ public sealed class DeviceTests
         await (await phone.PostAsJsonAsync("/api/devices/pair", new { code = pairing!.Code, deviceName = "Pixel", platform = "Android" }, Ct))
             .ShouldBeProblemAsync(HttpStatusCode.BadRequest, "invalid_code");
     }
+
+    [Fact]
+    public async Task Creating_a_pairing_code_needs_a_fresh_authentication()
+    {
+        await using var app = new OtomoAppFactory();
+        using var owner = await app.AuthenticatedClientAsync();
+        // Signing in is not a fresh authentication (D35, D56).
+        await (await owner.PostAsync("/api/devices/pairing", null, Ct)).ShouldBeProblemAsync(HttpStatusCode.Forbidden, "reauthentication_required");
+
+        await ConfirmAsync(owner);
+        (await owner.PostAsync("/api/devices/pairing", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        app.Clock.Advance(TimeSpan.FromMinutes(10) + TimeSpan.FromSeconds(1));
+        await (await owner.PostAsync("/api/devices/pairing", null, Ct)).ShouldBeProblemAsync(HttpStatusCode.Forbidden, "reauthentication_required");
+
+        // A device token confirms the password for its own device only.
+        var (device, _, _) = await app.DeviceClientAsync(setUp: false);
+        using (device)
+        {
+            await (await device.PostAsync("/api/devices/pairing", null, Ct)).ShouldBeProblemAsync(HttpStatusCode.Forbidden, "reauthentication_required");
+            await ConfirmAsync(device);
+            (await device.PostAsync("/api/devices/pairing", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+    }
+
+    [Fact]
+    public async Task The_device_list_filters_active_and_revoked_devices()
+    {
+        await using var app = new OtomoAppFactory();
+        using var owner = await app.AuthenticatedClientAsync();
+        var ids = new List<Guid>();
+        for (var i = 0; i < 3; i++)
+        {
+            app.Clock.Advance(TimeSpan.FromSeconds(1));
+            var (client, _, id) = await app.DeviceClientAsync(setUp: false);
+            client.Dispose();
+            ids.Add(id);
+        }
+        (await owner.DeleteAsync($"/api/devices/{ids[1]}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var active = await owner.GetFromJsonAsync<DevicePage>("/api/devices?revoked=false", Ct);
+        active!.Items.Select(d => d.Id).ShouldBe([ids[2], ids[0]]);
+        active.Items.ShouldAllBe(d => d.RevokedAt == null && !d.IsCurrent);
+        var revoked = await owner.GetFromJsonAsync<DevicePage>("/api/devices?revoked=true", Ct);
+        revoked!.Items.Select(d => d.Id).ShouldBe([ids[1]]);
+        revoked.Items.Single().RevokedAt.ShouldBe(app.Clock.GetUtcNow());
+        (await owner.GetFromJsonAsync<DevicePage>("/api/devices", Ct))!.Items.Length.ShouldBe(3);
+
+        // Revoking again keeps the first revocation time.
+        app.Clock.Advance(TimeSpan.FromMinutes(1));
+        (await owner.DeleteAsync($"/api/devices/{ids[1]}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await owner.GetFromJsonAsync<DevicePage>("/api/devices?revoked=true", Ct))!.Items.Single().RevokedAt
+            .ShouldBe(revoked.Items.Single().RevokedAt);
+    }
+
+    private static async Task ConfirmAsync(HttpClient client) =>
+        (await client.PostAsJsonAsync("/api/auth/confirm", new { password = OtomoAppFactory.OwnerPassword }, Ct)).EnsureSuccessStatusCode();
 }
 
 public sealed record DevicePage(DeviceItem[] Items, string? NextCursor);

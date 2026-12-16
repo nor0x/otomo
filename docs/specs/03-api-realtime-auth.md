@@ -94,9 +94,9 @@ Each area owns its routes. All are under `/api` unless noted.
 | `POST /api/auth/token` | none | `{ email, password, deviceName, platform }` | `{ deviceId, token }` — password-based device login for native apps |
 | `GET /api/me` | any | | `{ userId, displayName, email, workspaceId, authKind: "cookie" \| "device" \| "embedded", hasPassword }` |
 | `PUT /api/me/password` | cookie/embedded | `{ currentPassword?, newPassword }` | `204` (`currentPassword` not required if the owner has none yet, embedded mode) |
-| `POST /api/devices/pairing` | any | `{}` | `{ code, expiresAt, qrPayload }` |
+| `POST /api/devices/pairing` | any, with a fresh authentication (D35, D56) | `{}` | `{ code, expiresAt, qrPayload }`; `403 reauthentication_required` without one |
 | `POST /api/devices/pair` | none | `{ code, deviceName, platform }` | `{ deviceId, token }`; `400 invalid_code`; rate limited |
-| `GET /api/devices` | any | | list of `{ id, name, platform, createdAt, lastSeenAt, revokedAt, isCurrent }` |
+| `GET /api/devices` | any | `?revoked=true\|false&limit&cursor` | page of `{ id, name, platform, createdAt, lastSeenAt, revokedAt, isCurrent }`, newest first; without `revoked` all devices |
 | `DELETE /api/devices/{id}` | any | | `204` (sets `RevokedAt`) |
 | `POST /api/files` | any | `multipart/form-data` (`file`, `origin`) | `FileObject` DTO; max size `Otomo:Files:MaxUploadMb` (default 100) |
 | `GET /api/files/{id}` | any | `?download=true` | file stream with `Content-Type`, `Content-Disposition`; supports `Range` |
@@ -128,7 +128,7 @@ Token formats: device tokens `otd_` + 32 random bytes base64url; embedded tokens
 
 ### 5.6 Pairing flow
 
-1. A signed-in client calls `POST /api/devices/pairing`. The server creates an 8-character code (alphabet without ambiguous characters, e.g. `K7QP-M3XD`), stores it in memory for 5 minutes, and returns `qrPayload = "otomo://pair?url=<base64url(PublicBaseUrl or request origin)>&code=<code>"`.
+1. A signed-in client with a fresh authentication (D56) calls `POST /api/devices/pairing`. The server creates an 8-character code (alphabet without ambiguous characters, e.g. `K7QP-M3XD`), stores it in memory for 5 minutes, and returns `qrPayload = "otomo://pair?url=<base64url(PublicBaseUrl or request origin)>&code=<code>"`.
 2. The UI shows the code and a QR code.
 3. The new device scans or types the URL and code, then calls `POST /api/devices/pair`. The code is single-use. The response contains the device token (shown once). The device stores it in secure storage (spec 21).
 
@@ -214,7 +214,7 @@ Raw byte streams that do not fit SignalR. Authenticated the same way (cookie, or
 
 - Setup page (`/setup`): display name, email, password ×2. Shown when `needsSetup`.
 - Login page (`/login`): email + password, "remember me", passkey button if available.
-- Settings → Devices: list, revoke, "Pair a device" dialog with code + QR (spec 20).
+- Settings → Devices & pairing (`/settings/devices`): list, revoke, "Pair a device" dialog with code + QR (API-13, D56; spec 20).
 - Global connection indicator: SignalR state (connected / reconnecting / offline), spec 19.
 
 ## 8. Configuration & security
@@ -246,6 +246,11 @@ Threats handled here: credential stuffing (rate limits, Identity lockout after 1
 | API-10 ✅ | OpenAPI document + Scalar, operation naming convention, SPA static hosting with fallback | Generated TS client compiles; deep link `/agents/x` returns `index.html` |
 | API-11 | (optional) Passkey registration and login | Passkey login works in Chromium via Playwright virtual authenticator |
 | API-12 ✅ | Health checks, graceful shutdown, bind-safety warning | `/health/ready` is 503 until migrations and scheduler are up |
+| API-13 ✅ | Settings → Devices & pairing (§7, D56): list devices (`GET /api/devices`, paged), revoke with confirmation, the "Pair a device" dialog; in the browser and the native apps | Playwright pairs a device with the dialog's code over `POST /api/devices/pair`, sees it listed, revokes it, and its token then gets `401`; axe shows no serious violations with the dialog open; vitest checks that the QR code decodes to the pairing link |
+
+### 9.1 Implementation notes
+
+- **Devices & pairing (API-13, D56).** `components/settings/devices-settings.svelte` at `/settings/devices`, after Secrets. `GET /api/devices` takes `revoked=true|false` (the page loads the active list, and the revoked one only when "Show revoked devices" is opened). The pair dialog (`pair-device-dialog.svelte`) asks for the password inline (`confirm-password-form.svelte`, the form of the fresh-authentication dialog) when `POST /api/devices/pairing` answers `reauthentication_required`, then shows the code; a pairing link whose server is a loopback address (`isLoopbackUrl` in `lib/native/pairing.ts`) gets a warning naming `PublicBaseUrl`. In a desktop app on its own server that does not share (`getDesktopSettings`), the page links to Settings → This device instead of offering a code. Revoking the device this app uses is allowed after a warning; the next request then answers `401` and the app signs out. A device token is a fresh authentication only for its own device's stamp (D35), so native apps confirm the password like the browser. The QR test decodes the SVG with `lib/testing/qr-decode.ts`, a small decoder for versions 1–10 written for the tests (no package).
 
 ## 10. Tests
 

@@ -717,3 +717,21 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 - **Accessibility pass.** `axe-core` (4.14.1, a dev dependency, exact version) is injected with `page.evaluate`, which the page's policy does not apply to. Rules: the WCAG 2.0, 2.1 and 2.2 A and AA tags. Serious and critical violations fail the test; moderate and minor ones are listed in the test report. The "main pages" are `/setup`, `/login`, `/connect`, every top-level page, every Settings section, one page of each kind under an agent (a chat with a streamed answer and tool cards, a chat waiting for an approval, the editor, the computer, a run trace), the command palette, a dialog and a menu open, in the light and the dark theme at 1280 px, and the shell with bottom tabs and the navigation sheet at 390 px. Fixes go into `components/ui` and the theme tokens first.
 
 **Consequences.** otomo has no offline mode and no cached app shell; a first load after a release fetches the new `index.html` as before. The CSP stays as it is (`manifest-src 'self'` was already there). The installability test needs the Playwright Chromium build CI already installs, not a branded Chrome. The theme's `--primary`, `--destructive` and status colors are darker in light mode and `--destructive` lighter in dark mode, so text in those colors meets 4.5:1 for every accent. A future spec that wants offline use or app-shell caching needs a new decision.
+
+---
+
+## D56 — Settings → Devices & pairing: the page, its four rules, and a fresh authentication for pairing codes
+*Status: accepted, 2026-12-16 (the owner's choices for spec 03 API-13)*
+
+**Context.** Spec 03 §7 lists "Settings → Devices: list, revoke, Pair a device dialog", and spec 20 §6.1 names a section "Devices & pairing", but no task built them: the only pairing UI was the dialog in the desktop app's Settings → This device (D49), and the deployment guides created codes with `curl`. Some cases had no answer: a pairing link that points to a loopback address (the server has no `PublicBaseUrl` and listens on loopback), a desktop app whose own server other devices cannot reach, revoking the device the client itself uses, and old revoked devices filling the list. A pairing code lets a new device sign in as the owner, yet any signed-in session could create one.
+
+**Decision.**
+- **Task API-13** in spec 03: Settings → Devices & pairing (`/settings/devices`), in the browser and the native apps, reusing the pair dialog, the QR code and `lib/api/devices.ts`.
+- **a) Loopback warning.** When the pairing link's server is a loopback address (`localhost`, `127.x`, `::1`), the dialog says other devices cannot reach it and names `PublicBaseUrl` (`--public-base-url`, `OTOMO__PUBLICBASEURL`).
+- **b) Desktop not sharing.** In a desktop app on its own server that does not let other devices connect now, the page links to Settings → This device ("Allow other devices to connect") instead of offering a code.
+- **c) Revoking this device** is allowed, after a warning that it signs this client out.
+- **d) Revoked devices** sit in a collapsed "Show revoked devices" list under the active ones (`GET /api/devices?revoked=true|false`).
+- **e) Fresh authentication for pairing codes.** `POST /api/devices/pairing` needs a fresh authentication (D35), else `403 reauthentication_required`; the dialog asks for the password inline and continues. Embedded mode is always fresh. The Tailscale guide's `curl` steps are replaced by the page.
+
+**Consequences.** A stolen session cookie or device token no longer suffices to enroll a new device without the password. Scripts that create pairing codes call `POST /api/auth/confirm` first (the guide test and the native headless test do). The page is one more Settings section after Secrets.
+

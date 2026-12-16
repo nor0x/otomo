@@ -320,7 +320,8 @@ real desktop. The same setup suits automated tests on Linux (NA-05) and CI runne
     - The second server is `otomo-server --mode server --data-dir <work>/remote-server --urls http://127.0.0.1:<port>`:
       the debug build, or the publish's bundled server with `--published`.
     - On loopback the server asks for no setup token. The test makes the owner with `POST /api/setup`, gets its own
-      device token with `POST /api/auth/token` and creates pairing codes with `POST /api/devices/pairing`.
+      device token with `POST /api/auth/token` and creates pairing codes with `POST /api/devices/pairing`, after
+      confirming the password with `POST /api/auth/confirm` (a pairing code needs a fresh authentication, D56).
     - The app's `addProfileByPairing` and `switchProfile` reload the page, so the test starts them without awaiting
       them across the reload, and then waits for the new page.
     - The CSP is read from the `content-security-policy` header of a `fetch('/')`. A `securitypolicyviolation` event

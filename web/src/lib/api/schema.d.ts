@@ -6112,6 +6112,15 @@ export interface operations {
                     "application/json": components["schemas"]["PairingDto"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     Devices_Pair: {
@@ -6152,6 +6161,7 @@ export interface operations {
             query?: {
                 limit?: number;
                 cursor?: string;
+                revoked?: boolean;
             };
             header?: never;
             path?: never;

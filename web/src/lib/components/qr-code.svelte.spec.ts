@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
+import { decodeQr, readSvgModules } from '#lib/testing/qr-decode.ts';
 import QrCode from './qr-code.svelte';
 
 describe('qr code', () => {
@@ -19,5 +20,25 @@ describe('qr code', () => {
 		// The top-left finder pattern starts right after the quiet zone.
 		expect(path.startsWith('M4 4h1v1h-1z')).toBe(true);
 		expect(path).not.toMatch(/M[0-3] /);
+	});
+
+	it('reads back as the text it was given', async () => {
+		const b64 = (text: string) =>
+			btoa(text).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+		const texts = [
+			// Pairing links with a LAN address, an https name and a long one (version 7+: version information, more blocks).
+			`otomo://pair?url=${b64('http://192.168.1.10:5280')}&code=K7QP-M3XD`,
+			`otomo://pair?url=${b64('https://otomo.tailnet-1234.ts.net')}&code=ABCD-EFGH`,
+			`otomo://pair?url=${b64('https://a-rather-long-host-name.of-some-company.example.com:8443')}&code=WXYZ-2345`,
+			'Grüße, otomo'
+		];
+		for (const text of texts) {
+			const screen = await render(QrCode, { text, label: 'Code' });
+			const svg = screen.container.querySelector('svg') as SVGSVGElement;
+			const decoded = decodeQr(readSvgModules(svg));
+			expect(decoded.text).toBe(text);
+			expect(decoded.level).toBe('M');
+			await screen.unmount();
+		}
 	});
 });
