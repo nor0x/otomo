@@ -65,6 +65,9 @@
     <PackageVersion Include="Microsoft.Maui.Controls" Version="11.0.10" />
     <PackageVersion Include="Microsoft.Maui.Platforms.Linux.Gtk4" Version="0.1.0-preview.17.26612.1" />
     <PackageVersion Include="Microsoft.Maui.Platforms.MacOS" Version="0.1.0-preview.17.26612.1" />
+    <!-- The camera QR scanner on Android and iOS (spec 21 NA-07); built for net10.0-android36.0 and -ios26.0. -->
+    <PackageVersion Include="ZXing.Net.Maui" Version="0.10.4" />
+    <PackageVersion Include="ZXing.Net.Maui.Controls" Version="0.10.4" />
   </ItemGroup>
   <ItemGroup Label="Tests">
     <PackageVersion Include="xunit.v3" Version="4.0.4" />

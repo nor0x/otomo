@@ -64,8 +64,10 @@ item 10). The keep-running setting is in Settings → This device (NA-11), store
 
 ### 2.3 Remote server and pairing
 
-- [ ] Pair with a QR code (mobile, NA-07): Settings → Devices → "Pair a device" on the server, scan, the app opens the
-      server's overview.
+- [ ] Pair with a QR code (mobile, NA-07): Settings → Devices & pairing → "Pair a device" on the server (it asks for the
+      password first), then "Scan QR code" on `/connect`: the app asks for the camera permission once, shows the camera
+      with a hint and Cancel, and after the scan fills in the form. Cancel and the back button return to `/connect` with
+      nothing filled in; with the permission denied nothing opens.
 - [ ] Pair by typing the URL and code.
 - [ ] An `http://` URL to a private address asks for confirmation and shows the warning; a public `http://` URL is refused.
 - [ ] The connection indicator shows "Connected" over `wss://`.
@@ -78,12 +80,14 @@ item 10). The keep-running setting is in Settings → This device (NA-11), store
       gone from the secure storage. "This computer" has no Remove.
 - [ ] After a revocation, `/connect` names the server and offers "Pair again" with its URL and name filled in; pairing
       again keeps the profile.
+- [ ] Reset the server (an empty data folder, D58): the app opens `/connect` as after a revocation, never `/setup`. Set the
+      server up in a browser, then pair again from `/connect`: the profile is kept.
 - [ ] Linux without a Secret Service (no gnome-keyring or similar running): adding a server says the device has no
       secure storage, and nothing is written to a file.
 
 `scripts/test-native-linux.sh` checks most of this list on Linux without a desktop (§4, scenario 6): pairing by URL and
-code against a second local server, `http://127.0.0.1` (loopback), switching, removing, revocation and the Secret
-Service. Still manual: the QR code, `https://` and `wss://` with a real certificate, a private `http://` address from
+code against a second local server, `http://127.0.0.1` (loopback), switching, removing, revocation, a reset server and
+the Secret Service. Still manual: the QR code, `https://` and `wss://` with a real certificate, a private `http://` address from
 another device, and Android and iOS.
 
 ### 2.3a A desktop that other devices connect to (Windows, macOS, Linux; NA-11)
@@ -322,6 +326,9 @@ real desktop. The same setup suits automated tests on Linux (NA-05) and CI runne
     - On loopback the server asks for no setup token. The test makes the owner with `POST /api/setup`, gets its own
       device token with `POST /api/auth/token` and creates pairing codes with `POST /api/devices/pairing`, after
       confirming the password with `POST /api/auth/confirm` (a pairing code needs a fresh authentication, D56).
+    - A reset server (D58) is the same server stopped, its data folder deleted and started again on the same address
+      without an owner. The test opens `/agents` and `/setup` with a full page load (a marker on the old page tells the
+      new page apart) and expects `/connect?reason=unauthorized`; then it sets the server up and pairs again.
     - The app's `addProfileByPairing` and `switchProfile` reload the page, so the test starts them without awaiting
       them across the reload, and then waits for the new page.
     - The CSP is read from the `content-security-policy` header of a `fetch('/')`. A `securitypolicyviolation` event

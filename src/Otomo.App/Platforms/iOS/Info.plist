@@ -20,6 +20,9 @@
 	<!-- The app lock's prompt with Face ID (spec 21 §6.6, D43; the LAContext authenticator is its own task). -->
 	<key>NSFaceIDUsageDescription</key>
 	<string>otomo uses Face ID to unlock the app when the app lock is on.</string>
+	<!-- The QR scanner for pairing (spec 21 NA-07). -->
+	<key>NSCameraUsageDescription</key>
+	<string>otomo uses the camera to scan the QR code that pairs it with a server.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIDeviceFamily</key>
