@@ -20,6 +20,7 @@
 	import { t, type MessageKey } from '#lib/i18n/t.ts';
 	import type { NativeBridge } from '#lib/native/bridge.ts';
 	import { getBridge } from '#lib/native/index.ts';
+	import { localProfileId } from '#lib/session-guard.ts';
 	import PairDeviceDialog from './pair-device-dialog.svelte';
 
 	/**
@@ -74,7 +75,7 @@
 				bridge.getConnection()
 			]);
 			desktopNotSharing =
-				settings.available && connection.profileId === 'local' && settings.sharing !== 'on';
+				settings.available && connection.profileId === localProfileId && settings.sharing !== 'on';
 		} catch {
 			desktopNotSharing = false;
 		}

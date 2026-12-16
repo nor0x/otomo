@@ -27,6 +27,7 @@ import {
 	readdirSync,
 	readlinkSync,
 	realpathSync,
+	rmSync,
 	statSync,
 	writeFileSync
 } from 'node:fs';
@@ -624,13 +625,16 @@ function secretLookup(key) {
 	}
 }
 
-/** A second otomo-server in server mode on 127.0.0.1 with its own data folder, and its owner (NA-07). */
+/**
+ * A second otomo-server in server mode on 127.0.0.1 with its own data folder, and its owner (NA-07). `port` and
+ * `setUp: false` start it again as a reset server: the same address, an empty data folder, no owner (D58).
+ */
 class RemoteServer {
-	static async start() {
-		const port = await freePort();
+	static async start({ port, setUp = true } = {}) {
+		port ??= await freePort();
 		mkdirSync(REMOTE_DATA, { recursive: true, mode: 0o700 });
 		const log = join(ARTIFACTS, 'remote-server.log');
-		const fd = openSync(log, 'w');
+		const fd = openSync(log, 'a');
 		const child = spawn(REMOTE_SERVER, ['--mode', 'server', '--data-dir', REMOTE_DATA, '--urls', `http://127.0.0.1:${port}`], {
 			stdio: ['ignore', fd, fd]
 		});
@@ -639,7 +643,7 @@ class RemoteServer {
 		const server = new RemoteServer(child, port, log);
 		await until(async () => server.exit !== null || (await healthy(port)), 120_000, 'the remote server');
 		if (server.exit !== null) throw new Error(`the remote server exited (see ${log})`);
-		await server.setUp();
+		if (setUp) await server.setUp();
 		return server;
 	}
 
@@ -699,6 +703,13 @@ class RemoteServer {
 	async stop() {
 		this.child.kill('SIGTERM');
 		await until(() => this.exit !== null, 30_000, 'the remote server to stop');
+	}
+
+	/** Stops the server, deletes its data folder and starts it again on the same address, not set up (D58). */
+	async reset() {
+		await this.stop();
+		rmSync(REMOTE_DATA, { recursive: true, force: true });
+		return RemoteServer.start({ port: this.port, setUp: false });
 	}
 }
 
@@ -766,7 +777,7 @@ async function scenarioPairing() {
 	if (!REMOTE_SERVER) throw new Error('OTOMO_TEST_REMOTE_SERVER is not set');
 	const keyring = await Keyring.start();
 	check('gnome-keyring-daemon serves the Secret Service on the private bus only', true, `pid ${keyring.pid}`);
-	const remote = await RemoteServer.start();
+	let remote = await RemoteServer.start();
 	check('a second otomo-server runs in server mode on 127.0.0.1 with its own data folder', listeningPort(remote.pid) === remote.port, `${remote.url}, pid ${remote.pid}`);
 
 	// --- pair from the app with a manual URL and code
@@ -863,6 +874,31 @@ async function scenarioPairing() {
 	const renewedConn = await connection(page);
 	const after = storedProfiles();
 	check('pairing again from /connect keeps the profile and replaces its token', renewed === null && after.profiles.length === 1 && after.profiles[0].id === repaired.id && renewedConn.token !== conn.token && secretLookup(`otomo.profile.${repaired.id}.token`) === renewedConn.token);
+
+	// --- a reset server (D58): the remote profile's server answers needsSetup; the app goes to /connect, not /setup
+	remote = await remote.reset();
+	const meta = await remote.request('GET', '/api/meta', { auth: false });
+	check('the reset server runs on the same address and needs setup', meta?.needsSetup === true && listeningPort(remote.pid) === remote.port, remote.url);
+	for (const route of ['/agents', '/setup']) {
+		// A marker on the old page tells a fresh load apart from it (the hub's 401 may have moved the old page already).
+		await page.evaluate(`window.__otomoBeforeReset = true, location.assign('${route}'), true`);
+		await page.waitFor(`!window.__otomoBeforeReset && location.pathname === '/connect' && new URLSearchParams(location.search).get('reason') === 'unauthorized' && !!document.querySelector('[data-testid="connect-unauthorized"]')`, {
+			timeoutMs: 60_000,
+			what: `/connect?reason=unauthorized after opening ${route} on the reset server`
+		});
+		const resetForm = await page.evaluate(`({ url: document.getElementById('connect-url')?.value, name: document.getElementById('connect-name')?.value })`);
+		check(`opening ${route} on a reset server goes to /connect with the form filled in, not to /setup`, resetForm.url === remote.url && resetForm.name === 'Remote test', JSON.stringify(resetForm));
+	}
+	check('the profile and its token are kept on a reset server', storedProfiles().profiles.length === 1 && storedProfiles().profiles[0].id === repaired.id && secretLookup(`otomo.profile.${repaired.id}.token`) === renewedConn.token);
+	second.screenshot('reset-server');
+
+	// Set up in a browser (here: by API), then pair again with a new code.
+	await remote.setUp();
+	pairing = await remote.pairingCode();
+	const afterReset = await switchingCall(page, 'addProfileByPairing', { url: remote.url, code: pairing.code, name: 'Remote test', allowPrivateHttp: false });
+	await page.waitFor(`location.pathname === '/' && ${CONNECTED}`, { timeoutMs: 60_000, what: 'the overview after pairing with the set-up server' });
+	const resetConn = await connection(page);
+	check('after setup, pairing again from /connect keeps the profile and opens the server', afterReset === null && storedProfiles().profiles.length === 1 && storedProfiles().profiles[0].id === repaired.id && resetConn.baseUrl === remote.url && resetConn.token !== renewedConn.token, afterReset ? `${afterReset.code}: ${afterReset.message}` : '');
 
 	// --- without a Secret Service: the remote profile cannot open, the desktop falls back to "local"; no pairing
 	second.closeWindow();

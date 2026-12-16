@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { guardRedirect, safeNext } from './session-guard.ts';
+import { guardRedirect, isRemoteProfile, safeNext } from './session-guard.ts';
 
 const setUp = { needsSetup: false };
 const me = { userId: 'u' };
@@ -27,6 +27,29 @@ describe('guardRedirect', () => {
 		expect(guardRedirect('/connect', '?reason=unauthorized', setUp, null, true)).toBeNull();
 		expect(guardRedirect('/agents', '', setUp, me, true)).toBeNull();
 		expect(guardRedirect('/', '', { needsSetup: true }, null, true)).toBe('/setup');
+	});
+
+	it('sends a native app on a reset remote server to /connect, not to setup (D58)', () => {
+		const reset = { needsSetup: true };
+		expect(guardRedirect('/', '', reset, null, true, true)).toBe('/connect?reason=unauthorized');
+		expect(guardRedirect('/setup', '', reset, null, true, true)).toBe(
+			'/connect?reason=unauthorized'
+		);
+		expect(guardRedirect('/agents/x', '?tab=1', reset, null, true, true)).toBe(
+			'/connect?reason=unauthorized'
+		);
+		expect(guardRedirect('/connect', '?reason=unauthorized', reset, null, true, true)).toBeNull();
+		expect(guardRedirect('/connect', '', reset, null, true, true)).toBeNull();
+		// The desktop's own embedded server and the browser still go to setup.
+		expect(guardRedirect('/', '', reset, null, true, false)).toBe('/setup');
+		expect(guardRedirect('/', '', reset, null, false, true)).toBe('/setup');
+		expect(guardRedirect('/setup', '', reset, null, true, false)).toBeNull();
+	});
+
+	it('tells remote profiles from the embedded one', () => {
+		expect(isRemoteProfile('0193f2a0-0000-7000-8000-000000000001')).toBe(true);
+		expect(isRemoteProfile('local')).toBe(false);
+		expect(isRemoteProfile(null)).toBe(false);
 	});
 
 	it('sends signed-in users away from login and setup', () => {
