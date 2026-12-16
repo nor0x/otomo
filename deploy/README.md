@@ -4,6 +4,16 @@
 host's Docker engine for sandboxes. Read [`docs/security.md`](../docs/security.md) first: giving the server the Docker
 socket is root-equivalent on the host, so use a dedicated VM or host.
 
+The full guides (spec 22 DP-07), checked in containers by `scripts/test-guides.sh`:
+
+- [deploy-compose.md](../docs/guides/deploy-compose.md): a VPS with this compose file, step by step
+- [deploy-tailscale.md](../docs/guides/deploy-tailscale.md) or [deploy-caddy.md](../docs/guides/deploy-caddy.md):
+  HTTPS in front of it
+- [deploy-postgres.md](../docs/guides/deploy-postgres.md): the `postgres` profile
+- [backup-restore.md](../docs/guides/backup-restore.md): backups, `pg_dump`, and the offline restore
+- [deploy-bare-metal.md](../docs/guides/deploy-bare-metal.md): without Docker Compose, with systemd
+- [deploy-desktop.md](../docs/guides/deploy-desktop.md): the desktop app instead of a server
+
 ## Quick start
 
 ```bash

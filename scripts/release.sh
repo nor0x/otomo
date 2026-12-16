@@ -8,14 +8,15 @@
 #   set-version <version> [--root <dir>]
 #                                    write the version into Directory.Build.props, web/package.json and
 #                                    web/package-lock.json of the checkout (not committed; spec 22 §5.4)
-#   server <rid> --version <v> [--commit <sha>] [--sandbox-repository <repo>] [--out <dir>] [--no-smoke-test]
-#                                    publish the self-contained otomo-server for <rid> (D40), start it once
-#                                    (/health/ready, /api/meta) and archive it into <out>/assets (default
-#                                    artifacts/release)
+#   server <rid> --version <v> --spa <dir> [--commit <sha>] [--sandbox-repository <repo>] [--out <dir>]
+#          [--no-smoke-test]         publish the self-contained otomo-server for <rid> (D40), add the built SPA <dir>
+#                                    as wwwroot/ (D53), start it once (/health/ready, /api/meta, the SPA) and archive
+#                                    it into <out>/assets (default artifacts/release)
 #   archive <rid> <folder> <version> [--out <dir>]
 #                                    archive a publish folder as otomo-server-<version>-<rid>.tar.gz (.zip for win-*)
 #   smoke-test <folder> <version>    start <folder>/otomo-server on a free loopback port with a throwaway data folder
-#                                    and check /health/ready and the version in /api/meta
+#                                    and check /health/ready, the version in /api/meta, and that / and a deep link
+#                                    serve <folder>/wwwroot/index.html (D53)
 #   sbom <path-or-image> <file>      write an SPDX JSON SBOM with syft (a folder, an archive, or registry:<image>),
 #                                    named after <file> without .spdx.json
 #   sums <dir>                       write <dir>/SHA256SUMS over every file in <dir> (sha256sum format) and check it
@@ -287,10 +288,11 @@ free_port() {
 
 cmd_smoke_test() {
   (( $# == 2 )) || usage
-  local folder="$1" v="$2" exe port data log pid ok=0 meta expected
+  local folder="$1" v="$2" exe port data log pid ok=0 meta expected spa=0
   exe="$folder/otomo-server"
   [[ -f "$exe" ]] || exe="$folder/otomo-server.exe"
   [[ -f "$exe" ]] || die "no otomo-server in $folder"
+  [[ -f "$folder/wwwroot/index.html" ]] || die "no SPA in $folder/wwwroot (D53)"
   port="$(free_port)"
   data="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/otomo-smoke.XXXXXX")"
   log="$data.log"
@@ -305,6 +307,11 @@ cmd_smoke_test() {
   done
   if (( ok )); then
     meta="$(curl -fsS "http://127.0.0.1:$port/api/meta" || true)"
+    # The server serves the SPA beside it by default (D53): / and a client route return its index.html.
+    if curl -fsS -o "$data/root.html" "http://127.0.0.1:$port/" && cmp -s "$data/root.html" "$folder/wwwroot/index.html" &&
+       curl -fsS -o "$data/deep.html" "http://127.0.0.1:$port/agents" && cmp -s "$data/deep.html" "$folder/wwwroot/index.html"; then
+      spa=1
+    fi
   fi
   kill "$pid" 2>/dev/null || true
   wait "$pid" 2>/dev/null || true
@@ -317,14 +324,16 @@ cmd_smoke_test() {
   # /api/meta reports M.m.p (the assembly version), without a prerelease label.
   expected="${v%%-*}"
   [[ "$meta" == *"\"serverVersion\":\"$expected\""* ]] || die "/api/meta does not report serverVersion $expected: $meta"
-  echo "smoke test passed: /health/ready, serverVersion $expected"
+  (( spa )) || die "the server does not serve wwwroot/index.html at / and /agents"
+  echo "smoke test passed: /health/ready, serverVersion $expected, the SPA"
 }
 
 cmd_server() {
-  local rid="" v="" commit="" repository="" out="$ROOT/artifacts/release" smoke=1
+  local rid="" v="" spa="" commit="" repository="" out="$ROOT/artifacts/release" smoke=1
   while (( $# > 0 )); do
     case "$1" in
       --version) shift; v="${1:?--version needs a value}" ;;
+      --spa) shift; spa="${1:?--spa needs a folder}" ;;
       --commit) shift; commit="${1:?--commit needs a value}" ;;
       --sandbox-repository) shift; repository="${1:?--sandbox-repository needs a value}" ;;
       --out) shift; out="${1:?--out needs a folder}" ;;
@@ -334,9 +343,10 @@ cmd_server() {
     esac
     shift
   done
-  [[ -n "$rid" && -n "$v" ]] || usage
+  [[ -n "$rid" && -n "$v" && -n "$spa" ]] || usage
   check_rid "$rid"
   check_version "$v" || die "not a release version: $v"
+  [[ -f "$spa/index.html" ]] || die "not a built SPA (no index.html): $spa"
   local build="$out/build/server-$rid"
   local args=(-c Release -r "$rid" --self-contained -nologo -p:OpenApiGenerateDocuments=false "-p:Version=$v" -o "$build")
   [[ -z "$commit" ]] || args+=("-p:SourceRevisionId=$commit")
@@ -346,6 +356,9 @@ cmd_server() {
   echo "Publishing otomo-server $v for $rid into $build"
   dotnet publish "$ROOT/src/Otomo.Server.Host" "${args[@]}"
   rm -f "$build"/*.pdb
+  # The server archive carries the SPA; a server-mode start serves wwwroot/ beside the executable (D53).
+  mkdir -p "$build/wwwroot"
+  cp -R "$spa"/. "$build/wwwroot/"
   (( ! smoke )) || cmd_smoke_test "$build" "$v"
   cmd_archive "$rid" "$build" "$v" --out "$out/assets"
 }
@@ -567,13 +580,11 @@ cmd_dry_run() {
   tool git-cliff >/dev/null
   (( ! sbom )) || tool syft >/dev/null
 
+  echo "Building the SPA"
+  npm --prefix "$ROOT/web" run build >/dev/null
   # The checkout's files keep their version (release.yml runs set-version in its own checkout); -p:Version is enough.
-  cmd_server linux-x64 --version "$v" --commit "$commit" --out "$out"
+  cmd_server linux-x64 --version "$v" --spa "$ROOT/web/build" --commit "$commit" --out "$out"
 
-  if (( appimage || android )); then
-    echo "Building the SPA"
-    npm --prefix "$ROOT/web" run build >/dev/null
-  fi
   if (( appimage )); then
     # The AppImage bundles the server from its archive, as release.yml does (the archive keeps the file modes).
     local unpacked="$out/build/server-from-archive"

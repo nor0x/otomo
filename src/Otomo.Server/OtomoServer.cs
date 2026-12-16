@@ -75,7 +75,12 @@ public static class OtomoServer
         var services = builder.Services;
         services.AddOptions<OtomoServerOptions>().Bind(builder.Configuration.GetSection(OtomoServerOptions.Section))
             // An empty value (e.g. `OTOMO__AUTH__SETUPTOKEN=` from a compose file) means "not set", never "the empty token".
-            .PostConfigure(o => o.Auth.SetupToken = string.IsNullOrWhiteSpace(o.Auth.SetupToken) ? null : o.Auth.SetupToken)
+            .PostConfigure(o =>
+            {
+                o.Auth.SetupToken = string.IsNullOrWhiteSpace(o.Auth.SetupToken) ? null : o.Auth.SetupToken;
+                // D53: a server archive serves its bundled SPA unless a SPA root is configured (empty: no UI).
+                o.SpaRoot ??= OtomoServerOptions.DefaultSpaRoot(o.Mode, AppContext.BaseDirectory);
+            })
             .ValidateOnStart();
         services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(30));
         services.ConfigureHttpJsonOptions(o =>

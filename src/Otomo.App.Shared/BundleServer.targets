@@ -52,7 +52,8 @@
     <RemoveDir Condition="'$(_OtomoBundleServer)' == 'true'" Directories="$(_OtomoServerBundleDir)" />
 
     <ItemGroup Condition="'$(_OtomoBundleServer)' == 'true' and '$(_OtomoServerPrebuiltDir)' != ''">
-      <_OtomoServerPrebuilt Include="$(_OtomoServerPrebuiltDir)**/*" />
+      <!-- A server archive's wwwroot/ (D53) stays out: the app serves its own bundled SPA. -->
+      <_OtomoServerPrebuilt Include="$(_OtomoServerPrebuiltDir)**/*" Exclude="$(_OtomoServerPrebuiltDir)wwwroot/**" />
     </ItemGroup>
     <Copy Condition="'$(_OtomoBundleServer)' == 'true' and '$(_OtomoServerPrebuiltDir)' != ''"
           SourceFiles="@(_OtomoServerPrebuilt)"

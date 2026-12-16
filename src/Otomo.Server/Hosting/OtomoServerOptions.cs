@@ -12,7 +12,10 @@ public sealed class OtomoServerOptions
     public string? PublicBaseUrl { get; set; }
     public OtomoHostMode Mode { get; set; } = OtomoHostMode.Server;
 
-    /// <summary>Folder with the built SPA to serve; null means the server does not serve the UI.</summary>
+    /// <summary>
+    /// Folder with the built SPA to serve. Not configured (null): in server mode the <c>wwwroot</c> folder beside the
+    /// executable if it has an <c>index.html</c> (the server archive, D53), otherwise no UI. Empty: no UI.
+    /// </summary>
     public string? SpaRoot { get; set; }
 
     /// <summary>Embedded mode: exit when this process ends.</summary>
@@ -63,6 +66,24 @@ public sealed class OtomoServerOptions
     {
         /// <summary><c>Docker</c> or <c>None</c> (spec 09).</summary>
         public string Provider { get; set; } = "Docker";
+    }
+
+    /// <summary>The folder name of the SPA in a server archive (D53).</summary>
+    public const string BundledSpaFolder = "wwwroot";
+
+    /// <summary>
+    /// D53: the SPA root to use when <see cref="SpaRoot"/> is not configured — <c>wwwroot</c> in
+    /// <paramref name="baseDirectory"/> (the executable's folder) if it has an <c>index.html</c>, in server mode only.
+    /// </summary>
+    public static string? DefaultSpaRoot(OtomoHostMode mode, string baseDirectory)
+    {
+        ArgumentNullException.ThrowIfNull(baseDirectory);
+        if (mode != OtomoHostMode.Server)
+        {
+            return null;
+        }
+        var folder = Path.Combine(baseDirectory, BundledSpaFolder);
+        return File.Exists(Path.Combine(folder, "index.html")) ? Path.GetFullPath(folder) : null;
     }
 
     /// <summary>The data folder: configured, else the platform app-data folder in embedded mode, else <c>./data</c>.</summary>

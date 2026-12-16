@@ -64,6 +64,13 @@ Details: [architecture overview](docs/specs/00-architecture.md) · [decision log
 | [`docs/security.md`](docs/security.md) | Security model: assets, actors, threats and mitigations, HTTP security headers |
 | [`docs/guides/release-checklist.md`](docs/guides/release-checklist.md) | Security checklist before every release |
 | [`deploy/README.md`](deploy/README.md) | Running otomo with Docker Compose |
+| [`docs/guides/deploy-compose.md`](docs/guides/deploy-compose.md) | Deployment: a VPS with Docker Compose |
+| [`docs/guides/deploy-bare-metal.md`](docs/guides/deploy-bare-metal.md) | Deployment: bare metal with systemd (`otomo-server install-service`) |
+| [`docs/guides/deploy-tailscale.md`](docs/guides/deploy-tailscale.md) | Reaching otomo through Tailscale, pairing phones |
+| [`docs/guides/deploy-caddy.md`](docs/guides/deploy-caddy.md) | otomo behind Caddy with automatic HTTPS |
+| [`docs/guides/deploy-desktop.md`](docs/guides/deploy-desktop.md) | The desktop app: sandbox engines, keeping the server running, other devices |
+| [`docs/guides/deploy-postgres.md`](docs/guides/deploy-postgres.md) | otomo with PostgreSQL |
+| [`docs/guides/backup-restore.md`](docs/guides/backup-restore.md) | Backups and restore for every install |
 | [`docs/guides/installing-apps.md`](docs/guides/installing-apps.md) | Installing the desktop and mobile app packages, and what unsigned packages show |
 
 ## Development
