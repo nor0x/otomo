@@ -22,6 +22,9 @@ export function getBridge(): NativeBridge {
 				navigator,
 				Notification: 'Notification' in window ? window.Notification : undefined,
 				pushSupported: 'PushManager' in window,
+				publicKeyCredential:
+					'PublicKeyCredential' in window ? window.PublicKeyCredential : undefined,
+				secureContext: window.isSecureContext,
 				upload: uploadFile,
 				navigate: (route) => void goto(route)
 			});

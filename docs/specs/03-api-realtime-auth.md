@@ -118,13 +118,13 @@ Token formats: device tokens `otd_` + 32 random bytes base64url; embedded tokens
 
 **Server mode first run.** `needsSetup: true` until `POST /api/setup` succeeds. Until then, every other `/api` route except `/meta` and `/setup` returns `403 setup_required`. If `Otomo:Auth:SetupToken` is configured, `POST /api/setup` additionally requires the header `X-Otomo-Setup-Token` (protects fresh internet-facing installs); the token is printed in the server log at startup when unset and the server binds to a non-loopback address.
 
-**Passkeys.** Use ASP.NET Core Identity's built-in passkey support (.NET 10+) for optional passwordless login in the browser: `POST /api/auth/passkey/register/options`, `.../register`, `.../login/options`, `.../login`. Optional task `API-11`.
+**Passkeys.** Use ASP.NET Core Identity's built-in passkey support (.NET 10+) for optional passwordless login in the browser: `POST /api/auth/passkey/register/options`, `.../register`, `.../login/options`, `.../login`, and `GET /api/auth/passkeys`, `PATCH`/`DELETE /api/auth/passkeys/{id}` to list, rename and remove them. Registering needs a cookie session (`403 passkey_browser_only` otherwise) and a fresh authentication, as does removing; a passkey sign-in is a sign-in like the password one, not a fresh authentication (D57). Optional task `API-11`.
 
 **CSRF.** Requests to `/api` with unsafe methods that carry no bearer token (cookie-authenticated or anonymous, such as login, setup, token and pair) must carry the header `X-Otomo-Client` (any value; the SPA sends `web`, native apps their platform). `/api/hooks/*` is exempt (webhooks authenticate with their own secret). Browsers cannot add custom headers cross-site without a CORS preflight, which is denied for unknown origins. Bearer-authenticated requests are exempt.
 
 **CORS.** Allowed origins: `Otomo:Cors:AllowedOrigins` (config list) plus the web view origins of the native apps (`https://0.0.0.1`, `app://0.0.0.1`, and any origin the spec 21 spike finds for the AppKit and GTK backends). Credentials are not allowed for CORS (native apps use bearer tokens).
 
-**Rate limits** (`Microsoft.AspNetCore.RateLimiting`): `auth` policy — 10 requests/minute per IP for `/auth/login`, `/auth/token`, `/setup`, `/devices/pair`; `webhooks` — 60/minute per job.
+**Rate limits** (`Microsoft.AspNetCore.RateLimiting`): `auth` policy — 10 requests/minute per IP for `/auth/login`, `/auth/passkey/login/options`, `/auth/passkey/login`, `/auth/token`, `/setup`, `/devices/pair`; `webhooks` — 60/minute per job.
 
 ### 5.6 Pairing flow
 
@@ -213,7 +213,8 @@ Raw byte streams that do not fit SignalR. Authenticated the same way (cookie, or
 ## 7. UI
 
 - Setup page (`/setup`): display name, email, password ×2. Shown when `needsSetup`.
-- Login page (`/login`): email + password, "remember me", passkey button if available.
+- Login page (`/login`): email + password, "remember me", "Sign in with a passkey" where the browser can (API-11, D57).
+- Settings → Sign-in & passkeys (`/settings/sign-in`): the passkeys with name and date added; add (browser only), rename, remove (API-11, D57).
 - Settings → Devices & pairing (`/settings/devices`): list, revoke, "Pair a device" dialog with code + QR (API-13, D56; spec 20).
 - Global connection indicator: SignalR state (connected / reconnecting / offline), spec 19.
 
@@ -244,13 +245,14 @@ Threats handled here: credential stuffing (rate limits, Identity lockout after 1
 | API-08 ✅ (outbox part with 07 `DH-06`) | SignalR hub, topics, authorization of `Subscribe`, `IEventPublisher` (ephemeral), `EventBroadcaster` reading the durable outbox (after 07 `DH-06`) | Test client receives an event published to its topic and not one for another workspace's resource |
 | API-09 ✅ | Files endpoints with Range support and size limit | Upload → download round trip; 413 when too large |
 | API-10 ✅ | OpenAPI document + Scalar, operation naming convention, SPA static hosting with fallback | Generated TS client compiles; deep link `/agents/x` returns `index.html` |
-| API-11 | (optional) Passkey registration and login | Passkey login works in Chromium via Playwright virtual authenticator |
+| API-11 ✅ | (optional) Passkey registration and login | Passkey login works in Chromium via Playwright virtual authenticator |
 | API-12 ✅ | Health checks, graceful shutdown, bind-safety warning | `/health/ready` is 503 until migrations and scheduler are up |
 | API-13 ✅ | Settings → Devices & pairing (§7, D56): list devices (`GET /api/devices`, paged), revoke with confirmation, the "Pair a device" dialog; in the browser and the native apps | Playwright pairs a device with the dialog's code over `POST /api/devices/pair`, sees it listed, revokes it, and its token then gets `401`; axe shows no serious violations with the dialog open; vitest checks that the QR code decodes to the pairing link |
 
 ### 9.1 Implementation notes
 
 - **Devices & pairing (API-13, D56).** `components/settings/devices-settings.svelte` at `/settings/devices`, after Secrets. `GET /api/devices` takes `revoked=true|false` (the page loads the active list, and the revoked one only when "Show revoked devices" is opened). The pair dialog (`pair-device-dialog.svelte`) asks for the password inline (`confirm-password-form.svelte`, the form of the fresh-authentication dialog) when `POST /api/devices/pairing` answers `reauthentication_required`, then shows the code; a pairing link whose server is a loopback address (`isLoopbackUrl` in `lib/native/pairing.ts`) gets a warning naming `PublicBaseUrl`. In a desktop app on its own server that does not share (`getDesktopSettings`), the page links to Settings → This device instead of offering a code. Revoking the device this app uses is allowed after a warning; the next request then answers `401` and the app signs out. A device token is a fresh authentication only for its own device's stamp (D35), so native apps confirm the password like the browser. The QR test decodes the SVG with `lib/testing/qr-decode.ts`, a small decoder for versions 1–10 written for the tests (no package).
+- **Passkeys (API-11, D57).** `Endpoints/PasskeyEndpoints.cs`. The server runs Identity's schema version 3 (`Stores.SchemaVersion`); `IdentityTables` states that model itself (the `user_passkeys` table with its data as one JSON column, and version 2's key lengths: 128 for external-login and token keys, 256 for the phone number), because Identity reads the version from the application's options, which design-time and test contexts do not have. Migration `Passkeys` for both providers. Identity keeps the ceremony state in its short-lived two-factor cookie and checks the client data's origin against the request's `Origin` header, which browsers send; the relying party ID is the request's host name, so a proxy that rewrites `Host` needs `Otomo:Proxy:Trusted` (`X-Forwarded-Host`). A ceremony without options (or after their cookie expired) is a refused passkey (`400 passkey_invalid` when adding, `401 invalid_credentials` when signing in). At most 20 passkeys (`409 passkey_limit`); names up to 100 characters, by default "Passkey <date>". Passkey IDs are the credential IDs as base64url; responses carry the name, date added and whether it is synced (`isBackedUp`), never key material, and the log says only that a passkey was added, removed or refused. A passkey sign-in is refused while the account is locked out (`429 locked_out`), resets the failure count when it succeeds and stores the new signature counter. Identity keeps no time of last use, so the list shows the date added only. In the SPA, WebAuthn goes through `NativeBridge` (`passkeysSupported`, `createPasskey`, `getPasskey`): the web bridge needs a secure context, `PublicKeyCredential.parseCreationOptionsFromJSON`/`parseRequestOptionsFromJSON` and a host name (WebAuthn takes no IP address); the MAUI bridge reports them unsupported. The "Add" dialog asks for the password and fetches the options first, so the click on "Add passkey" calls the browser directly (some browsers want a user gesture). The e2e test (`28-passkeys`) uses Chromium's virtual authenticator over CDP at `http://localhost`, since the other tests' `127.0.0.1` cannot be a relying party.
 
 ## 10. Tests
 

@@ -19,7 +19,13 @@ export interface ApiHandlers {
 }
 
 /** Paths whose 401 is an expected answer, not an expired session. */
-const authPaths = ['/api/auth/login', '/api/auth/token', '/api/setup', '/api/me'];
+const authPaths = [
+	'/api/auth/login',
+	'/api/auth/passkey/login',
+	'/api/auth/token',
+	'/api/setup',
+	'/api/me'
+];
 
 /** Adds the auth and client headers and reports expired sessions (spec 19 §5.3). */
 export function createApiMiddleware(

@@ -115,6 +115,14 @@ export function createMauiBridge(host: NativeHost): NativeBridge {
 				allowOtherDevices,
 				port,
 				publicBaseUrl: publicBaseUrl ?? null
-			})
+			}),
+		// Passkeys are for the browser (D57): an app signs in with its device token.
+		passkeysSupported: () => Promise.resolve(false),
+		createPasskey: () => Promise.reject(passkeysUnsupported()),
+		getPasskey: () => Promise.reject(passkeysUnsupported())
 	};
+}
+
+function passkeysUnsupported(): NativeBridgeError {
+	return new NativeBridgeError('unsupported', 'Passkeys are available in the browser only.');
 }

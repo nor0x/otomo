@@ -593,6 +593,27 @@ export const checks: Check[] = [
 			if (typeof off !== 'function') fail('did not return a function');
 			off();
 		}
+	},
+	{
+		method: 'passkeysSupported',
+		name: 'is false: passkeys are for the browser (D57)',
+		run: ({ bridge }) =>
+			resolves(
+				() => bridge.passkeysSupported(),
+				(value) => {
+					if (value !== false) fail(`resolved with ${describe(value)}`);
+				}
+			)
+	},
+	{
+		method: 'createPasskey',
+		name: 'answers unsupported',
+		run: ({ bridge }) => rejects(() => bridge.createPasskey({}), 'unsupported')
+	},
+	{
+		method: 'getPasskey',
+		name: 'answers unsupported',
+		run: ({ bridge }) => rejects(() => bridge.getPasskey({}), 'unsupported')
 	}
 ];
 

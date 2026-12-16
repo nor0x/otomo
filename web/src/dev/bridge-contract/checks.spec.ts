@@ -143,7 +143,10 @@ describe('bridge contract checks', () => {
 			'setAppLock',
 			'onResume',
 			'getDesktopSettings',
-			'setDesktopSettings'
+			'setDesktopSettings',
+			'passkeysSupported',
+			'createPasskey',
+			'getPasskey'
 		];
 		const covered = new Set(checks.map((c) => c.method));
 		expect(methods.filter((m) => !covered.has(m))).toEqual([]);

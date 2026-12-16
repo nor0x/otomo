@@ -211,6 +211,7 @@ public static class OtomoServer
                 o.Lockout.MaxFailedAccessAttempts = 10;
                 o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
                 o.User.RequireUniqueEmail = false; // the embedded owner has no email
+                o.Stores.SchemaVersion = IdentitySchemaVersions.Version3; // passkeys (spec 03 API-11)
             })
             .AddEntityFrameworkStores<OtomoDbContext>()
             .AddSignInManager();
@@ -366,6 +367,7 @@ public static class OtomoServer
 
         app.MapMetaEndpoints();
         app.MapAuthEndpoints();
+        app.MapPasskeyEndpoints();
         app.MapDeviceEndpoints();
         app.MapFileEndpoints();
         app.MapProviderEndpoints();

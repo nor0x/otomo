@@ -55,6 +55,19 @@ public sealed record ChangePasswordRequest(
     string? CurrentPassword,
     [property: Required, StringLength(200, MinimumLength = 8)] string NewPassword);
 
+/// <summary>A passkey of the signed-in user (spec 03 API-11): its credential ID as base64url, never key material.</summary>
+public sealed record PasskeyDto(string Id, string Name, DateTimeOffset CreatedAt, bool IsBackedUp);
+
+/// <summary>The result of <c>navigator.credentials.create()</c> as JSON, and a name for the list.</summary>
+public sealed record PasskeyRegisterRequest(
+    System.Text.Json.JsonElement Credential,
+    [property: StringLength(100)] string? Name);
+
+/// <summary>The result of <c>navigator.credentials.get()</c> as JSON.</summary>
+public sealed record PasskeyLoginRequest(System.Text.Json.JsonElement Credential, bool RememberMe);
+
+public sealed record PasskeyRenameRequest([property: Required, StringLength(100, MinimumLength = 1)] string Name);
+
 public sealed record PairingDto(string Code, DateTimeOffset ExpiresAt, string QrPayload);
 
 public sealed record PairRequest(

@@ -90,7 +90,25 @@ export interface NativeBridge {
 	 * cannot use, and `unsupported` outside the desktop apps.
 	 */
 	setDesktopSettings(settings: DesktopSettings): Promise<DesktopSettingsState>;
+	/**
+	 * Whether this browser can sign in with a passkey for this server (spec 03 API-11, D57): a secure context with
+	 * WebAuthn's JSON methods, on a host name (WebAuthn takes no IP address). Never in the native apps.
+	 */
+	passkeysSupported(): Promise<boolean>;
+	/**
+	 * Makes a passkey with the server's creation options (`navigator.credentials.create`); the credential as JSON for
+	 * the server, or null when the user cancelled. Rejects with `unsupported` where {@link passkeysSupported} is false.
+	 */
+	createPasskey(options: PasskeyOptionsJson): Promise<PasskeyCredentialJson | null>;
+	/** Signs with a passkey for the server's request options (`navigator.credentials.get`); null when cancelled. */
+	getPasskey(options: PasskeyOptionsJson): Promise<PasskeyCredentialJson | null>;
 }
+
+/** WebAuthn options as the server sends them (base64url instead of bytes). */
+export type PasskeyOptionsJson = Record<string, unknown>;
+
+/** A credential as `PublicKeyCredential.toJSON()` gives it, for the server. */
+export type PasskeyCredentialJson = RegistrationResponseJSON | AuthenticationResponseJSON;
 
 /** The desktop settings `setDesktopSettings` takes (D48). */
 export interface DesktopSettings {
