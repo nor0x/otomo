@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { niceTicks, seriesColor } from '#lib/components/charts/chart.ts';
-import { formatDuration, shortDay } from '#lib/components/usage/format.ts';
+import { shortDay } from '#lib/components/usage/format.ts';
 import {
 	formatTokens,
 	formatUsd,
@@ -102,13 +102,8 @@ describe('chart helpers', () => {
 		expect(seriesColor(1, true)).toBe('var(--chart-other)');
 	});
 
-	it('formats days and durations', () => {
+	it('formats days', () => {
 		expect(shortDay('2026-12-09')).toMatch(/9/);
 		expect(shortDay('garbage')).toBe('garbage');
-		expect(formatDuration(320)).toBe('320 ms');
-		expect(formatDuration(4_200)).toBe('4.2 s');
-		expect(formatDuration(185_000)).toBe('3 min 5 s');
-		expect(formatDuration(7_440_000)).toBe('2 h 4 min');
-		expect(formatDuration(null)).toBe('–');
 	});
 });

@@ -6,7 +6,7 @@
 	import Button from '#lib/components/ui/button.svelte';
 	import Card from '#lib/components/ui/card.svelte';
 	import { formatCost } from '#lib/components/chat/format.ts';
-	import { formatDuration } from '#lib/components/chat/chat-items.ts';
+	import { formatDuration } from '#lib/i18n/format.ts';
 	import {
 		cancelJobRun,
 		isTerminalJobRun,
