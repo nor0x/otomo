@@ -1,16 +1,25 @@
 # Sandbox images otomo-sandbox-base and otomo-sandbox-full (spec 22 §5.5, DP-04).
 # Each architecture builds natively (ubuntu-24.04 and ubuntu-24.04-arm) with docker buildx bake and a registry build
 # cache, then passes the smoke test (sandboxd answers /v1/health with the right capabilities and version). Pushes to main
-# publish `edge`, `v*` tags publish `<version>`, `<major>.<minor>` and `latest`, both also `sha-<commit>`. Pull requests
-# build and test only. Tags follow the server version (spec 22 §5.4): servers built from main default to the `edge`
-# sandbox image, releases to their own version (D36).
+# publish `edge`; release.yml calls this workflow for `v*` tags (DP-06, D51), which publish `<version>`,
+# `<major>.<minor>` and `latest` (prereleases only `<version>`; scripts/release.sh version decides), both also
+# `sha-<commit>`. Pull requests build and test only. Tags follow the server version (spec 22 §5.4): servers built from
+# main default to the `edge` sandbox image, releases to their own version (D36).
 # Actions are pinned by commit SHA (DP-10); everything else is the docker CLI.
 name: Sandbox images
 
 on:
   push:
     branches: [main]
-    tags: ['v*']
+  # A called workflow sees the caller's event and ref: release.yml's tag push publishes the release tags.
+  workflow_call:
+    outputs:
+      base-digest:
+        description: The digest of the multi-arch otomo-sandbox-base image.
+        value: ${{ jobs.publish.outputs.base-digest }}
+      full-digest:
+        description: The digest of the multi-arch otomo-sandbox-full image.
+        value: ${{ jobs.publish.outputs.full-digest }}
   pull_request:
     paths:
       - 'sandbox/**'
@@ -20,6 +29,7 @@ on:
       - 'Directory.Packages.props'
       - 'global.json'
       - '.github/workflows/images.yml'
+      - 'scripts/release.sh'
   workflow_dispatch:
 
 permissions:
@@ -30,7 +40,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # Only pushes to main and v* tags publish; pull requests and manual runs build and test.
+  # Only pushes to main and v* tags (through release.yml) publish; pull requests and manual runs build and test.
   PUBLISH: ${{ github.event_name == 'push' }}
 
 jobs:
@@ -58,7 +68,7 @@ jobs:
           echo "REPO=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
           echo "SHA_TAG=sha-${GITHUB_SHA::12}" >> "$GITHUB_ENV"
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            version="${GITHUB_REF_NAME#v}"
+            version="$(scripts/release.sh version "$GITHUB_REF_NAME" | sed -n 's/^version=//p')"
             echo "OTOMO_VERSION=$version" >> "$GITHUB_ENV"
           else
             version="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)"
@@ -105,7 +115,11 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      base-digest: ${{ steps.publish.outputs.base-digest }}
+      full-digest: ${{ steps.publish.outputs.full-digest }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Log in to ghcr.io
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -114,12 +128,8 @@ jobs:
         run: |
           tags="sha-${GITHUB_SHA::12}"
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            version="${GITHUB_REF_NAME#v}"
-            tags="$tags $version"
-            # Prereleases (1.2.0-rc.1) get only their own tag.
-            if [[ "$version" != *-* ]]; then
-              tags="$tags ${version%.*} latest"
-            fi
+            # <version>, <major>.<minor> and latest; prereleases (1.2.0-rc.1) only their own tag.
+            tags="$tags $(scripts/release.sh version "$GITHUB_REF_NAME" | sed -n 's/^image_tags=//p')"
           else
             tags="$tags edge"
           fi
@@ -127,6 +137,7 @@ jobs:
           echo "REPO=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
           echo "SHA_TAG=sha-${GITHUB_SHA::12}" >> "$GITHUB_ENV"
       - name: Create multi-arch tags
+        id: publish
         run: |
           for t in base full; do
             image="$REPO/otomo-sandbox-$t"
@@ -134,4 +145,7 @@ jobs:
             for tag in $TAGS; do args+=(-t "$image:$tag"); done
             docker buildx imagetools create "${args[@]}" "$image:$SHA_TAG-amd64" "$image:$SHA_TAG-arm64"
             docker buildx imagetools inspect "$image:$SHA_TAG"
+            digest="$(docker buildx imagetools inspect "$image:$SHA_TAG" --format '{{json .Manifest}}' | jq -r .digest)"
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest for $image:$SHA_TAG"; exit 1; }
+            echo "$t-digest=$digest" >> "$GITHUB_OUTPUT"
           done
