@@ -25,6 +25,11 @@ namespace Otomo.App.Shared.EmbeddedServer;
 /// <item>Keep running (<c>desktop.json</c>): started without <c>--parent-pid</c>, recorded in <c>embedded.json</c>;
 /// <see cref="QuitAsync"/> leaves it running and the next app run reconnects to it. A live server in
 /// <c>embedded.json</c> is reconnected to whatever the setting says, so two servers never share the data folder.</item>
+/// <item>Allow other devices to connect (<c>desktop.json</c>, D48): the server listens on <c>0.0.0.0:&lt;port&gt;</c> with
+/// <c>--public-base-url</c>, while the app keeps talking to it on <c>127.0.0.1:&lt;port&gt;</c>; when the port is taken it
+/// runs on a loopback port (<see cref="SharingState.PortInUse"/>). <see cref="ApplySettingsAsync"/> saves the settings and
+/// restarts the server only when the running one does not match them; a kept server that does not match is restarted
+/// at reconnect.</item>
 /// </list>
 /// While <see cref="EmbeddedServerState.Running"/>, <see cref="ActiveConnection"/> is the server with profile
 /// <see cref="LocalProfileId"/>; it is cleared when the server is stopped or has crashed (only while it is the local
@@ -72,6 +77,10 @@ public sealed partial class EmbeddedServerManager : ILocalServerControl, IDispos
     private IServerProcess? _process;
     private Uri? _processUrl;
     private bool _processWatchesParent;
+    // How the running process was started (D48): what the settings asked for, and whether it listens on every interface.
+    private bool _sharingWanted;
+    private bool _boundToAll;
+    private string? _publicBaseUrl;
     // Set by ReleaseAsync until the next start: what is left (a kept server, its embedded.json) is not this run's to stop.
     private bool _released;
 
@@ -125,6 +134,25 @@ public sealed partial class EmbeddedServerManager : ILocalServerControl, IDispos
             }
         }
     }
+
+    /// <summary>Whether the server serves other devices now (D48).</summary>
+    public SharingState Sharing
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _state != EmbeddedServerState.Running ? SharingState.Stopped
+                    : _boundToAllSnapshot ? SharingState.On
+                    : _sharingWantedSnapshot ? SharingState.PortInUse
+                    : SharingState.Off;
+            }
+        }
+    }
+
+    // Copies of _boundToAll and _sharingWanted under _lock, for readers that do not hold the gate.
+    private bool _boundToAllSnapshot;
+    private bool _sharingWantedSnapshot;
 
     /// <summary>The app-data folder: the server's data folder and the app's files (spec 00 §5).</summary>
     public string DataDirectory { get; }
@@ -273,6 +301,68 @@ public sealed partial class EmbeddedServerManager : ILocalServerControl, IDispos
         await StopAsync(ct).ConfigureAwait(false);
     }
 
+    /// <summary>The desktop settings as <c>desktop.json</c> has them (defaults when it is missing or broken).</summary>
+    public Task<DesktopSettings> GetSettingsAsync(CancellationToken ct) => ReadSettingsAsync(ct);
+
+    /// <summary>
+    /// Saves the desktop settings (D48) and, while this app run's server is running, restarts it when it does not match
+    /// them: sharing turned on or off, another port or address while sharing is on, sharing on but the port was taken at
+    /// the last start (a new try), or keep-running turned on for a server that watches the app's process. Turning
+    /// keep-running off needs no restart: <see cref="QuitAsync"/> reads the setting. A restart keeps the token and does
+    /// not count against the crash budget. Returns once the server runs again (or has failed, see <see cref="State"/>).
+    /// </summary>
+    public async Task ApplySettingsAsync(DesktopSettings settings, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await _files.CreateDirectoryAsync(DataDirectory, ct).ConfigureAwait(false);
+            await _files.WriteTextAsync(SettingsPath, JsonSerializer.Serialize(settings, EmbeddedServerJsonContext.Default.DesktopSettings), ct).ConfigureAwait(false);
+            if (_process is not { } process || State != EmbeddedServerState.Running || !NeedsRestart(settings))
+            {
+                return;
+            }
+            LogRestartingForSettings(_logger, process.Id);
+            Note("Restarting otomo-server for the changed settings.");
+            _process = null;
+            await ShutDownAsync(process, _processUrl, ct).ConfigureAwait(false);
+            await _files.DeleteAsync(InfoPath, ct).ConfigureAwait(false);
+            SetState(EmbeddedServerState.Starting, EmbeddedServerFailure.None, BaseUrl);
+            await LaunchUntilReadyAsync(_disposed.Token).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Whether the owner of the running server has a password (<c>GET /api/me</c> with the embedded token); null when no
+    /// local server runs or it did not answer.
+    /// </summary>
+    public async Task<bool?> OwnerHasPasswordAsync(CancellationToken ct)
+    {
+        Uri? url;
+        string? token;
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            url = State == EmbeddedServerState.Running && _process is not null ? _processUrl : null;
+            token = _token;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+        return url is null || token is null ? null : await _client.OwnerHasPasswordAsync(url, token, ct).ConfigureAwait(false);
+    }
+
+    private bool NeedsRestart(DesktopSettings settings) =>
+        settings.AllowOtherDevices != _sharingWanted
+        || (settings.AllowOtherDevices && (!_boundToAll || settings.Port != _port || !string.Equals(settings.PublicBaseUrl, _publicBaseUrl, StringComparison.Ordinal)))
+        || (settings.KeepServerRunning && _processWatchesParent);
+
     /// <summary>Cancels a start in progress. The process is left alone: quitting goes through <see cref="QuitAsync"/>.</summary>
     public void Dispose()
     {
@@ -361,7 +451,14 @@ public sealed partial class EmbeddedServerManager : ILocalServerControl, IDispos
         var settings = await ReadSettingsAsync(ct).ConfigureAwait(false);
         await _files.CreateDirectoryAsync(DataDirectory, ct).ConfigureAwait(false);
         _token ??= NewToken();
-        var port = _port is int previous && _ports.IsFree(previous) ? previous : _ports.Allocate();
+        // Other devices: the fixed port on every interface, or, when it is taken, a loopback port as without sharing (D48).
+        var all = settings.AllowOtherDevices && _ports.IsFreeOnAllInterfaces(settings.Port);
+        if (settings.AllowOtherDevices && !all)
+        {
+            LogPortInUse(_logger, settings.Port);
+            Note($"Port {settings.Port} is in use: other devices cannot connect until it is free.");
+        }
+        var port = all ? settings.Port : _port is int previous && _ports.IsFree(previous) ? previous : _ports.Allocate();
         _port = port;
         var url = new Uri($"http://127.0.0.1:{port.ToString(CultureInfo.InvariantCulture)}/");
         await _files.WriteSecretAsync(TokenPath, _token, ct).ConfigureAwait(false);
@@ -370,9 +467,14 @@ public sealed partial class EmbeddedServerManager : ILocalServerControl, IDispos
         [
             "--mode", "embedded",
             "--data-dir", DataDirectory,
-            "--urls", url.GetLeftPart(UriPartial.Authority),
+            "--urls", all ? $"http://0.0.0.0:{port.ToString(CultureInfo.InvariantCulture)}" : url.GetLeftPart(UriPartial.Authority),
             "--embedded-token-file", TokenPath,
         ];
+        var publicBaseUrl = all ? settings.PublicBaseUrl : null;
+        if (publicBaseUrl is not null)
+        {
+            arguments.AddRange(["--public-base-url", publicBaseUrl]);
+        }
         if (!settings.KeepServerRunning)
         {
             arguments.AddRange(["--parent-pid", Environment.ProcessId.ToString(CultureInfo.InvariantCulture)]);
@@ -401,7 +503,8 @@ public sealed partial class EmbeddedServerManager : ILocalServerControl, IDispos
         _process = process;
         _processUrl = url;
         _processWatchesParent = !settings.KeepServerRunning;
-        LogLaunched(_logger, process.Id, port, settings.KeepServerRunning);
+        SetLaunchFacts(settings.AllowOtherDevices, all, publicBaseUrl);
+        LogLaunched(_logger, process.Id, port, settings.KeepServerRunning, all);
         Note($"otomo-server started (process {process.Id}, port {port}).");
 
         var ready = await WaitUntilReadyAsync(process, url, ct).ConfigureAwait(false);
@@ -410,7 +513,7 @@ public sealed partial class EmbeddedServerManager : ILocalServerControl, IDispos
             case LaunchOutcome.Ready:
                 if (settings.KeepServerRunning)
                 {
-                    var info = new EmbeddedServerInfo(port, TokenPath, process.Id);
+                    var info = new EmbeddedServerInfo(port, TokenPath, process.Id, all, publicBaseUrl);
                     await _files.WriteTextAsync(InfoPath, JsonSerializer.Serialize(info, EmbeddedServerJsonContext.Default.EmbeddedServerInfo), ct).ConfigureAwait(false);
                 }
                 else
@@ -555,16 +658,46 @@ public sealed partial class EmbeddedServerManager : ILocalServerControl, IDispos
             await _files.DeleteAsync(InfoPath, ct).ConfigureAwait(false);
             return false;
         }
+        var settings = await ReadSettingsAsync(ct).ConfigureAwait(false);
+        if (!Matches(info, settings))
+        {
+            // Ours (it took the token), but started for other desktop settings: stop it and start one that matches (D48).
+            LogKeptServerMismatch(_logger, process.Id);
+            Note($"Restarting the otomo-server that kept running (process {process.Id}): the settings changed.");
+            _token = token;
+            await ShutDownAsync(process, url, ct).ConfigureAwait(false);
+            await _files.DeleteAsync(InfoPath, ct).ConfigureAwait(false);
+            _token = null;
+            return false;
+        }
         _token = token;
         _port = info.Port;
         _process = process;
         _processUrl = url;
         _processWatchesParent = false;
+        SetLaunchFacts(settings.AllowOtherDevices, info.AllowOtherDevices, info.PublicBaseUrl);
         LogReconnected(_logger, process.Id, info.Port);
         Note($"Reconnected to the otomo-server that kept running (process {process.Id}, port {info.Port}).");
         SetRunning(url);
         _ = SuperviseAsync(process);
         return true;
+    }
+
+    private static bool Matches(EmbeddedServerInfo info, DesktopSettings settings) =>
+        info.AllowOtherDevices == settings.AllowOtherDevices
+        && (!settings.AllowOtherDevices
+            || (info.Port == settings.Port && string.Equals(info.PublicBaseUrl, settings.PublicBaseUrl, StringComparison.Ordinal)));
+
+    private void SetLaunchFacts(bool wanted, bool all, string? publicBaseUrl)
+    {
+        _sharingWanted = wanted;
+        _boundToAll = all;
+        _publicBaseUrl = publicBaseUrl;
+        lock (_lock)
+        {
+            _sharingWantedSnapshot = wanted;
+            _boundToAllSnapshot = all;
+        }
     }
 
     private bool IsTokenPath(string? path)
@@ -717,8 +850,17 @@ public sealed partial class EmbeddedServerManager : ILocalServerControl, IDispos
         StartFailed,
     }
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "otomo-server started as process {ProcessId} on port {Port} (keep running: {KeepRunning})")]
-    private static partial void LogLaunched(ILogger logger, int processId, int port, bool keepRunning);
+    [LoggerMessage(Level = LogLevel.Information, Message = "otomo-server started as process {ProcessId} on port {Port} (keep running: {KeepRunning}, other devices: {OtherDevices})")]
+    private static partial void LogLaunched(ILogger logger, int processId, int port, bool keepRunning, bool otherDevices);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Port {Port} is in use: the embedded server runs on loopback only, other devices cannot connect")]
+    private static partial void LogPortInUse(ILogger logger, int port);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Restarting the embedded server (process {ProcessId}) for the changed desktop settings")]
+    private static partial void LogRestartingForSettings(ILogger logger, int processId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The embedded server kept running (process {ProcessId}) was started for other desktop settings; restarting it")]
+    private static partial void LogKeptServerMismatch(ILogger logger, int processId);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "The embedded server is ready on port {Port}")]
     private static partial void LogReady(ILogger logger, int port);

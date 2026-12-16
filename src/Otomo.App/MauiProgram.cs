@@ -22,6 +22,10 @@ public static class MauiProgram
 #if ANDROID
         // The app lock's prompt (spec 21 §6.6, D43); iOS gets its own with NA-09's iOS part, Windows has none.
         builder.Services.AddSingleton<IDeviceAuthenticator, AndroidDeviceAuthenticator>();
+        // The bundled SPA's origin is https://0.0.0.1; a server paired over http:// to a private address (D41, NA-11) is
+        // mixed content, which the WebView blocks by default. The CSP's connect-src still admits only the active server (D50).
+        Microsoft.Maui.Handlers.HybridWebViewHandler.Mapper.AppendToMapping("OtomoMixedContent", (handler, _) =>
+            handler.PlatformView.Settings.MixedContentMode = Android.Webkit.MixedContentHandling.AlwaysAllow);
 #endif
         return builder.Build();
     }

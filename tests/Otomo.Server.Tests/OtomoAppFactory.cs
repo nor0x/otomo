@@ -1,4 +1,6 @@
+using System.Net;
 using System.Net.Http.Headers;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -53,8 +55,30 @@ public sealed class OtomoAppFactory : WebApplicationFactory<Program>
         {
             services.RemoveAll<TimeProvider>();
             services.AddSingleton(UseSystemClock ? TimeProvider.System : Clock);
+            services.AddSingleton<IStartupFilter, RemoteAddressStartupFilter>();
             ExtraServices?.Invoke(services);
         });
+    }
+
+    /// <summary>
+    /// The test server sets no remote address. Requests count as coming from <c>127.0.0.1</c>, like the desktop app's,
+    /// unless they carry <see cref="RemoteAddressHeader"/> (the address of a client on another machine, D47).
+    /// </summary>
+    public const string RemoteAddressHeader = "X-Test-Remote-Address";
+
+    private sealed class RemoteAddressStartupFilter : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use((context, nextMiddleware) =>
+            {
+                context.Connection.RemoteIpAddress = context.Request.Headers.TryGetValue(RemoteAddressHeader, out var value)
+                    ? IPAddress.Parse(value.ToString())
+                    : context.Connection.RemoteIpAddress ?? IPAddress.Loopback;
+                return nextMiddleware(context);
+            });
+            next(app);
+        };
     }
 
     /// <summary>A client that sends the CSRF header, like the SPA and the native apps.</summary>

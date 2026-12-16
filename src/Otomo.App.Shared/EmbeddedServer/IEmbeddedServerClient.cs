@@ -10,6 +10,12 @@ public interface IEmbeddedServerClient
     Task<bool> AcceptsTokenAsync(Uri baseUrl, string token, CancellationToken ct);
 
     /// <summary>
+    /// Whether the owner has a password (<c>GET /api/me</c>'s <c>hasPassword</c> with the embedded token); null when the
+    /// server refused, could not be reached or answered something else.
+    /// </summary>
+    Task<bool?> OwnerHasPasswordAsync(Uri baseUrl, string token, CancellationToken ct);
+
+    /// <summary>
     /// <c>POST /api/internal/shutdown</c> with the embedded token; true when the server accepted it, false when it
     /// refused it or could not be reached.
     /// </summary>

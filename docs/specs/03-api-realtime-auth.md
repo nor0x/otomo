@@ -45,7 +45,7 @@ public sealed class OtomoHostOptions
 
 `Otomo.Server.Host/Program.cs` is three lines: create builder, build, `RunAsync`. Each area registers its services through an extension (`services.AddOtomoRuntime()`, `app.MapAgentEndpoints()`, ...), called from `OtomoServer.Build`.
 
-Command-line flags of `otomo-server` (all optional, map to config): `--data-dir`, `--urls`, `--mode embedded`, `--embedded-token-file <path>` (reads the token from a file so it does not show in process listings), `--parent-pid <pid>` (embedded mode: exit when the parent process dies).
+Command-line flags of `otomo-server` (all optional, map to config): `--data-dir`, `--urls`, `--mode embedded`, `--embedded-token-file <path>` (reads the token from a file so it does not show in process listings), `--parent-pid <pid>` (embedded mode: exit when the parent process dies), `--public-base-url <url>` (`Otomo:PublicBaseUrl`, the server URL in pairing links; spec 21 NA-11).
 
 Subcommands: `otomo-server restore <archive> [--passphrase-file f] --data-dir <dir> [--force]` (offline restore, spec 20 §6.4) and `otomo-server install-service` (writes a systemd unit, spec 22 §5.3).
 
@@ -110,7 +110,7 @@ One policy scheme `Otomo` forwards to the right handler:
 |---|---|---|
 | `Identity.Application` (cookie) | No `Authorization` header | ASP.NET Identity cookie `otomo.auth`: HttpOnly, `SameSite=Lax`, `Secure` when the request is HTTPS, 14-day sliding expiry with "remember me", session cookie otherwise |
 | `DeviceToken` | `Authorization: Bearer otd_...` or `access_token=otd_...` on `/hubs/*` and `/ws/*` | Hash with SHA-256, look up a non-revoked `Device`, update `LastSeenAt` (debounced 1 min). Principal = the device's user, claim `otomo:device_id` |
-| `Embedded` | `Authorization: Bearer ote_...` (or `access_token`) and `Mode == Embedded` | Constant-time compare with the configured embedded token. Principal = the owner |
+| `Embedded` | `Authorization: Bearer ote_...` (or `access_token`) and `Mode == Embedded`, from a loopback client (D47) | Constant-time compare with the configured embedded token. Principal = the owner. From any other client address the token is refused (`401`) |
 
 Token formats: device tokens `otd_` + 32 random bytes base64url; embedded tokens `ote_` + 32 random bytes base64url. Tokens are generated with `RandomNumberGenerator`.
 
@@ -204,7 +204,7 @@ Raw byte streams that do not fit SignalR. Authenticated the same way (cookie, or
 1. **Startup order** (spec 00 §4) is implemented in `OtomoServer.Build`.
 2. **Embedded parent watch.** With `--parent-pid`, a background service checks every 2 s whether the parent process exists, and stops the host if it does not.
 3. **Bind safety.** If the server binds to a non-loopback address over plain HTTP, log a warning at startup recommending HTTPS or a private network such as Tailscale.
-4. **Forwarded headers.** `UseForwardedHeaders` is enabled when `Otomo:Proxy:Trusted=true` (behind a reverse proxy).
+4. **Forwarded headers.** `UseForwardedHeaders` is enabled when `Otomo:Proxy:Trusted=true` (behind a reverse proxy), in server mode only: embedded mode ignores the setting with a warning, since the embedded token depends on the real client address (D47).
 5. **Exception mapping.** `OtomoException` → Problem Details with its `errorCode` and status; validation exceptions → 400; everything else → 500 `internal_error` with a trace ID.
 6. **Workspace context.** Middleware sets `IWorkspaceContext` from the authenticated principal (v1: the default workspace and the owner's user ID).
 7. **SPA hosting.** When `SpaRoot` is set: `UseDefaultFiles`, `UseStaticFiles` (immutable cache headers for hashed assets under `_app/immutable`), and `MapFallbackToFile("index.html")` for any GET that does not start with `/api`, `/hubs`, `/ws`, `/mcp`, `/openapi`, `/health`.
@@ -228,7 +228,7 @@ Raw byte streams that do not fit SignalR. Authenticated the same way (cookie, or
 | `Otomo:Api:ExposeDocs` | `false` | Serve Scalar outside Development |
 | `Otomo:Proxy:Trusted` | `false` | Honor `X-Forwarded-*` |
 
-Threats handled here: credential stuffing (rate limits, Identity lockout after 10 failures for 5 minutes), token theft (hashed storage, revocation, tokens shown once), CSRF (§5.5), unauthenticated fresh installs (setup token), embedded token leakage (passed by file, loopback bind only, rejected in server mode).
+Threats handled here: credential stuffing (rate limits, Identity lockout after 10 failures for 5 minutes), token theft (hashed storage, revocation, tokens shown once), CSRF (§5.5), unauthenticated fresh installs (setup token), embedded token leakage (passed by file, accepted only from loopback clients also when the server listens on other interfaces (D47), rejected in server mode).
 
 ## 9. Tasks
 

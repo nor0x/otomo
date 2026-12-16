@@ -13,6 +13,7 @@ internal static class CommandLine
         ["--embedded-token-file"] = "Otomo:Auth:EmbeddedTokenFile",
         ["--parent-pid"] = "Otomo:ParentPid",
         ["--spa-root"] = "Otomo:SpaRoot",
+        ["--public-base-url"] = "Otomo:PublicBaseUrl",
     };
 
     public static void Apply(IConfigurationManager configuration, string[] args, OtomoHostOptions? host)

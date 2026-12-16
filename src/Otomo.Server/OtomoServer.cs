@@ -329,7 +329,8 @@ public static class OtomoServer
         _ = app.Services.GetRequiredService<ServerUptime>(); // uptime counts from here
         var options = app.Services.GetRequiredService<IOptions<OtomoServerOptions>>().Value;
 
-        if (options.Proxy.Trusted)
+        // Embedded mode never honors X-Forwarded-*: the embedded token is accepted only from loopback clients (D47).
+        if (options.Proxy.Trusted && options.Mode != OtomoHostMode.Embedded)
         {
             app.UseForwardedHeaders();
         }

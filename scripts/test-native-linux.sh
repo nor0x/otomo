@@ -30,9 +30,14 @@
 # writes what the app asks to open into artifacts/opened.txt instead of opening it. The test refuses to run unless GIO
 # resolves each of them to the recorder. The app's own desktop entry (src/Otomo.App.Linux/Packaging) is installed into
 # the private XDG_DATA_HOME, so `gio open otomo://…` reaches the app. File dialogs are driven with wtype.
+# The sharing scenario (NA-11) runs afterwards as a second phase, with its own data folder, in a private user and
+# network namespace (unshare) with two dummy interfaces: a "LAN" address 10.77.0.1 and a "Tailscale" address
+# 100.100.77.1 that exist only there. The app listens on 0.0.0.0 only inside it; this process plays the phone over
+# those addresses. Skipped where unprivileged user namespaces are not allowed. OTOMO_TEST_ONLY=sharing runs only it.
 # Needs: the .NET SDK (not for --published or --appimage), fusermount3 or fusermount (for --appimage), sway, dbus-run-session, grim, ss, node (>= 22, for its WebSocket),
 # gnome-keyring-daemon, secret-tool, busctl, gio, wtype, python3 with PyGObject, and GTK 4 + WebKitGTK 6.0 (with
-# libsecret). The work folder is created under $TMPDIR (default /tmp).
+# libsecret); for the sharing phase unshare (util-linux) and ip (iproute2), and zbarimg to read the QR code back if
+# installed. The work folder is created under $TMPDIR (default /tmp).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -71,6 +76,9 @@ fi
 for tool in "${tools[@]}"; do
   command -v "$tool" >/dev/null || { echo "missing: $tool" >&2; exit 2; }
 done
+# The sharing phase (NA-11) needs unshare and ip; without them it is skipped (below).
+UNSHARE="$(command -v unshare || true)"
+IP="$(command -v ip || true)"
 python3 -c 'import gi; gi.require_version("Gio", "2.0"); from gi.repository import Gio' 2>/dev/null \
   || { echo "missing: PyGObject (python3 -c 'import gi')" >&2; exit 2; }
 
@@ -102,6 +110,10 @@ if [[ -n "$PUBLISHED" || -n "$APPIMAGE" ]]; then
   # Resolved now, before PATH is replaced by a folder with only these tools (see below).
   for tool in node swaymsg grim ss gnome-keyring-daemon secret-tool busctl gio wtype python3 "${FUSERMOUNT[@]}"; do
     TOOL_PATHS[$tool]="$(command -v "$tool")"
+  done
+  # The sharing phase's checks (NA-11); zbarimg is optional.
+  for tool in ip zbarimg; do
+    if command -v "$tool" >/dev/null; then TOOL_PATHS[$tool]="$(command -v "$tool")"; fi
   done
   NODE="${TOOL_PATHS[node]}"
 else
@@ -258,13 +270,50 @@ if [[ -n "$PUBLISHED" ]]; then
     APPIMAGELAUNCHER_DISABLE=1 QT_QPA_PLATFORM=offscreen)
 fi
 
-env "${unset_env[@]}" \
-  XDG_RUNTIME_DIR="$WORK/runtime" \
-  XDG_DATA_HOME="$WORK/xdg/data" XDG_CONFIG_HOME="$WORK/xdg/config" \
-  XDG_CACHE_HOME="$WORK/xdg/cache" XDG_STATE_HOME="$WORK/xdg/state" \
-  GDK_BACKEND=wayland GSETTINGS_BACKEND=memory NO_AT_BRIDGE=1 GTK_A11Y=none \
-  Otomo__Sandbox__Provider=None \
-  OTOMO_TEST_APP="$APP" OTOMO_TEST_WORK="$WORK" OTOMO_TEST_REMOTE_SERVER="$REMOTE_SERVER" \
-  OTOMO_TEST_NOTIFICATION_SERVER="$ROOT/scripts/native-linux/notification-server.py" \
-  "${published_env[@]}" \
-  "$NODE" "$ROOT/scripts/native-linux/app-test.mjs"
+test_env=(env "${unset_env[@]}"
+  XDG_RUNTIME_DIR="$WORK/runtime"
+  XDG_DATA_HOME="$WORK/xdg/data" XDG_CONFIG_HOME="$WORK/xdg/config"
+  XDG_CACHE_HOME="$WORK/xdg/cache" XDG_STATE_HOME="$WORK/xdg/state"
+  GDK_BACKEND=wayland GSETTINGS_BACKEND=memory NO_AT_BRIDGE=1 GTK_A11Y=none
+  Otomo__Sandbox__Provider=None
+  OTOMO_TEST_APP="$APP" OTOMO_TEST_WORK="$WORK" OTOMO_TEST_REMOTE_SERVER="$REMOTE_SERVER"
+  OTOMO_TEST_NOTIFICATION_SERVER="$ROOT/scripts/native-linux/notification-server.py"
+  "${published_env[@]}")
+status=0
+if [[ "${OTOMO_TEST_ONLY:-}" != sharing ]]; then
+  "${test_env[@]}" "$NODE" "$ROOT/scripts/native-linux/app-test.mjs" || status=$?
+fi
+
+# NA-11's sharing phase: the app may listen on 0.0.0.0 only inside a private network namespace of this test, never on
+# this machine's interfaces. unshare makes a user and network namespace (root inside it only, to add the interfaces:
+# lo, a "LAN" dummy lan0 with 10.77.0.1/24 and a default route via 10.77.0.254, a "Tailscale" dummy ts-test0 with
+# 100.100.77.1), then a nested user namespace that maps the test back to its own uid (D-Bus checks it). The headless
+# session's sockets are files, so sway, the bus and grim work from inside. Its own data folder; with --appimage the
+# app runs from the run's mount of the AppImage (inside a user namespace fusermount's setuid bit does not apply).
+if [[ -z "${OTOMO_TEST_ONLY:-}" || ",$OTOMO_TEST_ONLY," == *,sharing,* ]]; then
+  if [[ -z "$UNSHARE" || -z "$IP" ]]; then
+    echo "SKIP  the sharing scenario (NA-11): unshare and ip are needed for its private network namespace" >&2
+  elif ! "$UNSHARE" --user --map-root-user --net /bin/true 2>/dev/null; then
+    echo "SKIP  the sharing scenario (NA-11): this machine does not allow unprivileged user namespaces" >&2
+  else
+    mkdir -p "$WORK/sharing/data"
+    sharing_app="$APP"
+    [[ -z "$APPIMAGE" ]] || sharing_app="$PUBLISHED/Otomo.App.Linux"
+    env UNSHARE="$UNSHARE" IP="$IP" TEST_UID="$(id -u)" TEST_GID="$(id -g)" \
+      "$UNSHARE" --user --map-root-user --net -- /bin/sh -ec '
+        "$IP" link set lo up
+        "$IP" link add lan0 type dummy
+        "$IP" addr add 10.77.0.1/24 dev lan0
+        "$IP" link set lan0 up
+        "$IP" route add default via 10.77.0.254 dev lan0
+        "$IP" link add ts-test0 type dummy
+        "$IP" addr add 100.100.77.1/32 dev ts-test0
+        "$IP" link set ts-test0 up
+        exec "$UNSHARE" --user --map-user="$TEST_UID" --map-group="$TEST_GID" -- "$@"' sharing-netns \
+      "${test_env[@]}" XDG_DATA_HOME="$WORK/sharing/data" OTOMO_TEST_APP="$sharing_app" OTOMO_TEST_APPIMAGE= \
+      OTOMO_TEST_PHASE=sharing OTOMO_TEST_UID="$(id -u)" \
+      OTOMO_TEST_HOST_NETNS="$(readlink /proc/self/ns/net)" OTOMO_TEST_HOST_USERNS="$(readlink /proc/self/ns/user)" \
+      "$NODE" "$ROOT/scripts/native-linux/app-test.mjs" || status=$?
+  fi
+fi
+exit "$status"

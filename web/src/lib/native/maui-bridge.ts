@@ -1,6 +1,7 @@
 import {
 	NativeBridgeError,
 	type AppLockSetting,
+	type DesktopSettingsState,
 	nativeBridgeErrorCodes,
 	type Connection,
 	type FileDto,
@@ -24,7 +25,9 @@ export type NativeMethod =
 	| 'share'
 	| 'openExternal'
 	| 'getAppLock'
-	| 'setAppLock';
+	| 'setAppLock'
+	| 'getDesktopSettings'
+	| 'setDesktopSettings';
 
 /** What the native host injects as `window.__OTOMO_NATIVE__` before the SPA starts (spec 21 §9.1). */
 export interface NativeHost {
@@ -104,6 +107,14 @@ export function createMauiBridge(host: NativeHost): NativeBridge {
 		onDeepLink: (handler) => host.onDeepLink?.(handler) ?? (() => {}),
 		getAppLock: () => call<AppLockSetting>('getAppLock'),
 		setAppLock: (enabled) => done('setAppLock', { enabled }),
-		onResume: (handler) => host.onResume?.(handler) ?? (() => {})
+		onResume: (handler) => host.onResume?.(handler) ?? (() => {}),
+		getDesktopSettings: () => call<DesktopSettingsState>('getDesktopSettings'),
+		setDesktopSettings: ({ keepServerRunning, allowOtherDevices, port, publicBaseUrl }) =>
+			call<DesktopSettingsState>('setDesktopSettings', {
+				keepServerRunning,
+				allowOtherDevices,
+				port,
+				publicBaseUrl: publicBaseUrl ?? null
+			})
 	};
 }

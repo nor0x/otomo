@@ -1,5 +1,6 @@
 import {
 	NativeBridgeError,
+	type DesktopSettingsState,
 	type NativeBridge,
 	type NativeBridgeErrorCode
 } from '../../lib/native/bridge.ts';
@@ -493,6 +494,93 @@ export const checks: Check[] = [
 				() => bridge.setAppLock(enabled),
 				(value) => {
 					if (value !== undefined) fail(`resolved with ${describe(value)}`);
+				}
+			);
+		}
+	},
+	{
+		method: 'getDesktopSettings',
+		name: 'returns the settings, sharing and addresses; available only on the desktop (D49)',
+		run: ({ host, bridge }) =>
+			resolves(
+				() => bridge.getDesktopSettings(),
+				(value) => {
+					const v = value as Partial<DesktopSettingsState> | null;
+					if (
+						typeof v?.available !== 'boolean' ||
+						typeof v.keepServerRunning !== 'boolean' ||
+						typeof v.allowOtherDevices !== 'boolean' ||
+						!Number.isInteger(v.port) ||
+						(v.publicBaseUrl !== null && !isString(v.publicBaseUrl)) ||
+						!Array.isArray(v.addresses)
+					)
+						fail(`resolved with ${describe(value)}`);
+					if (v.available !== desktop.has(host.platform))
+						fail(`available is ${v.available} on ${host.platform}`);
+					if (!['off', 'on', 'portInUse', 'stopped'].includes(v.sharing as string))
+						fail(`sharing is ${describe(v.sharing)}`);
+					if ((v.port as number) < 1024 || (v.port as number) > 65535) fail(`port is ${v.port}`);
+					for (const a of v.addresses) {
+						if (
+							(a.kind !== 'lan' && a.kind !== 'tailscale') ||
+							!/^\d{1,3}(\.\d{1,3}){3}$/.test(a.address) ||
+							!isString(a.interfaceName)
+						)
+							fail(`address ${describe(a)}`);
+					}
+				}
+			)
+	},
+	{
+		method: 'setDesktopSettings',
+		name: 'missing booleans, a port out of range or a bad publicBaseUrl answer invalid_argument',
+		run: async (ctx) => {
+			const valid = { keepServerRunning: false, allowOtherDevices: false, port: 5280 };
+			await rejects(raw(ctx, 'setDesktopSettings', { port: 5280 }), 'invalid_argument');
+			await rejects(
+				raw(ctx, 'setDesktopSettings', { ...valid, allowOtherDevices: 'yes' }),
+				'invalid_argument'
+			);
+			await rejects(raw(ctx, 'setDesktopSettings', { ...valid, port: 80 }), 'invalid_argument');
+			await rejects(raw(ctx, 'setDesktopSettings', { ...valid, port: 5280.5 }), 'invalid_argument');
+			await rejects(
+				raw(ctx, 'setDesktopSettings', { ...valid, publicBaseUrl: 'ftp://192.168.1.10' }),
+				'invalid_argument'
+			);
+			return rejects(
+				raw(ctx, 'setDesktopSettings', { ...valid, publicBaseUrl: 'https://a.example/?x=1' }),
+				'invalid_argument'
+			);
+		}
+	},
+	{
+		method: 'setDesktopSettings',
+		name: 'mobile: answers unsupported; desktop: saving the current settings resolves with them',
+		async run({ host, bridge }) {
+			if (!desktop.has(host.platform))
+				return rejects(
+					() =>
+						bridge.setDesktopSettings({
+							keepServerRunning: false,
+							allowOtherDevices: false,
+							port: 5280,
+							publicBaseUrl: null
+						}),
+					'unsupported'
+				);
+			const current = await bridge.getDesktopSettings();
+			const { keepServerRunning, allowOtherDevices, port, publicBaseUrl } = current;
+			return resolves(
+				() =>
+					bridge.setDesktopSettings({ keepServerRunning, allowOtherDevices, port, publicBaseUrl }),
+				(value) => {
+					if (
+						value.keepServerRunning !== keepServerRunning ||
+						value.allowOtherDevices !== allowOtherDevices ||
+						value.port !== port ||
+						value.publicBaseUrl !== publicBaseUrl
+					)
+						fail(`resolved with ${describe(value)}, not the saved settings`);
 				}
 			);
 		}

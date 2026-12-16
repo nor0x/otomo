@@ -38,6 +38,7 @@ public static class OtomoAppBuilderExtensions
         builder.Services.TryAddSingleton<IQrCodeScanner, NoQrCodeScanner>();
         builder.Services.TryAddSingleton<IDeviceAuthenticator, NoDeviceAuthenticator>();
         builder.Services.TryAddSingleton(TimeProvider.System);
+        builder.Services.TryAddSingleton<IDesktopSettings, NoDesktopSettings>();
         builder.Services.TryAddSingleton<ILocalPreferences>(_ => new EssentialsPreferences(Preferences.Default));
         builder.Services.TryAddSingleton<ISecureTokenStore>(_ => new EssentialsSecureStorage(SecureStorage.Default));
         builder.Services.TryAddSingleton<IServerPairingClient>(sp => new ServerPairingClient(
@@ -82,6 +83,10 @@ public static class OtomoAppBuilderExtensions
         builder.Services.TryAddSingleton<ILoopbackPorts, LoopbackPorts>();
         builder.Services.TryAddSingleton<IFolderLauncher, ProcessFolderLauncher>();
         builder.Services.AddSingleton<EmbeddedServerManager>();
+        // Desktop settings in Settings → This device (NA-11, D48, D49): replace the mobile default.
+        builder.Services.TryAddSingleton<INetworkAddresses, SystemNetworkAddresses>();
+        builder.Services.AddSingleton<IDesktopSettings>(sp => new EmbeddedDesktopSettings(
+            sp.GetRequiredService<EmbeddedServerManager>(), sp.GetRequiredService<INetworkAddresses>()));
         // The profile "local" (spec 21 §4): the profile store releases it when a remote profile becomes active.
         builder.Services.AddSingleton<ILocalServerControl>(sp => sp.GetRequiredService<EmbeddedServerManager>());
         return builder;

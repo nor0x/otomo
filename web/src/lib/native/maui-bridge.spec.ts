@@ -163,6 +163,52 @@ describe('createMauiBridge', () => {
 		]);
 	});
 
+	it('reads and replaces the desktop settings through the host (spec 21 NA-11)', async () => {
+		const state = {
+			available: true,
+			keepServerRunning: false,
+			allowOtherDevices: true,
+			port: 5280,
+			publicBaseUrl: 'http://192.168.1.10:5280',
+			sharing: 'on',
+			addresses: [{ kind: 'lan', address: '192.168.1.10', interfaceName: 'wlan0' }]
+		};
+		const { host: h, invoke } = host(() => state);
+		const bridge = createMauiBridge(h);
+
+		expect(await bridge.getDesktopSettings()).toEqual(state);
+		expect(
+			await bridge.setDesktopSettings({
+				keepServerRunning: true,
+				allowOtherDevices: false,
+				port: 5281,
+				publicBaseUrl: null
+			})
+		).toEqual(state);
+		expect(invoke.mock.calls).toEqual([
+			['getDesktopSettings', undefined],
+			[
+				'setDesktopSettings',
+				{ keepServerRunning: true, allowOtherDevices: false, port: 5281, publicBaseUrl: null }
+			]
+		]);
+	});
+
+	it('rejects with password_required when the owner has no password yet', async () => {
+		const h: NativeHost = {
+			platform: 'linux',
+			invoke: () => Promise.reject(hostError('password_required', 'Set a password first.'))
+		};
+		await expect(
+			createMauiBridge(h).setDesktopSettings({
+				keepServerRunning: false,
+				allowOtherDevices: true,
+				port: 5280,
+				publicBaseUrl: 'http://192.168.1.10:5280'
+			})
+		).rejects.toMatchObject({ name: 'NativeBridgeError', code: 'password_required' });
+	});
+
 	it('rejects a call refused behind the lock screen with locked', async () => {
 		const h: NativeHost = {
 			platform: 'android',

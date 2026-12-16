@@ -1,3 +1,4 @@
+using Otomo.App.Shared.EmbeddedServer;
 using Otomo.App.Shared.Files;
 using Otomo.App.Shared.Lifecycle;
 using Otomo.App.Shared.Platform;
@@ -28,7 +29,8 @@ public sealed class NativeBridgeTarget(
     IShareSheet shareSheet,
     IQrCodeScanner qrCodeScanner,
     ServerFileDownloader downloader,
-    AppLock appLock)
+    AppLock appLock,
+    IDesktopSettings desktopSettings)
 {
     public const int MaxNotificationTitleLength = 200;
     public const int MaxNotificationBodyLength = 2000;
@@ -197,5 +199,38 @@ public sealed class NativeBridgeTarget(
             case AppLockChange.Unavailable:
                 throw new NativeBridgeException(NativeBridgeErrorCodes.Unsupported, "This device cannot lock the app: it has no PIN, passcode or biometrics, or the platform has no app lock.");
         }
+    }
+
+    /// <summary>The desktop settings, the sharing state and this computer's addresses (NA-11, D49); <c>available: false</c> on mobile.</summary>
+    public Task<DesktopSettingsState> GetDesktopSettingsAsync(CancellationToken ct) => desktopSettings.GetAsync(ct);
+
+    /// <summary>
+    /// Replaces the desktop settings (NA-11, D48, D49): <c>keepServerRunning</c> and <c>allowOtherDevices</c> booleans,
+    /// <c>port</c> an integer from 1024 to 65535, <c>publicBaseUrl</c> null or an absolute http or https URL of at most
+    /// 2,048 characters without user info, query or fragment. Which addresses other devices may use, and the owner's
+    /// password, are the settings service's rules.
+    /// </summary>
+    public Task<DesktopSettingsState> SetDesktopSettingsAsync(SetDesktopSettingsArgs args, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        if (args.KeepServerRunning is not { } keep || args.AllowOtherDevices is not { } allow)
+        {
+            throw Invalid("setDesktopSettings needs keepServerRunning and allowOtherDevices (true or false).");
+        }
+        if (args.Port is not { } port || port is < DesktopSettings.MinPort or > DesktopSettings.MaxPort)
+        {
+            throw Invalid("setDesktopSettings needs a port from 1024 to 65535.");
+        }
+        string? publicBaseUrl = null;
+        if (args.PublicBaseUrl is not null)
+        {
+            var url = WebUrl(args.PublicBaseUrl, "setDesktopSettings takes a publicBaseUrl that is an absolute http or https url of at most 2048 characters, without user info.");
+            if (url.Query.Length > 0 || url.Fragment.Length > 0)
+            {
+                throw Invalid("setDesktopSettings takes a publicBaseUrl without query or fragment.");
+            }
+            publicBaseUrl = url.OriginalString;
+        }
+        return desktopSettings.SetAsync(new DesktopSettings(keep, allow, port, publicBaseUrl), ct);
     }
 }

@@ -570,3 +570,68 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 - **What an unsigned build tells the user** is written once, in `docs/guides/installing-apps.md`, which the release notes (DP-06) and the desktop guide (DP-07) link: how to check a download's SHA-256, and per format what the system shows and what to do. The app itself shows nothing about it.
 
 **Consequences.** The version in `Directory.Build.props` and every tag must keep this form; a fourth-level fix or a prerelease without a number needs a new decision. Debug-key Android builds from CI runners each have a different key, so moving between them, or to the release-signed build, needs an uninstall, which removes the paired servers. Without Apple secrets there is no iOS build and the macOS app is only ad-hoc signed; without a Windows certificate the MSIX cannot be installed normally (the zip remains).
+
+---
+
+## D47 — The embedded token is accepted only from loopback clients; embedded mode ignores forwarded headers
+*Status: accepted, 2026-12-15 (the owner's choice for spec 21 NA-11)*
+
+**Context.** Spec 03 §8 protects the embedded token by "loopback bind only". NA-11 lets the desktop's embedded server listen on every interface so phones can pair with it, and then that no longer holds: anyone on the LAN who got hold of the token would be the owner, without a password or a device. The token lives in a file on the desktop and must stay a local key. `Otomo:Proxy:Trusted` makes the server take the client address from `X-Forwarded-For`, which any client can send.
+
+**Decision.**
+- The `Embedded` scheme authenticates only a request whose connection comes from a loopback address (`127.0.0.0/8`, `::1`, or IPv4-mapped forms of them). From any other address the token is refused like a wrong one (`401 unauthenticated`), and so is `POST /api/internal/shutdown`. This holds whether or not the server listens on other interfaces.
+- Embedded mode never calls `UseForwardedHeaders`. If `Otomo:Proxy:Trusted` is set in embedded mode, the server logs a warning at startup and ignores it.
+- Device tokens and cookies work from any address in both modes, as before. Phones that pair with a desktop use device tokens (spec 03 §5.6).
+
+**Consequences.** A desktop's own app always connects through `127.0.0.1`, also while it serves other devices. A reverse proxy in front of an embedded server cannot pass the embedded token on. Such a setup is server mode's job. Tests that use ASP.NET Core's `TestServer`, which has no client address, set one explicitly.
+
+---
+
+## D48 — "Allow other devices to connect": a fixed port on every interface, the owner's password first, and the address other devices use
+*Status: accepted, 2026-12-15 (the owner's choices for spec 21 NA-11; built and checked headless on Linux; not yet checked with a phone)*
+
+**Context.** Spec 21 §5.4 has the setting restart the embedded server "bound to `0.0.0.0:<fixed port>` after the owner has set a password", and show "the LAN/Tailscale URL and pairing QR". The embedded server normally picks a free loopback port at each start. Phones keep the URL they paired with, so the port must stay the same. The QR code needs a URL the phone can reach (`PublicBaseUrl`, spec 03), and the desktop may have several addresses or none. NA-07 left open what `ReleaseAsync` (the desktop switching to a remote profile) means for a desktop that serves other devices.
+
+**Decision.**
+- **Desktop settings** live in `<appdata>/desktop.json`: `keepServerRunning`, `allowOtherDevices`, `port` (default 5280, 1024–65535) and `publicBaseUrl`. They are never secret.
+- **Binding.** With sharing on, the server starts with `--urls http://0.0.0.0:<port>` and `--public-base-url <publicBaseUrl>`. Otherwise it listens on `127.0.0.1` as before. A loopback port it already used is kept if it is still free, so turning sharing off does not change the app's URL.
+- **Port in use.** When the fixed port cannot be bound on every interface, the server runs on a loopback port instead and the state is `portInUse`. The app keeps working; other devices cannot connect until the user saves again with the port free (or another port).
+- **The owner's password first.** Turning sharing on (from off) asks the running server, with the embedded token, whether the owner has a password (`GET /api/me`, `hasPassword`). If not, it is refused with `password_required`; if this computer's server is not the active one, with `not_connected`. The SPA offers to set the first password right there (`PUT /api/me/password`, no current password needed).
+- **The address.** The app lists this computer's addresses: LAN means a private IPv4 address (`10/8`, `172.16/12`, `192.168/16`) on an interface that is up and has an IPv4 gateway; Tailscale means an address in `100.64/10`. LAN addresses come first. `publicBaseUrl` is required while sharing and is either an `https://` URL (for example from `tailscale serve`) or `http://<private IPv4>:<the same port>` with no path. Anything else is `invalid_argument`. Interface names are cut to a safe set of characters (D16).
+- **Restarts.** Saving restarts the server, with the same token, when sharing changes, or while sharing when the port or address changes, or when keep-running is turned on for a server that watches the app. Otherwise it only saves. A server kept running from an earlier run is reconnected only if its recorded sharing, port and address match the settings; otherwise it is stopped and started again.
+- **Independent of keep-running and profiles.** Other devices reach the desktop while its server runs: while the app is open, or with keep-running also after it closes. Switching the desktop to a remote profile releases the server as before (NA-07), so other devices lose it unless keep-running is on.
+- **When the app's own URL changes** (sharing turned on moves the server to the fixed port), the app loads the SPA again. The SPA remembers the settings route for 2 minutes in `sessionStorage` and returns to it once.
+
+**Consequences.** A desktop that serves other devices has a stable URL. The firewall of Windows and macOS may ask about the port the first time, and on Linux a host firewall may block it; the app does not change firewall rules. Over `http://` the traffic is not encrypted. D41's confirmation on the phone says so, and `https://` needs the user's own proxy or `tailscale serve`. Port 5280 is also the dev server's port, which the port-in-use state covers.
+
+---
+
+## D49 — `getDesktopSettings` and `setDesktopSettings` in the native bridge; pairing from Settings → This device
+*Status: accepted, 2026-12-15 (the owner's choices for spec 21 NA-11; a spec 19 §5.6 change)*
+
+**Context.** Spec 21 NA-05 left the keep-running setting to a file until the SPA could change it, and NA-11 asks for both desktop settings in the SPA (spec 19 §5.6). The server has `POST /api/devices/pairing`, but the SPA had no pairing dialog and no way to set a password (spec 20 §6.1 places "Devices & pairing" in Settings).
+
+**Decision.**
+- `NativeBridge.getDesktopSettings(): Promise<DesktopSettingsState>` returns `{ available, keepServerRunning, allowOtherDevices, port, publicBaseUrl, sharing: 'off' | 'on' | 'portInUse' | 'stopped', addresses: { kind: 'lan' | 'tailscale', address, interfaceName }[] }`. `available` is true only in the desktop apps. The browser and mobile answer `available: false`.
+- `setDesktopSettings({ keepServerRunning, allowOtherDevices, port, publicBaseUrl })` replaces all four and resolves with the new state once the server runs again. It is refused while the app is locked. A new error code, `password_required`, joins `NativeBridgeErrorCodes`. Elsewhere it is `unsupported`.
+- The UI is a section "This computer's server" in Settings → This device, in the desktop apps only:
+  - the two switches, the port, the address (detected addresses or another `https://` one), and the status;
+  - the inline "Set a password" form when it is needed;
+  - "Pair a device" while sharing is on: a dialog with the code, a countdown, the server address, the `otomo://pair` link with a copy button, and its QR code. The QR code comes from `uqr` 0.1.3 and is drawn as one SVG path, black on white, error correction M, with a 4-module quiet zone.
+- A full Settings → "Devices & pairing" page (listing and revoking devices, pairing from a browser) stays its own task.
+
+**Consequences.** The SPA can change the embedded server without a restart of the app. The native side checks every value again. The same dialog can later move into "Devices & pairing".
+
+---
+
+## D50 — Android allows cleartext HTTP and mixed content for servers the user pairs with
+*Status: accepted, 2026-12-15 (the owner's choice for spec 21 NA-11; built, not yet run on a device)*
+
+**Context.** A phone pairs with a desktop over `http://<LAN or Tailscale address>:5280` (D48), after D41's confirmation. Android blocks cleartext HTTP by default (API 28+), and the bundled SPA's origin is `https://0.0.0.1` inside the HybridWebView, whose default mixed-content mode blocks `http://` requests from an `https://` page. Android's network security config cannot list a whole private address range; it names domains only.
+
+**Decision.**
+- `Platforms/Android/Resources/xml/network_security_config.xml` permits cleartext traffic for the app, with the system's trust anchors only (no user CAs). The manifest points to it.
+- The HybridWebView's `MixedContentMode` is `AlwaysAllow` (Android only). The page's CSP still lists only the active server's origin in `connect-src` (D38), so the page reaches no other `http://` origin.
+- Which `http://` servers the app talks to stays the native side's rule: D41's pairing URL rule (https, loopback, or a private address after the user confirmed).
+
+**Consequences.** The phone can use a desktop on the LAN or Tailscale without HTTPS. The OS no longer blocks a cleartext request the app's own code makes, so D41's rule and the CSP are what keep the app on `https://` everywhere else. iOS's App Transport Security needs the same decision when the iOS head is built.

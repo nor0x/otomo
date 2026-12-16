@@ -36,6 +36,7 @@ public sealed class NativeBridgeMethodTests : IDisposable
         [
             "getConnection", "listProfiles", "addProfileByPairing", "switchProfile", "removeProfile", "scanQrCode",
             "notify", "setBadgeCount", "pickAndUploadFiles", "share", "openExternal", "getAppLock", "setAppLock",
+            "getDesktopSettings", "setDesktopSettings",
         ], ignoreOrder: true);
     }
 
@@ -53,6 +54,8 @@ public sealed class NativeBridgeMethodTests : IDisposable
     [InlineData("openExternal")]
     [InlineData("getAppLock")]
     [InlineData("setAppLock")]
+    [InlineData("getDesktopSettings")]
+    [InlineData("setDesktopSettings")]
     public async Task Every_method_answers_with_a_result_or_a_known_error_code(string method)
     {
         var reply = JsonElement.Parse(await Call($$$"""{"method":"{{{method}}}","args":{}}"""));
@@ -503,6 +506,43 @@ public sealed class NativeBridgeMethodTests : IDisposable
         await _fakes.AppLock.UnlockAsync(automatic: false, Ct);
         Result(await Call("""{"method":"openExternal","args":{"url":"https://otomo.example"}}"""));
         _fakes.Launcher.Opened.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task GetDesktopSettings_returns_the_typescript_shape()
+    {
+        var reply = await Call("""{"method":"getDesktopSettings"}""");
+
+        reply.ShouldBe("""{"result":{"available":true,"keepServerRunning":false,"allowOtherDevices":false,"port":5280,"publicBaseUrl":null,"sharing":"off","addresses":[{"kind":"lan","address":"192.168.1.10","interfaceName":"wlan0"}]}}""");
+    }
+
+    [Fact]
+    public async Task SetDesktopSettings_passes_checked_values_and_returns_the_new_state()
+    {
+        var result = Result(await Call("""{"method":"setDesktopSettings","args":{"keepServerRunning":true,"allowOtherDevices":true,"port":5281,"publicBaseUrl":"http://192.168.1.10:5281"}}"""));
+
+        _fakes.DesktopSettings.Set.ShouldBe([new EmbeddedServer.DesktopSettings(true, true, 5281, "http://192.168.1.10:5281")]);
+        result.GetProperty("sharing").GetString().ShouldBe("on");
+        Result(await Call("""{"method":"setDesktopSettings","args":{"keepServerRunning":false,"allowOtherDevices":false,"port":5280,"publicBaseUrl":null}}"""));
+        _fakes.DesktopSettings.Set[^1].ShouldBe(EmbeddedServer.DesktopSettings.Default);
+    }
+
+    [Theory]
+    [InlineData("""{"allowOtherDevices":false,"port":5280}""")]
+    [InlineData("""{"keepServerRunning":false,"port":5280}""")]
+    [InlineData("""{"keepServerRunning":false,"allowOtherDevices":false}""")]
+    [InlineData("""{"keepServerRunning":false,"allowOtherDevices":false,"port":80}""")]
+    [InlineData("""{"keepServerRunning":false,"allowOtherDevices":false,"port":65536}""")]
+    [InlineData("""{"keepServerRunning":false,"allowOtherDevices":false,"port":5280.5}""")]
+    [InlineData("""{"keepServerRunning":"yes","allowOtherDevices":false,"port":5280}""")]
+    [InlineData("""{"keepServerRunning":false,"allowOtherDevices":false,"port":5280,"publicBaseUrl":"file:///etc"}""")]
+    [InlineData("""{"keepServerRunning":false,"allowOtherDevices":false,"port":5280,"publicBaseUrl":"http://u:p@10.0.0.1:5280"}""")]
+    [InlineData("""{"keepServerRunning":false,"allowOtherDevices":false,"port":5280,"publicBaseUrl":"https://h.example/?a=1"}""")]
+    [InlineData("""{"keepServerRunning":false,"allowOtherDevices":false,"port":5280,"publicBaseUrl":"https://h.example/#x"}""")]
+    public async Task SetDesktopSettings_refuses_bad_arguments(string args)
+    {
+        ErrorCode(await Call($$"""{"method":"setDesktopSettings","args":{{args}}}""")).ShouldBe(NativeBridgeErrorCodes.InvalidArgument);
+        _fakes.DesktopSettings.Set.ShouldBeEmpty();
     }
 
     [Fact]

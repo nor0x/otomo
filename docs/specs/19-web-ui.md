@@ -108,6 +108,8 @@ export interface NativeBridge {
   getAppLock(): Promise<{ available: boolean; enabled: boolean }>; // mobile app lock (spec 21 NA-09, D43)
   setAppLock(enabled: boolean): Promise<void>;                      // asks for the device credential first
   onResume(handler: (info: { backgroundMs: number }) => void): () => void; // the app came back from the background
+  getDesktopSettings(): Promise<DesktopSettingsState>;   // desktop apps (spec 21 NA-11, D48, D49); available: false elsewhere
+  setDesktopSettings(s: DesktopSettings): Promise<DesktopSettingsState>; // restarts the embedded server when it must
 }
 ```
 
@@ -227,6 +229,25 @@ This whole spec is UI: the routes are in §5.2 and the layout, chat, onboarding 
   - The app layout invalidates every query (`queryClient.invalidateQueries()`) on `resynced`.
   - Settings has a native-only section "This device" (`/settings/device`, `components/settings/device-settings.svelte`) with the app lock's switch. Where the device cannot lock the app (desktops, Android before 10, no device credential) the switch is off and disabled with an explanation. A refused change keeps the switch as it was and says why (not confirmed, not available, failed).
   - The contract page checks `getAppLock`'s shape (never available on a desktop), `setAppLock`'s argument check, `unsupported` on a desktop and a no-prompt `setAppLock` to the current value on mobile, and `onResume`'s unsubscribe function.
+- **Desktop settings and pairing a device (spec 21 NA-11, D48, D49):**
+  - `NativeBridge` gains `getDesktopSettings` and `setDesktopSettings` (types `DesktopSettings`, `DesktopSettingsState`, `NetworkAddress`, `SharingState` in `lib/native/bridge.ts`), and `NativeBridgeErrorCode` gains `password_required`. `web-bridge.ts` answers `available: false` (sharing `stopped`, port 5280, no addresses) and rejects `setDesktopSettings` with `unsupported`.
+  - Settings → This device shows "This computer's server" (`components/settings/desktop-server-settings.svelte`) only where `available` is true. It has:
+    - keep running, allow other devices, the port and the address (radio buttons for the detected LAN and Tailscale addresses, or another `https://` address);
+    - Save, which notes that it restarts the server, and the status line (on with the URL, the port in use, or not the active server);
+    - an inline form for the owner's first password when sharing is turned on without one (`lib/api/devices.ts`: `GET /api/me`, `PUT /api/me/password`);
+    - "Pair a device" while sharing is on.
+  - The dialog (`pair-device-dialog.svelte`) asks the server for a code (`POST /api/devices/pairing`) each time it opens. It shows:
+    - the code and the server address from the link;
+    - a countdown, then "New code" once it has expired;
+    - the `otomo://pair` link with a copy button;
+    - an `http://` warning;
+    - the QR code (`components/qr-code.svelte`, `uqr` 0.1.3, one SVG path, no `{@html}`).
+  - Turning sharing on moves the server to its fixed port, and the app then loads the SPA again at `/`. Before the call, the form remembers its route (`lib/native/return-route.ts`, `sessionStorage`, 2 minutes, same-origin paths only). The root layout returns to that route once in the native apps. The form forgets the route when the answer shows the server's URL stays the same.
+  - The contract page checks:
+    - `getDesktopSettings`'s shape, and that it is available exactly on desktops;
+    - `setDesktopSettings`'s argument checks;
+    - `unsupported` on mobile;
+    - on a desktop, that saving the current settings resolves with them.
 
 ## 10. Tests
 

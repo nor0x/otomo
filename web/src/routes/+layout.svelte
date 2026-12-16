@@ -10,19 +10,23 @@
 	import { getConnection } from '#lib/api/client.ts';
 	import { getBridge } from '#lib/native/index.ts';
 	import { followDeepLinks } from '#lib/native/native-events.ts';
+	import { takeRememberedRoute } from '#lib/native/return-route.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
 	const queryClient = createQueryClient();
 
-	// Native apps: otomo:// links and clicked notifications open their route (spec 21 §6.5, D42).
-	onMount(() =>
-		followDeepLinks(
+	// Native apps: otomo:// links and clicked notifications open their route (spec 21 §6.5, D42); after the app
+	// reloaded the SPA for a changed server URL, the route the user was on (spec 21 NA-11).
+	onMount(() => {
+		const back = getBridge().isNative ? takeRememberedRoute() : null;
+		if (back && location.pathname === '/') void goto(back);
+		return followDeepLinks(
 			getBridge(),
 			(route) => void goto(route),
 			() => getConnection().baseUrl !== ''
-		)
-	);
+		);
+	});
 </script>
 
 <svelte:head>

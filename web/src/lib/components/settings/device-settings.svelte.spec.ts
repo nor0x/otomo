@@ -1,8 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
-import { NativeBridgeError, type AppLockSetting } from '#lib/native/bridge.ts';
+import {
+	NativeBridgeError,
+	type AppLockSetting,
+	type DesktopSettingsState
+} from '#lib/native/bridge.ts';
 import DeviceSettings from './device-settings.svelte';
+
+const mobileDesktopSettings: DesktopSettingsState = {
+	available: false,
+	keepServerRunning: false,
+	allowOtherDevices: false,
+	port: 5280,
+	publicBaseUrl: null,
+	sharing: 'stopped',
+	addresses: []
+};
 
 /** A bridge with the app lock; `answer` decides how setAppLock ends. */
 function fakeBridge(
@@ -13,6 +27,8 @@ function fakeBridge(
 	const calls: boolean[] = [];
 	const bridge = {
 		getAppLock: () => Promise.resolve({ ...setting }),
+		getDesktopSettings: () => Promise.resolve(mobileDesktopSettings),
+		setDesktopSettings: () => Promise.reject(new NativeBridgeError('unsupported', 'mobile')),
 		async setAppLock(enabled: boolean) {
 			calls.push(enabled);
 			await answer();

@@ -18,10 +18,11 @@ internal sealed class BridgeFakes : IDisposable
         Downloader = new ServerFileDownloader(new HttpClient(Server), Platform, NullLogger<ServerFileDownloader>.Instance);
         AppLock = new AppLock(Authenticator, Preferences, Time, NullLogger<AppLock>.Instance);
         AppLock.InitializeAsync(CancellationToken.None).GetAwaiter().GetResult();
-        Target = new NativeBridgeTarget(Connection, Launcher, Profiles, Notifications, Badge, Picker, Uploader, Share, Scanner, Downloader, AppLock);
+        Target = new NativeBridgeTarget(Connection, Launcher, Profiles, Notifications, Badge, Picker, Uploader, Share, Scanner, Downloader, AppLock, DesktopSettings);
         Dispatcher = new NativeBridgeDispatcher(Target, NullLogger<NativeBridgeDispatcher>.Instance, AppLock);
     }
 
+    public FakeDesktopSettings DesktopSettings { get; } = new();
     public FakeAuthenticator Authenticator { get; } = new();
     public FakePreferences Preferences { get; } = new();
     public SplitTime Time { get; } = new();
@@ -201,4 +202,24 @@ internal sealed class BridgeFakes : IDisposable
             return new HttpResponseMessage(HttpStatusCode.Created) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
         }
     }
+}
+
+/// <summary>Records <c>setDesktopSettings</c> calls; answers like a desktop with the settings last set.</summary>
+internal sealed class FakeDesktopSettings : EmbeddedServer.IDesktopSettings
+{
+    public List<EmbeddedServer.DesktopSettings> Set { get; } = [];
+    public EmbeddedServer.DesktopSettings Current { get; set; } = EmbeddedServer.DesktopSettings.Default;
+
+    public Task<EmbeddedServer.DesktopSettingsState> GetAsync(CancellationToken ct) => Task.FromResult(State());
+
+    public Task<EmbeddedServer.DesktopSettingsState> SetAsync(EmbeddedServer.DesktopSettings settings, CancellationToken ct)
+    {
+        Set.Add(settings);
+        Current = settings;
+        return Task.FromResult(State());
+    }
+
+    private EmbeddedServer.DesktopSettingsState State() => new(
+        true, Current.KeepServerRunning, Current.AllowOtherDevices, Current.Port, Current.PublicBaseUrl,
+        Current.AllowOtherDevices ? "on" : "off", [new("lan", "192.168.1.10", "wlan0")]);
 }

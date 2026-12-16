@@ -60,8 +60,7 @@ On Linux, `scripts/test-native-linux.sh` checks these items automatically, excep
 before a release and after changes to the embedded server manager, and still go through the list by hand on a real
 desktop once. `scripts/test-native-linux.sh --published artifacts/desktop/linux-x64` (or `--publish`) runs the same
 checks against the Release publish with .NET hidden, plus the first item as far as one machine can show it (§4,
-item 10). The keep-running setting is `"keepServerRunning": true` in `<appdata>/desktop.json` until the SPA has a
-place for it (NA-11).
+item 10). The keep-running setting is in Settings → This device (NA-11), stored in `<appdata>/desktop.json`.
 
 ### 2.3 Remote server and pairing
 
@@ -86,6 +85,41 @@ place for it (NA-11).
 code against a second local server, `http://127.0.0.1` (loopback), switching, removing, revocation and the Secret
 Service. Still manual: the QR code, `https://` and `wss://` with a real certificate, a private `http://` address from
 another device, and Android and iOS.
+
+### 2.3a A desktop that other devices connect to (Windows, macOS, Linux; NA-11)
+
+- [ ] Settings → This device shows "This computer's server" in the desktop apps only, with this computer's LAN and
+      Tailscale addresses (LAN first). The browser and the phone apps do not show it.
+- [ ] "Keep the server running when the app is closed": Save, quit, the server keeps running; the next launch
+      reconnects. Turned off again, quitting stops it.
+- [ ] "Allow other devices to connect" without a password asks for one first; after setting it (at least 8
+      characters), Save restarts the server and the page comes back to Settings → This device, showing
+      "Other devices can connect at http://<address>:5280".
+- [ ] Windows and macOS: the first time, the system firewall asks whether otomo-server may accept incoming
+      connections. Allow it for private networks only. On Linux a host firewall (ufw, firewalld) may block the port:
+      the app changes no firewall rules.
+- [ ] "Pair a device" shows a code with a countdown, the server address, the `otomo://pair` link and a QR code. The
+      code works once and expires after 5 minutes; "New code" gives another.
+- [ ] With another program on port 5280, the status says the port is in use, and the app keeps working on its own.
+      Saving again after the port is free starts sharing.
+- [ ] Turning sharing off: the phone can no longer connect, and the app keeps working.
+
+**Android over the LAN (NA-11's criterion).** One desktop and one Android phone on the same Wi-Fi:
+
+1. On the desktop: Settings → This device, set a password, turn on "Allow other devices to connect", choose the LAN
+   address and Save. Allow the firewall prompt (Windows, macOS) for private networks.
+2. From the phone's browser, open `http://<address>:5280/health/ready`: it must answer. If it does not, check the
+   firewall, and that the Wi-Fi does not isolate clients (guest networks often do).
+3. On the desktop: "Pair a device". On the phone, open the app's `/connect`, scan the QR code (or type the address and
+   code), and confirm the `http://` warning. The app opens the desktop's overview with "Connected".
+4. On the desktop, the phone is listed as a device (`GET /api/devices` until Settings has a devices page). An agent
+   chat on the phone streams answers.
+5. Turn sharing off on the desktop: the phone loses the connection. Turn it on again: it connects again without
+   pairing (same address and port).
+6. Repeat 3 with the Tailscale address when both devices are on a tailnet.
+
+On Linux, `scripts/test-native-linux.sh` checks everything in this list except the firewall prompts, a real phone and
+the camera. Its sharing phase runs in a private network namespace (§4, item 15).
 
 ### 2.4 Files
 
@@ -258,7 +292,7 @@ real desktop. The same setup suits automated tests on Linux (NA-05) and CI runne
    and Return accepts it (NA-08, with the keyboard of item 5). In the Save dialog the name entry has the focus: Ctrl+A
    and a full path save there. Without a portal on the bus the dialogs are GTK's own; dialogs are found by their title
    in `swaymsg -t get_tree`. The chooser lists the real home folder (it is the user's), so screenshots show its entries.
-9. `scripts/test-native-linux.sh` puts items 1–3, 6 and 7 together and runs NA-05's automated test (and NA-07's, NA-08's and NA-09's, items 11 to 13) with
+9. `scripts/test-native-linux.sh` puts items 1–3, 6 and 7 together and runs NA-05's automated test (and NA-07's, NA-08's, NA-09's and NA-11's, items 11 to 13 and 15) with
    `scripts/native-linux/app-test.mjs` (`--keep` keeps logs and screenshots, `OTOMO_TEST_ONLY` picks scenarios). What it
    learned: the debug launchers are framework-dependent, so `DOTNET_ROOT` must name the SDK's runtime when `dotnet` is
    not in `/usr/share/dotnet` (mise, a user install); take the inspector's socket path from its target list
@@ -350,3 +384,26 @@ real desktop. The same setup suits automated tests on Linux (NA-05) and CI runne
       entry and icons are installed into the private XDG folders with `Exec=<file> %u`, as integration tools do. The
       missing-server scenario is left out (`--published` covers it). `--publish` and `--appimage` cannot be combined: run
       `scripts/publish-desktop.sh linux-x64` and `scripts/package-linux.sh linux-x64` first.
+15. Other devices (spec 21 NA-11 §9.1, scenario 8 of `app-test.mjs`, a second phase of the script). The app must not
+    listen on this machine's real interfaces, so this phase runs in a network namespace of its own:
+    - `unshare --user --map-root-user --net` creates it, with root inside it only, to add `lo`. It also adds a dummy
+      `lan0` (10.77.0.1/24, with a default route via 10.77.0.254 so it counts as a LAN) and a dummy `ts-test0`
+      (100.100.77.1).
+    - A nested `unshare --user --map-user=<uid> --map-group=<gid>` then runs the test as its own uid again. The private
+      bus checks the uid, and files keep their owner.
+    - The headless session's sockets (Wayland, sway, D-Bus) are files, so they work from inside. The remote inspector
+      is TCP on loopback, so the test and the app must both run inside.
+    - The scenario first checks that it runs in another network namespace than the script, with only those three
+      interfaces, and stops otherwise.
+    - The app has its own data folder. With `--appimage` it runs from the run's mount of the AppImage: inside a user
+      namespace the kernel ignores the setuid bit of `fusermount`, so a launch cannot mount the image.
+    - Where unprivileged user namespaces are not allowed (`unshare --user --map-root-user --net true` fails), or
+      `unshare` or `ip` is missing, the phase is skipped with a note; it never falls back to the real interfaces.
+    - The test plays the phone with `fetch` and Node's WebSocket over 10.77.0.1 and 100.100.77.1. It reads the pairing
+      code from the SPA's dialog, and reads the QR code back from a screenshot with `zbarimg` when that is installed.
+    - It drives the SPA by clicking elements and setting inputs through the inspector. The owner's throwaway password,
+      the pairing code and the phone's device token are kept in memory only and added to the token scan.
+    - `/sys/class/net` still shows the host's interfaces (sysfs is not mounted again in the namespace). Dummy links
+      report their state as `unknown`. The app counts Unknown as up, as it must for many real links, so the dummies
+      are listed.
+    - `OTOMO_TEST_ONLY=sharing` runs only this phase.

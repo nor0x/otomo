@@ -99,6 +99,10 @@ public sealed partial class NativeBridgeDispatcher(NativeBridgeTarget target, IL
                 case "setAppLock":
                     await target.SetAppLockAsync(Args(parsed.Args, Json.SetAppLockArgs), ct);
                     return Void();
+                case "getDesktopSettings":
+                    return Result(await target.GetDesktopSettingsAsync(ct), Json.DesktopSettingsState);
+                case "setDesktopSettings":
+                    return Result(await target.SetDesktopSettingsAsync(Args(parsed.Args, Json.SetDesktopSettingsArgs), ct), Json.DesktopSettingsState);
                 default:
                     return Error(NativeBridgeErrorCodes.UnknownMethod, "The app does not know this method.");
             }
@@ -125,12 +129,13 @@ public sealed partial class NativeBridgeDispatcher(NativeBridgeTarget target, IL
     [
         "getConnection", "listProfiles", "addProfileByPairing", "switchProfile", "removeProfile", "scanQrCode",
         "notify", "setBadgeCount", "pickAndUploadFiles", "share", "openExternal", "getAppLock", "setAppLock",
+        "getDesktopSettings", "setDesktopSettings",
     ];
 
     /// <summary>The methods that answer <c>locked</c> while the app is not unlocked (D43).</summary>
     public static IReadOnlySet<string> RefusedWhileLocked { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
-        "addProfileByPairing", "switchProfile", "removeProfile", "scanQrCode", "pickAndUploadFiles", "share", "openExternal", "setAppLock",
+        "addProfileByPairing", "switchProfile", "removeProfile", "scanQrCode", "pickAndUploadFiles", "share", "openExternal", "setAppLock", "setDesktopSettings",
     };
 
     private static NativeBridgeJsonContext Json => NativeBridgeJsonContext.Default;
