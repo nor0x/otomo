@@ -32,6 +32,8 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **App package** | | An installable file of a native app made from its build or publish folder: the AppImage on Linux, the APK (and AAB) on Android, later MSIX and zip on Windows, the `.app` in a zip or dmg on macOS and the IPA on iOS (spec 21 §6.7). `scripts/package-*.sh` write them to `artifacts/packages/` (NA-10, D45, D46). |
 | **Version code** | `ApplicationVersion` | The whole number an OS or app store compares to order builds (Android `versionCode`, Apple `CFBundleVersion`), next to the version shown (`ApplicationDisplayVersion`, `M.m.p`). Both come from `Version`: `((M×100+m)×100+p)×100+s`, with `s` = 99 for a release and the prerelease number otherwise (D46). |
 | **Release signing** | | Signing an app package with the project's own keys, which the release workflow reads from CI secrets only. Without them a package is still built: signed with a throwaway key (Android's debug key) or not signed (Linux); the install guide says what the user then sees (spec 21 §6.7, D46). |
+| **Release asset** | | A file of a GitHub Release, listed in its `SHA256SUMS`: the server archives `otomo-server-<version>-<rid>.tar.gz` (`.zip` for Windows), the app packages, and the SBOMs (`*.spdx.json`). `scripts/release.sh` makes and names them (spec 22 §9.1, D52). |
+| **Release dry run** | | A release without publishing: `release.yml` started by hand, or `scripts/release.sh dry-run` locally, builds the binaries, packages, SBOMs, `SHA256SUMS` and the notes for a version, and pushes no image, creates no release and deploys nothing (D51). |
 
 ## Agents & conversations
 

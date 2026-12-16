@@ -65,7 +65,22 @@ unknown apps when Android asks. Google Play Protect may warn that the developer 
 Android 7.0 or later on an arm64 phone or an x86_64 emulator or Chromebook. The `.aab` file of a release is for Google
 Play and does not install directly.
 
-## 4. Windows, macOS and iOS
+## 4. Server binaries (bare metal)
+
+`otomo-server-<version>-<runtime>.tar.gz` (`linux-x64`, `linux-arm64`, `osx-arm64`) or `.zip` (`win-x64`): the
+self-contained server for running otomo without Docker or a desktop app. It needs no .NET installation. Unpack it and
+start `otomo-server` (`otomo-server.exe`) from its folder:
+
+```bash
+tar -xzf otomo-server-0.1.0-linux-x64.tar.gz && cd otomo-server-0.1.0-linux-x64 && ./otomo-server
+```
+
+It listens on `127.0.0.1:5280` by default. Guides for systemd, Tailscale and a reverse proxy (spec 22 §5.3) are still to
+come (DP-07). On macOS the binary is ad-hoc signed only: a download from a browser is quarantined, and macOS refuses to run it
+until you remove that flag from the unpacked folder (`xattr -dr com.apple.quarantine otomo-server-0.1.0-osx-arm64`).
+The SBOM of each archive (`.spdx.json`) lists the packages it contains.
+
+## 5. Windows, macOS and iOS apps
 
 Not built yet (spec 21 §9.1, NA-10). What to expect once they are:
 
