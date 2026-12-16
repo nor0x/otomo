@@ -212,4 +212,60 @@ describe('web bridge', () => {
 		bridge.onResume(handler)();
 		expect(handler).not.toHaveBeenCalled();
 	});
+
+	describe('passkeys', () => {
+		const credentialJson = { id: 'abc', type: 'public-key' };
+		function webAuthn(overrides: Partial<WebEnvironment> = {}, hostname = 'otomo.test') {
+			const parseCreationOptionsFromJSON = vi.fn((o: unknown) => ({ parsed: o }));
+			const parseRequestOptionsFromJSON = vi.fn((o: unknown) => ({ parsed: o }));
+			const create = vi.fn(() => Promise.resolve({ toJSON: () => credentialJson }));
+			const get = vi.fn(() => Promise.resolve({ toJSON: () => credentialJson }));
+			const { env } = environment({
+				window: { open: vi.fn(), location: { origin: 'x', hostname } as Location },
+				navigator: { credentials: { create, get } as unknown as CredentialsContainer },
+				publicKeyCredential: {
+					parseCreationOptionsFromJSON,
+					parseRequestOptionsFromJSON
+				} as unknown as WebEnvironment['publicKeyCredential'],
+				secureContext: true,
+				...overrides
+			});
+			return { bridge: createWebBridge(env), create, get, parseCreationOptionsFromJSON };
+		}
+
+		it('makes and uses a passkey through WebAuthn with the server options', async () => {
+			const { bridge, create, get, parseCreationOptionsFromJSON } = webAuthn();
+			await expect(bridge.passkeysSupported()).resolves.toBe(true);
+			await expect(bridge.createPasskey({ challenge: 'c1' })).resolves.toEqual(credentialJson);
+			expect(parseCreationOptionsFromJSON).toHaveBeenCalledWith({ challenge: 'c1' });
+			expect(create).toHaveBeenCalledWith({ publicKey: { parsed: { challenge: 'c1' } } });
+			await expect(bridge.getPasskey({ challenge: 'c2' })).resolves.toEqual(credentialJson);
+			expect(get).toHaveBeenCalledWith({ publicKey: { parsed: { challenge: 'c2' } } });
+		});
+
+		it('answers null when the user cancels, and passes other errors on', async () => {
+			const { bridge, create, get } = webAuthn();
+			create.mockRejectedValueOnce(new DOMException('cancelled', 'NotAllowedError'));
+			await expect(bridge.createPasskey({})).resolves.toBeNull();
+			get.mockRejectedValueOnce(new DOMException('known', 'InvalidStateError'));
+			await expect(bridge.getPasskey({})).rejects.toMatchObject({ name: 'InvalidStateError' });
+		});
+
+		it('is not supported without a secure context, the JSON methods or a host name', async () => {
+			const cases = [
+				webAuthn({ secureContext: false }),
+				webAuthn({ publicKeyCredential: undefined }),
+				webAuthn({ publicKeyCredential: {} }),
+				webAuthn({ navigator: {} }),
+				webAuthn({}, '192.168.1.20'),
+				webAuthn({}, '[::1]')
+			];
+			for (const { bridge } of cases) {
+				await expect(bridge.passkeysSupported()).resolves.toBe(false);
+				await expect(bridge.createPasskey({})).rejects.toThrow('not available');
+				await expect(bridge.getPasskey({})).rejects.toThrow('not available');
+			}
+			await expect(webAuthn({}, 'localhost').bridge.passkeysSupported()).resolves.toBe(true);
+		});
+	});
 });

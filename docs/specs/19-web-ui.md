@@ -110,6 +110,9 @@ export interface NativeBridge {
   onResume(handler: (info: { backgroundMs: number }) => void): () => void; // the app came back from the background
   getDesktopSettings(): Promise<DesktopSettingsState>;   // desktop apps (spec 21 NA-11, D48, D49); available: false elsewhere
   setDesktopSettings(s: DesktopSettings): Promise<DesktopSettingsState>; // restarts the embedded server when it must
+  passkeysSupported(): Promise<boolean>;            // WebAuthn for this server (spec 03 API-11, D57); false in the native apps
+  createPasskey(options: PasskeyOptionsJson): Promise<PasskeyCredentialJson | null>; // null if cancelled
+  getPasskey(options: PasskeyOptionsJson): Promise<PasskeyCredentialJson | null>;    // null if cancelled
 }
 ```
 

@@ -735,3 +735,18 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 
 **Consequences.** A stolen session cookie or device token no longer suffices to enroll a new device without the password. Scripts that create pairing codes call `POST /api/auth/confirm` first (the guide test and the native headless test do). The page is one more Settings section after Secrets.
 
+---
+
+## D57 — Passkeys: browser only, a section "Sign-in & passkeys", fresh authentication to add or remove, and no fresh authentication from a passkey sign-in
+*Status: accepted, 2026-12-16 (the owner's choices for spec 03 API-11)*
+
+**Context.** Spec 03 §5.5 names four ceremony endpoints for optional passkey sign-in with ASP.NET Core Identity's built-in support, but no place to manage passkeys and no rule on how they relate to fresh authentication (D35). WebAuthn binds a passkey to the page's host name and works only in a secure context with a host name: the native apps' bundled origin (`https://0.0.0.1`, `app://0.0.0.1`) cannot be a relying party, and neither can a server reached by IP address. Identity stores passkeys only with its schema version 3, which also sets key lengths on its other tables.
+
+**Decision.**
+- **Browser only.** Registering a passkey needs a cookie session (`403 passkey_browser_only` otherwise); the login page shows "Sign in with a passkey" where the browser can use one for this host. The native apps keep their device tokens. WebAuthn reaches the SPA through `NativeBridge` (`passkeysSupported`, `createPasskey`, `getPasskey`); the MAUI bridge reports them unsupported.
+- **Management.** A Settings section "Sign-in & passkeys" (`/settings/sign-in`) right before Devices & pairing: the passkeys with name and date added, add, rename, remove. Endpoints `GET /api/auth/passkeys`, `PATCH`/`DELETE /api/auth/passkeys/{id}` next to the four ceremony endpoints. At most 20 passkeys.
+- **Fresh authentication.** Adding and removing a passkey need one. Signing in with a passkey is a sign-in like the password one (same cookie, lockout and rate limit), not a fresh authentication: sensitive actions still ask for the password.
+- **Schema.** The server runs Identity's schema version 3, with migrations for both providers (`Passkeys`). The model states the version 3 tables itself, so design-time and test contexts build the same model as the server.
+
+**Consequences.** Passkeys are optional and add no package. A server reached by IP address, or by a host name that differs from the one a passkey was made for, offers no passkey sign-in. Identity keeps no time of last use, so the list shows the date added only. The migration shortens Identity's external-login and token key columns to 128 and the phone number to 256 characters on PostgreSQL; otomo stores none of them.
+
