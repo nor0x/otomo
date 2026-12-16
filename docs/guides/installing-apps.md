@@ -2,7 +2,8 @@
 
 How to install the app packages of a release (spec 21 §6.7, D45, D46), and what you see when a package is not signed
 with the project's own keys. The release notes link here. The desktop apps run their own otomo server; the mobile apps
-connect to a server you run elsewhere (see the deployment guides).
+connect to a server you run elsewhere (see the deployment guides, starting with
+[deploy-tailscale.md](deploy-tailscale.md)).
 
 ## 1. Check the download
 
@@ -75,8 +76,9 @@ start `otomo-server` (`otomo-server.exe`) from its folder:
 tar -xzf otomo-server-0.1.0-linux-x64.tar.gz && cd otomo-server-0.1.0-linux-x64 && ./otomo-server
 ```
 
-It listens on `127.0.0.1:5280` by default. Guides for systemd, Tailscale and a reverse proxy (spec 22 §5.3) are still to
-come (DP-07). On macOS the binary is ad-hoc signed only: a download from a browser is quarantined, and macOS refuses to run it
+It listens on `127.0.0.1:5280` by default and serves the web UI from the `wwwroot/` folder beside it (D53). To run it
+as a service, see [deploy-bare-metal.md](deploy-bare-metal.md) (systemd, `otomo-server install-service`), and for HTTPS
+[deploy-tailscale.md](deploy-tailscale.md) or [deploy-caddy.md](deploy-caddy.md). On macOS the binary is ad-hoc signed only: a download from a browser is quarantined, and macOS refuses to run it
 until you remove that flag from the unpacked folder (`xattr -dr com.apple.quarantine otomo-server-0.1.0-osx-arm64`).
 The SBOM of each archive (`.spdx.json`) lists the packages it contains.
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests scripts/release.sh (spec 22 DP-06, D51, D52) without the large builds: release tags and image tags,
 # set-version on copies of the version files, server archives (names, layout, modes, reproducibility), the smoke test
-# against a stand-in server, SHA256SUMS, SBOMs, the pinned tools' checks, the CI check against a stand-in gh, and release
+# against a stand-in server (with the SPA beside it, D53), SHA256SUMS, SBOMs, the pinned tools' checks, the CI check against a stand-in gh, and release
 # notes rendered from throwaway git repositories.
 # The real builds are the dry run: scripts/release.sh dry-run.
 #
@@ -133,9 +133,11 @@ unset SOURCE_DATE_EPOCH
 
 # --- Smoke test against a stand-in server ----------------------------------------------------------------------------
 # It answers like otomo-server: /health/ready, and /api/meta with the version it is given (as M.m.p, D46).
+# With serve_spa=1 it serves wwwroot/index.html beside it at / and client routes, as a server archive does (D53).
 stand_in() {
-  local dir="$1" version="$2" ready="${3:-1}"
-  mkdir -p "$dir"
+  local dir="$1" version="$2" ready="${3:-1}" serve_spa="${4:-1}"
+  mkdir -p "$dir/wwwroot"
+  printf '<!doctype html><title>otomo stand-in</title>\n' > "$dir/wwwroot/index.html"
   cat > "$dir/otomo-server" <<EOF
 #!/usr/bin/env python3
 import http.server, os, sys
@@ -143,10 +145,12 @@ url = os.environ["OTOMO__URLS"]
 assert os.environ["OTOMO__SANDBOX__PROVIDER"] == "None" and os.path.isdir(os.environ["OTOMO__DATADIR"])
 if not $ready: sys.exit(3)
 host, port = url.split("//")[1].split(":")
+index = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "wwwroot", "index.html"), "rb").read()
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def do_GET(self):
         body = {"/health/ready": b"Healthy", "/api/meta": b'{"serverVersion":"$version","apiVersion":1}'}.get(self.path)
+        if body is None and $serve_spa and not self.path.startswith("/api"): body = index
         self.send_response(200 if body else 404); self.end_headers(); self.wfile.write(body or b"")
 http.server.HTTPServer((host, int(port)), H).serve_forever()
 EOF
@@ -158,7 +162,15 @@ check "smoke test passes against a server of the right version (prerelease label
 check "fails when /api/meta reports another version" fails "$RELEASE" smoke-test "$WORK/stand-in" 1.2.4
 stand_in "$WORK/stand-in-dead" 1.2.3 0
 check "fails when the server exits before it is ready" fails "$RELEASE" smoke-test "$WORK/stand-in-dead" 1.2.3
+stand_in "$WORK/stand-in-no-ui" 1.2.3 1 0
+check "fails when the server does not serve its SPA at / (D53)" fails "$RELEASE" smoke-test "$WORK/stand-in-no-ui" 1.2.3
+cp -a "$WORK/stand-in" "$WORK/stand-in-no-spa" && rm -rf "$WORK/stand-in-no-spa/wwwroot"
+check "refuses a server folder without wwwroot/index.html" fails "$RELEASE" smoke-test "$WORK/stand-in-no-spa" 1.2.3
 check "leaves no data folder behind" bash -c "! compgen -G '${TMPDIR:-/tmp}/otomo-smoke.*' >/dev/null"
+mkdir -p "$WORK/not-a-spa"
+check "server needs --spa" fails "$RELEASE" server linux-x64 --version 0.1.0 --out "$WORK/x"
+check "server refuses a --spa folder without index.html, before it builds" \
+  fails "$RELEASE" server linux-x64 --version 0.1.0 --spa "$WORK/not-a-spa" --out "$WORK/x"
 
 # --- SHA256SUMS ------------------------------------------------------------------------------------------------------
 SUMS="$WORK/sums"

@@ -111,7 +111,7 @@ jobs:
 
   server:
     name: Server binary (${{ matrix.rid }})
-    needs: prepare
+    needs: [prepare, spa]
     strategy:
       fail-fast: true
       matrix:
@@ -141,10 +141,17 @@ jobs:
         with:
           global-json-file: global.json
       - run: scripts/release.sh set-version "$VERSION"
+      # The archive carries the SPA as wwwroot/, which a server-mode start serves (D53).
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-spa
+          path: ${{ runner.temp }}/spa
       # Built and started on its own OS (macOS signs the apphost there); the repository without a tag makes the default
       # sandbox image otomo-sandbox-full:<version> (D36).
       - name: Publish, smoke test and archive
-        run: scripts/release.sh server "$RID" --version "$VERSION" --commit "$GITHUB_SHA" --sandbox-repository "$REGISTRY"
+        run: >-
+          scripts/release.sh server "$RID" --version "$VERSION" --spa "$RUNNER_TEMP/spa" --commit "$GITHUB_SHA"
+          --sandbox-repository "$REGISTRY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: asset-server-${{ matrix.rid }}
