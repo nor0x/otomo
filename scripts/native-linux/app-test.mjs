@@ -677,11 +677,13 @@ class RemoteServer {
 			body: { email: 'owner@example.com', password, deviceName: 'native-test', platform: 'Linux' }
 		});
 		this.token = device.token;
+		this.password = password;
 		tokens.add(device.token);
 	}
 
-	/** A fresh pairing code (spec 03 §5.6). */
+	/** A fresh pairing code (spec 03 §5.6), after confirming the password: pairing needs a fresh authentication (D56). */
 	async pairingCode() {
+		await this.request('POST', '/api/auth/confirm', { body: { password: this.password } });
 		const pairing = await this.request('POST', '/api/devices/pairing');
 		return pairing;
 	}

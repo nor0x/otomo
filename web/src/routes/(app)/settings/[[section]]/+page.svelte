@@ -18,6 +18,7 @@
 	import AboutSettings from '#lib/components/settings/about-settings.svelte';
 	import NotificationSettings from '#lib/components/settings/notification-settings.svelte';
 	import DeviceSettings from '#lib/components/settings/device-settings.svelte';
+	import DevicesSettings from '#lib/components/settings/devices-settings.svelte';
 	import { getBridge } from '#lib/native/index.ts';
 	import ProvidersSettings from '#lib/components/providers/providers-settings.svelte';
 	import McpServersSettings from '#lib/components/mcp/mcp-servers-settings.svelte';
@@ -47,6 +48,7 @@
 		{ id: 'output-types', href: '/settings/output-types', label: 'settings.outputTypes' },
 		{ id: 'slash-commands', href: '/settings/slash-commands', label: 'settings.commands' },
 		{ id: 'secrets', href: '/settings/secrets', label: 'settings.secrets' },
+		{ id: 'devices', href: '/settings/devices', label: 'settings.devices' },
 		{ id: 'backup', href: '/settings/backup', label: 'settings.backup' },
 		{ id: 'sandbox-engine', href: '/settings/sandbox-engine', label: 'settings.sandboxEngine' },
 		{
@@ -98,6 +100,8 @@
 			<NotificationSettings />
 		{:else if current === 'device'}
 			<DeviceSettings />
+		{:else if current === 'devices'}
+			<DevicesSettings />
 		{:else if current === 'providers'}
 			<ProvidersSettings />
 		{:else if current === 'mcp'}

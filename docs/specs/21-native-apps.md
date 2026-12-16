@@ -581,6 +581,9 @@ Native UI is limited to the splash screen, the embedded-server error screen (log
   - Both settings changed from the SPA on Windows and macOS. Neither has been built. The address rule uses the BCL
     there; whether Windows reports a Wi-Fi adapter's gateway as expected is unchecked.
   - iOS needs its own App Transport Security exception for `http://` servers before it can pair with a desktop.
+- **Pairing in the apps (spec 03 API-13).** Settings → Devices & pairing works in the apps too; creating a pairing code asks for the password first
+  (D56) on a remote server. The desktop app's embedded token always counts as fresh (D35), so on its own server the
+  pairing dialog, also in Settings → This device, shows the code at once.
 
 ## 10. Tests
 

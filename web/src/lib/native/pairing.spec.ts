@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parsePairingLink, serverUrl, suggestProfileName } from './pairing.ts';
+import { isLoopbackUrl, parsePairingLink, serverUrl, suggestProfileName } from './pairing.ts';
 
 const b64 = (text: string) => btoa(text).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
@@ -57,5 +57,37 @@ describe('suggestProfileName', () => {
 	it('uses the host name', () => {
 		expect(suggestProfileName('https://otomo.example:8443/x')).toBe('otomo.example');
 		expect(suggestProfileName('http://[fd00::1]:5280')).toBe('fd00::1');
+	});
+});
+
+describe('isLoopbackUrl', () => {
+	it('knows the addresses only this machine reaches', () => {
+		for (const url of [
+			'http://localhost:5280',
+			'http://app.localhost',
+			'http://127.0.0.1:5280',
+			'http://127.1',
+			'http://0x7f000001',
+			'http://0.0.0.0:5280',
+			'http://[::1]:5280',
+			'http://[::]',
+			'http://[::ffff:127.0.0.1]:5280'
+		]) {
+			expect(isLoopbackUrl(url), url).toBe(true);
+		}
+	});
+
+	it('leaves addresses other devices may reach, and non-URLs', () => {
+		for (const url of [
+			'http://192.168.1.10:5280',
+			'http://100.100.77.1:5280',
+			'https://otomo.tailnet.ts.net',
+			'https://localhost.example.com',
+			'http://[fe80::1]',
+			'http://[::ffff:192.168.1.10]',
+			'not a url'
+		]) {
+			expect(isLoopbackUrl(url), url).toBe(false);
+		}
 	});
 });
