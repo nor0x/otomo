@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollable } from '#lib/components/ui/scrollable.ts';
 	import {
 		CalendarClock,
 		Copy,
@@ -273,7 +274,7 @@
 							</Button>
 						</div>
 						<p class="text-xs text-muted-foreground">{t('jobs.webhook.curl')}</p>
-						<pre class="overflow-x-auto rounded bg-surface p-2 text-xs"><code
+						<pre {@attach scrollable} class="overflow-x-auto rounded bg-surface p-2 text-xs"><code
 								>{curlExample(revealed.url)}</code
 							></pre>
 						<div class="flex justify-end gap-2">

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { scrollable } from '#lib/components/ui/scrollable.ts';
+	import { formatDateTime, formatTime } from '#lib/i18n/format.ts';
 	import {
 		Bot,
 		ChevronRight,
@@ -93,7 +95,7 @@
 					{t(`trace.status.${data.run.status}` as MessageKey)}
 				</span>
 				<span class="text-muted-foreground">
-					{new Date(data.run.startedAt ?? data.run.createdAt).toLocaleString()}
+					{formatDateTime(data.run.startedAt ?? data.run.createdAt)}
 				</span>
 				{#if data.run.threadId}
 					<a
@@ -286,7 +288,7 @@
 						>
 							{#if item.startedAt}
 								<dt class="text-muted-foreground">{t('trace.detail.started')}</dt>
-								<dd class="tabular-nums">{new Date(item.startedAt).toLocaleTimeString()}</dd>
+								<dd class="tabular-nums">{formatTime(item.startedAt)}</dd>
 								<dt class="text-muted-foreground">{t('trace.detail.duration')}</dt>
 								<dd class="tabular-nums">
 									{item.endedAt ? formatDuration(item.durationMs) : t('trace.detail.open')}
@@ -346,6 +348,7 @@
 									<dt class="text-muted-foreground">{t('trace.detail.arguments')}</dt>
 									<dd>
 										<pre
+											{@attach scrollable}
 											class="max-h-64 overflow-auto font-mono whitespace-pre-wrap"
 											data-testid="trace-arguments">{args}</pre>
 									</dd>
@@ -354,6 +357,7 @@
 									<dt class="text-muted-foreground">{t('trace.detail.result')}</dt>
 									<dd>
 										<pre
+											{@attach scrollable}
 											class="max-h-64 overflow-auto font-mono whitespace-pre-wrap"
 											data-testid="trace-result">{c.resultPreview}</pre>
 									</dd>

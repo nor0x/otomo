@@ -31,7 +31,7 @@
 			: status === 'Failed' || status === 'Error'
 				? 'bg-destructive/15 text-destructive'
 				: status === 'NeedsReindex'
-					? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+					? 'bg-amber-500/15 text-amber-800 dark:text-amber-200'
 					: 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
 	);
 </script>

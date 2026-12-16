@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollable } from '#lib/components/ui/scrollable.ts';
 	import { onDestroy } from 'svelte';
 	import {
 		CheckCircle2,
@@ -157,6 +158,7 @@
 		</ul>
 		{#if installing || output}
 			<pre
+				{@attach scrollable}
 				class="max-h-48 overflow-auto rounded-md bg-muted p-2 font-mono text-xs break-all whitespace-pre-wrap"
 				data-testid="cli-install-output">{output || t('agents.harness.installing')}</pre>
 		{/if}

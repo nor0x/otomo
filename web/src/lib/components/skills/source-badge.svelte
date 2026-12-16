@@ -8,7 +8,7 @@
 
 	const tone: Record<SkillSource, string> = {
 		BuiltIn: 'bg-accent text-accent-foreground',
-		Uploaded: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+		Uploaded: 'bg-amber-500/15 text-amber-800 dark:text-amber-200',
 		Authored: 'bg-muted text-muted-foreground',
 		AgentAuthored: 'bg-violet-500/15 text-violet-700 dark:text-violet-300'
 	};

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollable } from '#lib/components/ui/scrollable.ts';
 	import { mcpClientConfig } from '#lib/api/mcp.ts';
 	import Card from '#lib/components/ui/card.svelte';
 	import { t } from '#lib/i18n/t.ts';
@@ -31,11 +32,13 @@
 		<h3 class="text-sm font-medium">{t('otherApps.token')}</h3>
 		<p class="text-sm text-muted-foreground">{t('otherApps.tokenHelp')}</p>
 		<pre
+			{@attach scrollable}
 			class="overflow-x-auto rounded-md border bg-muted/40 p-3 font-mono text-xs select-all">{tokenCommand}</pre>
 	</div>
 	<div class="flex flex-col gap-1.5">
 		<h3 class="text-sm font-medium">{t('otherApps.config')}</h3>
 		<pre
+			{@attach scrollable}
 			class="overflow-x-auto rounded-md border bg-muted/40 p-3 font-mono text-xs select-all">{mcpClientConfig(
 				origin
 			)}</pre>

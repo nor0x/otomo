@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatDateTime } from '#lib/i18n/format.ts';
 	import { GitCompare, RotateCcw } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { createQuery } from '@tanstack/svelte-query';
@@ -96,7 +97,7 @@
 					{version.changeNote || t('agents.history.noNote')}
 				</span>
 				<time class="text-xs text-muted-foreground" datetime={version.createdAt}>
-					{new Date(version.createdAt).toLocaleString()}
+					{formatDateTime(version.createdAt)}
 				</time>
 				{#if !version.isCurrent}
 					<div class="flex gap-1">

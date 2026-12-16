@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollable } from '#lib/components/ui/scrollable.ts';
 	import { onMount, untrack } from 'svelte';
 	import { Copy, Hammer, KeyRound, Plus, Trash2, TriangleAlert, X } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
@@ -492,6 +493,7 @@
 				{/if}
 			</div>
 			<pre
+				{@attach scrollable}
 				class="max-h-72 overflow-auto rounded-md bg-[#0b0d12] p-2 font-mono text-xs whitespace-pre-wrap text-white/90"
 				data-testid="build-log">{logText}</pre>
 		</section>

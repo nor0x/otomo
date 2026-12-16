@@ -229,7 +229,7 @@
 						{#if selected}
 							<p class="text-xs text-muted-foreground">
 								{selected.type} · {t('knowledge.graph.mentions', {
-									count: String(selected.mentionCount)
+									count: selected.mentionCount
 								})}
 							</p>
 						{/if}

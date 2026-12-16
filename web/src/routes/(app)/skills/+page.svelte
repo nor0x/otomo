@@ -80,7 +80,7 @@
 								class="mt-auto flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground"
 							>
 								<span>{t('skills.version', { version: String(skill.version) })}</span>
-								<span>{t('skills.usedByCount', { count: String(skill.usedByAgents) })}</span>
+								<span>{t('skills.usedByCount', { count: skill.usedByAgents })}</span>
 								{#if !skill.enabled}<span class="font-medium">{t('skills.disabled')}</span>{/if}
 							</div>
 						</Card>

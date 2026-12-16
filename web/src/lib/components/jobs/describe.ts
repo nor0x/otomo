@@ -1,3 +1,4 @@
+import { formatDateTime } from '#lib/i18n/format.ts';
 import { clock, presetOf, type Job, type JobRunStatus, type JobTrigger } from '#lib/api/jobs.ts';
 import { t, type MessageKey } from '#lib/i18n/t.ts';
 
@@ -65,7 +66,7 @@ export function runStatusClass(status: JobRunStatus): string {
 }
 
 export function formatWhen(value: string | null | undefined): string {
-	return value ? new Date(value).toLocaleString() : '–';
+	return value ? formatDateTime(value) : '–';
 }
 
 /** A time as seen in a zone ("Mon, Jan 4, 2027, 08:00"); the local time if the browser does not know the zone. */
@@ -79,8 +80,8 @@ export function formatInZone(value: string, timeZone: string): string {
 		minute: '2-digit'
 	};
 	try {
-		return new Date(value).toLocaleString(undefined, { ...options, timeZone });
+		return formatDateTime(value, { ...options, timeZone });
 	} catch {
-		return new Date(value).toLocaleString(undefined, options);
+		return formatDateTime(value, options);
 	}
 }

@@ -7,7 +7,7 @@
 	import Card from '#lib/components/ui/card.svelte';
 	import { useHub } from '#lib/realtime/hub.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
-	import { ago } from '#lib/time.ts';
+	import { ago } from '#lib/i18n/format.ts';
 	import WidgetSection from './widget-section.svelte';
 
 	// The last runs of one job (spec 20 §4.1, spec 16), refreshed by `job.run` events.

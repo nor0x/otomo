@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatNumber } from '#lib/i18n/format.ts';
 	import { LoaderCircle } from '@lucide/svelte';
 	import type { Run, ThreadEntry } from '#lib/api/threads.ts';
 	import { t } from '#lib/i18n/t.ts';
@@ -39,8 +40,8 @@
 	);
 	const usage = $derived(
 		t('chat.status.usage', {
-			input: run.inputTokens.toLocaleString(),
-			output: run.outputTokens.toLocaleString(),
+			input: formatNumber(run.inputTokens),
+			output: formatNumber(run.outputTokens),
 			cost: formatCost(run.costMicroUsd)
 		})
 	);

@@ -17,6 +17,7 @@
 	import EmptyState from '#lib/components/common/empty-state.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Input from '#lib/components/ui/input.svelte';
+	import TabStrip from '#lib/components/ui/tab-strip.svelte';
 	import { useHub } from '#lib/realtime/hub.svelte.ts';
 	import { session } from '#lib/state/session.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
@@ -219,51 +220,39 @@
 		{/if}
 
 		{#if browser.tabs.length}
-			<div class="flex gap-1 overflow-x-auto" role="tablist" aria-label={t('browser.tabs')}>
-				{#each browser.tabs as tab (tab.id)}
-					<div
-						class={cn(
-							'flex max-w-56 min-w-0 items-center rounded-md border text-xs',
-							tab.active ? 'bg-accent text-accent-foreground' : 'bg-surface'
-						)}
-					>
+			<TabStrip
+				label={t('browser.tabs')}
+				items={browser.tabs.map((tab) => ({
+					id: tab.id,
+					label: tab.title || tab.url,
+					title: tab.url,
+					disabled: !driving || busy,
+					closeLabel:
+						driving && browser.tabs.length > 1
+							? t('browser.closeTab', { title: tab.title || tab.url })
+							: undefined,
+					closeDisabled: busy
+				}))}
+				active={browser.tabs.find((tab) => tab.active)?.id ?? null}
+				onselect={(id: string) => act(() => browserTabs(sandboxId, 'activate', id))}
+				onclose={(id: string) => act(() => browserTabs(sandboxId, 'close', id))}
+				itemClass="max-w-56"
+			>
+				{#snippet trailing()}
+					{#if driving}
 						<button
 							type="button"
-							role="tab"
-							aria-selected={tab.active}
-							class="min-w-0 truncate px-2 py-1 text-left"
-							title={tab.url}
-							disabled={!driving || busy}
-							onclick={() => act(() => browserTabs(sandboxId, 'activate', tab.id))}
+							class="shrink-0 rounded-md border p-1 hover:bg-muted"
+							aria-label={t('browser.newTab')}
+							title={t('browser.newTab')}
+							disabled={busy}
+							onclick={() => act(() => browserTabs(sandboxId, 'new'))}
 						>
-							{tab.title || tab.url}
+							<Plus class="size-3.5" />
 						</button>
-						{#if driving && browser.tabs.length > 1}
-							<button
-								type="button"
-								class="shrink-0 rounded p-1 hover:bg-muted"
-								aria-label={t('browser.closeTab', { title: tab.title || tab.url })}
-								disabled={busy}
-								onclick={() => act(() => browserTabs(sandboxId, 'close', tab.id))}
-							>
-								<X class="size-3" />
-							</button>
-						{/if}
-					</div>
-				{/each}
-				{#if driving}
-					<button
-						type="button"
-						class="shrink-0 rounded-md border p-1 hover:bg-muted"
-						aria-label={t('browser.newTab')}
-						title={t('browser.newTab')}
-						disabled={busy}
-						onclick={() => act(() => browserTabs(sandboxId, 'new'))}
-					>
-						<Plus class="size-3.5" />
-					</button>
-				{/if}
-			</div>
+					{/if}
+				{/snippet}
+			</TabStrip>
 		{/if}
 
 		<form class="flex gap-2" onsubmit={go}>

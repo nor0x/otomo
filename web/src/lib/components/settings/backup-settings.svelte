@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { scrollable } from '#lib/components/ui/scrollable.ts';
+	import { dateTimeFormat } from '#lib/i18n/format.ts';
 	import { Archive, Download, LoaderCircle, Plus, Trash2 } from '@lucide/svelte';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
@@ -46,7 +48,7 @@
 		return () => offs.forEach((off) => off());
 	});
 
-	const dateFormat = new Intl.DateTimeFormat(undefined, {
+	const dateFormat = dateTimeFormat({
 		dateStyle: 'medium',
 		timeStyle: 'short'
 	});
@@ -322,7 +324,7 @@
 	<Card class="flex flex-col gap-2 p-5">
 		<h2 class="text-base font-semibold">{t('backup.restore')}</h2>
 		<p class="text-sm text-muted-foreground">{t('backup.restoreBody')}</p>
-		<pre class="overflow-x-auto rounded-md bg-muted p-3 text-xs"><code
+		<pre {@attach scrollable} class="overflow-x-auto rounded-md bg-muted p-3 text-xs"><code
 				>otomo-server restore &lt;archive&gt; --passphrase-file &lt;file&gt; --data-dir &lt;dir&gt;</code
 			></pre>
 	</Card>

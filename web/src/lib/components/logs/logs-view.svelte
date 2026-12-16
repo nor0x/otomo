@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { scrollable } from '#lib/components/ui/scrollable.ts';
+	import { formatDateTime } from '#lib/i18n/format.ts';
 	import { untrack } from 'svelte';
 	import { ChevronRight, Pause, Play, ScrollText, X } from '@lucide/svelte';
 	import { createInfiniteQuery, createQuery } from '@tanstack/svelte-query';
@@ -285,7 +287,7 @@
 								data-testid="log-details"
 							>
 								<dt class="text-muted-foreground">{t('logs.timestamp')}</dt>
-								<dd class="font-mono">{new Date(event.timestamp).toLocaleString()}</dd>
+								<dd class="font-mono">{formatDateTime(event.timestamp)}</dd>
 								<dt class="text-muted-foreground">{t('logs.category')}</dt>
 								<dd class="font-mono break-all">{event.category}</dd>
 								{#if event.agentId}
@@ -314,6 +316,7 @@
 									<dt class="text-muted-foreground">{t('logs.exception')}</dt>
 									<dd>
 										<pre
+											{@attach scrollable}
 											class="max-h-64 overflow-auto font-mono whitespace-pre-wrap">{event.exception}</pre>
 									</dd>
 								{/if}
@@ -321,6 +324,7 @@
 									<dt class="text-muted-foreground">{t('logs.properties')}</dt>
 									<dd>
 										<pre
+											{@attach scrollable}
 											class="max-h-64 overflow-auto font-mono whitespace-pre-wrap"
 											data-testid="log-properties">{properties}</pre>
 									</dd>

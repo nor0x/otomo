@@ -92,8 +92,8 @@
 		<div class="flex flex-wrap items-center gap-3">
 			<StatusChip kind="base" status={kb.status} />
 			<span class="text-sm text-muted-foreground">
-				{t('knowledge.documentCount', { count: String(kb.documentCount) })} ·
-				{t('knowledge.chunkCount', { count: String(kb.chunkCount) })}
+				{t('knowledge.documentCount', { count: kb.documentCount })} ·
+				{t('knowledge.chunkCount', { count: kb.chunkCount })}
 			</span>
 		</div>
 		{#if kb.description}<p class="text-sm text-muted-foreground">{kb.description}</p>{/if}

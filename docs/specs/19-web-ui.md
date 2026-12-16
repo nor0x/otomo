@@ -148,7 +148,7 @@ Native apps share a `fileId` as the file itself and report a failed download as 
 After setup (or on first embedded launch): a 3-step wizard — (1) add a model provider and test it (spec 04), (2) check the sandbox engine with guidance if missing (spec 09), (3) create the first agent from a template (spec 05) → open its chat. Skippable; reachable later from Settings.
 
 ### 6.5 PWA
-Web manifest (name, icons, theme color) and a service worker used only for Web Push (spec 15) and app-shell caching of hashed assets. No offline data.
+Web manifest (name, icons, theme color) and a service worker used only for Web Push (spec 15): no app-shell caching, no offline data (D55).
 
 ### 6.6 Accessibility & i18n
 - All interactive elements reachable by keyboard; bits-ui ARIA patterns; visible focus rings; live region announcing new assistant messages (polite) and approval requests (assertive).
@@ -180,7 +180,7 @@ This whole spec is UI: the routes are in §5.2 and the layout, chat, onboarding 
 | UI-11 ✅ | Thread list, header actions, export markdown | Playwright |
 | UI-12 ✅ | Workspace overview page using layout widgets (spec 20) and live agent status | Playwright with two agents changing status |
 | UI-13 ✅ | Onboarding wizard | Playwright on a fresh server |
-| UI-14 | PWA manifest + service worker (push only), i18n scaffolding, accessibility pass (axe) | Lighthouse PWA installable; axe shows no serious violations on main pages |
+| UI-14 ✅ | PWA manifest + service worker (push only), i18n scaffolding, accessibility pass (axe) | Lighthouse PWA installable; axe shows no serious violations on main pages |
 
 ### 9.1 Implementation notes
 
@@ -248,12 +248,28 @@ This whole spec is UI: the routes are in §5.2 and the layout, chat, onboarding 
     - `setDesktopSettings`'s argument checks;
     - `unsupported` on mobile;
     - on a desktop, that saving the current settings resolves with them.
+- **PWA, i18n and accessibility (UI-14, D55):**
+  - **Manifest and icons.** `static/manifest.webmanifest` and `static/icons/` (192, 512, maskable 512, `apple-touch-icon` 180), linked from `app.html` with two `theme-color` metas (light, dark). `scripts/gen-web-icons.sh` renders the PNGs and `lib/assets/favicon.svg` from the D45 sources with `rsvg-convert`; run it after the mark changes and commit the output. The server's static files serve `.webmanifest` as `application/manifest+json` (checked by `26-pwa.e2e.ts`); the native apps' bundled files already map it (D38).
+  - **Service worker.** `static/sw.js` is unchanged: push only, registered by `subscribePush`. `lib/pwa.spec.ts` checks that it listens only to `push` and `notificationclick` and uses no `fetch`, Cache Storage or `importScripts`, and checks the manifest's fields and the icons' pixel sizes.
+  - **Installability.** "Lighthouse PWA installable" is checked as Chromium's installability check (D55) in `26-pwa.e2e.ts`, on `/login` and on the overview, together with `Page.getAppManifest` reporting no manifest errors and no service worker registered after a page load.
+  - **Languages** (`lib/i18n/locale.ts`): `locales` lists the catalogs (`en` only in v1) and `catalogs` maps each to its JSON file. `startLocale()` in the root layout picks the best match for `navigator.languages` (exact tag, then primary subtag, then English) and sets `<html lang>`. To add a language: add `lib/i18n/<tag>.json` with the same keys, add the tag to `locales` and the catalog to `catalogs`; missing keys fall back to English.
+  - **Plurals.** A counted string is a group of keys `key#one`, `key#other` (plus `#zero`, `#two`, `#few`, `#many` where a language needs them). `t('key', { count })` picks the form with `Intl.PluralRules` for the current locale when `count` is a number, else `#other`. `MessageKey` accepts the group's base key. The 22 strings that said "(s)" are now plural groups, and their callers pass numbers.
+  - **Catalog checks** (`lib/i18n/catalog.spec.ts`): placeholders are well formed (`{name}`; literal braces only as `{{…}}`), every plural group has `#other`, other catalogs have no keys English lacks, and no `.svelte` file outside `src/dev` has a literal `aria-label`, `aria-description`, `aria-placeholder`, `aria-roledescription`, `title` or `alt` (they go through `t()`).
+  - **Formatting** (`lib/i18n/format.ts`, replacing `lib/time.ts`): dates, times, numbers and relative times (`ago`) use the browser's locale through one `formatLocale()`; no component calls `toLocaleString` or builds its own `Intl` formatter. Usage figures (`lib/api/usage.ts`) used `en-US` and now follow the browser. `formatDuration` (`components/usage/format.ts`) still writes English unit letters (`ms`, `s`, `m`, `h`).
+  - **Live regions** (`chat-view.svelte`): the polite region announces sealed assistant messages; an assertive region announces a new approval ("… asks for your approval") or question once, when its input request appears.
+  - **Skip link.** The shell's first Tab stop is "Skip to content", visible on focus; it focuses `<main id="main">`. `25-accessibility.e2e.ts` checks it and that the next stop is the sidebar with a visible focus ring.
+  - **axe** (`tests/e2e/axe.ts`, `expectAccessible`): see D55 for the rules and pages; `/setup` is checked in `01-shell.e2e.ts`, the only run that shows it, and the rest in `25-accessibility.e2e.ts`.
+  - **Fixes the pass made:**
+    - theme tokens (`layout.css`): `--primary` L 0.55 → 0.49 (4.5:1 with white text for every accent; green and teal were below), light `--destructive` and the status colors darker, dark `--destructive` and status colors lighter, so text in them meets 4.5:1 on the background, `muted` and their own 15 % tints;
+    - `ui/tab-strip.svelte`: closable strips (terminal sessions, browser tabs) are a labelled group of toggle buttons (`aria-pressed`) with 24 px close buttons, because a `tablist` may hold only tabs; the sandbox side panel's tablist gets a label and no longer contains its "open computer" link;
+    - `ui/scrollable.ts`: an attachment that gives a scrolling region a Tab stop while its content overflows (axe `scrollable-region-focusable`), used on scrolling `<pre>` blocks and the command palette's list.
 
 ## 10. Tests
 
 - Vitest + `@testing-library/svelte` for components and stores.
 - Playwright e2e runs against a real `otomo-server` started with `Otomo:Testing:EnableFakeProvider=true`, which registers the test-only provider kind `Fake` (scripted responses defined in `tests/e2e/scripts/*.json`; never available in production builds).
 - Visual smoke screenshots at three widths for the main pages (stored as CI artifacts, not compared pixel by pixel in v1).
+- Accessibility: axe-core on the main pages in both themes, and Chromium's installability check (D55).
 
 ## 11. Open questions / later
 

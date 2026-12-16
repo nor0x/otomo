@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollable } from '#lib/components/ui/scrollable.ts';
 	import { FileArchive, TriangleAlert } from '@lucide/svelte';
 	import {
 		importSkill,
@@ -100,6 +101,7 @@
 			<div class="flex flex-col gap-1.5">
 				<h3 class="text-sm font-medium">SKILL.md</h3>
 				<pre
+					{@attach scrollable}
 					class="max-h-72 overflow-auto rounded-md border bg-muted/40 p-3 text-xs whitespace-pre-wrap"
 					data-testid="skill-preview-md">{preview.skillMd}</pre>
 			</div>

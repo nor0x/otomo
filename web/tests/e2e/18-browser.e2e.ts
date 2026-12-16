@@ -50,7 +50,7 @@ test('browser: tool cards, live view with take control and give back, settings, 
 	await address.fill('example.org/docs');
 	await address.press('Enter');
 	await expect(address).toHaveValue('https://example.org/docs');
-	await expect(view.getByRole('tab', { selected: true })).toHaveAttribute(
+	await expect(view.getByRole('button', { pressed: true })).toHaveAttribute(
 		'title',
 		'https://example.org/docs'
 	);
@@ -58,7 +58,7 @@ test('browser: tool cards, live view with take control and give back, settings, 
 	await page.keyboard.type('hi');
 	await page.keyboard.press('Enter');
 	await view.getByRole('button', { name: 'New tab' }).click();
-	await expect(view.getByRole('tab')).toHaveCount(2);
+	await expect(view.getByTestId('tab-strip-item')).toHaveCount(2);
 
 	// The computer page shows the same lease.
 	await page.goto(`/agents/${agent.id}/computer/browser`);

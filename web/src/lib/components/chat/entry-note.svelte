@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollable } from '#lib/components/ui/scrollable.ts';
 	import {
 		AlertTriangle,
 		Archive,
@@ -144,6 +145,7 @@
 			<Terminal class="size-3.5" />{t('chat.externalEvent', { type: eventType(external) })}
 		</summary>
 		<pre
+			{@attach scrollable}
 			class="mt-2 max-h-64 overflow-auto rounded-md bg-muted p-3 break-all whitespace-pre-wrap">{JSON.stringify(
 				external.event,
 				null,

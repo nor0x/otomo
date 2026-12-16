@@ -63,7 +63,7 @@
 									<StatusChip kind="base" status={kb.status} />
 								</span>
 								<span class="text-xs text-muted-foreground">
-									{t('knowledge.documentCount', { count: String(kb.documentCount) })}
+									{t('knowledge.documentCount', { count: kb.documentCount })}
 									{#if kb.description}· {kb.description}{/if}
 								</span>
 							</span>
@@ -74,7 +74,7 @@
 		{/if}
 		{#if missing.length > 0}
 			<p class="text-sm text-destructive">
-				{t('agents.knowledge.missing', { count: String(missing.length) })}
+				{t('agents.knowledge.missing', { count: missing.length })}
 			</p>
 		{/if}
 	{:else}

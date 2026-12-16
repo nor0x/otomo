@@ -30,6 +30,9 @@
 
 	const panelSheetOpen = $derived(shell.rightPanelOpen && !desktop.current);
 
+	// "Skip to content" (spec 19 §6.6): the first stop of the Tab key, moving the focus past the navigation.
+	let main = $state<HTMLElement>();
+
 	function onkeydown(event: KeyboardEvent) {
 		handleShortcut(event, {
 			palette: () => (shell.paletteOpen = !shell.paletteOpen),
@@ -39,6 +42,15 @@
 </script>
 
 <svelte:window {onkeydown} />
+
+<button
+	type="button"
+	class="sr-only z-50 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+	data-testid="skip-to-content"
+	onclick={() => main?.focus()}
+>
+	{t('shell.skipToContent')}
+</button>
 
 <div class="flex h-dvh overflow-hidden">
 	<aside
@@ -84,7 +96,12 @@
 			</button>
 		</header>
 
-		<main class="relative min-h-0 flex-1 overflow-y-auto">
+		<main
+			bind:this={main}
+			id="main"
+			tabindex="-1"
+			class="relative min-h-0 flex-1 overflow-y-auto focus:outline-none"
+		>
 			<button
 				type="button"
 				class="absolute top-3 right-4 z-10 hidden rounded-md p-1.5 text-muted-foreground hover:bg-muted lg:inline-flex"

@@ -59,7 +59,7 @@
 		uploading = true;
 		try {
 			const added = await uploadDocuments(kb.id, files);
-			toast.success(t('knowledge.documents.uploaded', { count: String(added.length) }));
+			toast.success(t('knowledge.documents.uploaded', { count: added.length }));
 		} catch (error) {
 			failed(error);
 		} finally {

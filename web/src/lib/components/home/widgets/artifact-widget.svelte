@@ -13,7 +13,7 @@
 	import Card from '#lib/components/ui/card.svelte';
 	import { useHub } from '#lib/realtime/hub.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
-	import { ago } from '#lib/time.ts';
+	import { ago } from '#lib/i18n/format.ts';
 	import WidgetSection from './widget-section.svelte';
 
 	// The latest version of one artifact (spec 20 §4.1), e.g. a daily report a job publishes: the spec 14 renderer,

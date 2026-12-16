@@ -60,8 +60,8 @@
 							<div
 								class="mt-auto flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground"
 							>
-								<span>{t('knowledge.documentCount', { count: String(kb.documentCount) })}</span>
-								<span>{t('knowledge.chunkCount', { count: String(kb.chunkCount) })}</span>
+								<span>{t('knowledge.documentCount', { count: kb.documentCount })}</span>
+								<span>{t('knowledge.chunkCount', { count: kb.chunkCount })}</span>
 								<span>
 									{kb.usedBy.length
 										? t('knowledge.usedBy', { agents: kb.usedBy.join(', ') })

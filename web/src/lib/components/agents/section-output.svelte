@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollable } from '#lib/components/ui/scrollable.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import IssueList from './issue-list.svelte';
 	import { issuesFor, type AgentConfig, type ConfigIssue } from '#lib/api/agents.ts';
@@ -82,6 +83,7 @@
 			<div class="flex flex-col gap-1.5">
 				<h3 class="text-sm font-medium">{t('agents.output.preview')}</h3>
 				<pre
+					{@attach scrollable}
 					class="max-h-80 overflow-auto rounded-md border bg-muted/40 p-3 text-xs whitespace-pre-wrap"
 					data-testid="agent-output-preview">{preview.data ?? ''}</pre>
 			</div>

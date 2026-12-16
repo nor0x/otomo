@@ -35,7 +35,7 @@
 	import Label from '#lib/components/ui/label.svelte';
 	import Menu from '#lib/components/ui/menu.svelte';
 	import { t, type MessageKey } from '#lib/i18n/t.ts';
-	import { ago } from '#lib/time.ts';
+	import { ago } from '#lib/i18n/format.ts';
 
 	// Settings → Secrets (spec 20 §5, §6, ST-07): every secret's metadata with "used by" chips; create (value with
 	// show/hide), rotate the value, edit the description, delete. Values are write-only: this page never sees one

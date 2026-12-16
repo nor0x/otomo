@@ -101,7 +101,7 @@ test('artifacts of every kind: chat cards, side panel renderers, gallery and pag
 	// PDF: pdf.js renders the page.
 	viewer = await openCard(page, 'Report PDF');
 	await expect(viewer.getByTestId('artifact-pdf').locator('canvas[data-page="1"]')).toBeVisible();
-	await expect(viewer.getByTestId('artifact-pdf')).toContainText('1 page(s)');
+	await expect(viewer.getByTestId('artifact-pdf')).toContainText('1 page');
 
 	// Office files: no preview in the fake sandbox (no office-convert), so a download.
 	for (const title of ['Report document', 'Sales sheet', 'Sales deck']) {
