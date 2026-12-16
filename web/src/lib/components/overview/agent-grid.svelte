@@ -10,7 +10,7 @@
 	import Button from '#lib/components/ui/button.svelte';
 	import Card from '#lib/components/ui/card.svelte';
 	import { t } from '#lib/i18n/t.ts';
-	import { ago } from '#lib/time.ts';
+	import { ago } from '#lib/i18n/format.ts';
 	import type { LiveAgent } from './live-agents.svelte.ts';
 
 	// The agent grid of the overview (D18, spec 17 §7; the `agentGrid` widget of spec 20): status, current

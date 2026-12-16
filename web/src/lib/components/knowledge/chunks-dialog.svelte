@@ -37,7 +37,7 @@
 						<li class="rounded-md border p-3">
 							<div class="mb-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
 								<span>#{chunk.index + 1}</span>
-								<span>{t('knowledge.chunks.tokens', { count: String(chunk.tokenCount) })}</span>
+								<span>{t('knowledge.chunks.tokens', { count: chunk.tokenCount })}</span>
 								{#if chunk.page != null}<span>
 										{t('knowledge.page', { page: String(chunk.page) })}
 									</span>{/if}

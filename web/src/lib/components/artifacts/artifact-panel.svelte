@@ -5,7 +5,7 @@
 	import { followArtifactEvents } from '#lib/artifacts/events.svelte.ts';
 	import { kindIcons } from '#lib/artifacts/kinds.ts';
 	import { shell } from '#lib/state/shell.svelte.ts';
-	import { ago } from '#lib/time.ts';
+	import { ago } from '#lib/i18n/format.ts';
 	import { t } from '#lib/i18n/t.ts';
 	import ArtifactViewer from './artifact-viewer.svelte';
 

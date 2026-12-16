@@ -1,3 +1,4 @@
+import { expectAccessible } from './axe.ts';
 import { expect, test, type Page } from './fixtures.ts';
 
 // One server per run (see playwright.config.ts): tests run in order and share its owner account.
@@ -16,6 +17,8 @@ async function signIn(page: Page) {
 test('setup → sign out → login → overview', async ({ page }) => {
 	await page.goto('/agents');
 	await expect(page).toHaveURL(/\/setup$/);
+	// Only a fresh server shows the setup page, so its accessibility check (spec 19 UI-14) runs here.
+	await expectAccessible(page, '/setup');
 
 	await page.getByLabel('Your name').fill(owner.name);
 	await page.getByLabel('Email').fill(owner.email);

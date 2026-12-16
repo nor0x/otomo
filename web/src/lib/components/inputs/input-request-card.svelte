@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollable } from '#lib/components/ui/scrollable.ts';
 	import {
 		Check,
 		ChevronRight,
@@ -207,7 +208,9 @@
 		{#if expanded}
 			<div class="border-t px-3 py-2">
 				{#if approval}
-					<pre class="max-h-64 overflow-auto rounded-md bg-muted p-2 text-xs">{JSON.stringify(
+					<pre
+						{@attach scrollable}
+						class="max-h-64 overflow-auto rounded-md bg-muted p-2 text-xs">{JSON.stringify(
 							approval.arguments,
 							null,
 							2
@@ -252,11 +255,13 @@
 						{t('approval.preview.patch')}
 					</summary>
 					<pre
+						{@attach scrollable}
 						class="mt-1 max-h-64 overflow-auto rounded-md bg-muted p-2"
 						data-testid="approval-arguments">{JSON.stringify(approval.arguments, null, 2)}</pre>
 				</details>
 			{:else if approval.toolName === 'shell' && typeof args.command === 'string'}
 				<pre
+					{@attach scrollable}
 					class="max-h-64 overflow-auto rounded-md bg-muted p-2 font-mono text-xs"
 					data-testid="approval-command"><span class="text-muted-foreground select-none"
 						>$ </span>{args.command}</pre>
@@ -268,7 +273,9 @@
 					{#if typeof args.path === 'string'}<p class="border-b bg-muted px-2 py-1">
 							{args.path}
 						</p>{/if}
-					<pre class="max-h-64 overflow-auto p-2">{#each diff.removed as line, i (i)}<span
+					<pre
+						{@attach scrollable}
+						class="max-h-64 overflow-auto p-2">{#each diff.removed as line, i (i)}<span
 								class="block bg-destructive/10 text-destructive">- {line}</span
 							>{/each}{#each diff.added as line, i (i)}<span
 								class="block bg-status-running/10 text-status-running">+ {line}</span
@@ -276,6 +283,7 @@
 				</div>
 			{:else}
 				<pre
+					{@attach scrollable}
 					class="max-h-64 overflow-auto rounded-md bg-muted p-2 text-xs"
 					data-testid="approval-arguments">{JSON.stringify(approval.arguments, null, 2)}</pre>
 			{/if}

@@ -30,7 +30,7 @@
 	import Button from '#lib/components/ui/button.svelte';
 	import Dialog from '#lib/components/ui/dialog.svelte';
 	import Menu, { type MenuItem } from '#lib/components/ui/menu.svelte';
-	import { ago } from '#lib/time.ts';
+	import { ago } from '#lib/i18n/format.ts';
 	import { t } from '#lib/i18n/t.ts';
 	import AddToKnowledgeDialog from './add-to-knowledge-dialog.svelte';
 

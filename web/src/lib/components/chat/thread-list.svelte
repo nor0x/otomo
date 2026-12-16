@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ago } from '#lib/time.ts';
+	import { ago } from '#lib/i18n/format.ts';
 	import { onDestroy } from 'svelte';
 	import { Archive, LoaderCircle, Pin, Plus, Search } from '@lucide/svelte';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';

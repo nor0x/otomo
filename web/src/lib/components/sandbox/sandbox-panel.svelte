@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatDateTime, formatTime } from '#lib/i18n/format.ts';
 	import { onMount } from 'svelte';
 	import {
 		Archive,
@@ -152,7 +153,7 @@
 			<dt class="text-muted-foreground">{t('sandbox.panel.disk')}</dt>
 			<dd>{formatBytes(sandbox.volumeSizeBytes)}</dd>
 			<dt class="text-muted-foreground">{t('sandbox.panel.lastActive')}</dt>
-			<dd>{sandbox.lastActiveAt ? new Date(sandbox.lastActiveAt).toLocaleString() : '–'}</dd>
+			<dd>{sandbox.lastActiveAt ? formatDateTime(sandbox.lastActiveAt) : '–'}</dd>
 		</dl>
 
 		<div class="flex flex-wrap gap-2">
@@ -193,7 +194,7 @@
 					{#each logs as log (log.id)}
 						<li class="flex gap-2 border-b py-0.5 last:border-0">
 							<time class="shrink-0 text-muted-foreground" datetime={log.timestamp}>
-								{new Date(log.timestamp).toLocaleTimeString()}
+								{formatTime(log.timestamp)}
 							</time>
 							<span class="shrink-0">{log.level}</span>
 							<span class="break-all whitespace-pre-wrap">{log.message}</span>

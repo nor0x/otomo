@@ -58,7 +58,7 @@ test('import a skill, edit its description and attach it to an agent', async ({ 
 
 	await page.goto('/skills');
 	await expect(page.getByTestId('skill-card').filter({ hasText: 'pdf-report' })).toContainText(
-		'Used by 1 agent(s)'
+		'Used by 1 agent'
 	);
 	await page.getByTestId('skill-card').filter({ hasText: 'pdf-report' }).click();
 	await expect(page.getByTestId('skill-used-by')).toContainText('Report writer');

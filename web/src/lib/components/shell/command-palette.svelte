@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollable } from '#lib/components/ui/scrollable.ts';
 	import { Command } from 'bits-ui';
 	import { Keyboard, PanelRight, SunMoon } from '@lucide/svelte';
 	import { goto } from '$app/navigation';
@@ -35,7 +36,7 @@
 			placeholder={t('palette.placeholder')}
 			data-testid="palette-input"
 		/>
-		<Command.List class="max-h-80 overflow-y-auto p-2">
+		<Command.List class="max-h-80 overflow-y-auto p-2" {@attach scrollable}>
 			<Command.Viewport>
 				<Command.Empty class="px-3 py-6 text-center text-sm text-muted-foreground">
 					{t('palette.empty')}

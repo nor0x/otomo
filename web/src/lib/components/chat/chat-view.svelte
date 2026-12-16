@@ -12,6 +12,7 @@
 		submitNewThread,
 		submitToThread,
 		updateThread,
+		type InputRequestPayload,
 		type SubmissionMode
 	} from '#lib/api/threads.ts';
 	import AgentAvatar from '#lib/components/agents/agent-avatar.svelte';
@@ -69,6 +70,7 @@
 
 	let liveStatus = $state<Schemas['AgentStatus'] | null>(null);
 	let announcement = $state('');
+	let urgentAnnouncement = $state('');
 	let stick = $state(true);
 	/** `/plan` shows the plan also when no run is active. */
 	let planPinned = $state(false);
@@ -142,6 +144,22 @@
 		if (sealedAnswers >= 0 && count > sealedAnswers)
 			announcement = t('chat.announce.reply', { agent: agent?.name ?? '' });
 		sealedAnswers = count;
+	});
+
+	// Announce new approval requests and questions at once (spec 19 §6.6): they stop the agent until answered.
+	let knownInputs: Set<number> | null = null;
+	$effect(() => {
+		if (!store || store.loading) return;
+		const pending = store.pendingInputs;
+		const fresh = knownInputs ? pending.filter((e) => !knownInputs!.has(e.seq)) : [];
+		knownInputs = new Set(pending.map((e) => e.seq));
+		const latest = fresh.at(-1);
+		if (!latest) return;
+		const kind = (latest.payload as InputRequestPayload).kind;
+		urgentAnnouncement = t(
+			kind === 'Approval' ? 'chat.announce.approval' : 'chat.announce.question',
+			{ agent: agent?.name ?? '' }
+		);
 	});
 
 	async function send({
@@ -351,4 +369,5 @@
 		oncommand={command}
 	/>
 	<div class="sr-only" aria-live="polite">{announcement}</div>
+	<div class="sr-only" aria-live="assertive" aria-atomic="true">{urgentAnnouncement}</div>
 </div>

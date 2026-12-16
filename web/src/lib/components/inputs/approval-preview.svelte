@@ -6,6 +6,7 @@
 </script>
 
 <script lang="ts">
+	import { scrollable } from '#lib/components/ui/scrollable.ts';
 	import type { ApprovalPreview } from '#lib/api/inputs.ts';
 	import { navItems } from '#lib/components/shell/nav.ts';
 	import { isKnownWidget, normalizeLayout, type Layout } from '#lib/state/layout.svelte.ts';
@@ -103,7 +104,9 @@
 	<div class="grid gap-2 sm:grid-cols-2" data-testid="approval-preview">
 		<div class="flex min-w-0 flex-col gap-1">
 			<p class="text-xs font-semibold">{t('approval.preview.before')}</p>
-			<pre class="max-h-64 overflow-auto rounded-md bg-muted p-2 text-xs">{JSON.stringify(
+			<pre
+				{@attach scrollable}
+				class="max-h-64 overflow-auto rounded-md bg-muted p-2 text-xs">{JSON.stringify(
 					preview.before,
 					null,
 					2
@@ -111,7 +114,9 @@
 		</div>
 		<div class="flex min-w-0 flex-col gap-1">
 			<p class="text-xs font-semibold">{t('approval.preview.after')}</p>
-			<pre class="max-h-64 overflow-auto rounded-md bg-muted p-2 text-xs">{JSON.stringify(
+			<pre
+				{@attach scrollable}
+				class="max-h-64 overflow-auto rounded-md bg-muted p-2 text-xs">{JSON.stringify(
 					preview.after,
 					null,
 					2

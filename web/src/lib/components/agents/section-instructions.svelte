@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatNumber } from '#lib/i18n/format.ts';
 	import { Plus, X } from '@lucide/svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Input from '#lib/components/ui/input.svelte';
@@ -119,8 +120,8 @@
 			</div>
 			<span class="text-xs text-muted-foreground tabular-nums">
 				{t('agents.instructions.count', {
-					count: config.instructions.length.toLocaleString(),
-					max: maxLength.toLocaleString()
+					count: formatNumber(config.instructions.length),
+					max: formatNumber(maxLength)
 				})}
 			</span>
 		</div>

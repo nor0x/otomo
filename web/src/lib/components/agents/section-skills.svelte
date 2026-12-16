@@ -65,7 +65,7 @@
 		</ul>
 		{#if missing.length > 0}
 			<p class="text-sm text-destructive">
-				{t('agents.skills.missing', { count: String(missing.length) })}
+				{t('agents.skills.missing', { count: missing.length })}
 			</p>
 		{/if}
 	{:else}

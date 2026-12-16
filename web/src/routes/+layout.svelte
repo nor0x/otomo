@@ -11,9 +11,12 @@
 	import { getBridge } from '#lib/native/index.ts';
 	import { followDeepLinks } from '#lib/native/native-events.ts';
 	import { takeRememberedRoute } from '#lib/native/return-route.ts';
+	import { startLocale } from '#lib/i18n/locale.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
+	// The language of texts and <html lang> (spec 19 §6.6): English in v1.
+	startLocale();
 	const queryClient = createQueryClient();
 
 	// Native apps: otomo:// links and clicked notifications open their route (spec 21 §6.5, D42); after the app

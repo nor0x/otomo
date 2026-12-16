@@ -81,8 +81,8 @@ test('sandbox: engine, template, agent sandbox, terminal, files and computer', a
 
 	// A second session.
 	await panel.getByRole('button', { name: 'New terminal session' }).click();
-	await expect(panel.getByRole('tab', { name: 'shell-2' })).toHaveAttribute(
-		'aria-selected',
+	await expect(panel.getByRole('button', { name: 'shell-2', exact: true })).toHaveAttribute(
+		'aria-pressed',
 		'true'
 	);
 	await expect(panel.getByTestId('terminal').locator('.xterm-rows')).toContainText(
@@ -98,7 +98,7 @@ test('sandbox: engine, template, agent sandbox, terminal, files and computer', a
 		mimeType: 'text/plain',
 		buffer: Buffer.from('notes from the e2e test')
 	});
-	await expect(page.getByText('Uploaded 1 file(s).')).toBeVisible();
+	await expect(page.getByText('Uploaded 1 file.')).toBeVisible();
 	await files.getByRole('button', { name: 'notes.txt', exact: true }).click();
 	await expect(files.getByTestId('file-preview')).toContainText('notes from the e2e test');
 

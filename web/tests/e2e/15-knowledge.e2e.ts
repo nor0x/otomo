@@ -64,7 +64,7 @@ test('upload a document, wait for Ready and find it in the search playground', a
 
 	await page.goto('/knowledge');
 	const card = page.getByTestId('knowledge-base-card').filter({ hasText: 'Field guides' });
-	await expect(card).toContainText('1 document(s)');
+	await expect(card).toContainText('1 document');
 	await expect(card).toContainText('Used by Otter expert');
 });
 

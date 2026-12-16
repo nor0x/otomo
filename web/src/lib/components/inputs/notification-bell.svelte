@@ -5,7 +5,7 @@
 	import type { Notification } from '#lib/api/inputs.ts';
 	import { inbox } from '#lib/state/inbox.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
-	import { ago } from '#lib/time.ts';
+	import { ago } from '#lib/i18n/format.ts';
 	import { cn } from '#lib/utils.ts';
 
 	/** The notification center (spec 15 §7): the latest notifications, mark read, click → route. */

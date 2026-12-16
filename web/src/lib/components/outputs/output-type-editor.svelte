@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollable } from '#lib/components/ui/scrollable.ts';
 	import { untrack } from 'svelte';
 	import { Copy, FileArchive, Trash2, Upload, X } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
@@ -403,6 +404,7 @@
 			<p role="alert" class="text-xs text-destructive">{previewError}</p>
 		{/if}
 		<pre
+			{@attach scrollable}
 			class="max-h-80 overflow-auto rounded-md border bg-muted/40 p-3 text-xs whitespace-pre-wrap"
 			data-testid="output-contract-preview">{preview}</pre>
 	</section>

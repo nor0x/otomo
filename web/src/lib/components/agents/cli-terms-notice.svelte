@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatDateTime } from '#lib/i18n/format.ts';
 	import { ShieldAlert } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
@@ -45,7 +46,7 @@
 	<p class="text-sm">{t('agents.harness.terms')}</p>
 	{#if acknowledgedAt}
 		<p class="text-xs text-muted-foreground">
-			{t('agents.harness.termsAcknowledged', { date: new Date(acknowledgedAt).toLocaleString() })}
+			{t('agents.harness.termsAcknowledged', { date: formatDateTime(acknowledgedAt) })}
 		</p>
 	{:else if saved}
 		<div class="flex flex-wrap items-center gap-3">

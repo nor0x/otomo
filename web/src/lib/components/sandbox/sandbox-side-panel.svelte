@@ -18,21 +18,23 @@
 </script>
 
 <div class="flex h-full min-h-0 flex-col gap-2" data-testid="sandbox-side-panel">
-	<div class="flex items-center gap-1" role="tablist">
-		{#each tabs as id (id)}
-			<button
-				type="button"
-				role="tab"
-				aria-selected={tab === id}
-				class={cn(
-					'rounded-md px-2 py-1 text-sm',
-					tab === id ? 'bg-accent font-medium text-accent-foreground' : 'hover:bg-muted'
-				)}
-				onclick={() => (shell.panel = { kind: 'sandbox', agentId, tab: id })}
-			>
-				{t(`sandbox.tab.${id}`)}
-			</button>
-		{/each}
+	<div class="flex items-center gap-1">
+		<div class="flex items-center gap-1" role="tablist" aria-label={t('sandbox.panelTabs')}>
+			{#each tabs as id (id)}
+				<button
+					type="button"
+					role="tab"
+					aria-selected={tab === id}
+					class={cn(
+						'rounded-md px-2 py-1 text-sm',
+						tab === id ? 'bg-accent font-medium text-accent-foreground' : 'hover:bg-muted'
+					)}
+					onclick={() => (shell.panel = { kind: 'sandbox', agentId, tab: id })}
+				>
+					{t(`sandbox.tab.${id}`)}
+				</button>
+			{/each}
+		</div>
 		<span class="flex-1"></span>
 		<a
 			href="/agents/{agentId}/computer/{tab}"

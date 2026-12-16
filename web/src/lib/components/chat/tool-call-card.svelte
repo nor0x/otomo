@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollable } from '#lib/components/ui/scrollable.ts';
 	import { preferences } from '#lib/state/preferences.svelte.ts';
 	import {
 		Ban,
@@ -140,6 +141,7 @@
 			<div>
 				<div class="mb-1 text-xs font-medium text-muted-foreground">{t('chat.tool.arguments')}</div>
 				<pre
+					{@attach scrollable}
 					class="max-h-64 overflow-auto rounded-md bg-muted p-2 font-mono text-xs whitespace-pre-wrap">{prettyArguments(
 						call.argumentsJson
 					)}</pre>
@@ -148,6 +150,7 @@
 				<div class="mb-1 text-xs font-medium text-muted-foreground">{t('chat.tool.result')}</div>
 				{#if call.result}
 					<pre
+						{@attach scrollable}
 						class="max-h-80 overflow-auto rounded-md bg-muted p-2 font-mono text-xs whitespace-pre-wrap"
 						data-testid="tool-result">{resultText(call.result)}</pre>
 					{#if call.result.isTruncated}

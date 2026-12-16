@@ -86,7 +86,7 @@ test('create a custom Json output type with a schema and attach it to an agent',
 	await page.goto('/settings/output-types');
 	await expect(
 		settings.getByTestId('output-type-row').filter({ hasText: 'Release notes' })
-	).toContainText('1 agent(s)');
+	).toContainText('1 agent');
 	await settings.getByTestId('output-type-row').filter({ hasText: 'Release notes' }).click();
 	await expect(editor.getByTestId('output-type-used-by')).toContainText('Release writer');
 	await editor.getByRole('button', { name: 'Delete' }).click();

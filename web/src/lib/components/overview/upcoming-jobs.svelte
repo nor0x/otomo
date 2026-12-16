@@ -3,7 +3,7 @@
 	import type { JobNextRun } from '#lib/api/workspace.ts';
 	import Card from '#lib/components/ui/card.svelte';
 	import { t } from '#lib/i18n/t.ts';
-	import { ago } from '#lib/time.ts';
+	import { dateTimeFormat, ago } from '#lib/i18n/format.ts';
 	import type { LiveAgent } from './live-agents.svelte.ts';
 
 	// Upcoming jobs on the overview (spec 17 §7): the next scheduled job runs of the workspace.
@@ -13,7 +13,7 @@
 	const headingId = $props.id();
 
 	const names = $derived(new Map(agents.map((a) => [a.id, a.name])));
-	const format = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+	const format = dateTimeFormat({ dateStyle: 'medium', timeStyle: 'short' });
 </script>
 
 <section aria-labelledby={headingId} class="flex flex-col gap-3">

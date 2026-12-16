@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollable } from '#lib/components/ui/scrollable.ts';
 	import { ExternalLink } from '@lucide/svelte';
 	import { createQuery } from '@tanstack/svelte-query';
 	import {
@@ -140,6 +141,7 @@
 								<p class="text-xs text-muted-foreground">{state.copyright}</p>
 							{/if}
 							<pre
+								{@attach scrollable}
 								class="max-h-72 overflow-auto rounded-md bg-muted p-3 text-xs whitespace-pre-wrap"
 								data-testid="license-text">{state.text}</pre>
 						{/if}

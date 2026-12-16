@@ -17,7 +17,7 @@
 	import Button from '#lib/components/ui/button.svelte';
 	import Card from '#lib/components/ui/card.svelte';
 	import Input from '#lib/components/ui/input.svelte';
-	import { ago } from '#lib/time.ts';
+	import { ago } from '#lib/i18n/format.ts';
 	import { t } from '#lib/i18n/t.ts';
 
 	// The artifacts of all agents (spec 14 §7): a gallery with filters (agent, kind, pinned, archived) and a title search.

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatDateTime } from '#lib/i18n/format.ts';
 	import {
 		Archive,
 		ArchiveRestore,
@@ -127,7 +128,7 @@
 				you: t('chat.export.you'),
 				exported: t('chat.export.exported', {
 					agent: agentName,
-					date: new Date().toLocaleString()
+					date: formatDateTime(new Date())
 				}),
 				tool: t('chat.export.tool'),
 				error: t('chat.export.error'),

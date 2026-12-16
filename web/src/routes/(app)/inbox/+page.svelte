@@ -15,7 +15,7 @@
 	import Button from '#lib/components/ui/button.svelte';
 	import { inbox } from '#lib/state/inbox.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
-	import { ago } from '#lib/time.ts';
+	import { ago } from '#lib/i18n/format.ts';
 
 	// Spec 15 §7: every pending question and approval across agents, newest first, answerable here.
 

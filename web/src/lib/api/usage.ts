@@ -1,3 +1,4 @@
+import { numberFormat } from '#lib/i18n/format.ts';
 import { api, unwrap, type Schemas } from './client.ts';
 
 // Usage reports (spec 18 §5.3, OB-05): tokens and cost of model calls, by local day, agent, model or purpose.
@@ -72,8 +73,8 @@ export function totalOf(rows: readonly UsageRow[]): {
 	);
 }
 
-const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
-const usdSmall = new Intl.NumberFormat('en-US', {
+const usd = numberFormat({ style: 'currency', currency: 'USD' });
+const usdSmall = numberFormat({
 	style: 'currency',
 	currency: 'USD',
 	maximumSignificantDigits: 2
@@ -85,8 +86,8 @@ export function formatUsd(value: number): string {
 	return usd.format(value);
 }
 
-const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
-const full = new Intl.NumberFormat('en-US');
+const compact = numberFormat({ notation: 'compact', maximumFractionDigits: 1 });
+const full = numberFormat();
 
 /** Token counts: in full under 10,000, compact above (12.9K, 4.2M). */
 export function formatTokens(value: number): string {

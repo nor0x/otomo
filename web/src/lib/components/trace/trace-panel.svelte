@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatTime } from '#lib/i18n/format.ts';
 	import { ExternalLink, ListTree } from '@lucide/svelte';
 	import { createQuery } from '@tanstack/svelte-query';
 	import Button from '#lib/components/ui/button.svelte';
@@ -54,7 +55,7 @@
 					<option value={run.id}>
 						{t('trace.panel.runOption', {
 							n: runs.data.length - i,
-							time: new Date(run.createdAt).toLocaleTimeString(),
+							time: formatTime(run.createdAt),
 							status: t(`trace.status.${run.status}` as MessageKey)
 						})}
 					</option>
