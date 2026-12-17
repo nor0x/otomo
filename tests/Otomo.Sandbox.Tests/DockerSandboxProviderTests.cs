@@ -278,6 +278,40 @@ public sealed class DockerSandboxProviderTests
         }
     }
 
+    [Fact]
+    public async Task Container_network_mode_connects_a_new_server_container_to_an_existing_sandbox()
+    {
+        // `docker compose down` and `up` (or an update) replace the server's container while the sandbox's container
+        // keeps running: the new server container must join the sandbox's network again (found in the DP-02 rehearsal).
+        await DockerTestEngine.RequireBaseImageAsync();
+        string[] standIn = ["run", "-d", "--rm", "--label", "io.otomo.test=true", "--entrypoint", "sleep", DockerTestEngine.BaseImage, "600"];
+        var first = await DockerTestEngine.RunAsync(standIn, Ct);
+        var second = await DockerTestEngine.RunAsync(standIn, Ct);
+        try
+        {
+            await using var f = await DockerProviderFixture.CreateAsync("ContainerNetwork", first, healthTimeoutSeconds: 2);
+            var sandbox = f.NewSandbox();
+            await Should.ThrowAsync<SandboxProvisioningException>(() =>
+                f.Provider.EnsureRunningAsync(sandbox, DockerProviderFixture.Template(), DockerProviderFixture.Launch(), null, Ct));
+            var network = SandboxNames.Network(sandbox.Id);
+            await DockerTestEngine.RunAsync(["rm", "-f", first], Ct);
+
+            f.Options.ServerContainer = second;
+            var failed = await Should.ThrowAsync<SandboxProvisioningException>(() =>
+                f.Provider.EnsureRunningAsync(sandbox, DockerProviderFixture.Template(), DockerProviderFixture.Launch(), null, Ct));
+            failed.ErrorCode.ShouldBe(SandboxProvisioningException.HealthTimeout);
+            (await DockerProviderFixture.InspectAsync(second, "{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}", Ct)).ShouldContain(network);
+
+            await f.Provider.DeleteAsync(sandbox, Ct);
+            await DockerTestEngine.TryRunAsync(["network", "disconnect", "-f", network, second], TimeSpan.FromSeconds(30), CancellationToken.None);
+            await DockerTestEngine.TryRunAsync(["network", "rm", network], TimeSpan.FromSeconds(30), CancellationToken.None);
+        }
+        finally
+        {
+            await DockerTestEngine.TryRunAsync(["rm", "-f", first, second], TimeSpan.FromSeconds(30), CancellationToken.None);
+        }
+    }
+
     /// <summary>SB-09 acceptance: a changed setup script is a new revision; rebuilding reruns setup, an unchanged one does not.</summary>
     [Fact]
     public async Task Changing_the_setup_script_changes_the_revision_and_reruns_setup_on_rebuild()
