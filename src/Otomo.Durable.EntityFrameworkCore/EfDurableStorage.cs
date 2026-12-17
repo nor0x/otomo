@@ -202,7 +202,9 @@ public sealed class EfDurableStorage<TContext> : IDurableStorage, IDisposable wh
                 {
                     // Another process wrote the same rows (concurrency token or unique index): start over on fresh data.
                     _log.LogDebug(ex, "Durable write conflict, attempt {Attempt}; retrying", attempt);
-                    await Task.Delay(TimeSpan.FromMilliseconds(10 * attempt), _time, ct);
+                    // A pause between database attempts, in real time: on the injected clock a test clock that stands
+                    // still would hold the write lock forever (shutdown commits pass no cancellation token).
+                    await Task.Delay(TimeSpan.FromMilliseconds(10 * attempt), ct);
                 }
             }
         }
