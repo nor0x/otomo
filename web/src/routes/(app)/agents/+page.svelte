@@ -8,7 +8,7 @@
 	import Card from '#lib/components/ui/card.svelte';
 	import Menu from '#lib/components/ui/menu.svelte';
 	import { layout } from '#lib/state/layout.svelte.ts';
-	import AgentAvatar from '#lib/components/agents/agent-avatar.svelte';
+	import AgentAvatar from '#lib/avatars/agent-avatar.svelte';
 	import AgentStatus from '#lib/components/agents/agent-status.svelte';
 	import { refreshAgentsOnEvents } from '#lib/components/agents/agent-events.ts';
 	import { listAgents, queryKeys } from '#lib/api/agents.ts';
@@ -57,7 +57,12 @@
 					<a href="/agents/{agent.id}" class="block h-full" data-testid="agent-card">
 						<Card class="flex h-full flex-col gap-3 p-4 transition-colors hover:bg-muted/40">
 							<div class="flex items-center gap-3 pr-8">
-								<AgentAvatar appearance={agent.appearance} />
+								<AgentAvatar
+									seed={agent.appearance.avatarSeed}
+									agentId={agent.id}
+									size={40}
+									mode="static"
+								/>
 								<div class="flex min-w-0 flex-col">
 									<span class="truncate font-medium">{agent.name}</span>
 									<span class="truncate text-xs text-muted-foreground">@{agent.slug}</span>

@@ -4,7 +4,7 @@ import { test as base, expect, type BrowserContext } from '@playwright/test';
 // `securitypolicyviolation` event in a page or frame, or a CSP error the browser logs (workers report only there).
 // The check is on the context, so it covers every page a test opens in it.
 
-export type { APIRequestContext, Page } from '@playwright/test';
+export type { APIRequestContext, Locator, Page } from '@playwright/test';
 export { expect };
 
 export async function watchCsp(context: BrowserContext, violations: string[]): Promise<void> {

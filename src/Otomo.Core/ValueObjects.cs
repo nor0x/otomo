@@ -42,12 +42,29 @@ public sealed record BackupSchedule
 
 public sealed record AgentAppearance
 {
+    /// <summary>No longer shown or edited (spec 23 §4.1, D65); kept so older packages import without loss.</summary>
     public string Emoji { get; init; } = "🤖";
 
-    /// <summary>Hex color, e.g. <c>#6366f1</c>.</summary>
+    /// <summary>
+    /// Hex color, e.g. <c>#6366f1</c>. The SPA saves the avatar's base color with every seed; used where an avatar
+    /// cannot be drawn.
+    /// </summary>
     public string Color { get; init; } = "#6366f1";
 
+    /// <summary>
+    /// The string avatomo derives the agent's face from, <c>^[A-Za-z0-9._-]{1,64}$</c> (spec 23 §4.1, D65). Null means
+    /// the agent's ID in <c>N</c> format, which every DTO fills in.
+    /// </summary>
+    public string? AvatarSeed { get; init; }
+
     public string? AvatarBlobHash { get; init; }
+
+    /// <summary>This appearance as clients see it: with the seed filled in from the agent's ID when none is stored.</summary>
+    public AgentAppearance ForAgent(Guid agentId) =>
+        AvatarSeed is null ? this with { AvatarSeed = DefaultSeed(agentId) } : this;
+
+    /// <summary>The seed of an agent that has none: its ID as 32 hex digits.</summary>
+    public static string DefaultSeed(Guid agentId) => agentId.ToString("N");
 }
 
 public sealed record SandboxResources

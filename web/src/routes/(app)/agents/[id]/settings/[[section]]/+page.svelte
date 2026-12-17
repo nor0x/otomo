@@ -9,7 +9,7 @@
 	import Button from '#lib/components/ui/button.svelte';
 	import Dialog from '#lib/components/ui/dialog.svelte';
 	import Input from '#lib/components/ui/input.svelte';
-	import AgentAvatar from '#lib/components/agents/agent-avatar.svelte';
+	import AgentAvatar from '#lib/avatars/agent-avatar.svelte';
 	import AgentStatus from '#lib/components/agents/agent-status.svelte';
 	import IssueList from '#lib/components/agents/issue-list.svelte';
 	import SectionGeneral from '#lib/components/agents/section-general.svelte';
@@ -273,7 +273,7 @@
 				<ArrowLeft class="size-4" />{t('nav.agents')}
 			</a>
 			<div class="mb-3 hidden items-center gap-2 md:flex">
-				<AgentAvatar appearance={draft.appearance} size="sm" />
+				<AgentAvatar seed={draft.appearance.avatarSeed} agentId={agent.id} size={28} />
 				<span class="truncate text-sm font-medium">{draft.name}</span>
 			</div>
 			<ul class="flex gap-1 overflow-x-auto md:flex-col">

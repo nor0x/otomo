@@ -3,7 +3,7 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
 	import { listAgents, queryKeys } from '#lib/api/agents.ts';
-	import AgentAvatar from '#lib/components/agents/agent-avatar.svelte';
+	import AgentAvatar from '#lib/avatars/agent-avatar.svelte';
 	import { navItems } from '#lib/components/shell/nav.ts';
 	import Button from '#lib/components/ui/button.svelte';
 	import Card from '#lib/components/ui/card.svelte';
@@ -185,7 +185,11 @@
 			{#each sidebar.pinnedAgentIds as id (id)}
 				{@const agent = byId.get(id)}
 				<li class="flex items-center gap-3 px-3 py-2" data-testid="pinned-row" data-agent={id}>
-					{#if agent}<AgentAvatar appearance={agent.appearance} size="sm" />{/if}
+					{#if agent}<AgentAvatar
+							seed={agent.appearance.avatarSeed}
+							agentId={agent.id}
+							size={28}
+						/>{/if}
 					<span class="min-w-0 flex-1 truncate text-sm">
 						{agent?.name ?? t('layout.pinned.missing')}
 					</span>

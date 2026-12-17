@@ -11856,11 +11856,19 @@
         "type": "object",
         "properties": {
           "emoji": {
-            "type": "string"
+            "type": "string",
+            "description": "No longer shown or edited (spec 23 §4.1, D65); kept so older packages import without loss."
           },
           "color": {
             "type": "string",
-            "description": "Hex color, e.g. `#6366f1`."
+            "description": "Hex color, e.g. `#6366f1`. The SPA saves the avatar's base color with every seed; used where an avatar\ncannot be drawn."
+          },
+          "avatarSeed": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The string avatomo derives the agent's face from, `^[A-Za-z0-9._-]{1,64}$` (spec 23 §4.1, D65). Null means\nthe agent's ID in `N` format, which every DTO fills in."
           },
           "avatarBlobHash": {
             "type": [

@@ -9,7 +9,7 @@
 		type AgentTemplate
 	} from '#lib/api/agents.ts';
 	import { connectionStatus, listProviders, queryKeys } from '#lib/api/providers.ts';
-	import AgentAvatar from '#lib/components/agents/agent-avatar.svelte';
+	import AgentAvatar from '#lib/avatars/agent-avatar.svelte';
 	import FormField from '#lib/components/common/form-field.svelte';
 	import PageHeader from '#lib/components/common/page-header.svelte';
 	import EngineStatus from '#lib/components/sandbox/engine-status.svelte';
@@ -166,7 +166,7 @@
 							onclick={() => choose(template)}
 							data-testid="onboarding-template-{template.key}"
 						>
-							<AgentAvatar appearance={template.appearance} size="sm" />
+							<AgentAvatar seed={template.appearance.avatarSeed} size={28} />
 							<span class="flex flex-col gap-0.5">
 								<span class="text-sm font-medium">{template.name}</span>
 								<span class="line-clamp-2 text-xs text-muted-foreground">

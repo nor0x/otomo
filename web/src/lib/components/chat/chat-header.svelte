@@ -2,7 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { ArrowLeft } from '@lucide/svelte';
 	import type { Schemas } from '#lib/api/client.ts';
-	import AgentAvatar from '#lib/components/agents/agent-avatar.svelte';
+	import AgentAvatar from '#lib/avatars/agent-avatar.svelte';
 	import AgentStatus from '#lib/components/agents/agent-status.svelte';
 	import { t } from '#lib/i18n/t.ts';
 
@@ -36,7 +36,7 @@
 		<ArrowLeft class="size-4" />
 	</a>
 	{#if agent}
-		<AgentAvatar appearance={agent.appearance} size="sm" />
+		<AgentAvatar seed={agent.appearance.avatarSeed} agentId={agent.id} size={28} />
 	{/if}
 	<div class="flex min-w-0 flex-1 flex-col">
 		<div class="flex min-w-0 items-center gap-2">

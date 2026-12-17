@@ -173,7 +173,10 @@ internal static class AgentEndpoints
         agent.Name = AgentService.RequireName(request.Name);
         agent.Slug = await agents.RequireFreeSlugAsync(request.Slug.Trim(), agent.Id, ct);
         agent.Description = (request.Description ?? "").Trim();
-        agent.Appearance = AgentService.ValidateAppearance(request.Appearance ?? agent.Appearance);
+        // An older client sends no seed; the stored one stays (spec 23 §8).
+        agent.Appearance = AgentService.ValidateAppearance(request.Appearance is { } appearance
+            ? appearance.AvatarSeed is null ? appearance with { AvatarSeed = agent.Appearance.AvatarSeed } : appearance
+            : agent.Appearance);
         db.Entry(agent).State = EntityState.Modified; // always a new ETag, even when nothing changed
         await db.SaveChangesAsync(ct);
         await agents.PublishUpdatedAsync(agent, ct);
@@ -240,7 +243,7 @@ internal static class AgentEndpoints
         var source = await FindAsync(db, id, tracking: false, ct);
         var config = await db.AgentVersions.AsNoTracking().Where(v => v.Id == source.CurrentVersionId).Select(v => v.Config).SingleAsync(ct);
         var copy = await agents.CreateAsync(new AgentDraft(
-            request.Name, null, source.Description, source.Appearance, config, source.SourceTemplateKey, $"Duplicated from {source.Name}"), ct);
+            request.Name, null, source.Description, source.Appearance.ForAgent(source.Id), config, source.SourceTemplateKey, $"Duplicated from {source.Name}"), ct);
         ETags.Set(response, copy.ConcurrencyStamp);
         return TypedResults.Created($"/api/agents/{copy.Id}", await ToDtoAsync(db, agents, copy, ct));
     }
@@ -343,7 +346,7 @@ internal static class AgentEndpoints
     }
 
     internal static AgentSummaryDto ToSummary(Agent a, AgentRuntimeState? state, SandboxStatus? sandbox) => new(
-        a.Id, a.Name, a.Slug, a.Description, a.Appearance, a.HarnessKind, a.Enabled, a.ArchivedAt, StatusOf(a, state),
+        a.Id, a.Name, a.Slug, a.Description, a.Appearance.ForAgent(a.Id), a.HarnessKind, a.Enabled, a.ArchivedAt, StatusOf(a, state),
         state?.ActiveRunCount ?? 0, state?.PendingInputCount ?? 0, sandbox, state?.LastActivityAt, a.Enabled ? state?.CurrentActivity : null);
 
     private static AgentStatus StatusOf(Agent agent, AgentRuntimeState? state) =>
@@ -356,7 +359,7 @@ internal static class AgentEndpoints
         var sandbox = await db.Sandboxes.AsNoTracking().Where(s => s.AgentId == a.Id).Select(s => (SandboxStatus?)s.Status).FirstOrDefaultAsync(ct);
         var validation = await agents.ValidateAsync(version.Config.Normalize(), ct);
         return new AgentDto(
-            a.Id, a.Name, a.Slug, a.Description, a.Appearance, a.HarnessKind, a.Enabled, a.ArchivedAt, StatusOf(a, state),
+            a.Id, a.Name, a.Slug, a.Description, a.Appearance.ForAgent(a.Id), a.HarnessKind, a.Enabled, a.ArchivedAt, StatusOf(a, state),
             state?.ActiveRunCount ?? 0, state?.PendingInputCount ?? 0, sandbox, state?.LastActivityAt, a.SourceTemplateKey, a.CreatedAt,
             new AgentVersionDto(version.Id, version.Number, version.Config, version.ChangeNote, version.CreatedAt),
             validation.Requirements,

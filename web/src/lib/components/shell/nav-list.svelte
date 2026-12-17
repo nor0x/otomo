@@ -3,7 +3,7 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import { page } from '$app/state';
 	import { listAgents, queryKeys } from '#lib/api/agents.ts';
-	import AgentAvatar from '#lib/components/agents/agent-avatar.svelte';
+	import AgentAvatar from '#lib/avatars/agent-avatar.svelte';
 	import { inbox } from '#lib/state/inbox.svelte.ts';
 	import { layout } from '#lib/state/layout.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
@@ -86,7 +86,7 @@
 						data-agent={agent.id}
 						class={cn(linkClass, 'py-1', compact && 'justify-center px-0', active && activeClass)}
 					>
-						<AgentAvatar appearance={agent.appearance} size="sm" />
+						<AgentAvatar seed={agent.appearance.avatarSeed} agentId={agent.id} size={28} />
 						{#if !compact}<span class="min-w-0 flex-1 truncate pr-6">{agent.name}</span>{/if}
 					</a>
 					{#if !compact}

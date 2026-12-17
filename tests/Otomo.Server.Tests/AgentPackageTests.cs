@@ -145,7 +145,13 @@ public sealed class AgentPackageTests
             using var client = await first.AuthenticatedClientAsync();
             var connection = await AddMockConnectionAsync(client, mock);
             source = source with { Model = source.Model with { Primary = new ModelRef(connection, "mock-chat"), Fallbacks = [new ModelRef(connection, "mock-embed")] } };
-            var (_, agent) = await AgentEndpointTests.CreateAsync(client, new { name = "Ops helper", description = "Runbooks", config = source });
+            var (_, agent) = await AgentEndpointTests.CreateAsync(client, new
+            {
+                name = "Ops helper",
+                description = "Runbooks",
+                appearance = new { avatarSeed = "ops.helper-7", color = "#62e9da" },
+                config = source,
+            });
             sourceJson = Normalize(agent.CurrentVersion.Config);
 
             var response = await client.GetAsync($"/api/agents/{agent.Id}/export", Ct);
@@ -163,6 +169,9 @@ public sealed class AgentPackageTests
             yaml.ShouldContain("schema: otomo.agent/v1");
             yaml.ShouldContain("providerKind: OpenAICompatible");
             yaml.ShouldNotContain("connectionId", Case.Insensitive);
+            // The face travels with the package (spec 23 §4.1); the emoji is no longer written.
+            yaml.ShouldContain("avatarSeed: ops.helper-7");
+            yaml.ShouldNotContain("emoji");
         }
 
         await using var second = new OtomoAppFactory();
@@ -173,6 +182,7 @@ public sealed class AgentPackageTests
         result.Warnings.ShouldBe(["The model mock-chat may not support tool calling; tools may not work."]); // nothing went missing on the way
         var imported = await GetAgentAsync(target, result.AgentId);
         (imported.Name, imported.Slug, imported.Description).ShouldBe(("Ops helper", "ops-helper", "Runbooks"));
+        (imported.Appearance.AvatarSeed, imported.Appearance.Color).ShouldBe(("ops.helper-7", "#62e9da"));
         imported.CurrentVersion.Config.Model.Primary!.ConnectionId.ShouldBe(targetConnection);
         Normalize(imported.CurrentVersion.Config).ShouldBe(sourceJson);
     }
@@ -223,6 +233,26 @@ public sealed class AgentPackageTests
     }
 
     [Fact]
+    public async Task Older_packages_keep_their_emoji_and_invalid_seeds_give_the_agent_its_own_face()
+    {
+        await using var app = new OtomoAppFactory();
+        using var client = await app.AuthenticatedClientAsync();
+
+        var old = await ImportOkAsync(client, Zip(
+            ("old/agent.yaml", "schema: otomo.agent/v1\nname: Old timer\nappearance: { emoji: \"🦉\", color: \"#123456\" }\n"),
+            ("old/instructions.md", "Hi.")));
+        var oldAgent = await GetAgentAsync(client, old.AgentId);
+        (oldAgent.Appearance.Emoji, oldAgent.Appearance.Color, oldAgent.Appearance.AvatarSeed)
+            .ShouldBe(("🦉", "#123456", old.AgentId.ToString("N")));
+
+        var bad = await ImportOkAsync(client, Zip(
+            ("bad/agent.yaml", "schema: otomo.agent/v1\nname: Bad seed\nappearance: { avatarSeed: \"not a seed!\" }\n"),
+            ("bad/instructions.md", "Hi.")));
+        bad.Warnings.ShouldContain("The package's avatar seed is not valid; the agent gets a face of its own.");
+        (await GetAgentAsync(client, bad.AgentId)).Appearance.AvatarSeed.ShouldBe(bad.AgentId.ToString("N"));
+    }
+
+    [Fact]
     public async Task Templates_are_listed_with_their_requirements()
     {
         await using var app = new OtomoAppFactory();
@@ -235,6 +265,9 @@ public sealed class AgentPackageTests
         templates.Single(t => t.Key == "researcher").Requirements.SandboxReasons.ShouldContain("the headless browser");
         templates.Single(t => t.Key == "claude-code").Requirements.SandboxReasons.ShouldBe(["the external CLI harness"]);
         templates.ShouldAllBe(t => t.Name.Length > 0 && t.Description.Length > 0);
+        // Every template has a fixed face of its own (spec 23 §4.1).
+        templates.ShouldAllBe(t => AgentService.IsValidAvatarSeed(t.Appearance.AvatarSeed));
+        templates.Select(t => t.Appearance.AvatarSeed).Distinct().Count().ShouldBe(templates.Count);
     }
 
     [Fact]
@@ -257,6 +290,7 @@ public sealed class AgentPackageTests
             var (_, agent) = await AgentEndpointTests.CreateAsync(client, new { name = $"My {key}", templateKey = key });
 
             agent.SourceTemplateKey.ShouldBe(key);
+            agent.Appearance.AvatarSeed.ShouldBe(AgentTemplates.List().Single(t => t.Key == key).Appearance.AvatarSeed);
             agent.Slug.ShouldBe($"my-{key}");
             agent.CurrentVersion.Number.ShouldBe(1);
             agent.CurrentVersion.ChangeNote.ShouldBe($"Created from template {key}");

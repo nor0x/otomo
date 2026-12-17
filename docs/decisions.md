@@ -864,7 +864,7 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 ---
 
 ## D65 — The avatar seed is the agent's visual identity; it defaults to the agent's ID, emoji leaves the UI and color follows the avatar
-*Status: proposed, 2026-12-17 (spec 23; accepted when AF-02 starts)*
+*Status: accepted, 2026-12-17*
 
 **Context.** `AgentAppearanceJson` has `Emoji`, `Color` and an unused `AvatarBlobHash` (spec 02 §4.3). An avatomo face comes from a seed. Deriving the seed from the name or slug would change the face on every rename; adding a column with a data migration for existing agents is more work than the default needs.
 
