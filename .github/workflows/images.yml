@@ -80,6 +80,15 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
       # The docker-container driver can export the registry cache.
+      # Building and loading both images (the full one is several GB, twice: in the builder and in Docker) filled the
+      # amd64 runner's disk in the first run (spec 22 §9.1). The build runs in containers, so the runner's own SDKs
+      # (Android, .NET, GHC, CodeQL) are not needed here.
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          docker system prune -af >/dev/null
+          df -h /
       - name: Buildx builder
         run: docker buildx create --name otomo --driver docker-container --use
       - name: Build (bake, ${{ matrix.arch }})
