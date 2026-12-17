@@ -48,7 +48,11 @@ exe=otomo-server
 if [[ $RID == osx-* ]]; then
   app="$OUT/otomo.app"
   [[ -x "$app/Contents/MonoBundle/server/$RID/$exe" ]] || { echo "missing: $app/Contents/MonoBundle/server/$RID/$exe" >&2; exit 1; }
-  [[ -f "$app/Contents/Resources/wwwroot/index.html" ]] || { echo "missing: $app/Contents/Resources/wwwroot/index.html" >&2; exit 1; }
+  if [[ ! -f "$app/Contents/Resources/wwwroot/index.html" ]]; then
+    echo "missing: $app/Contents/Resources/wwwroot/index.html; index.html files in the bundle:" >&2
+    find "$app" -name index.html -not -path '*/server/*' >&2
+    exit 1
+  fi
   for d in "$app" "$app/Contents/MonoBundle/server/$RID" "$app/Contents/Resources/wwwroot"; do du -sh "$d"; done
   exit 0
 fi
