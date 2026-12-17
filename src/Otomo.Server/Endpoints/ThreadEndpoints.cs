@@ -13,6 +13,7 @@ using Otomo.Persistence;
 using Otomo.Runtime;
 using Otomo.Runtime.Mentions;
 using Otomo.Runtime.Projections;
+using Otomo.Runtime.Threads;
 using Otomo.Server.Api;
 using Otomo.Server.Runtime;
 
@@ -125,6 +126,7 @@ internal static class ThreadEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
         threads.MapGet("/{id:guid}/entries", EntriesAsync).WithName("Threads_Entries")
             .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound);
+        threads.MapPost("/{id:guid}/stop", StopAsync).WithName("Threads_Stop").ProducesProblem(StatusCodes.Status404NotFound);
         threads.MapPost("/{id:guid}/submissions", SubmitAsync).WithValidation().WithName("Threads_Submit")
             .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
     }
@@ -274,6 +276,59 @@ internal static class ThreadEndpoints
         return TypedResults.Accepted(Location(outcome), new SubmissionDto(
             outcome.SubmissionId, outcome.RunId, outcome.AttachedToActiveRun, m?.Mentions, m?.IgnoredMentions, m?.GuestTurns, m?.HostAddressed));
     }
+
+    /// <summary>
+    /// Stops the thread's work (spec 23 §6.5): first its mention tasks, whose abort closes the guest turns and cancels the
+    /// deferred host runs, then, once they have ended, the runs that are still active or queued, including a host run started
+    /// meanwhile. Guest runs are children of the mention tasks and stop with them.
+    /// </summary>
+    private static async Task<Accepted> StopAsync(
+        Guid id, OtomoDbContext db, ThreadService threads, DurableHarness harness, IDurableStorage storage, TimeProvider time, CancellationToken ct)
+    {
+        await threads.RequireThreadAsync(id, ct);
+        const string reason = "Stopped by the user.";
+        var mentions = (await storage.ListTasksAsync(new TaskQuery(NonTerminalOnly: true, ConversationId: id, Limit: 500), ct))
+            .Where(t => t.Kind == MentionTaskDefinition.Kind).Select(t => t.Id).ToList();
+        foreach (var taskId in mentions)
+        {
+            await harness.CancelTaskAsync(taskId, reason, ct);
+        }
+        // Bounded by tries, not the clock: tests run on a fake one.
+        for (var tries = 0; mentions.Count > 0 && tries < StopWaitTries; tries++)
+        {
+            var open = new List<Guid>();
+            foreach (var taskId in mentions)
+            {
+                if (await storage.GetTaskAsync(taskId, ct) is { } task && !task.Status.IsTerminal())
+                {
+                    open.Add(taskId);
+                }
+            }
+            mentions = open;
+            if (mentions.Count > 0)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(50), ct);
+            }
+        }
+        var runs = await db.Runs.AsNoTracking()
+            .Where(r => r.ThreadId == id && (r.Status == RunStatus.Queued || r.Status == RunStatus.Running || r.Status == RunStatus.WaitingForInput))
+            .OrderBy(r => r.CreatedAt).ToListAsync(ct);
+        foreach (var run in runs)
+        {
+            if (await storage.GetTaskAsync(run.Id, ct) is { } task)
+            {
+                await harness.CancelTaskAsync(task.Id, reason, ct);
+            }
+            else
+            {
+                await QueuedRuns.CancelAsync(harness, storage, time, id, run.Id, run.AgentId, ct);
+            }
+        }
+        return TypedResults.Accepted((string?)null);
+    }
+
+    /// <summary>How often (every 50 ms) a stop looks whether the thread's mention tasks ended before it stops the runs.</summary>
+    private const int StopWaitTries = 100;
 
     /// <summary>The host's run, or the thread when the message addressed only guests.</summary>
     private static string Location(SubmissionOutcome outcome) =>

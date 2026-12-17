@@ -16,6 +16,9 @@ public static class EntryTypes
     public const string Notice = "notice";
     public const string Error = "error";
     public const string ExternalEvent = "external.event";
+    public const string GuestTurn = "guest.turn";
+    public const string GuestMessage = "guest.message";
+    public const string MentionContext = "mention.context";
 
     /// <summary>Maps each type string to its payload record.</summary>
     public static IReadOnlyDictionary<string, Type> PayloadTypes { get; } = new Dictionary<string, Type>
@@ -31,6 +34,9 @@ public static class EntryTypes
         [Notice] = typeof(NoticePayload),
         [Error] = typeof(ErrorPayload),
         [ExternalEvent] = typeof(ExternalEventPayload),
+        [GuestTurn] = typeof(GuestTurnPayload),
+        [GuestMessage] = typeof(GuestMessagePayload),
+        [MentionContext] = typeof(MentionContextPayload),
     };
 }
 
@@ -96,3 +102,41 @@ public sealed record ErrorPayload(string Code, string Message, bool Retryable, s
 
 /// <summary>Raw event from an external CLI that has no better mapping (spec 08).</summary>
 public sealed record ExternalEventPayload(string Source, JsonElement Event);
+
+/// <summary>
+/// A guest turn started (spec 23 §4.3): appended to the host thread; <c>RunId</c> is null. <paramref name="MentionSeq"/> is the
+/// seq of the <c>user.message</c> that mentioned the guest.
+/// </summary>
+public sealed record GuestTurnPayload(Guid GuestAgentId, Guid GuestThreadId, Guid GuestRunId, long MentionSeq);
+
+/// <summary>An artifact version a run published, as a guest message lists it.</summary>
+public sealed record ArtifactRef(Guid ArtifactId, Guid ArtifactVersionId, string Title, OutputKind Kind);
+
+/// <summary>Why a guest turn failed: a run's error, or the code of a router rejection.</summary>
+public sealed record GuestTurnError(string Code, string Message);
+
+/// <summary>
+/// A guest turn ended (spec 23 §4.3): appended to the host thread; <c>RunId</c> is null. <paramref name="Text"/> is the guest
+/// run's last assistant text, cut at <see cref="MaxText"/> characters (<paramref name="Truncated"/>).
+/// </summary>
+public sealed record GuestMessagePayload(
+    Guid GuestAgentId,
+    Guid GuestThreadId,
+    Guid? GuestRunId,
+    long MentionSeq,
+    GuestTurnStatus Status,
+    string Text,
+    bool Truncated,
+    ArtifactRef[] Artifacts,
+    GuestTurnError? Error = null)
+{
+    public const int MaxText = 20_000;
+}
+
+/// <summary>
+/// The host conversation as the guest sees it (spec 23 §6.5): appended to the guest thread right before the guest's
+/// <c>user.message</c>, as part of the guest run. <paramref name="Text"/> is the excerpt, one message per block, each prefixed
+/// with its author (<c>[user]</c>, <c>[@slug]</c>); it is data, not instructions.
+/// </summary>
+public sealed record MentionContextPayload(
+    Guid HostThreadId, Guid HostAgentId, string HostSlug, string HostName, string HostThreadTitle, string Text);

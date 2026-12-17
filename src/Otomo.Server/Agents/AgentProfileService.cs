@@ -196,7 +196,7 @@ internal sealed class AgentProfileService(OtomoDbContext db, ArtifactService art
 
     /// <summary>
     /// Agents this one worked with since <paramref name="since"/>, both directions: delegations (a run with a parent
-    /// run of the other agent) and, from spec 23 AF-13 on, guest runs (<c>Origin = Mention</c>).
+    /// run of the other agent) and guest runs (<c>Origin = Mention</c>, whose guest thread's parent is the host's thread).
     /// </summary>
     private async Task<IReadOnlyList<ProfileColleagueDto>> RecentColleaguesAsync(Guid agentId, DateTimeOffset since, CancellationToken ct)
     {
@@ -206,15 +206,24 @@ internal sealed class AgentProfileService(OtomoDbContext db, ArtifactService art
             where child.CreatedAt >= since && child.AgentId != parent.AgentId && (child.AgentId == agentId || parent.AgentId == agentId)
             select child.AgentId == agentId ? parent.AgentId : child.AgentId)
             .GroupBy(other => other).Select(g => new { AgentId = g.Key, Count = g.Count() }).ToListAsync(ct);
-        if (delegations.Count == 0)
+        var mentions = await (
+            from run in db.Runs.AsNoTracking()
+            where run.Origin == RunOrigin.Mention && run.CreatedAt >= since
+            join guestThread in db.Threads.AsNoTracking() on run.ThreadId equals guestThread.Id
+            join hostThread in db.Threads.AsNoTracking() on guestThread.ParentThreadId equals hostThread.Id
+            where run.AgentId != hostThread.AgentId && (run.AgentId == agentId || hostThread.AgentId == agentId)
+            select run.AgentId == agentId ? hostThread.AgentId : run.AgentId)
+            .GroupBy(other => other).Select(g => new { AgentId = g.Key, Count = g.Count() }).ToListAsync(ct);
+        if (delegations.Count == 0 && mentions.Count == 0)
         {
             return [];
         }
-        var ids = delegations.Select(d => d.AgentId).ToArray();
+        var ids = delegations.Select(d => d.AgentId).Concat(mentions.Select(m => m.AgentId)).Distinct().ToArray();
         var agents = await db.Agents.AsNoTracking().Where(a => ids.Contains(a.Id)).ToListAsync(ct);
         return [.. agents
-            .Select(a => new ProfileColleagueDto(a.Id, a.Name, a.Slug, a.Appearance.ForAgent(a.Id).AvatarSeed!, 0,
-                delegations.First(d => d.AgentId == a.Id).Count))
+            .Select(a => new ProfileColleagueDto(a.Id, a.Name, a.Slug, a.Appearance.ForAgent(a.Id).AvatarSeed!,
+                mentions.FirstOrDefault(m => m.AgentId == a.Id)?.Count ?? 0,
+                delegations.FirstOrDefault(d => d.AgentId == a.Id)?.Count ?? 0))
             .OrderByDescending(c => c.Mentions + c.Delegations).ThenBy(c => c.Slug, StringComparer.Ordinal)
             .Take(RecentColleagues)];
     }

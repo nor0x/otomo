@@ -3,6 +3,7 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Otomo.Core;
 using Otomo.Core.Entities;
 using Otomo.Core.Entries;
@@ -55,10 +56,15 @@ public sealed class MentionSubmissionTests
     {
         var starter = new RecordingMentionStarter();
         var app = Create(models ?? Answering());
-        if (mentions)
+        // The recording starter replaces the mention task; without it, the server has none.
+        app.ExtraServices += services =>
         {
-            app.ExtraServices += services => services.AddSingleton<IMentionTaskStarter>(starter);
-        }
+            services.RemoveAll<IMentionTaskStarter>();
+            if (mentions)
+            {
+                services.AddSingleton<IMentionTaskStarter>(starter);
+            }
+        };
         var (client, host) = await RuntimeTestApp.SetUpAsync(app);
         var researcher = await CreateAgentAsync(client, name: "Researcher");
         var sleeper = await CreateAgentAsync(client, name: "Sleeper");

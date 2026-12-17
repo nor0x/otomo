@@ -1064,6 +1064,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/threads/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Threads_Stop"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/threads/{id}/submissions": {
         parameters: {
             query?: never;
@@ -3838,6 +3854,14 @@ export interface components {
             /** Format: date-time */
             answeredAt: null | string;
             delegatedByAgentName?: null | string;
+            hostThread?: null | components["schemas"]["InputRequestHostThreadDto"];
+        };
+        /** @description The host conversation of a guest's request (spec 23 §6.5): the inbox says "in Ada's conversation". */
+        InputRequestHostThreadDto: {
+            /** Format: uuid */
+            threadId: string;
+            title: string;
+            agentName: string;
         };
         /** @enum {unknown} */
         InputRequestKind: "Question" | "Approval";
@@ -4476,7 +4500,7 @@ export interface components {
             readAt: null | string;
         };
         /** @enum {unknown} */
-        NotificationKind: "InputRequested" | "RunFailed" | "RunCompleted" | "JobFailed" | "SandboxFailed" | "System";
+        NotificationKind: "InputRequested" | "RunFailed" | "RunCompleted" | "JobFailed" | "SandboxFailed" | "System" | "GuestReplied";
         /** @description A page of the user's notifications and how many are unread (for the bell's badge). */
         NotificationPageDto: {
             items: components["schemas"]["NotificationDto"][];
@@ -8474,6 +8498,35 @@ export interface operations {
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Threads_Stop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Not Found */
             404: {

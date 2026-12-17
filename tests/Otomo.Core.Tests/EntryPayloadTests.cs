@@ -20,6 +20,12 @@ public sealed class EntryPayloadTests
         { EntryTypes.InputResponse, new InputResponsePayload(Guid.CreateVersion7(), Json, InputAnsweredBy.Timeout) },
         { EntryTypes.ArtifactPublished, new ArtifactPublishedPayload(Guid.CreateVersion7(), Guid.CreateVersion7(), "Report", OutputKind.Docx) },
         { EntryTypes.Delegation, new DelegationPayload(Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), DelegationMode.Async) },
+        { EntryTypes.GuestTurn, new GuestTurnPayload(Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), 12) },
+        {
+            EntryTypes.GuestMessage, new GuestMessagePayload(Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), 12, GuestTurnStatus.Failed,
+                "Partial", false, [new ArtifactRef(Guid.CreateVersion7(), Guid.CreateVersion7(), "Notes", OutputKind.Markdown)], new GuestTurnError("run_failed", "It broke."))
+        },
+        { EntryTypes.MentionContext, new MentionContextPayload(Guid.CreateVersion7(), Guid.CreateVersion7(), "ada", "Ada", "Plans", "[user] hello") },
         { EntryTypes.Compaction, new CompactionPayload("summary", 41) },
         { EntryTypes.Notice, new NoticePayload(NoticeLevel.Warning, "sandbox_started", "Sandbox started") },
         { EntryTypes.Error, new ErrorPayload("provider_unavailable", "Down", true) },

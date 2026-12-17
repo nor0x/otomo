@@ -44,6 +44,19 @@ internal sealed class RuntimeProjectionHandler(TimeProvider time, AgentStatusCha
                 });
                 break;
 
+            case ThreadGuestAdded c:
+                if (await db.ThreadGuests.FindAsync([c.ThreadId, c.AgentId], ct) is null)
+                {
+                    db.ThreadGuests.Add(new ThreadGuest { ThreadId = c.ThreadId, AgentId = c.AgentId, GuestThreadId = c.GuestThreadId, FirstMentionedAt = c.At });
+                }
+                break;
+
+            case GuestTurnEnded c when await db.ThreadGuests.FindAsync([c.ThreadId, c.AgentId], ct) is { } guest:
+                guest.LastTurnAt = c.At;
+                guest.TurnCount++;
+                guest.LastContextSeq = Math.Max(guest.LastContextSeq, c.LastContextSeq);
+                break;
+
             case ThreadChanged c when await db.Threads.FindAsync([c.ThreadId], ct) is { } thread:
                 thread.Title = c.Title ?? thread.Title;
                 thread.Pinned = c.Pinned ?? thread.Pinned;
