@@ -610,7 +610,12 @@ public sealed class FakeSandboxSession : ISandboxSession
 
     public Task<WebSocket> ConnectBridgeAsync(CancellationToken ct)
     {
-        Begin();
+        // Like SandboxdClient: the bridge is otomo's own traffic, not activity, so its (re)connects never keep a sandbox
+        // from going idle.
+        if (Failure is { } failure)
+        {
+            throw failure;
+        }
         var (client, server) = InMemoryWebSocketPair.Create();
         BridgeSandboxSide = server;
         return Task.FromResult(client);
