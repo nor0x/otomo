@@ -1,0 +1,1 @@
+{ "key": "layout", "expectPath": "/rail/shortcuts/1", "value": { "version": 2, "rail": { "shortcuts": ["inbox", "overview"] } } }

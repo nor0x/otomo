@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from './fixtures.ts';
-import { scriptedAgent, signIn } from './helpers.ts';
+import { scriptedAgent, signIn, withRunningNow } from './helpers.ts';
 
 // Spec 17 OR-07: a lead agent delegates to a helper and waits. The parent thread shows the delegation card, the child
 // thread a breadcrumb back, the inbox labels the helper's question "delegated by", and the overview shows both
@@ -44,6 +44,7 @@ test('orchestration: delegation card, breadcrumb and workspace overview', async 
 	await page.screenshot({ path: info.outputPath('delegation-card.png') });
 
 	// The overview: the lead runs (waiting for the helper), the helper waits for an answer; both runs are listed.
+	await withRunningNow(page.request);
 	await page.goto('/');
 	const leadCard = page.locator(`[data-testid="overview-agent"][data-agent="${lead.id}"]`);
 	const helperCard = page.locator(`[data-testid="overview-agent"][data-agent="${helper.id}"]`);

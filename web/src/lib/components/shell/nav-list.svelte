@@ -20,11 +20,11 @@
 	const agents = createQuery(() => ({
 		queryKey: queryKeys.agents(),
 		queryFn: () => listAgents(),
-		enabled: layout.pinnedAgentIds.length > 0
+		enabled: layout.railAgentIds.length > 0
 	}));
 	const pinned = $derived.by(() => {
 		const byId = new Map((agents.data ?? []).map((a) => [a.id, a]));
-		return layout.pinnedAgentIds.flatMap((id) => byId.get(id) ?? []);
+		return layout.railAgentIds.flatMap((id) => byId.get(id) ?? []);
 	});
 
 	const linkClass =
@@ -101,7 +101,7 @@
 							class="absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-1 text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100"
 							aria-label={t('layout.unpinAgent', { name: agent.name })}
 							title={t('layout.unpin')}
-							onclick={() => void layout.setPinned(agent.id, false).catch(() => {})}
+							onclick={() => void layout.setInRail(agent.id, false).catch(() => {})}
 						>
 							<PinOff class="size-3.5" />
 						</button>

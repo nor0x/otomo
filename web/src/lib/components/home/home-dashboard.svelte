@@ -4,7 +4,6 @@
 	import type { Run } from '#lib/api/threads.ts';
 	import type { WorkspaceStatus } from '#lib/api/workspace.ts';
 	import EmptyState from '#lib/components/common/empty-state.svelte';
-	import AgentGrid from '#lib/components/overview/agent-grid.svelte';
 	import InboxSummary from '#lib/components/overview/inbox-summary.svelte';
 	import RunningNow from '#lib/components/overview/running-now.svelte';
 	import UpcomingJobs from '#lib/components/overview/upcoming-jobs.svelte';
@@ -42,13 +41,11 @@
 	let {
 		agents,
 		runs,
-		status,
-		loading
+		status
 	}: {
 		agents: LiveAgent[];
 		runs: Run[];
 		status: WorkspaceStatus | undefined;
-		loading: boolean;
 	} = $props();
 
 	let draft = $state<Widget[] | null>(null);
@@ -188,9 +185,7 @@
 				ondragend={() => (dragId = null)}
 				ondrop={() => drop(widget.id)}
 			>
-				{#if widget.type === 'agentGrid'}
-					<AgentGrid {agents} {runs} {loading} title={widget.title} />
-				{:else if widget.type === 'inbox'}
+				{#if widget.type === 'inbox'}
 					<InboxSummary count={status?.pendingInputCount ?? 0} title={widget.title} />
 				{:else if widget.type === 'runningNow'}
 					<RunningNow {agents} {runs} title={widget.title} />

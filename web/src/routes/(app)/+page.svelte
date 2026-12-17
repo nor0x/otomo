@@ -6,6 +6,8 @@
 	import ConnectionIndicator from '#lib/components/common/connection-indicator.svelte';
 	import { refreshAgentsOnEvents } from '#lib/components/agents/agent-events.ts';
 	import HomeDashboard from '#lib/components/home/home-dashboard.svelte';
+	import AgentGrid from '#lib/components/overview/agent-grid.svelte';
+	import { layout } from '#lib/state/layout.svelte.ts';
 	import { LiveAgentStatus } from '#lib/components/overview/live-agents.svelte.ts';
 	import { useHub } from '#lib/realtime/hub.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
@@ -63,7 +65,11 @@
 		<p class="text-sm text-muted-foreground">{t('overview.intro')}</p>
 	</div>
 
-	<HomeDashboard {agents} {runs} status={status.data} loading={status.isPending} />
+	<!-- The agents (the room of spec 23 §7.2 replaces this grid, AF-07), then the board when it is on. -->
+	<AgentGrid {agents} {runs} loading={status.isPending} />
+	{#if layout.room.board}
+		<HomeDashboard {agents} {runs} status={status.data} />
+	{/if}
 
 	<div class="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-muted-foreground">
 		<span class="flex flex-wrap gap-x-3">

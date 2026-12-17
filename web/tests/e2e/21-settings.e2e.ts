@@ -1,9 +1,9 @@
-import { expect, test, type APIRequestContext, type Page } from './fixtures.ts';
-import { owner, scriptedAgent, signIn } from './helpers.ts';
+import { expect, test, type Page } from './fixtures.ts';
+import { owner, resetLayout, scriptedAgent, signIn } from './helpers.ts';
 
 // Spec 20: settings and customization. Preferences live on the server, so a change made in one client applies live in
 // every other open client of the same user (ST-03). The overview is a dashboard of widgets the user edits, and the
-// sidebar shows the items and pinned agents of the `layout` preference (ST-04).
+// sidebar shows the shortcuts and the agents of the `layout` preference (ST-04; layout version 2 of spec 23).
 
 const headers = { 'X-Otomo-Client': 'web' };
 
@@ -60,43 +60,6 @@ test('settings: chat preferences change how the composer sends', async ({ page }
 	);
 });
 
-/** Puts the `layout` preference back to the server's default (ST-04 tests change it). */
-async function resetLayout(request: APIRequestContext): Promise<void> {
-	const current = await request.get('/api/preferences/layout', { headers });
-	expect(current.ok()).toBe(true);
-	const schemaDefault = {
-		version: 1,
-		sidebar: {
-			items: [
-				'overview',
-				'inbox',
-				'agents',
-				'artifacts',
-				'jobs',
-				'knowledge',
-				'skills',
-				'usage',
-				'logs'
-			],
-			pinnedAgentIds: [],
-			collapsed: false
-		},
-		home: {
-			widgets: [
-				{ id: 'agents', type: 'agentGrid', size: 'lg' },
-				{ id: 'inbox', type: 'inbox', size: 'sm' },
-				{ id: 'running', type: 'runningNow', size: 'md' },
-				{ id: 'jobs', type: 'upcomingJobs', size: 'md' }
-			]
-		}
-	};
-	const saved = await request.put('/api/preferences/layout', {
-		headers: { ...headers, 'If-Match': current.headers()['etag'] },
-		data: schemaDefault
-	});
-	expect(saved.ok(), await saved.text()).toBe(true);
-}
-
 const widgetIds = (page: Page) =>
 	page.getByTestId('widget').evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-id')));
 
@@ -114,33 +77,35 @@ test('layout: add an artifact widget, reorder and resize, and it persists', asyn
 	expect(artifacts.items.length, 'run 16-artifacts first').toBeGreaterThan(0);
 	const artifact = artifacts.items[0];
 	await page.reload();
-	await expect.poll(() => widgetIds(page)).toEqual(['agents', 'inbox', 'running', 'jobs']);
+	// The default board of spec 23 §4.5.
+	await expect.poll(() => widgetIds(page)).toEqual(['jobs', 'artifacts', 'usage']);
 
 	await page.getByTestId('layout-edit').click();
 	await page.getByTestId('layout-add').click();
+	await expect(page.getByTestId('widget-pick-agentGrid')).toHaveCount(0);
 	await page.getByTestId('widget-pick-artifact').click();
 	const config = page.getByTestId('widget-config');
 	await expect(config.getByTestId('widget-config-save')).toBeDisabled();
 	await config.getByTestId('widget-artifact').selectOption(artifact.id);
 	await config.getByLabel('Title (optional)').fill('Daily report');
 	await config.getByTestId('widget-config-save').click();
-	await expect.poll(() => widgetIds(page)).toEqual(['agents', 'inbox', 'running', 'jobs', 'w5']);
+	await expect.poll(() => widgetIds(page)).toEqual(['jobs', 'artifacts', 'usage', 'w4']);
 
 	// Reorder with the keyboard way (move up) and by dragging, then resize.
-	const added = page.locator('[data-testid="widget"][data-id="w5"]');
+	const added = page.locator('[data-testid="widget"][data-id="w4"]');
 	await added.getByTestId('widget-move-up').click();
-	await expect.poll(() => widgetIds(page)).toEqual(['agents', 'inbox', 'running', 'w5', 'jobs']);
-	// A synthetic drag does not drop after scrolling, and earlier specs leave many agents in the grid: keep the source and
-	// the target on screen together.
+	await expect.poll(() => widgetIds(page)).toEqual(['jobs', 'artifacts', 'w4', 'usage']);
+	// A synthetic drag does not drop after scrolling, and earlier specs leave many agents above the board: keep the
+	// source and the target on screen together.
 	const viewport = page.viewportSize()!;
 	await page.setViewportSize({ width: viewport.width, height: 4000 });
 	await page
-		.locator('[data-testid="widget"][data-id="jobs"]')
+		.locator('[data-testid="widget"][data-id="usage"]')
 		.getByTestId('widget-drag')
-		.dragTo(page.locator('[data-testid="widget"][data-id="agents"]'), {
+		.dragTo(page.locator('[data-testid="widget"][data-id="jobs"]'), {
 			targetPosition: { x: 24, y: 24 }
 		});
-	await expect.poll(() => widgetIds(page)).toEqual(['jobs', 'agents', 'inbox', 'running', 'w5']);
+	await expect.poll(() => widgetIds(page)).toEqual(['usage', 'jobs', 'artifacts', 'w4']);
 	await page.setViewportSize(viewport);
 	await added.getByTestId('widget-size').click();
 	await page.getByRole('menuitem', { name: 'Full width' }).click();
@@ -151,7 +116,7 @@ test('layout: add an artifact widget, reorder and resize, and it persists', asyn
 	await expect(page.getByTestId('dashboard')).toHaveAttribute('data-editing', 'false');
 
 	await page.reload();
-	await expect.poll(() => widgetIds(page)).toEqual(['jobs', 'agents', 'inbox', 'running', 'w5']);
+	await expect.poll(() => widgetIds(page)).toEqual(['usage', 'jobs', 'artifacts', 'w4']);
 	await expect(added).toHaveAttribute('data-size', 'full');
 	await expect(added.getByRole('heading', { name: 'Daily report' })).toBeVisible();
 	await expect(added.getByTestId('artifact-renderer')).toBeVisible();
@@ -167,10 +132,17 @@ test('layout: add an artifact widget, reorder and resize, and it persists', asyn
 	await page.screenshot({ path: info.outputPath('layout-390-editing.png'), fullPage: true });
 	await page.getByRole('button', { name: 'Cancel' }).click();
 
+	// The room's option hides the board.
+	await page.setViewportSize(viewport);
+	await page.goto('/settings/layout');
+	await page.getByTestId('room-board').uncheck();
+	await page.goto('/');
+	await expect(page.getByTestId('dashboard')).toHaveCount(0);
+
 	await resetLayout(page.request);
 });
 
-test('layout: widget types from a newer server are ignored', async ({ page }) => {
+test('layout: widget types and shortcuts from a newer server are ignored', async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 800 });
 	await signIn(page, '/settings');
 	await page.route('**/api/preferences/layout', async (route) => {
@@ -182,12 +154,9 @@ test('layout: widget types from a newer server are ignored', async ({ page }) =>
 				key: 'layout',
 				isDefault: false,
 				value: {
-					version: 1,
-					sidebar: {
-						items: ['overview', 'agents', 'calendar'],
-						pinnedAgentIds: [],
-						collapsed: false
-					},
+					version: 2,
+					rail: { agentIds: [], expanded: true, shortcuts: ['jobs', 'calendar'] },
+					room: { showResting: false, board: true },
 					home: {
 						widgets: [
 							{ id: 'w1', type: 'weather', size: 'sm', options: { city: 'Vienna' } },
@@ -202,26 +171,29 @@ test('layout: widget types from a newer server are ignored', async ({ page }) =>
 	await expect.poll(() => widgetIds(page)).toEqual(['w2']);
 	await expect(page.getByRole('heading', { name: 'Hello there' })).toBeVisible();
 	const nav = page.getByTestId('sidebar').getByTestId('nav-items').locator('a');
-	await expect(nav).toHaveText(['Overview', 'Agents', 'Settings']);
+	await expect(nav).toHaveText(['Overview', 'Agents', 'Jobs', 'Settings']);
 	await page.unroute('**/api/preferences/layout');
 });
 
-test('layout: sidebar items, pinned agents and the collapsed sidebar persist', async ({ page }) => {
+test('layout: shortcuts, agents in the rail and the expanded sidebar persist', async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 800 });
 	await signIn(page, '/settings/layout');
 	await resetLayout(page.request);
 	const name = `Pinned helper ${Date.now()}`;
 	const agent = await scriptedAgent(page.request, name, 'slow');
 	await page.reload();
-	const nav = page.getByTestId('sidebar').getByTestId('nav-items').locator('a');
-	await expect(nav).toHaveCount(10);
+	// The default: Overview, Agents, Inbox (Library has no page before AF-11), Settings; the sidebar collapsed.
+	const sidebar = page.getByTestId('sidebar');
+	await expect(sidebar).toHaveAttribute('data-collapsed', 'true');
+	const nav = sidebar.getByTestId('nav-items').locator('a');
+	await expect(nav).toHaveCount(4);
 
-	await page.getByTestId('sidebar-show-skills').uncheck();
-	await expect(nav).toHaveCount(9);
-	await page.getByTestId('sidebar-up-jobs').click();
-	await expect(nav.nth(3)).toHaveAttribute('data-nav', 'jobs');
+	await page.getByTestId('sidebar-show-skills').check();
+	await expect(nav).toHaveCount(5);
+	await page.getByTestId('sidebar-up-skills').click();
+	await expect(nav.nth(2)).toHaveAttribute('data-nav', 'skills');
 
-	// Pin from the agent's menu on the agents page.
+	// Place it in the rail from the agent's menu on the agents page.
 	await page.goto('/agents');
 	await page
 		.getByRole('listitem')
@@ -229,19 +201,19 @@ test('layout: sidebar items, pinned agents and the collapsed sidebar persist', a
 		.getByTestId('agent-menu')
 		.click();
 	await page.getByRole('menuitem', { name: 'Pin to sidebar' }).click();
-	const pinned = page.getByTestId('sidebar').getByTestId('pinned-agent');
+	const pinned = sidebar.getByTestId('pinned-agent');
 	await expect(pinned).toHaveAttribute('data-agent', agent.id);
 
 	await page.getByTestId('sidebar-collapse').click();
-	await expect(page.getByTestId('sidebar')).toHaveAttribute('data-collapsed', 'true');
+	await expect(sidebar).toHaveAttribute('data-collapsed', 'false');
 
 	await page.reload();
-	await expect(page.getByTestId('sidebar')).toHaveAttribute('data-collapsed', 'true');
-	await expect(nav).toHaveCount(9);
-	await expect(nav.nth(3)).toHaveAttribute('data-nav', 'jobs');
+	await expect(sidebar).toHaveAttribute('data-collapsed', 'false');
+	await expect(nav).toHaveCount(5);
+	await expect(nav.nth(2)).toHaveAttribute('data-nav', 'skills');
 	await expect(pinned).toHaveAttribute('data-agent', agent.id);
 	await page.getByTestId('sidebar-collapse').click();
-	await expect(page.getByTestId('sidebar')).toHaveAttribute('data-collapsed', 'false');
+	await expect(sidebar).toHaveAttribute('data-collapsed', 'true');
 	await pinned.click();
 	await expect(page).toHaveURL(new RegExp(`/agents/${agent.id}`));
 
@@ -260,35 +232,35 @@ test('layout: an agent changes the layout after approval, with a before/after pr
 	});
 	await page.goto(`/agents/${agent.id}/threads/new`);
 	const composer = page.getByLabel('Message', { exact: true });
-	await composer.fill('Put my standup notes on the dashboard.');
+	await composer.fill('Put my standup notes on the board.');
 	await composer.press('Enter');
 
 	const approval = page.locator('[data-testid="input-card"][data-kind="Approval"]');
 	await expect(approval).toHaveAttribute('data-status', 'pending');
 	await expect(approval.getByTestId('approval-summary')).toContainText(
-		'Change the layout (sidebar and overview dashboard) of Ada Lovelace.'
+		'Change the layout (rail, room and board) of Ada Lovelace.'
 	);
 	const preview = approval.getByTestId('approval-preview');
 	await expect(preview.getByTestId('preview-before-widgets').locator('li')).toHaveText([
-		'Agents · Large (three quarters)',
-		'Inbox · Small (a quarter)',
-		'Running now · Medium (half)',
-		'Upcoming jobs · Medium (half)'
+		'Upcoming jobs · Medium (half)',
+		'Pinned artifacts · Medium (half)',
+		'Usage · Small (a quarter)'
 	]);
 	await expect(preview.getByTestId('preview-after-widgets').locator('li')).toHaveText([
-		'Agents · Full width',
+		'Usage · Full width',
 		'Notes “Standup” · Medium (half)'
 	]);
-	await expect(preview.getByTestId('preview-after')).toContainText('Collapsed sidebar');
+	await expect(preview.getByTestId('preview-after')).toContainText('Rail with names and activity');
+	await expect(preview.getByTestId('preview-before')).toContainText('Rail with avatars only');
 	await expect(approval.getByTestId('approve-thread')).toHaveCount(0);
 	await page.screenshot({ path: info.outputPath('layout-approval.png') });
 	await approval.getByTestId('approve').click();
 	await expect(approval).toHaveAttribute('data-status', 'resolved');
 
-	// The change shows live: the sidebar collapses and the overview has the notes.
-	await expect(page.getByTestId('sidebar')).toHaveAttribute('data-collapsed', 'true');
+	// The change shows live: the sidebar expands and the board has the notes.
+	await expect(page.getByTestId('sidebar')).toHaveAttribute('data-collapsed', 'false');
 	await page.goto('/');
-	await expect.poll(() => widgetIds(page)).toEqual(['agents', 'notes']);
+	await expect.poll(() => widgetIds(page)).toEqual(['usage', 'notes']);
 	await expect(page.getByRole('heading', { name: 'Agenda' })).toBeVisible();
 
 	await resetLayout(page.request);

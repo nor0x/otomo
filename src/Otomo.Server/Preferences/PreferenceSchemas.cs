@@ -24,6 +24,9 @@ public static class PreferenceSchemas
 
     private static readonly FrozenDictionary<string, (string Text, JsonSchema Schema)> Schemas = Keys.ToFrozenDictionary(k => k, Load);
 
+    /// <summary>Layout version 1 (spec 20), still accepted from older clients (spec 23 §4.5).</summary>
+    private static readonly (string Text, JsonSchema Schema) LayoutV1 = Load("layout-v1");
+
     /// <summary>Defaults returned while a user has not saved a document (and merged under appearance and chat).</summary>
     private static readonly FrozenDictionary<string, string> Defaults = new Dictionary<string, string>
     {
@@ -31,14 +34,14 @@ public static class PreferenceSchemas
         [Chat] = """{ "enterToSend": true, "showReasoning": "collapsed", "toolCards": "compact", "defaultSubmitMode": "steer", "rightPanelDefault": "none" }""",
         [Layout] = """
         {
-          "version": 1,
-          "sidebar": { "items": ["overview", "inbox", "agents", "artifacts", "jobs", "knowledge", "skills", "usage", "logs"], "pinnedAgentIds": [], "collapsed": false },
+          "version": 2,
+          "rail": { "agentIds": [], "expanded": false, "shortcuts": ["inbox", "library"] },
+          "room": { "showResting": false, "board": true },
           "home": {
             "widgets": [
-              { "id": "agents", "type": "agentGrid", "size": "lg" },
-              { "id": "inbox", "type": "inbox", "size": "sm" },
-              { "id": "running", "type": "runningNow", "size": "md" },
-              { "id": "jobs", "type": "upcomingJobs", "size": "md" }
+              { "id": "jobs", "type": "upcomingJobs", "size": "md" },
+              { "id": "artifacts", "type": "pinnedArtifacts", "size": "md" },
+              { "id": "usage", "type": "usage", "size": "sm" }
             ]
           }
         }
@@ -54,7 +57,8 @@ public static class PreferenceSchemas
 
     /// <summary>
     /// What a client sees: appearance and chat are the defaults with the stored properties over them (documents saved by
-    /// an older version may miss newer properties); the layout is the stored document as it is.
+    /// an older version may miss newer properties); the layout is the stored document, upgraded to version 2 when it is
+    /// version 1 (spec 23 §4.5).
     /// </summary>
     public static JsonElement Effective(string key, JsonElement? stored)
     {
@@ -64,7 +68,7 @@ public static class PreferenceSchemas
         }
         if (key == Layout)
         {
-            return value.Clone();
+            return LayoutUpgrader.IsV1(value) ? LayoutUpgrader.Upgrade(value) : value.Clone();
         }
         var merged = JsonNode.Parse(Defaults[key])!.AsObject();
         foreach (var property in value.EnumerateObject())
@@ -74,10 +78,13 @@ public static class PreferenceSchemas
         return JsonSerializer.SerializeToElement(merged);
     }
 
-    /// <summary>Schema errors (and the layout's unique widget ids) keyed by JSON pointer; empty when valid.</summary>
+    /// <summary>
+    /// Schema errors (and the layout's unique widget ids) keyed by JSON pointer; empty when valid. A layout of version 1
+    /// is checked against the version 1 schema.
+    /// </summary>
     public static Dictionary<string, string[]> Validate(string key, JsonElement value)
     {
-        var (_, schema) = Get(key);
+        var (_, schema) = key == Layout && LayoutUpgrader.IsV1(value) ? LayoutV1 : Get(key);
         var result = schema.Evaluate(value, new EvaluationOptions { OutputFormat = OutputFormat.List });
         var errors = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         if (!result.IsValid)

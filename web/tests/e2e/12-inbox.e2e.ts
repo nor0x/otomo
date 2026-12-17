@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures.ts';
 import { mockProviderPort } from '../../playwright.config.ts';
-import { scriptedAgent, signIn } from './helpers.ts';
+import { changeLayout, scriptedAgent, signIn } from './helpers.ts';
 
 // Spec 15 HL-09: the inbox with its nav badge, the notification center and Settings → Notifications.
 
@@ -11,6 +11,11 @@ test('inbox: answer a question, open its notification, configure notifications',
 	await signIn(page, '/inbox');
 	// Earlier files leave their own notifications unread; start from none so the bell's dot means this file's.
 	await page.request.post('/api/notifications/read-all', { headers: { 'X-Otomo-Client': 'e2e' } });
+	// The badge with its count shows in the expanded sidebar.
+	await changeLayout(page.request, (layout) => ({
+		...layout,
+		rail: { ...layout.rail, expanded: true }
+	}));
 	await page.reload();
 	const inbox = page.getByTestId('inbox');
 	await expect(inbox.getByText('Nothing waiting for you')).toBeVisible();

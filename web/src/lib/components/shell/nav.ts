@@ -15,7 +15,7 @@ import type { MessageKey } from '#lib/i18n/t.ts';
 import type { NavItemId } from '#lib/state/layout.svelte.ts';
 
 export interface NavItem {
-	/** The id in the `layout` preference (spec 20); Settings always shows. */
+	/** The id in the `layout` preference (spec 23 §4.5); Settings always shows. */
 	id: NavItemId | 'settings';
 	href: string;
 	label: MessageKey;
@@ -37,9 +37,17 @@ export const navItems: NavItem[] = [
 
 const byId = new Map(navItems.map((item) => [item.id, item]));
 
-/** The sidebar's items: the user's choice and order from the `layout` preference, then Settings. */
+/**
+ * The sidebar's items: the overview, the agents and the rail's shortcuts from the `layout` preference (spec 23 §4.5),
+ * then Settings. A shortcut without a page here yet (Library, AF-11) is left out.
+ */
 export function sidebarItems(ids: readonly NavItemId[]): NavItem[] {
-	return [...ids.map((id) => byId.get(id)!), byId.get('settings')!];
+	return [...ids.flatMap((id) => byId.get(id) ?? []), byId.get('settings')!];
+}
+
+/** Shortcuts that have a page (Library comes with AF-11). */
+export function hasPage(id: string): boolean {
+	return byId.has(id as NavItem['id']);
 }
 
 /** Bottom tabs on phones (spec 19 §6.2); the rest is under "More". */

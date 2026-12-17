@@ -13,8 +13,9 @@
 	import { t } from '#lib/i18n/t.ts';
 	import { cn } from '#lib/utils.ts';
 
-	// The before/after view of an approval (D34). For the layout (spec 20 §6.2) it lists the sidebar and the dashboard
-	// widgets side by side and marks what changes; other documents show both as JSON.
+	// The before/after view of an approval (D34). For the layout (spec 20 §6.2, version 2 of spec 23 §4.5) it lists the
+	// rail's shortcuts and options, the room's options and the board's widgets side by side and marks what changes; other
+	// documents show both as JSON.
 
 	let { preview }: { preview: ApprovalPreview } = $props();
 
@@ -33,27 +34,35 @@
 
 	function rows(layout: Layout, other: Layout): { sidebar: Row[]; widgets: Row[]; flags: Row[] } {
 		const otherWidgets = new Set(other.home.widgets.map((w) => JSON.stringify(w)));
+		const flag = (text: string, changed: boolean): Row => ({ text, changed });
 		return {
-			sidebar: layout.sidebar.items.map((id, i) => {
+			sidebar: layout.rail.shortcuts.map((id, i) => {
 				const label = labels.get(id);
-				return { text: label ? t(label) : id, changed: other.sidebar.items[i] !== id };
+				return { text: label ? t(label) : id, changed: other.rail.shortcuts[i] !== id };
 			}),
 			widgets: layout.home.widgets.map((w, i) => ({
 				text: widgetText(w),
 				changed: !otherWidgets.has(JSON.stringify(w)) || other.home.widgets[i]?.id !== w.id
 			})),
 			flags: [
-				{
-					text: layout.sidebar.collapsed
-						? t('approval.layout.collapsed')
-						: t('approval.layout.expanded'),
-					changed: layout.sidebar.collapsed !== other.sidebar.collapsed
-				},
-				{
-					text: t('approval.layout.pinned', { count: layout.sidebar.pinnedAgentIds.length }),
-					changed:
-						layout.sidebar.pinnedAgentIds.join(',') !== other.sidebar.pinnedAgentIds.join(',')
-				}
+				flag(
+					layout.rail.expanded ? t('approval.layout.expanded') : t('approval.layout.collapsed'),
+					layout.rail.expanded !== other.rail.expanded
+				),
+				flag(
+					t('approval.layout.railAgents', { count: layout.rail.agentIds.length }),
+					layout.rail.agentIds.join(',') !== other.rail.agentIds.join(',')
+				),
+				flag(
+					layout.room.showResting
+						? t('approval.layout.restingShown')
+						: t('approval.layout.restingHidden'),
+					layout.room.showResting !== other.room.showResting
+				),
+				flag(
+					layout.room.board ? t('approval.layout.boardShown') : t('approval.layout.boardHidden'),
+					layout.room.board !== other.room.board
+				)
 			]
 		};
 	}
