@@ -816,7 +816,7 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 ---
 
 ## D62 — Windows: one instance, `otomo://` written to HKCU by the zip at every start, an MSIX shipped unsigned too
-*Status: accepted, 2026-12-17 (the owner's choices for spec 21 NA-08 and NA-10; built and checked in CI on a Windows runner, spec 21 §9.1; not yet run on a PC by a person)*
+*Status: accepted, 2026-12-17 (the owner's choices for spec 21 NA-08 and NA-10; the native job's Windows row builds and checks it, spec 21 §9.1 has its state; not yet run on a PC by a person)*
 
 **Context.** Spec 21 §6.7 ships the Windows app as an MSIX (sideload) and a zip. §6.5 registers `otomo://` by "Windows protocol activation", which only a package has: the unpackaged zip has no manifest, so NA-08 left open how it gets links, and how a link reaches a window that is already open. D46 names `WINDOWS_CERT_BASE64` and `WINDOWS_CERT_PASSWORD`, and its consequences note that without them the MSIX cannot be installed normally. The Windows head had no embedded server yet (NA-05 ran on Linux).
 

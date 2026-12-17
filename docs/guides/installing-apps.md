@@ -84,11 +84,16 @@ The SBOM of each archive (`.spdx.json`) lists the packages it contains.
 
 ## 5. Windows, macOS and iOS apps
 
-Not built yet (spec 21 §9.1, NA-10). What to expect once they are:
+The Windows and macOS packages are built and checked in CI but not yet part of a release, and nobody has installed
+them on a real PC or Mac yet (spec 21 §9.1). What to expect:
 
-- **Windows** (zip and MSIX): without the project's certificate, SmartScreen says "Windows protected your PC"; "More
-  info" → "Run anyway" starts it. Needs the WebView2 runtime, which Windows 11 has.
-- **macOS** (`.app` in a zip or dmg): without Developer ID signing and notarization the app is only ad-hoc signed, and
-  macOS says it cannot check the app for malicious software; System Settings → Privacy & Security → "Open Anyway" starts
-  it once, after which it opens normally.
+- **Windows zip** (`otomo-<version>-windows-x64.zip`): unpack it anywhere and start `Otomo.App.exe`. Without the
+  project's certificate, SmartScreen says "Windows protected your PC"; "More info" → "Run anyway" starts it. Each start
+  registers `otomo://` links for your user, pointing at that copy. Needs the WebView2 runtime, which Windows 11 has.
+- **Windows MSIX**: `otomo-<version>-windows-x64.msix` is signed and installs by double-click. Without the certificate
+  the release has `otomo-<version>-windows-x64-unsigned.msix` instead, which only
+  `Add-AppxPackage -AllowUnsigned <file>` in PowerShell installs. The packaged app keeps its own data, apart from the zip's.
+- **macOS** (`otomo-<version>-macos-arm64.zip`, or `…-adhoc.zip` without Developer ID signing and notarization): unzip
+  it and move `otomo.app` to Applications. The ad-hoc app makes macOS say it cannot check the app for malicious software;
+  System Settings → Privacy & Security → "Open Anyway" starts it once, after which it opens normally.
 - **iOS**: only through TestFlight, and only when the project has an Apple developer account.
