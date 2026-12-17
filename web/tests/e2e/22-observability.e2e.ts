@@ -127,13 +127,14 @@ test('logs: a failed run, its trace, live tail, search and the agent logs page',
 	);
 	await expect(details.getByRole('link', { name: 'Broken logger' })).toHaveAttribute(
 		'href',
-		`/agents/${agent.id}/logs`
+		`/agents/${agent.id}/activity/logs`
 	);
 	await phone(page, 'logs', info);
 
-	// The agent's logs page: search, level filter.
+	// The agent's logs (its Activity tab, spec 23 §7.3): search, level filter.
 	await page.goto(`/agents/${agent.id}/logs`);
-	await expect(page.getByRole('heading', { name: 'Logs · Broken logger' })).toBeVisible();
+	await expect(page).toHaveURL(new RegExp(`/agents/${agent.id}/activity/logs$`));
+	await expect(page.getByRole('heading', { name: 'Broken logger', level: 1 })).toBeVisible();
 	await expect(page.getByTestId('log-row').filter({ hasText: failedLine })).toBeVisible();
 	await page.getByTestId('logs-search').fill('no-such-message-anywhere');
 	await expect(page.getByText('No log events match these filters')).toBeVisible();

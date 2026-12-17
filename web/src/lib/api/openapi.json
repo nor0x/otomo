@@ -4013,7 +4013,7 @@
         "tags": [
           "Usage"
         ],
-        "description": "Usage over [from, to) (default: the last 30 days), grouped by day, agent, model or purpose, optionally split by agent, model or purpose.",
+        "description": "Usage over [from, to) (default: the last 30 days), grouped by day, agent, model or purpose, optionally split by agent, model or purpose, optionally of one agent only (agentId).",
         "operationId": "Usage_Get",
         "parameters": [
           {
@@ -4044,6 +4044,14 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "agentId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           }
         ],
@@ -20797,6 +20805,13 @@
             "items": {
               "$ref": "#/components/schemas/UsageRowDto"
             }
+          },
+          "agentId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         },
         "description": "A usage report over `[from, to)`; day keys use `TimeZone`."

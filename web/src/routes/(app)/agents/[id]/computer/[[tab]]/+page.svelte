@@ -1,9 +1,7 @@
 <script lang="ts">
-	import { ArrowLeft } from '@lucide/svelte';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { page } from '$app/state';
 	import { getAgent, queryKeys } from '#lib/api/agents.ts';
-	import PageHeader from '#lib/components/common/page-header.svelte';
 	import BrowserView from '#lib/components/browser/browser-view.svelte';
 	import AgentSandbox from '#lib/components/sandbox/agent-sandbox.svelte';
 	import FileBrowser from '#lib/components/sandbox/file-browser.svelte';
@@ -35,15 +33,8 @@
 	<title>{t('sandbox.computer.title', { name })}</title>
 </svelte:head>
 
-<PageHeader title={t('sandbox.computer.title', { name })} />
-
-<div class="mx-auto flex h-[calc(100%-4rem)] max-w-6xl flex-col gap-4 p-4 sm:p-6">
-	<a
-		href="/agents/{agentId}"
-		class="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-	>
-		<ArrowLeft class="size-4" />{t('sandbox.computer.back')}
-	</a>
+<!-- The agent space's header (spec 23 §7.3) names the agent above this page. -->
+<div class="mx-auto flex h-full max-w-6xl flex-col gap-4 p-4 sm:p-6">
 	<AgentSandbox {agentId}>
 		{#snippet children(sandbox: Sandbox)}
 			<SandboxPanel sandboxId={sandbox.id} />

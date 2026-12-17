@@ -293,7 +293,7 @@
 								{#if event.agentId}
 									<dt class="text-muted-foreground">{t('logs.agent')}</dt>
 									<dd>
-										<a class="underline" href="/agents/{event.agentId}/logs">
+										<a class="underline" href="/agents/{event.agentId}/activity/logs">
 											{agentNames?.get(event.agentId) ?? event.agentId}
 										</a>
 									</dd>

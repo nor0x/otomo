@@ -23,7 +23,7 @@ test('chat: streamed answer, reasoning, plan and two tool calls', async ({ page 
 
 	// The run is active: status line and stop button.
 	await expect(page.getByTestId('run-status')).toBeVisible();
-	await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
 
 	// Step 1: reasoning, text and two tool calls.
 	const first = page.getByTestId('assistant-message').first();
@@ -53,7 +53,7 @@ test('chat: streamed answer, reasoning, plan and two tool calls', async ({ page 
 	await expect(plan).toContainText('Write the summary');
 	await expect(page.getByTestId('run-status')).toBeHidden();
 	await expect(page.getByTestId('plan')).toBeHidden();
-	await expect(page.getByRole('button', { name: 'Stop' })).toBeHidden();
+	await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeHidden();
 
 	// The failed call shows its error when expanded.
 	await fetch.getByRole('button').first().click();

@@ -1134,7 +1134,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Usage over [from, to) (default: the last 30 days), grouped by day, agent, model or purpose, optionally split by agent, model or purpose. */
+        /** @description Usage over [from, to) (default: the last 30 days), grouped by day, agent, model or purpose, optionally split by agent, model or purpose, optionally of one agent only (agentId). */
         get: operations["Usage_Get"];
         put?: never;
         post?: never;
@@ -5316,6 +5316,8 @@ export interface components {
             splitBy: null | components["schemas"]["UsageGroupBy"];
             timeZone: string;
             rows: components["schemas"]["UsageRowDto"][];
+            /** Format: uuid */
+            agentId?: null | string;
         };
         /**
          * @description One row of a usage report. `Key` is the local date (`yyyy-MM-dd` in the workspace's time zone), the agent
@@ -8486,6 +8488,7 @@ export interface operations {
                 to?: string;
                 groupBy?: string;
                 splitBy?: string;
+                agentId?: string;
             };
             header?: never;
             path?: never;
