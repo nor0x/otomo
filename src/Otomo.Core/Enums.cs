@@ -10,9 +10,9 @@ public enum HarnessKind { Native, ExternalCli }
 
 public enum AgentStatus { Idle, Running, WaitingForInput, Error, Disabled }
 
-public enum ThreadOrigin { User, Job, Delegation, Webhook }
+public enum ThreadOrigin { User, Job, Delegation, Webhook, Mention }
 
-public enum RunOrigin { User, Job, Delegation, Webhook }
+public enum RunOrigin { User, Job, Delegation, Webhook, Mention }
 
 public enum RunStatus { Queued, Running, WaitingForInput, Completed, Failed, Cancelled, Interrupted }
 

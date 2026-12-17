@@ -1994,6 +1994,7 @@
 	"agentSpace.origin.Job": "Job",
 	"agentSpace.origin.Delegation": "Delegation",
 	"agentSpace.origin.Webhook": "Webhook",
+	"agentSpace.origin.Mention": "Mention",
 	"agentSpace.usage.total": "{cost} · {input} in · {output} out · {calls} calls",
 	"profile.title": "{name} · Profile",
 	"profile.knows": "Knows",

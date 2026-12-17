@@ -6,9 +6,12 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Otomo.Core;
 using Otomo.Core.Entities;
+using Otomo.Core.Entries;
+using Otomo.Core.Mentions;
 using Otomo.Durable;
 using Otomo.Persistence;
 using Otomo.Runtime;
+using Otomo.Runtime.Mentions;
 using Otomo.Runtime.Projections;
 using Otomo.Server.Api;
 using Otomo.Server.Runtime;
@@ -59,18 +62,42 @@ public sealed record CreateThreadSubmissionRequest(
     [property: Required, StringLength(128, MinimumLength = 1)] string RequestId,
     [property: StringLength(ThreadService.MaxTextLength)] string? Text = null,
     Guid[]? Attachments = null,
-    [property: StringLength(ThreadService.MaxTitleLength)] string? Title = null);
+    [property: StringLength(ThreadService.MaxTitleLength)] string? Title = null,
+    bool? ParseMentions = null);
 
-/// <summary>A message for a thread: <c>steer</c> reaches the active run before its next model call, <c>queue</c> waits for it to end.</summary>
+/// <summary>
+/// A message for a thread: <c>steer</c> reaches the active run before its next model call, <c>queue</c> waits for it to end.
+/// <c>parseMentions</c>: <c>@slug</c> mentions address other agents (spec 23 §6.4); only the user's composers send it.
+/// </summary>
 public sealed record ThreadSubmissionRequest(
     [property: Required, StringLength(128, MinimumLength = 1)] string RequestId,
     [property: StringLength(ThreadService.MaxTextLength)] string? Text = null,
     Guid[]? Attachments = null,
-    SubmissionMode? Mode = null);
+    SubmissionMode? Mode = null,
+    bool? ParseMentions = null);
 
-public sealed record NewThreadSubmissionDto(Guid ThreadId, Guid SubmissionId, Guid RunId);
+/// <summary>
+/// <c>runId</c> is the host's run (also a deferred one), null only when a message with mentions does not address the host.
+/// The mention fields are set only for requests with <c>parseMentions</c> (spec 23 §5.1).
+/// </summary>
+public sealed record NewThreadSubmissionDto(
+    Guid ThreadId,
+    Guid SubmissionId,
+    Guid? RunId,
+    IReadOnlyList<MentionRef>? Mentions = null,
+    IReadOnlyList<IgnoredMention>? IgnoredMentions = null,
+    IReadOnlyList<GuestTurnRef>? GuestTurns = null,
+    bool? HostAddressed = null);
 
-public sealed record SubmissionDto(Guid SubmissionId, Guid RunId, bool AttachedToActiveRun);
+/// <summary>As <see cref="NewThreadSubmissionDto"/>, for a message to an existing thread.</summary>
+public sealed record SubmissionDto(
+    Guid SubmissionId,
+    Guid? RunId,
+    bool AttachedToActiveRun,
+    IReadOnlyList<MentionRef>? Mentions = null,
+    IReadOnlyList<IgnoredMention>? IgnoredMentions = null,
+    IReadOnlyList<GuestTurnRef>? GuestTurns = null,
+    bool? HostAddressed = null);
 
 public sealed record EntriesPageDto(IReadOnlyList<EntryDto> Items, bool HasMore);
 
@@ -129,8 +156,11 @@ internal static class ThreadEndpoints
     private static async Task<Accepted<NewThreadSubmissionDto>> CreateAndSubmitAsync(
         Guid agentId, CreateThreadSubmissionRequest request, ThreadService threads, CancellationToken ct)
     {
-        var outcome = await threads.CreateAndSubmitAsync(agentId, request.RequestId, request.Text, request.Attachments, request.Title, ct);
-        return TypedResults.Accepted($"/api/runs/{outcome.RunId}", new NewThreadSubmissionDto(outcome.ThreadId, outcome.SubmissionId, outcome.RunId));
+        var outcome = await threads.CreateAndSubmitAsync(
+            agentId, request.RequestId, request.Text, request.Attachments, request.Title, ct, request.ParseMentions == true);
+        var m = outcome.Mentions;
+        return TypedResults.Accepted(Location(outcome), new NewThreadSubmissionDto(
+            outcome.ThreadId, outcome.SubmissionId, outcome.RunId, m?.Mentions, m?.IgnoredMentions, m?.GuestTurns, m?.HostAddressed));
     }
 
     private static async Task<Ok<ThreadDetailDto>> GetAsync(Guid id, OtomoDbContext db, ThreadService threads, DurableHarness harness, CancellationToken ct)
@@ -238,9 +268,16 @@ internal static class ThreadEndpoints
 
     private static async Task<Accepted<SubmissionDto>> SubmitAsync(Guid id, ThreadSubmissionRequest request, ThreadService threads, CancellationToken ct)
     {
-        var outcome = await threads.SubmitAsync(id, request.RequestId, request.Text, request.Attachments, request.Mode ?? SubmissionMode.Steer, ct);
-        return TypedResults.Accepted($"/api/runs/{outcome.RunId}", new SubmissionDto(outcome.SubmissionId, outcome.RunId, outcome.AttachedToActiveRun));
+        var outcome = await threads.SubmitAsync(
+            id, request.RequestId, request.Text, request.Attachments, request.Mode ?? SubmissionMode.Steer, ct, request.ParseMentions == true);
+        var m = outcome.Mentions;
+        return TypedResults.Accepted(Location(outcome), new SubmissionDto(
+            outcome.SubmissionId, outcome.RunId, outcome.AttachedToActiveRun, m?.Mentions, m?.IgnoredMentions, m?.GuestTurns, m?.HostAddressed));
     }
+
+    /// <summary>The host's run, or the thread when the message addressed only guests.</summary>
+    private static string Location(SubmissionOutcome outcome) =>
+        outcome.RunId is { } runId ? $"/api/runs/{runId}" : $"/api/threads/{outcome.ThreadId}";
 
     /// <summary>
     /// The active run per thread: the earliest run that has not ended (runs queued behind it were created later).

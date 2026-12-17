@@ -120,6 +120,12 @@ public sealed record ThreadSubmission
     /// <summary>A job's output type override: the run uses it instead of the agent's (spec 16 §6.4).</summary>
     public Guid? OutputTypeId { get; init; }
 
+    /// <summary>
+    /// Parse <c>@slug</c> mentions (spec 23 §6.4.1). Only honored for <see cref="SubmissionTypes.UserMessage"/> submissions
+    /// that the API received with <c>parseMentions: true</c>; never set for retries, jobs, webhooks or delegation.
+    /// </summary>
+    public bool ParseMentions { get; init; }
+
     public JsonObject ToJson() => (JsonObject)JsonSerializer.SerializeToNode(this, OtomoJson.Options)!;
 
     public static ThreadSubmission FromJson(JsonObject payload) =>

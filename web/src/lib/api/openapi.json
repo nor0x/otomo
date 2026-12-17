@@ -12323,6 +12323,10 @@
                 "$ref": "#/components/schemas/AgentUsesDto"
               }
             ]
+          },
+          "mentionable": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -13780,6 +13784,12 @@
               "null",
               "string"
             ]
+          },
+          "parseMentions": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         },
         "description": "A message for a new thread; `requestId` makes the request idempotent."
@@ -14864,6 +14874,12 @@
           },
           "delegation": {
             "type": "string"
+          },
+          "mentions": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         },
         "description": "Each value is `available`, `disabled` or `unavailable` (see `ServerFeatures`)."
@@ -14937,6 +14953,27 @@
           }
         },
         "description": "Spec 11 §4."
+      },
+      "GuestTurnRef": {
+        "required": [
+          "agentId",
+          "guestThreadId"
+        ],
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "guestThreadId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        },
+        "description": "A guest turn the message started; Guid? GuestTurnRef.GuestThreadId is null until the guest's first turn creates it."
       },
       "HarnessConfig": {
         "type": "object",
@@ -15016,6 +15053,21 @@
         "type": "array",
         "items": {
           "$ref": "#/components/schemas/IFormFile"
+        }
+      },
+      "IgnoredMention": {
+        "required": [
+          "slug",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
         }
       },
       "ImportAgentResultDto": {
@@ -16946,6 +16998,33 @@
           }
         }
       },
+      "MentionRef": {
+        "required": [
+          "agentId",
+          "slug",
+          "start",
+          "length"
+        ],
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "start": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "length": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "description": "A mention of an agent in a message's text (spec 23 §4.3): Start and Length are in UTF-16\ncode units and cover `@` and the slug as typed."
+      },
       "MetaDto": {
         "required": [
           "serverVersion",
@@ -17294,10 +17373,47 @@
             "format": "uuid"
           },
           "runId": {
-            "type": "string",
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "uuid"
+          },
+          "mentions": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/MentionRef"
+            }
+          },
+          "ignoredMentions": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/IgnoredMention"
+            }
+          },
+          "guestTurns": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/GuestTurnRef"
+            }
+          },
+          "hostAddressed": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
-        }
+        },
+        "description": "`runId` is the host's run (also a deferred one), null only when a message with mentions does not address the host.\nThe mention fields are set only for requests with `parseMentions` (spec 23 §5.1)."
       },
       "NotificationChannelDto": {
         "required": [
@@ -18896,7 +19012,8 @@
           "User",
           "Job",
           "Delegation",
-          "Webhook"
+          "Webhook",
+          "Mention"
         ]
       },
       "RunStatus": {
@@ -20182,13 +20299,50 @@
             "format": "uuid"
           },
           "runId": {
-            "type": "string",
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "uuid"
           },
           "attachedToActiveRun": {
             "type": "boolean"
+          },
+          "mentions": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/MentionRef"
+            }
+          },
+          "ignoredMentions": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/IgnoredMention"
+            }
+          },
+          "guestTurns": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/GuestTurnRef"
+            }
+          },
+          "hostAddressed": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
-        }
+        },
+        "description": "As NewThreadSubmissionDto, for a message to an existing thread."
       },
       "SubmissionMode": {
         "enum": [
@@ -20560,7 +20714,8 @@
           "User",
           "Job",
           "Delegation",
-          "Webhook"
+          "Webhook",
+          "Mention"
         ]
       },
       "ThreadParentDto": {
@@ -20631,9 +20786,15 @@
                 "$ref": "#/components/schemas/SubmissionMode"
               }
             ]
+          },
+          "parseMentions": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         },
-        "description": "A message for a thread: `steer` reaches the active run before its next model call, `queue` waits for it to end."
+        "description": "A message for a thread: `steer` reaches the active run before its next model call, `queue` waits for it to end.\n`parseMentions`: `@slug` mentions address other agents (spec 23 §6.4); only the user's composers send it."
       },
       "TokenRequest": {
         "required": [

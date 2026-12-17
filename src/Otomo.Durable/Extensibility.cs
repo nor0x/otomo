@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+
 namespace Otomo.Durable;
 
 /// <summary>Receives UI deltas of streaming entries (spec 07 §5.5); never persisted. otomo sends them as <c>entry.delta</c>.</summary>
@@ -72,11 +74,14 @@ public abstract record RouteDecision
     {
     }
 
-    /// <summary>A task created with <see cref="SubmissionContext.Tx"/>.</summary>
-    public sealed record StartTask(Guid TaskId) : RouteDecision;
+    /// <summary>
+    /// A task created with <see cref="SubmissionContext.Tx"/>. <paramref name="Result"/> is stored with the submission and
+    /// returned by <see cref="DurableHarness.SubmitAsync"/>, also for repeats.
+    /// </summary>
+    public sealed record StartTask(Guid TaskId, JsonObject? Result = null) : RouteDecision;
 
-    /// <summary>Attached to an existing task, e.g. steering an active run.</summary>
-    public sealed record Attached(Guid TaskId) : RouteDecision;
+    /// <summary>Attached to an existing task, e.g. steering an active run; <paramref name="Result"/> as for <see cref="StartTask"/>.</summary>
+    public sealed record Attached(Guid TaskId, JsonObject? Result = null) : RouteDecision;
 
     public sealed record Rejected(string Code, string Message) : RouteDecision;
 }

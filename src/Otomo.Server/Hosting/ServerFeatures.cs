@@ -16,9 +16,11 @@ public static class ServerFeatures
 
     /// <summary>
     /// <paramref name="engine"/>: the container engine's last known state (spec 09 §6.1). <paramref name="extraction"/>:
-    /// document extraction (xberg) loads on this platform, which knowledge needs (spec 11 KN-02).
+    /// document extraction (xberg) loads on this platform, which knowledge needs (spec 11 KN-02). <paramref name="mentions"/>:
+    /// the mention task is registered (spec 23); without it the flag is absent, as on older servers, and clients do not send
+    /// <c>parseMentions</c>.
     /// </summary>
-    public static FeaturesDto For(OtomoServerOptions options, EngineStatus engine, bool extraction)
+    public static FeaturesDto For(OtomoServerOptions options, EngineStatus engine, bool extraction, bool mentions = false)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(engine);
@@ -36,7 +38,8 @@ public static class ServerFeatures
             // External CLI agents run their CLI in the agent's sandbox (spec 08).
             ExternalCli: sandbox,
             Approvals: Available,
-            Delegation: Available);
+            Delegation: Available,
+            Mentions: mentions ? Available : null);
     }
 
     public static bool SandboxAvailable(OtomoServerOptions options, EngineStatus engine) => For(options, engine, extraction: false).Sandbox == Available;

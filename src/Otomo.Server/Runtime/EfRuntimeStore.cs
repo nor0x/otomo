@@ -15,6 +15,12 @@ internal sealed class EfRuntimeStore(OtomoDbContext db, TimeProvider time, IMcpC
     public Task<AgentVersion?> GetAgentVersionAsync(Guid versionId, CancellationToken ct) =>
         db.AgentVersions.AsNoTracking().FirstOrDefaultAsync(v => v.Id == versionId, ct);
 
+    public async Task<IReadOnlyList<Agent>> GetAgentsBySlugsAsync(IReadOnlyCollection<string> slugs, CancellationToken ct) =>
+        slugs.Count == 0 ? [] : await db.Agents.AsNoTracking().Where(a => slugs.Contains(a.Slug)).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<ThreadGuest>> GetThreadGuestsAsync(Guid threadId, CancellationToken ct) =>
+        await db.ThreadGuests.AsNoTracking().Where(g => g.ThreadId == threadId).ToListAsync(ct);
+
     public Task<AgentThread?> GetThreadAsync(Guid threadId, CancellationToken ct) =>
         db.Threads.AsNoTracking().FirstOrDefaultAsync(t => t.Id == threadId, ct);
 

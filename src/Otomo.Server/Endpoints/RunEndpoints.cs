@@ -152,7 +152,7 @@ internal static class RunEndpoints
             throw OtomoException.Conflict("run_not_retryable", "The message that started this run is not in the thread anymore.");
         }
         var outcome = await threads.SubmitAsync(run.ThreadId, request.RequestId, message.Text, message.Attachments, SubmissionMode.Queue, ct);
-        return TypedResults.Accepted($"/api/runs/{outcome.RunId}", new RetryRunDto(outcome.RunId));
+        return TypedResults.Accepted($"/api/runs/{outcome.RunId}", new RetryRunDto(outcome.RequireRunId()));
     }
 
     private static async Task<Ok<CursorPage<RunDto>>> ListAsync(
