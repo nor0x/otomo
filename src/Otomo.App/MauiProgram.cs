@@ -1,7 +1,7 @@
 using Otomo.App.Shared;
-using Otomo.App.Shared.Platform;
 using Otomo.App.Shared.WebHost;
 #if ANDROID || IOS
+using Otomo.App.Shared.Platform;
 using ZXing.Net.Maui.Controls;
 #endif
 
