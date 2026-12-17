@@ -20,6 +20,8 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
   NODE_VERSION: '26'
+  # The Xcode the macOS and iOS workloads of global.json's SDK require (native job).
+  XCODE_VERSION: '27.2'
 
 jobs:
   dotnet:
@@ -269,11 +271,11 @@ jobs:
             project: src/Otomo.App/Otomo.App.csproj
             framework: net11.0-windows10.0.19041.0
           - head: ios
-            os: macos-latest
+            os: xcode-27
             project: src/Otomo.App/Otomo.App.csproj
             framework: net11.0-ios
           - head: macos
-            os: macos-latest
+            os: xcode-27
             project: src/Otomo.App.MacOS/Otomo.App.MacOS.csproj
             framework: ''
     runs-on: ${{ matrix.os }}
@@ -290,6 +292,13 @@ jobs:
         with:
           name: native-spa
           path: ${{ runner.temp }}/spa
+      # The macOS and iOS workloads of the .NET 11 SDK (packs 27.2) need Xcode 27.2: on GitHub's xcode-27 image it is
+      # installed but not the default (spec 22 §9.1).
+      - name: Xcode
+        if: runner.os == 'macOS'
+        run: |
+          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
+          xcodebuild -version
       # Installs exactly the workloads the project needs on this OS (none for the GTK4 head).
       - name: Workloads
         if: matrix.head != 'linux'
@@ -324,6 +333,10 @@ jobs:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # On a pull request the action lists the PR's commits through the API, which needs pull-requests: read.
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
