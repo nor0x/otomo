@@ -287,8 +287,8 @@ Native UI is limited to the splash screen, the embedded-server error screen (log
   - The web unit, component and e2e tests passed.
   - Not checked: `https://` with a real certificate, a private `http://` address seen from another machine, the QR code, and Android and iOS.
 - **Open for NA-07 on Android and iOS.**
-  - **QR scanner.** Built (below, "QR scanner (NA-07)"); scanning with a camera has not run.
-  - **Storage.** A first run of `EssentialsSecureStorage` (Android Keystore, iOS Keychain) and `EssentialsPreferences`.
+  - **QR scanner.** Built (below, "QR scanner (NA-07)"); scanning with a camera has not run. On the Android emulator the camera permission was asked for.
+  - **Storage.** A first run of `EssentialsSecureStorage` (iOS Keychain) and `EssentialsPreferences` on iOS. On Android both ran on the emulator (below, "Android (NA-08, D59)").
   - **Pairing code.** A code for the acceptance run comes from the server's Settings → Devices & pairing ("Pair a device", spec 03 API-13), which asks for the password first: creating a code needs a fresh authentication (D56). By API it is `POST /api/auth/confirm`, then `POST /api/devices/pairing`.
   - **Acceptance run.** Pair the Android app with a dev server over the LAN. With `http://<LAN address>:5280`, `/connect` asks for the private-`http://` confirmation. Cleartext traffic and mixed content are allowed since NA-11 (D50), not yet checked on a device.
 - **A reset server (NA-07, D58, the owner's choice).** A remote server that was reset to an empty database answers `needsSetup`. The session guard checked that before anything native (spec 19 §5.2), so the app showed `/setup`, and setting the server up from there would not give the app a session. Now a native app whose active profile is remote treats `needsSetup` like a refused token: `/connect?reason=unauthorized`, the profile kept (spec 19 §9.1). The browser and the desktop app on `local` still go to `/setup`. `/connect`'s text already names a reset server. Tests: `session-guard.spec.ts` and the headless pairing scenario (above, "Reset server").
@@ -346,7 +346,7 @@ Native UI is limited to the splash screen, the embedded-server error screen (log
   - Other checks: `Otomo.App.Shared.Tests`: 422 passed. The web unit, component, browser-service and e2e tests passed (269, 25, 47).
   - Not checked: a real notification daemon or desktop (GNOME, KDE) and the portal backends (OpenURI, FileChooser, Notification) in a sandbox; X11; a real `notification.created` from the server reaching `notify` (the SPA's rule is covered by unit tests, the native path headless); the clipboard's content after a text share; `HybridWebViewHost.PageState`; every other platform.
 - **Test stand-ins (NA-08, test only, nothing ships).** The headless test (`docs/guides/native-testing.md` §4 items 5, 8, 12) uses a notification server on the private bus (`scripts/native-linux/notification-server.py`, Python with PyGObject) and a recorder that stands in for the browser, the mail program and the file manager (a private `.desktop` entry made the default by a private `mimeapps.list`; the test refuses to run unless `gio mime` picks it). It drives the file dialogs with `wtype`, keeping one idle virtual keyboard for the whole run. CI runners will need the `python3-gi` and `wtype` packages. The `.desktop` file is not a stand-in: it ships with NA-10.
-- **Open for NA-08 on Windows, macOS, Android and iOS.** Each platform needs the §2.4, §2.5 and §3 checklist run, and:
+- **Open for NA-08 on Windows, macOS and iOS** (Android: built and run on the emulator, below, "Android (NA-08, D59)"). Each platform needs the §2.4, §2.5 and §3 checklist run, and:
   - **Windows.**
     - Notifications: `ILocalNotifications` with the Windows App SDK's `AppNotificationManager` (it works unpackaged), its click argument handed to `DeepLinkRouter`.
     - Badge: no badge API without package identity, so the badge stays `NoAppBadge` until MSIX (NA-10).
@@ -357,16 +357,11 @@ Native UI is limited to the splash screen, the embedded-server error screen (log
     - Badge: `NSApp.DockTile.BadgeLabel`.
     - `otomo://`: `CFBundleURLTypes` in the bundle (NA-10) and the URL Apple event in `MacOSMauiApplication`.
     - First runs of the Essentials adapters on the AppKit backend (maui-labs may not implement all three: check), and of `ProcessFolderLauncher` (`open`).
-  - **Android.**
-    - Notifications: `NotificationCompat` with a channel, the `POST_NOTIFICATIONS` permission (Android 13+) and a `PendingIntent` carrying `otomo://open?route=…`.
-    - Badge: launcher-dependent (a notification count).
-    - `otomo://`: an intent filter on `MainActivity` (`singleTask`), whose `OnCreate` and `OnNewIntent` hand the URI to `DeepLinkRouter`.
-    - Essentials `FilePicker`: MIME types (the adapter maps extensions).
   - **iOS.**
     - Notifications: `UNUserNotificationCenter` with a permission request; its response is handed to `DeepLinkRouter`.
     - Badge: `UNUserNotificationCenter.SetBadgeCount` (iOS 16+).
     - `otomo://`: `CFBundleURLTypes` and `OpenUrl` in the app delegate.
-  - **All four.** `HybridWebViewHost.PageState` (Loaded at the first bridge call) has to deliver a link the app was started with; it has not run anywhere.
+  - **Windows and iOS.** `HybridWebViewHost.PageState` (Loaded at the first bridge call) has to deliver a link the app was started with; it works on Android.
 - **For NA-09, NA-10 and NA-11 (NA-08).**
   - **NA-09.** A notification tap and a link that resume a suspended app go through the same `DeepLinkRouter`. The app lock (§6.6) must hold a link until the device is unlocked: the router already keeps the latest one while the page is not loaded, and an unlock state would need to hold it too. On resume the SPA resyncs and gets `notification.created` again only for new events, so missed ones stay in the inbox.
   - **NA-10.**
@@ -409,9 +404,9 @@ Native UI is limited to the splash screen, the embedded-server error screen (log
   - Not checked: anything on a phone; `AppLifecycle` against real `Stopped`/`Resumed`/`Activated` events (unit tests drive it); `AppLockView` on screen (the lock never engages on Linux); the SPA's resume path in the app (it ran only in unit tests).
 - **Open for NA-09 on Android and iOS.** Run guide §2.6 on each, and:
   - **The acceptance run** (both): a phone paired with a server (NA-07's open Android pairing run comes first), the app in the background for 10 minutes while another device changes data, then back: the change is there without a reload. Record whether Android's WebView and WKWebView fire `visibilitychange` on background and return, and whether the old WebSocket was dead or alive on return.
-  - **Android.** A first run of `AndroidDeviceAuthenticator` on API 29 and 30+, with a fingerprint, with only a PIN, and with no screen lock; that MAUI raises `Stopped`, `Resumed` and `Activated` in that order on `OnStop`, `OnRestart`/`OnStart` and `OnResume`; that the recents screen shows the cover: the cover is set on `Stopped`, and if Android takes its thumbnail earlier (at `OnPause`) the content shows, and the cover has to move to `Deactivated` while the lock is on. NA-08's link delivery (intent filter, `OnNewIntent` → `DeepLinkRouter`) is needed for the "a link waits until unlocked" check on a device.
+  - **Android.** A first run of `AndroidDeviceAuthenticator` on API 29 and 30+, with a fingerprint and with no screen lock (with only a PIN it ran on the API 37 emulator: below, "Android (NA-08, D59)"); that MAUI raises `Stopped`, `Resumed` and `Activated` in that order on `OnStop`, `OnRestart`/`OnStart` and `OnResume`; that the recents screen shows the cover: the cover is set on `Stopped`, and if Android takes its thumbnail earlier (at `OnPause`) the content shows, and the cover has to move to `Deactivated` while the lock is on. NA-08's link delivery (intent filter, `OnNewIntent` → `DeepLinkRouter`) is needed for the "a link waits until unlocked" check on a device.
   - **iOS** (own task, needs a Mac): an `IDeviceAuthenticator` with `LAContext` and `LAPolicy.DeviceOwnerAuthentication` (`CanEvaluatePolicy` for availability; `LAError.UserCancel`/`SystemCancel`/`AppCancel` → `Cancelled`, `PasscodeNotSet` → `Unavailable`), registered in `MauiProgram` under `#if IOS`; `NSFaceIDUsageDescription` in `Platforms/iOS/Info.plist`; and the app switcher snapshot (taken after did-enter-background: check the cover is in it).
-  - **HybridWebView** (all four): `HybridWebViewHost.PageState` decides whether the `resumed` message is sent; it has not run anywhere (NA-08).
+  - **HybridWebView** (Windows and iOS): `HybridWebViewHost.PageState` decides whether the `resumed` message is sent; it works on Android (NA-08).
 - **For NA-10 and NA-11 (NA-09).**
   - **NA-10.** The Android manifest already has `USE_BIOMETRIC`. The iOS bundle needs `NSFaceIDUsageDescription` (with the iOS authenticator above). No other permission or entitlement.
   - **NA-11.** The desktop settings (`getDesktopSettings`/`setDesktopSettings`) go into Settings → "This device" (`components/settings/device-settings.svelte`), which is already native-only; on desktops the app lock there is shown off and disabled. The app lock is mobile only; a desktop that serves other devices does not lock.
@@ -483,12 +478,11 @@ Native UI is limited to the splash screen, the embedded-server error screen (log
 - **Open for NA-10 per platform.**
   - **Linux:**
     - The manual items of `docs/guides/native-testing.md` §3.1 on a real desktop.
-    - An aarch64 AppImage (publish `linux-arm64`, then `scripts/package-linux.sh linux-arm64`).
+    - Start the aarch64 AppImage on an aarch64 machine (built and checked statically: below, "aarch64 AppImage (NA-10)").
     - A run on the release runner.
   - **Android:**
-    - Install the APK on a device.
+    - Install the APK on a phone (the debug APK for `android-x64` installs and runs on the emulator).
     - Check that a release-signed build updates over itself with its profiles kept (§3.4).
-    - The intent filter for `otomo://` (NA-08).
   - **Windows:** its packaging task (above), and the first CI build of the manifest and icon.
   - **macOS:** its packaging task, after NA-06 decides where `server/` lives in the bundle.
   - **iOS:** its packaging task with an Apple account. The `Info.plist` entries above await the first CI build.
@@ -599,6 +593,65 @@ Native UI is limited to the splash screen, the embedded-server error screen (log
   adding one. Settings → Devices & pairing works in the apps too; creating a pairing code asks for the password first
   (D56) on a remote server. The desktop app's embedded token always counts as fresh (D35), so on its own server the
   pairing dialog, also in Settings → This device, shows the code at once.
+- **Android (NA-08, D59, the owner's choices).** 2026-12-17.
+  - **Shared, with unit tests** (`Otomo.App.Shared`):
+    - `Platform/LocalNotificationIds`: the notification tag per route, moved from the Linux head, which now uses it too.
+    - `Platform/INotificationPermission` and `Platform/NotificationPermissionGate`: the notification permission gate (D59).
+    - `WebHost/DeepLinkIntent`: which intent carries a link to open.
+    - Tests: `NotificationPermissionGateTests` and `DeepLinkIntentTests`.
+  - **Android head** (`Otomo.App`):
+    - `Platforms/Android/AndroidLocalNotifications.cs`: `AndroidLocalNotifications` and `AndroidNotificationPermission`, the latter over Essentials' `Permissions.PostNotifications`.
+    - `Resources/drawable/otomo_notification.xml`: the small icon, a ring.
+    - `POST_NOTIFICATIONS` in the manifest.
+    - `MainActivity` is `singleTask` and has the `otomo` intent filter.
+    - The registrations in `MauiProgram`. The badge stays `NoAppBadge`.
+    - No new package: `NotificationCompat` comes with `Xamarin.AndroidX.Core`, which was already a transitive dependency.
+  - **Fixed after the first runs** (`Otomo.App.Shared`):
+    - `HybridWebViewHost` sends `text/html` without a charset on Android. MAUI passes the header's value on as the MIME type and also sends the header, so the page showed as text.
+    - `HybridWebViewHost.LoadAsync` sends the page to `/` when a profile becomes active after the first load. Before, pairing and switching profiles kept the old page and its CSP.
+    - `MainPage` shows an empty view, not the web view, until the startup profile is decided, so the first `index.html` gets the active connection's CSP. Before, a link that started the app was lost: the first page had `connect-src 'self'`, its `/api/meta` failed, and it was replaced.
+  - **Images and files (D60, the owner's choice).**
+    - `web/src/lib/components/common/server-image.svelte` shows chat attachments and tool-call screenshots: `blob:` URLs and an in-app preview with a token, the old `<img>` and link in the browser.
+    - In native apps, a non-image attachment in `user-message.svelte` is a button that calls `share({ fileId })`.
+    - Tests: `server-image.svelte.spec.ts` (5).
+  - **Checked on the emulator.** D37 lists the versions. Scripts outside the repository drove the WebView over the DevTools protocol through `adb forward`; there is no test code in the app.
+    - **Start.** The origin is `https://0.0.0.1`, a secure context, and `__OTOMO_NATIVE__` reports platform `android`. Without a profile the app opens `/connect`.
+    - **Contract page (NA-04, guide §2.7).** 40 passed and 4 skipped; with `?sideEffects=1`, 44 passed. `scanQrCode` asked for the camera permission.
+    - **Pairing (NA-07).** Through `/connect` with a code from the server: the overview opened with realtime connected. Pairing again renewed the profile (the old device was revoked) and reloaded the page.
+    - **CSP.** `connect-src` was `'self' http://127.0.0.1:<port> ws://127.0.0.1:<port>`. Another origin was refused, and a server image by URL was blocked by `img-src`.
+    - **Storage (NA-07).** The token is in `EssentialsSecureStorage`. No file of the app holds it in plain text. `EssentialsPreferences` hold only the profile and the gate's flag. No token appeared in the server log or in logcat.
+    - **Notifications.** They show on the channel `otomo`. One for the same route replaces the previous one. A tap from the background opens the route. The permission was asked on the return to the foreground after the first `notify`.
+    - **Links.** `otomo://open` opens the route warm and from a cold start. `//example.com`, `javascript:` and an unknown host are refused. A pairing link fills in `/connect` and pairs nothing. With the app lock on (a device PIN), a link that started the app waited behind the `BiometricPrompt` and opened after unlock.
+    - **File picker.** `accept: ['image/*', '.pdf']` greys out a text file, and `['.pdf']` greys out the image too. A pick uploads the file and returns its `FileDto`; Back returns `[]`.
+    - **Share.** A text and a `{ fileId }` (the file is downloaded first) open the system share sheet. `openExternal` opens the browser.
+    - **Images (D60).** A server image fetched with the token loads as a `blob:` URL, the revoked URL no longer loads, and the server URL itself is blocked by `img-src`.
+    - **Lifecycle (NA-09).** In the background the page reports `visibilityState` `hidden` and no focus.
+  - **Not checked:**
+    - a phone;
+    - NA-09's 10-minute resume;
+    - `https://`;
+    - Android 12 and older (no runtime permission; `BiometricPrompt` on API 29);
+    - a real LAN: emulator 37's network stack (netsim) does not reach the host through `10.0.2.2`, so `adb reverse` was used;
+    - a scan with a camera;
+    - the share targets themselves;
+    - a server's `notification.created` reaching `notify` in the app (the native path was called through the bridge).
+  - **NA-07, NA-08, NA-09 and NA-11 stay open.** They need a phone, a LAN and the other platforms.
+  - **Other checks:**
+    - `dotnet test --solution otomo.slnx`: 1,337 of 1,344 passed and 3 were skipped. The 4 failures are on the known list: the vim terminal test (vim is not installed), and `HarnessTests` signals, `SandboxReaperTests` idle and `JobRunTaskTests` queued-run timeout, which passed when run alone.
+    - `Otomo.App.Shared.Tests`: 548 passed.
+    - The Android head builds with zero warnings.
+    - Web: vitest 351 and the node tests 25; Playwright e2e 54.
+    - `scripts/test-native-linux.sh`: 91 and 36 passed.
+- **aarch64 AppImage (NA-10, D46).** 2026-12-17, on an x86_64 host.
+  - `scripts/package-linux.sh --fetch-tools` fetched the type 2 runtime `runtime-aarch64` 20251108 (936,456 bytes) into `artifacts/tools`. The script checks its pinned SHA-256; the x86_64 `appimagetool` packs for both architectures.
+  - `scripts/publish-desktop.sh linux-arm64` exited 0; the only warning was Vite's known chunk-size notice. `scripts/package-linux.sh linux-arm64` wrote `otomo-0.1.0-aarch64.AppImage` (144,091,656 bytes).
+  - Static checks:
+    - every ELF file in it is aarch64;
+    - the squashfs starts right after the runtime;
+    - extracted with the x86_64 runtime, `usr/lib/otomo` matches the publish folder in content and modes;
+    - `AppRun` points to `usr/lib/otomo/Otomo.App.Linux`;
+    - the desktop entry validates and has `X-AppImage-Version=0.1.0`, and the icons are there.
+  - Not started: there is no aarch64 machine here.
 
 ## 10. Tests
 
@@ -610,4 +663,4 @@ Native UI is limited to the splash screen, the embedded-server error screen (log
 - Tray/menu-bar presence and global hotkey on desktop (depends on backend support).
 - Remote push notifications through a relay (APNs/FCM).
 - Auto-update for desktop apps (e.g. Velopack).
-- The bundled SPA's Content-Security-Policy: decided in D38 (NA-03) and checked on WebKitGTK; still to check on the other web views when their hosts run. Open: `img-src`, `media-src` and `frame-src` admit only the bundled origin, so images, media and frames the SPA loads from the server by URL need `blob:` URLs or a new decision when those loads get authentication in the native apps (D38).
+- The bundled SPA's Content-Security-Policy: decided in D38 (NA-03), checked on WebKitGTK and on Android's WebView; still to check on WebView2 and WKWebView when their hosts run. Images, media and frames from the server: settled by D60 (`blob:` URLs with the token, no change to the policy).
