@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using Microsoft.Extensions.Logging;
 using Otomo.App.Shared.Platform;
 using Otomo.App.Shared.WebHost;
@@ -47,15 +45,10 @@ internal sealed partial class GioLocalNotifications(ILogger<GioLocalNotification
             {
                 gio.SetDefaultAction($"app.{LinuxDeepLinks.ShowAction}");
             }
-            app.SendNotification(Id(notification.Route), gio);
+            app.SendNotification(LocalNotificationIds.For(notification.Route), gio);
             LogSent(logger);
         });
     }
-
-    /// <summary>One ID per route (a newer notification replaces the older one); a new one for each notification without a route.</summary>
-    internal static string Id(string? route) => route is null
-        ? "otomo-" + Guid.CreateVersion7().ToString("N")
-        : "otomo-route-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(route)))[..32];
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Sent a notification")]
     private static partial void LogSent(ILogger logger);
