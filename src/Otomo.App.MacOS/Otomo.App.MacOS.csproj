@@ -43,15 +43,27 @@
   <!--
     The SPA (BuildSpa.targets) into Contents/Resources/wwwroot/. Resizetizer collects it from Otomo.App.Shared as
     MauiAsset items with LogicalName wwwroot/…, but for net11.0-macos the AppKit backend turns only the head's own assets
-    into bundle resources (it skips items with MSBuildSourceProjectFile), so the SPA was missing (spec 21 §9.1).
+    into bundle resources: _MacOSCollectProcessedMauiAssets skips items with MSBuildSourceProjectFile and removes every
+    BundleResource that is a MauiAsset, so the SPA was missing (spec 21 §9.1). They are added back after it, and
+    OtomoCheckBundleSpa fails the build when the bundle would still have no wwwroot/index.html.
   -->
-  <Target Name="OtomoBundleSpa" BeforeTargets="_CollectBundleResources" DependsOnTargets="ResizetizeCollectItems">
+  <Target Name="OtomoBundleSpa" AfterTargets="_MacOSCollectProcessedMauiAssets" DependsOnTargets="ResizetizeCollectItems">
     <ItemGroup>
       <_OtomoSpaBundleResource Include="@(MauiAsset)" Condition="$([System.String]::Copy('%(MauiAsset.LogicalName)').StartsWith('wwwroot/'))" />
       <BundleResource Remove="@(_OtomoSpaBundleResource)" MatchOnMetadata="FullPath" MatchOnMetadataOptions="PathLike" />
       <BundleResource Include="@(_OtomoSpaBundleResource)" />
     </ItemGroup>
-    <Error Condition="'@(_OtomoSpaBundleResource)' == '' and '$(OtomoBuildSpa)' != 'false'" Text="OtomoBundleSpa: no wwwroot/ assets from Otomo.App.Shared (BuildSpa)." />
+  </Target>
+
+  <Target Name="OtomoCheckBundleSpa"
+          BeforeTargets="_ComputeBundleResourceOutputPaths"
+          DependsOnTargets="_CollectBundleResources"
+          Condition="'$(OtomoBuildSpa)' != 'false' and '$(_CanOutputAppBundle)' == 'true'">
+    <ItemGroup>
+      <_OtomoSpaIndex Include="@(_BundleResourceWithLogicalName)" Condition="'%(_BundleResourceWithLogicalName.LogicalName)' == 'wwwroot/index.html'" />
+    </ItemGroup>
+    <Error Condition="'@(_OtomoSpaIndex)' == ''" Text="OtomoCheckBundleSpa: the bundle resources have no wwwroot/index.html (the SPA from Otomo.App.Shared, BuildSpa.targets)." />
+    <Message Importance="high" Text="OtomoCheckBundleSpa: wwwroot/index.html from %(_OtomoSpaIndex.FullPath)" />
   </Target>
 
   <!-- After BundleOtomoServer has put the server into the bundle: the bundle, links and modes kept (ditto). -->
