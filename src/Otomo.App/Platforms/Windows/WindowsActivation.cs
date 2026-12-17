@@ -30,7 +30,7 @@ internal static class WindowsActivation
         if (!main.IsCurrent)
         {
             // The started process may give the foreground away; the running one may not take it by itself.
-            _ = AllowSetForegroundWindow(main.ProcessId);
+            _ = NativeMethods.AllowSetForegroundWindow(main.ProcessId);
             // A COM call to the other process: off this STA thread, which pumps messages while it waits.
             Task.Run(() => main.RedirectActivationToAsync(activation).AsTask()).Wait();
             return true;
@@ -93,9 +93,12 @@ internal static class WindowsActivation
         }
         window.Activate();
     }
+}
 
+internal static class NativeMethods
+{
     [DllImport("user32.dll")]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool AllowSetForegroundWindow(uint processId);
+    internal static extern bool AllowSetForegroundWindow(uint processId);
 }
