@@ -1,0 +1,5 @@
+# Reviewed gitleaks findings that are not secrets (spec 22 DP-10). One fingerprint per line: <commit>:<file>:<rule>:<line>.
+# Anything not listed here still fails the secret scan.
+
+# A made-up API_TOKEN ('tok-123456789') that the MCP e2e test passes to its stdio test server.
+01d81497819809280028d08b1418a43f11a13209:web/tests/e2e/14-mcp.e2e.ts:generic-api-key:65
