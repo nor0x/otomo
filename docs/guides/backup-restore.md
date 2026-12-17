@@ -156,11 +156,14 @@ A backup you never restored is a hope. Once in a while, restore the newest one i
 ## What `scripts/test-guides.sh` checks
 
 - **Compose (SQLite):** a backup with a passphrase through the API, copying the backups off and one back in (as the
-  server's user; `docker compose cp` makes it root's, which the restore cannot read), a wrong passphrase refused, the restore above, and that a secret created after the backup is gone afterwards.
-- **PostgreSQL:** the same with the `pg_dump`, `dropdb`/`createdb` and `pg_restore` commands above. A knowledge base
-  needs an embedding model from a real provider, so the script makes a stand-in `otomo_knowledge` (the `vector`
-  extension and a marker row) and checks that it comes back.
+  server's user; `docker compose cp` makes it root's, which the restore cannot read), a wrong passphrase refused, the restore above, and that a secret created after the backup is gone afterwards and a knowledge document indexed before it is found again.
+- **PostgreSQL:** the same with the `pg_dump`, `dropdb`/`createdb` and `pg_restore` commands above, for `otomo` and the
+  `otomo_knowledge` database otomo created for a knowledge base; its document is found again after the restore.
 - **Bare metal:** in the systemd container of [deploy-bare-metal.md](deploy-bare-metal.md), stop, the restore with the
-  passphrase on standard input and the `chown`, and start (the files stay the service's).
+  passphrase on standard input and the `chown`, and start (the files stay the service's, the knowledge document is found).
+
+The knowledge document is indexed with the test-only Fake model provider (its embedding model `embed`), which the script
+turns on in its own compose override and systemd drop-in (`OTOMO__TESTING__ENABLEFAKEPROVIDER=true`); never set it on a
+real server.
 
 The desktop commands and "your own PostgreSQL server" are not run.

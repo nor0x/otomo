@@ -118,5 +118,8 @@ container and set `DOCKER_GID` to the socket's group. Not checked by `scripts/te
 
 The `compose` phase starts this compose file with an image built from the checkout and an `.env` made as above: healthy
 within the start period, `Healthy` on `127.0.0.1` only, the server as uid 10001, a setup token required and printed in
-the logs, the sandbox engine reachable through the socket, and `docker compose down` keeping the data. It does not
+the logs, the sandbox engine reachable through the socket, one knowledge document indexed and found, and
+`docker compose down` keeping the data (the document is still found). The knowledge check uses the test-only Fake model
+provider, which the script turns on in its own `docker-compose.override.yml` (`OTOMO__TESTING__ENABLEFAKEPROVIDER=true`);
+this guide never sets it. It does not
 start a sandbox (the DP-02 checklist in [`deploy/README.md`](../../deploy/README.md) does, on a real VM).
