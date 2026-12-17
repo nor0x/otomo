@@ -207,7 +207,6 @@ public sealed class FakeSandboxSession : ISandboxSession
     {
         ArgumentNullException.ThrowIfNull(spec);
         Begin();
-        ProcessCalls.Enqueue(spec);
         ExecResult? scripted;
         lock (_processHandlers)
         {
@@ -228,6 +227,8 @@ public sealed class FakeSandboxSession : ISandboxSession
             process.Stdin.Append(spec.Stdin);
         }
         _processes[id] = process;
+        // Recorded last: a test that waits for the call then finds the process listed.
+        ProcessCalls.Enqueue(spec);
         return Task.FromResult(process.Info);
     }
 
@@ -733,7 +734,8 @@ public sealed class FakeSandboxSession : ISandboxSession
 
     private void EnsureParents(string full)
     {
-        for (var dir = Path.GetDirectoryName(full); !string.IsNullOrEmpty(dir); dir = Path.GetDirectoryName(dir))
+        // Sandbox paths are POSIX paths on every host OS: Path.GetDirectoryName would give "\home\agent" on Windows.
+        for (var dir = PosixParent(full); !string.IsNullOrEmpty(dir); dir = PosixParent(dir))
         {
             _nodes.TryAdd(dir, new Node(true, [], Convert.ToInt32("755", 8), _time.GetUtcNow(), null));
             if (dir == "/")
@@ -741,6 +743,17 @@ public sealed class FakeSandboxSession : ISandboxSession
                 break;
             }
         }
+    }
+
+    /// <summary>The parent of a resolved POSIX path: "/" for a top-level entry, null for "/".</summary>
+    private static string? PosixParent(string full)
+    {
+        if (full == "/")
+        {
+            return null;
+        }
+        var slash = full.LastIndexOf('/');
+        return slash <= 0 ? "/" : full[..slash];
     }
 
     private static FileStat Stat(string full, Node node) =>
