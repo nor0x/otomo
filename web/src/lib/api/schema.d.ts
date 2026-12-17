@@ -3032,6 +3032,8 @@ export interface components {
             currentActivity?: null | string;
             lastErrorCode?: null | string;
             uses?: null | components["schemas"]["AgentUsesDto"];
+            /** @default false */
+            mentionable: boolean;
         };
         AgentTemplateDto: {
             key: string;
@@ -3451,6 +3453,7 @@ export interface components {
             text?: null | string;
             attachments?: null | string[];
             title?: null | string;
+            parseMentions?: null | boolean;
         };
         /** @description The next occurrences (UTC) and the zone they were computed in. */
         CronPreviewDto: {
@@ -3747,6 +3750,7 @@ export interface components {
             externalCli: string;
             approvals: string;
             delegation: string;
+            mentions?: null | string;
         };
         FileDto: {
             /** Format: uuid */
@@ -3766,6 +3770,13 @@ export interface components {
             enabled?: boolean;
             model?: null | components["schemas"]["ModelRef"];
             entityTypes?: string[];
+        };
+        /** @description A guest turn the message started; Guid? GuestTurnRef.GuestThreadId is null until the guest's first turn creates it. */
+        GuestTurnRef: {
+            /** Format: uuid */
+            agentId: string;
+            /** Format: uuid */
+            guestThreadId: null | string;
         };
         HarnessConfig: {
             kind?: components["schemas"]["HarnessKind"];
@@ -3787,6 +3798,10 @@ export interface components {
         /** Format: binary */
         IFormFile: string;
         IFormFileCollection: components["schemas"]["IFormFile"][];
+        IgnoredMention: {
+            slug: string;
+            reason: string;
+        };
         ImportAgentResultDto: {
             /** Format: uuid */
             agentId: string;
@@ -4301,6 +4316,19 @@ export interface components {
             authKind: string;
             hasPassword: boolean;
         };
+        /**
+         * @description A mention of an agent in a message's text (spec 23 §4.3): Start and Length are in UTF-16
+         *     code units and cover `@` and the slug as typed.
+         */
+        MentionRef: {
+            /** Format: uuid */
+            agentId: string;
+            slug: string;
+            /** Format: int32 */
+            start: number;
+            /** Format: int32 */
+            length: number;
+        };
         MetaDto: {
             serverVersion: string;
             /** Format: int32 */
@@ -4385,13 +4413,21 @@ export interface components {
             maxOutputTokens?: null | number;
             reasoningEffort?: components["schemas"]["ReasoningEffort"];
         };
+        /**
+         * @description `runId` is the host's run (also a deferred one), null only when a message with mentions does not address the host.
+         *     The mention fields are set only for requests with `parseMentions` (spec 23 §5.1).
+         */
         NewThreadSubmissionDto: {
             /** Format: uuid */
             threadId: string;
             /** Format: uuid */
             submissionId: string;
             /** Format: uuid */
-            runId: string;
+            runId: null | string;
+            mentions?: null | components["schemas"]["MentionRef"][];
+            ignoredMentions?: null | components["schemas"]["IgnoredMention"][];
+            guestTurns?: null | components["schemas"]["GuestTurnRef"][];
+            hostAddressed?: null | boolean;
         };
         /** @description A channel as the API shows it: no URL and no token, only hints (secrets are write-only). */
         NotificationChannelDto: {
@@ -4816,7 +4852,7 @@ export interface components {
             maxCostUsd?: null | number;
         };
         /** @enum {unknown} */
-        RunOrigin: "User" | "Job" | "Delegation" | "Webhook";
+        RunOrigin: "User" | "Job" | "Delegation" | "Webhook" | "Mention";
         /** @enum {unknown} */
         RunStatus: "Queued" | "Running" | "WaitingForInput" | "Completed" | "Failed" | "Cancelled" | "Interrupted";
         RunStepDto: {
@@ -5162,12 +5198,17 @@ export interface components {
         };
         /** Format: binary */
         Stream: string;
+        /** @description As NewThreadSubmissionDto, for a message to an existing thread. */
         SubmissionDto: {
             /** Format: uuid */
             submissionId: string;
             /** Format: uuid */
-            runId: string;
+            runId: null | string;
             attachedToActiveRun: boolean;
+            mentions?: null | components["schemas"]["MentionRef"][];
+            ignoredMentions?: null | components["schemas"]["IgnoredMention"][];
+            guestTurns?: null | components["schemas"]["GuestTurnRef"][];
+            hostAddressed?: null | boolean;
         };
         /** @enum {unknown} */
         SubmissionMode: "Steer" | "Queue" | null;
@@ -5267,7 +5308,7 @@ export interface components {
             parentThreadId?: null | string;
         };
         /** @enum {unknown} */
-        ThreadOrigin: "User" | "Job" | "Delegation" | "Webhook";
+        ThreadOrigin: "User" | "Job" | "Delegation" | "Webhook" | "Mention";
         /** @description The thread a delegation came from (spec 17 §7: the child thread's breadcrumb). */
         ThreadParentDto: {
             /** Format: uuid */
@@ -5278,12 +5319,16 @@ export interface components {
             agentName: string;
             agentSlug: string;
         };
-        /** @description A message for a thread: `steer` reaches the active run before its next model call, `queue` waits for it to end. */
+        /**
+         * @description A message for a thread: `steer` reaches the active run before its next model call, `queue` waits for it to end.
+         *     `parseMentions`: `@slug` mentions address other agents (spec 23 §6.4); only the user's composers send it.
+         */
         ThreadSubmissionRequest: {
             requestId: string;
             text?: null | string;
             attachments?: null | string[];
             mode?: null | components["schemas"]["SubmissionMode"];
+            parseMentions?: null | boolean;
         };
         TokenRequest: {
             email: string;

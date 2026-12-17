@@ -252,6 +252,14 @@ internal sealed class FakeRuntimeStore : IRuntimeStore
     public Task<InputRequest?> GetInputRequestAsync(Guid id, CancellationToken ct) =>
         Task.FromResult(InputRequests.TryGetValue(id, out var r) ? Copy(r) : null);
 
+    public Task<IReadOnlyList<Agent>> GetAgentsBySlugsAsync(IReadOnlyCollection<string> slugs, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Agent>>([.. Agents.Values.Where(a => slugs.Contains(a.Slug))]);
+
+    public ConcurrentDictionary<(Guid ThreadId, Guid AgentId), ThreadGuest> Guests { get; } = new();
+
+    public Task<IReadOnlyList<ThreadGuest>> GetThreadGuestsAsync(Guid threadId, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<ThreadGuest>>([.. Guests.Values.Where(g => g.ThreadId == threadId)]);
+
     private static InputRequest Copy(InputRequest r) => new()
     {
         Id = r.Id,

@@ -15,6 +15,25 @@ public sealed class AgentThreadConfiguration() : WorkspaceEntityConfiguration<Ag
     }
 }
 
+/// <summary>
+/// <c>thread_guests</c> (spec 23 §4.2). Deleting the host thread or the guest thread deletes the row; the other thread stays.
+/// </summary>
+public sealed class ThreadGuestConfiguration : IEntityTypeConfiguration<ThreadGuest>
+{
+    public void Configure(EntityTypeBuilder<ThreadGuest> builder)
+    {
+        builder.ToTable("thread_guests");
+        builder.Ignore(e => e.Id);
+        builder.HasKey(e => new { e.ThreadId, e.AgentId });
+        builder.HasIndex(e => e.GuestThreadId).IsUnique();
+        builder.HasIndex(e => new { e.WorkspaceId, e.AgentId, e.LastTurnAt }).IsDescending(false, false, true);
+        builder.HasOne<Workspace>().WithMany().HasForeignKey(e => e.WorkspaceId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<AgentThread>().WithMany().HasForeignKey(e => e.ThreadId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<AgentThread>().WithMany().HasForeignKey(e => e.GuestThreadId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<Agent>().WithMany().HasForeignKey(e => e.AgentId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
 public sealed class RunConfiguration() : WorkspaceEntityConfiguration<Run>("runs")
 {
     protected override void ConfigureEntity(EntityTypeBuilder<Run> builder)

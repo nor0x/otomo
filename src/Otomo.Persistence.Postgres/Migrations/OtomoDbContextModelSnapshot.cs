@@ -17,7 +17,7 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261216193430_Passkeys";
+    public override string LastMigrationId => "20261217230313_ThreadGuests";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2467,6 +2467,69 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("slash_commands");
             });
 
+        modelBuilder.Entity("Otomo.Core.Entities.ThreadGuest", b =>
+            {
+                b.Property<Guid>("ThreadId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("thread_id");
+
+                b.Property<Guid>("AgentId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("agent_id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("created_by_user_id");
+
+                b.Property<DateTimeOffset>("FirstMentionedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("first_mentioned_at");
+
+                b.Property<Guid>("GuestThreadId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("guest_thread_id");
+
+                b.Property<long>("LastContextSeq")
+                    .HasColumnType("bigint")
+                    .HasColumnName("last_context_seq");
+
+                b.Property<DateTimeOffset?>("LastTurnAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_turn_at");
+
+                b.Property<int>("TurnCount")
+                    .HasColumnType("integer")
+                    .HasColumnName("turn_count");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<Guid>("WorkspaceId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("workspace_id");
+
+                b.HasKey("ThreadId", "AgentId")
+                    .HasName("pk_thread_guests");
+
+                b.HasIndex("AgentId")
+                    .HasDatabaseName("ix_thread_guests_agent_id");
+
+                b.HasIndex("GuestThreadId")
+                    .IsUnique()
+                    .HasDatabaseName("ix_thread_guests_guest_thread_id");
+
+                b.HasIndex("WorkspaceId", "AgentId", "LastTurnAt")
+                    .IsDescending(false, false, true)
+                    .HasDatabaseName("ix_thread_guests_workspace_id_agent_id_last_turn_at");
+
+                b.ToTable("thread_guests");
+            });
+
         modelBuilder.Entity("Otomo.Core.Entities.ToolCall", b =>
             {
                 b.Property<Guid>("Id")
@@ -3651,6 +3714,37 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_slash_commands_workspaces_workspace_id");
+            });
+
+        modelBuilder.Entity("Otomo.Core.Entities.ThreadGuest", b =>
+            {
+                b.HasOne("Otomo.Core.Entities.Agent", null)
+                    .WithMany()
+                    .HasForeignKey("AgentId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_thread_guests_agents_agent_id");
+
+                b.HasOne("Otomo.Core.Entities.AgentThread", null)
+                    .WithMany()
+                    .HasForeignKey("GuestThreadId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_thread_guests_threads_guest_thread_id");
+
+                b.HasOne("Otomo.Core.Entities.AgentThread", null)
+                    .WithMany()
+                    .HasForeignKey("ThreadId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_thread_guests_threads_thread_id");
+
+                b.HasOne("Otomo.Core.Entities.Workspace", null)
+                    .WithMany()
+                    .HasForeignKey("WorkspaceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_thread_guests_workspaces_workspace_id");
             });
 
         modelBuilder.Entity("Otomo.Core.Entities.ToolCall", b =>

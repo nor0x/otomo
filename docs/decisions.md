@@ -875,7 +875,7 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 ---
 
 ## D66 — Mentions address agents: user messages only, guest turns in guest threads, the host answers after its guests only when mentioned
-*Status: proposed, 2026-12-17 (spec 23; accepted when AF-12 starts)*
+*Status: accepted, 2026-12-17*
 
 **Context.** The owner wants agents to know about each other and wants to bring other agents into a chat by mentioning them. Today `@slug` in the composer only inserts text (spec 19 §6.3); delegation (spec 17) lets an agent hand work to another when its settings allow it; spec 17 §11 lists group chats with mentions as later work. A mention must not become a way for untrusted text to start agents, must not bypass the guest's own approvals, and must be safe to rerun after a crash.
 

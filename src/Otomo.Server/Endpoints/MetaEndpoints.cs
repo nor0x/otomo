@@ -1,9 +1,11 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Otomo.Knowledge.Extraction;
 using Otomo.Persistence;
+using Otomo.Runtime.Mentions;
 using Otomo.Server.Auth;
 using Otomo.Server.Hosting;
 using Otomo.Server.Sandboxes;
@@ -19,7 +21,7 @@ internal static class MetaEndpoints
     public static void MapMetaEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/meta", async (OtomoDbContext db, SetupState setup, IOptions<OtomoServerOptions> options, SandboxEngine engine,
-            IDocumentExtractor extractor, CancellationToken ct) =>
+            IDocumentExtractor extractor, IServiceProvider services, CancellationToken ct) =>
             {
                 var o = options.Value;
                 return TypedResults.Ok(new MetaDto(
@@ -29,7 +31,7 @@ internal static class MetaEndpoints
                     o.Mode == OtomoHostMode.Embedded ? "embedded" : "server",
                     await setup.NeedsSetupAsync(db, ct),
                     o.Auth.SetupToken is not null || setup.GeneratedSetupToken is not null,
-                    ServerFeatures.For(o, engine.Current, extractor.IsAvailable),
+                    ServerFeatures.For(o, engine.Current, extractor.IsAvailable, services.GetService<IMentionTaskStarter>() is not null),
                     string.IsNullOrWhiteSpace(o.PublicBaseUrl) ? null : o.PublicBaseUrl));
             })
             .AllowAnonymous()

@@ -34,7 +34,21 @@ public static class EntryTypes
     };
 }
 
-public sealed record UserMessagePayload(string Text, FileRef[] Attachments, SubmissionSource SubmittedBy);
+/// <summary>
+/// A user's message. <see cref="Mentions"/> are its valid mentions and <see cref="AddressesHost"/> says whether the
+/// thread's agent answers it (spec 23 §6.4); both are set by the server: empty and true for messages without valid mentions.
+/// </summary>
+public sealed record UserMessagePayload(string Text, FileRef[] Attachments, SubmissionSource SubmittedBy)
+{
+    public MentionRef[] Mentions { get; init; } = [];
+    public bool AddressesHost { get; init; } = true;
+}
+
+/// <summary>
+/// A mention of an agent in a message's text (spec 23 §4.3): <paramref name="Start"/> and <paramref name="Length"/> are in UTF-16
+/// code units and cover <c>@</c> and the slug as typed.
+/// </summary>
+public sealed record MentionRef(Guid AgentId, string Slug, int Start, int Length);
 
 public sealed record ToolCallRef(string ToolCallId, string Name, string ArgumentsJson);
 

@@ -5,12 +5,21 @@ using Otomo.Core.Entities;
 using Otomo.Durable;
 using Otomo.Persistence;
 using Otomo.Runtime;
+using Otomo.Runtime.Mentions;
 using Otomo.Runtime.Projections;
 
 namespace Otomo.Server.Runtime;
 
-/// <summary>The result of a thread submission (spec 06 §5.1).</summary>
-public sealed record SubmissionOutcome(Guid ThreadId, Guid SubmissionId, Guid RunId, bool AttachedToActiveRun);
+/// <summary>
+/// The result of a thread submission (spec 06 §5.1). <see cref="RunId"/> is the host's run, also a deferred one; it is null only
+/// when a message with mentions does not address the host. <see cref="Mentions"/> is set for submissions sent with
+/// <c>parseMentions</c> (spec 23 §5.1).
+/// </summary>
+public sealed record SubmissionOutcome(Guid ThreadId, Guid SubmissionId, Guid? RunId, bool AttachedToActiveRun, SubmissionMentions? Mentions = null)
+{
+    /// <summary>The run of a submission that always has one (no mentions parsed).</summary>
+    public Guid RequireRunId() => RunId ?? throw new InvalidOperationException("The submission started no run of the host.");
+}
 
 /// <summary>Creates threads and submits messages to them through the durable harness (spec 06 RT-01, RT-03).</summary>
 internal sealed class ThreadService(OtomoDbContext db, DurableHarness harness, IWorkspaceContext workspace, IFileService files, TimeProvider time)
@@ -44,7 +53,8 @@ internal sealed class ThreadService(OtomoDbContext db, DurableHarness harness, I
     /// Creates a thread and submits the first message. The request ID makes it idempotent: a repeat finds the thread it
     /// created through a state doc in the agent's scope and returns the same submission.
     /// </summary>
-    public async Task<SubmissionOutcome> CreateAndSubmitAsync(Guid agentId, string requestId, string? text, Guid[]? attachments, string? title, CancellationToken ct)
+    public async Task<SubmissionOutcome> CreateAndSubmitAsync(
+        Guid agentId, string requestId, string? text, Guid[]? attachments, string? title, CancellationToken ct, bool parseMentions = false)
     {
         ValidateRequestId(requestId);
         var attachmentRefs = await ResolveAttachmentsAsync(text, attachments, ct);
@@ -62,19 +72,22 @@ internal sealed class ThreadService(OtomoDbContext db, DurableHarness harness, I
                     ?? throw new InvalidOperationException("The thread of this request ID could not be found.", ex);
             }
         }
-        return await SubmitAsync(threadId.Value, requestId, text ?? "", attachmentRefs, SubmissionMode.Steer, ct);
+        return await SubmitAsync(threadId.Value, requestId, text ?? "", attachmentRefs, SubmissionMode.Steer, ct, parseMentions);
     }
 
-    public async Task<SubmissionOutcome> SubmitAsync(Guid threadId, string requestId, string? text, Guid[]? attachments, SubmissionMode mode, CancellationToken ct)
+    /// <summary>Submits a message; with <c>parseMentions</c> (the user's own composers only) it may address other agents (spec 23 §6.4.1).</summary>
+    public async Task<SubmissionOutcome> SubmitAsync(
+        Guid threadId, string requestId, string? text, Guid[]? attachments, SubmissionMode mode, CancellationToken ct, bool parseMentions = false)
     {
         ValidateRequestId(requestId);
         await RequireThreadAsync(threadId, ct);
         var refs = await ResolveAttachmentsAsync(text, attachments, ct);
-        return await SubmitAsync(threadId, requestId, text ?? "", refs, mode, ct);
+        return await SubmitAsync(threadId, requestId, text ?? "", refs, mode, ct, parseMentions);
     }
 
-    /// <summary>Submits with already resolved attachments (e.g. a retry of an earlier message).</summary>
-    public async Task<SubmissionOutcome> SubmitAsync(Guid threadId, string requestId, string text, FileRef[] attachments, SubmissionMode mode, CancellationToken ct)
+    /// <summary>Submits with already resolved attachments (e.g. a retry of an earlier message, which never parses mentions).</summary>
+    public async Task<SubmissionOutcome> SubmitAsync(
+        Guid threadId, string requestId, string text, FileRef[] attachments, SubmissionMode mode, CancellationToken ct, bool parseMentions = false)
     {
         var payload = new ThreadSubmission
         {
@@ -83,6 +96,7 @@ internal sealed class ThreadService(OtomoDbContext db, DurableHarness harness, I
             Mode = mode,
             RunId = Guid.CreateVersion7(time.GetUtcNow()),
             UserId = workspace.UserId,
+            ParseMentions = parseMentions,
         }.ToJson();
         SubmitResult result;
         for (var attempt = 1; ; attempt++)
@@ -104,10 +118,16 @@ internal sealed class ThreadService(OtomoDbContext db, DurableHarness harness, I
             throw new OtomoException(code, message, code == Otomo.Runtime.Threads.SubmissionErrors.ThreadNotFound ? 404 : 409);
         }
         var taskId = result.TaskId ?? throw new InvalidOperationException("An accepted submission has no task.");
+        var mentions = SubmissionMentions.FromResult(result.Result);
         var run = await db.Runs.AsNoTracking().Where(r => r.SubmissionId == result.SubmissionId).Select(r => (Guid?)r.Id).FirstOrDefaultAsync(ct);
+        if (mentions is { GuestTurns.Count: > 0 })
+        {
+            // The task is the mention task; the host's run, if any, is deferred (spec 23 §6.4.5).
+            return new SubmissionOutcome(threadId, result.SubmissionId, mentions.HostAddressed ? run : null, AttachedToActiveRun: false, mentions);
+        }
         return run is { } runId
-            ? new SubmissionOutcome(threadId, result.SubmissionId, runId, AttachedToActiveRun: runId != taskId)
-            : new SubmissionOutcome(threadId, result.SubmissionId, taskId, AttachedToActiveRun: true);
+            ? new SubmissionOutcome(threadId, result.SubmissionId, runId, AttachedToActiveRun: runId != taskId, mentions)
+            : new SubmissionOutcome(threadId, result.SubmissionId, taskId, AttachedToActiveRun: true, mentions);
     }
 
     public async Task<AgentThread> RequireThreadAsync(Guid threadId, CancellationToken ct) =>

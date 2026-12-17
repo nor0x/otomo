@@ -32,7 +32,8 @@ public sealed record AgentSummaryDto(
     DateTimeOffset? LastActivityAt,
     string? CurrentActivity = null,
     string? LastErrorCode = null,
-    AgentUsesDto? Uses = null);
+    AgentUsesDto? Uses = null,
+    bool Mentionable = false);
 
 /// <summary>
 /// What the agent's current configuration uses, for the Library's "used by" faces (spec 23 §6.8, §7.7). IDs only;
@@ -379,7 +380,10 @@ internal static class AgentEndpoints
     internal static AgentSummaryDto ToSummary(Agent a, AgentRuntimeState? state, SandboxStatus? sandbox) => new(
         a.Id, a.Name, a.Slug, a.Description, a.Appearance.ForAgent(a.Id), a.HarnessKind, a.Enabled, a.ArchivedAt, StatusOf(a, state),
         state?.ActiveRunCount ?? 0, state?.PendingInputCount ?? 0, sandbox, state?.LastActivityAt, a.Enabled ? state?.CurrentActivity : null,
-        state?.LastErrorCode);
+        state?.LastErrorCode, Mentionable: IsMentionable(a));
+
+    /// <summary>Enabled, not archived and native: it can be mentioned, and listed as a colleague (spec 23 §5.1).</summary>
+    internal static bool IsMentionable(Agent a) => a.Enabled && a.ArchivedAt is null && a.HarnessKind == HarnessKind.Native;
 
     private static AgentUsesDto UsesOf(AgentConfig config, Guid defaultTemplate) => new(
         [.. config.SkillIds.Distinct()],

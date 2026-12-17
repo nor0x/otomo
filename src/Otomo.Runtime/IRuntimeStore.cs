@@ -35,6 +35,12 @@ public interface IRuntimeStore
     Task<IReadOnlyList<McpServer>> GetMcpServersAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct);
 
     Task<InputRequest?> GetInputRequestAsync(Guid id, CancellationToken ct);
+
+    /// <summary>The agents with these slugs (lower case), archived and disabled ones included (spec 23 §6.4).</summary>
+    Task<IReadOnlyList<Agent>> GetAgentsBySlugsAsync(IReadOnlyCollection<string> slugs, CancellationToken ct);
+
+    /// <summary>The guests of a host thread (spec 23 §4.2).</summary>
+    Task<IReadOnlyList<ThreadGuest>> GetThreadGuestsAsync(Guid threadId, CancellationToken ct);
 }
 
 /// <summary>What the host offers agents (spec 06 §5.3: tools are filtered by environment).</summary>
