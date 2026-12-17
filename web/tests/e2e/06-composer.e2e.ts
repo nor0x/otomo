@@ -112,7 +112,7 @@ test('composer: slash commands, @ mentions, attachments, steer, queue and stop',
 
 	// While the run streams, Enter steers it.
 	await expect(page.getByTestId('assistant-message').first()).toContainText('Working on step 1.');
-	await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
 	await composer.fill('Focus on step 3');
 	await expect(page.getByRole('button', { name: 'Steer' })).toBeEnabled();
 	await composer.press('Enter');
@@ -130,10 +130,10 @@ test('composer: slash commands, @ mentions, attachments, steer, queue and stop',
 	await page.screenshot({ path: info.outputPath('composer-running.png') });
 
 	// Stop: the streaming answer is sealed as aborted. The queued run starts next; stop it too.
-	await page.getByRole('button', { name: 'Stop' }).click();
+	await page.getByRole('button', { name: 'Stop', exact: true }).click();
 	await expect(page.getByTestId('aborted').first()).toBeVisible();
 	await expect(async () => {
-		const stop = page.getByRole('button', { name: 'Stop' });
+		const stop = page.getByRole('button', { name: 'Stop', exact: true });
 		if (await stop.isVisible()) await stop.click();
 		await expect(page.getByTestId('run-status')).toBeHidden({ timeout: 1_000 });
 	}).toPass({ timeout: 20_000 });

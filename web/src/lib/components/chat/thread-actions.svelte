@@ -172,7 +172,7 @@
 					{
 						label: t('chat.thread.logs'),
 						icon: ScrollText,
-						onselect: () => void goto(`/agents/${agentId}/logs`)
+						onselect: () => void goto(`/agents/${agentId}/activity/logs`)
 					},
 					{
 						label: t('chat.thread.export'),

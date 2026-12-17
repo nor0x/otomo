@@ -18,8 +18,12 @@ export const noAgentKey = 'none';
 export const usageQueryKeys = {
 	all: ['usage'] as const,
 	summary: ['usage', 'summary'] as const,
-	report: (range: UsagePeriod, groupBy: UsageGroup, splitBy: UsageGroup | null) =>
-		['usage', 'report', range, groupBy, splitBy] as const
+	report: (
+		range: UsagePeriod,
+		groupBy: UsageGroup,
+		splitBy: UsageGroup | null,
+		agentId: string | null = null
+	) => ['usage', 'report', range, groupBy, splitBy, agentId] as const
 };
 
 const rangeMs: Record<UsagePeriod, number> = {
@@ -37,16 +41,20 @@ export function rangeBounds(
 	return { from: new Date(now - rangeMs[range]).toISOString(), to: new Date(now).toISOString() };
 }
 
+/** The usage report; `agentId` keeps one agent's usage only (its Activity tab, spec 23 §7.3). */
 export function getUsage(
 	range: UsagePeriod,
 	groupBy: UsageGroup,
 	splitBy: UsageGroup | null = null,
-	now: number = Date.now()
+	now: number = Date.now(),
+	agentId: string | null = null
 ): Promise<UsageReport> {
 	const { from, to } = rangeBounds(range, now);
 	return unwrap(
 		api.GET('/api/usage', {
-			params: { query: { from, to, groupBy, splitBy: splitBy ?? undefined } }
+			params: {
+				query: { from, to, groupBy, splitBy: splitBy ?? undefined, agentId: agentId ?? undefined }
+			}
 		})
 	);
 }

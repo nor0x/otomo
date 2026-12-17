@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Otomo.Core;
+using Otomo.Core.Entities;
 using Otomo.Persistence;
 using Otomo.Runtime.Jobs;
 
@@ -28,7 +29,7 @@ public sealed record UsageRowDto(
     int Calls);
 
 /// <summary>A usage report over <c>[from, to)</c>; day keys use <c>TimeZone</c>.</summary>
-public sealed record UsageReportDto(DateTimeOffset From, DateTimeOffset To, UsageGroupBy GroupBy, UsageGroupBy? SplitBy, string TimeZone, IReadOnlyList<UsageRowDto> Rows);
+public sealed record UsageReportDto(DateTimeOffset From, DateTimeOffset To, UsageGroupBy GroupBy, UsageGroupBy? SplitBy, string TimeZone, IReadOnlyList<UsageRowDto> Rows, Guid? AgentId = null);
 
 public sealed record UsageTotalsDto(DateTimeOffset From, long InputTokens, long OutputTokens, long CachedInputTokens, decimal CostUsd, int Calls);
 
@@ -48,7 +49,8 @@ public sealed class UsageReportService(OtomoDbContext db, TimeProvider time)
     public const string NoAgentKey = "none";
     public const int TopAgentCount = 5;
 
-    public async Task<UsageReportDto> ReportAsync(DateTimeOffset? from, DateTimeOffset? to, UsageGroupBy groupBy, UsageGroupBy? splitBy, CancellationToken ct)
+    /// <summary>The usage report; with <c>agentId</c> only that agent's usage (its Activity tab, spec 23 §7.3).</summary>
+    public async Task<UsageReportDto> ReportAsync(DateTimeOffset? from, DateTimeOffset? to, UsageGroupBy groupBy, UsageGroupBy? splitBy, Guid? agentId, CancellationToken ct)
     {
         var end = to ?? time.GetUtcNow();
         var start = from ?? end - TimeSpan.FromDays(30);
@@ -66,9 +68,9 @@ public sealed class UsageReportService(OtomoDbContext db, TimeProvider time)
         }
         var zone = await ZoneAsync(ct);
         var rows = groupBy == UsageGroupBy.Day
-            ? await ByDayAsync(start, end, splitBy, zone, ct)
-            : await GroupedAsync(start, end, groupBy, splitBy, ct);
-        return new UsageReportDto(start, end, groupBy, splitBy, zone.Id, await LabelAsync(rows, groupBy, splitBy, ct));
+            ? await ByDayAsync(start, end, splitBy, agentId, zone, ct)
+            : await GroupedAsync(start, end, groupBy, splitBy, agentId, ct);
+        return new UsageReportDto(start, end, groupBy, splitBy, zone.Id, await LabelAsync(rows, groupBy, splitBy, ct), agentId);
     }
 
     public async Task<UsageSummaryDto> SummaryAsync(CancellationToken ct)
@@ -98,7 +100,7 @@ public sealed class UsageReportService(OtomoDbContext db, TimeProvider time)
             return new UsageTotalsDto(start, parts.Sum(p => p.Input), parts.Sum(p => p.Output), parts.Sum(p => p.Cached),
                 ToUsd(parts.Sum(p => p.Cost)), parts.Sum(p => p.Calls));
         }
-        var agents = await GroupedAsync(month, now, UsageGroupBy.Agent, null, ct);
+        var agents = await GroupedAsync(month, now, UsageGroupBy.Agent, null, null, ct);
         var top = agents.OrderByDescending(a => a.CostUsd).ThenByDescending(a => a.InputTokens + a.OutputTokens).ThenBy(a => a.Key, StringComparer.Ordinal)
             .Take(TopAgentCount).ToList();
         return new UsageSummaryDto(zone.Id, Since(today, 2), Since(week, 1), Since(month, 0), await LabelAsync(top, UsageGroupBy.Agent, null, ct));
@@ -128,11 +130,16 @@ public sealed class UsageReportService(OtomoDbContext db, TimeProvider time)
     internal static string DayKey(DateTimeOffset instant, TimeZoneInfo zone) =>
         TimeZoneInfo.ConvertTime(instant, zone).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-    private async Task<List<UsageRowDto>> ByDayAsync(DateTimeOffset start, DateTimeOffset end, UsageGroupBy? splitBy, TimeZoneInfo zone, CancellationToken ct)
+    private IQueryable<UsageRecord> Records(DateTimeOffset start, DateTimeOffset end, Guid? agentId)
+    {
+        var records = db.UsageRecords.AsNoTracking().Where(u => u.CreatedAt >= start && u.CreatedAt < end);
+        return agentId is { } id ? records.Where(u => u.AgentId == id) : records;
+    }
+
+    private async Task<List<UsageRowDto>> ByDayAsync(DateTimeOffset start, DateTimeOffset end, UsageGroupBy? splitBy, Guid? agentId, TimeZoneInfo zone, CancellationToken ct)
     {
         var sums = new Dictionary<(string Day, string? Series), Sums>();
-        var records = db.UsageRecords.AsNoTracking()
-            .Where(u => u.CreatedAt >= start && u.CreatedAt < end)
+        var records = Records(start, end, agentId)
             .Select(u => new { u.CreatedAt, u.AgentId, u.ModelId, u.Purpose, u.InputTokens, u.OutputTokens, u.CachedInputTokens, u.CostMicroUsd })
             .AsAsyncEnumerable();
         await foreach (var u in records.WithCancellation(ct))
@@ -160,9 +167,9 @@ public sealed class UsageReportService(OtomoDbContext db, TimeProvider time)
         return [.. sums.Values.OrderBy(s => s.Key, StringComparer.Ordinal).ThenBy(s => s.Series, StringComparer.Ordinal).Select(s => s.ToRow())];
     }
 
-    private async Task<List<UsageRowDto>> GroupedAsync(DateTimeOffset start, DateTimeOffset end, UsageGroupBy groupBy, UsageGroupBy? splitBy, CancellationToken ct)
+    private async Task<List<UsageRowDto>> GroupedAsync(DateTimeOffset start, DateTimeOffset end, UsageGroupBy groupBy, UsageGroupBy? splitBy, Guid? agentId, CancellationToken ct)
     {
-        var records = db.UsageRecords.AsNoTracking().Where(u => u.CreatedAt >= start && u.CreatedAt < end);
+        var records = Records(start, end, agentId);
         // The database sums per (key, split key); keys are typed columns, turned into strings afterwards.
         var grouped = await records
             .GroupBy(u => new
