@@ -7,7 +7,7 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<!-- otomo:// deep links (spec 21 §6.5, NA-10); the URL Apple event in MacOSMauiApplication hands them to
-	     DeepLinkRouter (NA-08, not written yet). The icon comes with the macOS packaging task. -->
+	     DeepLinkRouter (NA-08, not written yet). The icon is the MauiIcon (Otomo.App.MacOS.csproj). -->
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

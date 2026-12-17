@@ -13,7 +13,8 @@
       -p:OtomoServerPrebuiltDir=<folder>   copy that folder (a self-contained publish of otomo-server for the same
                                           runtime ID, as the release workflow builds it) instead of publishing.
       -p:OtomoBundleServer=false           publish the head without the server (true forces it for other heads).
-      -p:OtomoServerBundleDir=<folder>     where the server goes (default: <PublishDir>server/<rid>/).
+      -p:OtomoServerBundleDir=<folder>     where the server goes (default: <PublishDir>server/<rid>/; macOS:
+                                          <app>.app/Contents/MonoBundle/server/<rid>/, D61).
     The server build gets the head's Configuration, Version, SourceRevisionId and sandbox image properties (D36).
   -->
   <PropertyGroup>
@@ -30,7 +31,9 @@
       <_OtomoServerExecutable>otomo-server</_OtomoServerExecutable>
       <_OtomoServerExecutable Condition="$(RuntimeIdentifier.StartsWith('win-'))">otomo-server.exe</_OtomoServerExecutable>
       <_OtomoServerBundleDir Condition="'$(OtomoServerBundleDir)' != ''">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OtomoServerBundleDir)'))</_OtomoServerBundleDir>
-      <_OtomoServerBundleDir Condition="'$(OtomoServerBundleDir)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)', 'server', '$(RuntimeIdentifier)'))</_OtomoServerBundleDir>
+      <!-- macOS (D61): inside the app bundle, in Contents/MonoBundle (AppContext.BaseDirectory), where the locator looks. -->
+      <_OtomoServerBundleDir Condition="'$(OtomoServerBundleDir)' == '' and '$(TargetPlatformIdentifier)' == 'macos'">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(AppBundleDir)', 'Contents', 'MonoBundle', 'server', '$(RuntimeIdentifier)'))</_OtomoServerBundleDir>
+      <_OtomoServerBundleDir Condition="'$(_OtomoServerBundleDir)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)', 'server', '$(RuntimeIdentifier)'))</_OtomoServerBundleDir>
       <_OtomoServerPrebuiltDir Condition="'$(OtomoServerPrebuiltDir)' != ''">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OtomoServerPrebuiltDir)'))</_OtomoServerPrebuiltDir>
       <_OtomoDotnet>$(DOTNET_HOST_PATH)</_OtomoDotnet>
       <_OtomoDotnet Condition="'$(_OtomoDotnet)' == ''">dotnet</_OtomoDotnet>
@@ -40,6 +43,8 @@
       <_OtomoServerPublishArgs Condition="'$(OtomoSandboxImageRepository)' != ''">$(_OtomoServerPublishArgs) -p:OtomoSandboxImageRepository=$(OtomoSandboxImageRepository) -p:OtomoSandboxImageTag=$(OtomoSandboxImageTag)</_OtomoServerPublishArgs>
     </PropertyGroup>
 
+    <Error Condition="'$(_OtomoBundleServer)' == 'true' and '$(OtomoServerBundleDir)' == '' and '$(TargetPlatformIdentifier)' == 'macos' and '$(AppBundleDir)' == ''"
+           Text="BundleOtomoServer: the macOS SDK gave no AppBundleDir, so the server has no place in the app bundle (D61); pass -p:OtomoServerBundleDir=&lt;folder&gt;." />
     <Error Condition="'$(_OtomoBundleServer)' == 'true' and !$([System.String]::Copy(';$(OtomoServerRuntimeIdentifiers);').Contains(';$(RuntimeIdentifier);'))"
            Text="BundleOtomoServer: there is no otomo-server for the runtime ID '$(RuntimeIdentifier)'. Desktop apps bundle it for $(OtomoServerRuntimeIdentifiers); pass -p:OtomoBundleServer=false to publish without it." />
     <Error Condition="'$(_OtomoBundleServer)' == 'true' and '$(_OtomoServerPrebuiltDir)' != '' and !Exists('$(_OtomoServerPrebuiltDir)$(_OtomoServerExecutable)')"
