@@ -138,14 +138,14 @@ test('main pages: light and dark theme', async ({ page }) => {
 	}
 });
 
-test('the shell at 390 px: bottom tabs and the navigation sheet', async ({ page }) => {
+test('the shell at 390 px: bottom tabs and the Library sheet', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 800 });
 	await signIn(page, '/');
 	await expect(page.getByTestId('bottom-tabs')).toBeVisible();
 	await expectAccessible(page, 'overview at 390 px');
-	await page.getByTestId('bottom-tabs').getByRole('button', { name: 'More' }).click();
+	await page.getByTestId('bottom-tabs').getByRole('button', { name: 'Library' }).click();
 	await expect(page.getByRole('dialog')).toBeVisible();
-	await expectAccessible(page, 'navigation sheet at 390 px');
+	await expectAccessible(page, 'Library sheet at 390 px');
 });
 
 test('keyboard: skip to content, then the navigation', async ({ page }) => {
@@ -162,7 +162,7 @@ test('keyboard: skip to content, then the navigation', async ({ page }) => {
 	await page.keyboard.press('Enter');
 	await expect(page.locator('main#main')).toBeFocused();
 
-	// Without skipping, the next stop is the sidebar's first link, with a visible focus ring.
+	// Without skipping, the next stop is the rail's first link, with a visible focus ring.
 	await page.reload();
 	await expect(page.locator('main#main')).toBeVisible();
 	await page.keyboard.press('Tab');

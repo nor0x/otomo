@@ -6,6 +6,7 @@
 	import type { ReactionBatch } from '#lib/avatars/agent-life.svelte.ts';
 	import { neutralExpression, type AgentExpression } from '#lib/avatars/expression.ts';
 	import AgentStatus from '#lib/components/agents/agent-status.svelte';
+	import { shell } from '#lib/state/shell.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
 
 	let {
@@ -36,20 +37,29 @@
 	data-testid="chat-header"
 >
 	<a
-		href="/agents"
-		class="rounded-md p-1.5 text-muted-foreground hover:bg-muted lg:hidden"
-		aria-label={t('chat.backToAgents')}
+		href="/"
+		class="rounded-md p-1.5 text-muted-foreground hover:bg-muted sm:hidden"
+		aria-label={t('chat.backToRoom')}
 	>
 		<ArrowLeft class="size-4" />
 	</a>
 	{#if agent}
-		<AgentAvatar
-			seed={agent.appearance.avatarSeed}
-			agentId={agent.id}
-			size={28}
-			{expression}
-			{reaction}
-		/>
+		<!-- On phones the avatar opens the agent switcher (spec 23 §7.1); the rail does that job on larger screens. -->
+		<button
+			type="button"
+			class="shrink-0 rounded-full sm:pointer-events-none"
+			aria-label={t('rail.switchAgent')}
+			data-testid="open-agent-switcher"
+			onclick={() => (shell.switcherOpen = true)}
+		>
+			<AgentAvatar
+				seed={agent.appearance.avatarSeed}
+				agentId={agent.id}
+				size={28}
+				{expression}
+				{reaction}
+			/>
+		</button>
 	{/if}
 	<div class="flex min-w-0 flex-1 flex-col">
 		<div class="flex min-w-0 items-center gap-2">

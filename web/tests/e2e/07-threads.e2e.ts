@@ -58,7 +58,8 @@ test('threads: list, rename, pin, search, export, archive and delete', async ({ 
 	await expect(list.getByTestId('pinned-threads')).toContainText('Renamed chat');
 	await page.screenshot({ path: info.outputPath('threads.png') });
 
-	// Export as markdown.
+	// Export as markdown. The toast sits over the header's actions with the collapsed rail (and stays while hovered).
+	await page.getByRole('button', { name: 'Close toast' }).click();
 	const download = page.waitForEvent('download');
 	await page.getByRole('button', { name: 'Chat actions' }).click();
 	await page.getByRole('menuitem', { name: 'Export as Markdown' }).click();

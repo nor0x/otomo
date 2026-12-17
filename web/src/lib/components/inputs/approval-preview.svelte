@@ -8,7 +8,7 @@
 <script lang="ts">
 	import { scrollable } from '#lib/components/ui/scrollable.ts';
 	import type { ApprovalPreview } from '#lib/api/inputs.ts';
-	import { navItems } from '#lib/components/shell/nav.ts';
+	import { labelOf } from '#lib/components/shell/nav.ts';
 	import { isKnownWidget, normalizeLayout, type Layout } from '#lib/state/layout.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
 	import { cn } from '#lib/utils.ts';
@@ -18,8 +18,6 @@
 	// documents show both as JSON.
 
 	let { preview }: { preview: ApprovalPreview } = $props();
-
-	const labels = new Map(navItems.map((item) => [item.id as string, item.label]));
 
 	interface Row {
 		text: string;
@@ -37,7 +35,7 @@
 		const flag = (text: string, changed: boolean): Row => ({ text, changed });
 		return {
 			sidebar: layout.rail.shortcuts.map((id, i) => {
-				const label = labels.get(id);
+				const label = labelOf(id);
 				return { text: label ? t(label) : id, changed: other.rail.shortcuts[i] !== id };
 			}),
 			widgets: layout.home.widgets.map((w, i) => ({

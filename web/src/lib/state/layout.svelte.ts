@@ -20,7 +20,6 @@ export const shortcutIds = [
 export type ShortcutId = (typeof shortcutIds)[number];
 
 /** Items of the navigation: the overview and the agents always show, then the shortcuts. */
-export type NavItemId = 'overview' | 'agents' | ShortcutId;
 
 export const widgetTypes = [
 	'inbox',
@@ -199,16 +198,6 @@ export function moveBefore(
 	return rest;
 }
 
-/** Moves a shortcut up or down among the shortcuts this client knows. */
-export function moveShortcut(items: readonly string[], id: string, delta: number): string[] {
-	const visible = items.filter(isKnownShortcut);
-	const from = visible.indexOf(id as ShortcutId);
-	const to = from + delta;
-	if (from < 0 || to < 0 || to >= visible.length) return [...items];
-	const swap = visible[to];
-	return items.map((item) => (item === id ? swap : item === swap ? id : item));
-}
-
 /** Moves a shortcut in front of `beforeId` (to the end when null), for drag and drop. */
 export function placeShortcut(
 	items: readonly string[],
@@ -237,6 +226,42 @@ export function setShortcutShown(
 	return next;
 }
 
+/**
+ * The rail's agents (spec 23 §7.1): every agent that is not archived, those in `rail.agentIds` first in that order,
+ * then the others in the order the API lists them (oldest first).
+ */
+export function railOrder<T extends { id: string }>(
+	agents: readonly T[],
+	agentIds: readonly string[]
+): T[] {
+	return agents
+		.map((agent, i) => {
+			const at = agentIds.indexOf(agent.id);
+			return { agent, i, rank: at < 0 ? agentIds.length + i : at };
+		})
+		.sort((a, b) => a.rank - b.rank || a.i - b.i)
+		.map((entry) => entry.agent);
+}
+
+/**
+ * The `rail.agentIds` to save for a new order of the shown agents: that order, then the IDs it does not have (archived
+ * agents keep their place for when they come back), at most `layoutLimits.railAgents`.
+ */
+export function railAgentIdsFor(shown: readonly string[], stored: readonly string[]): string[] {
+	const ids = [...shown, ...stored.filter((id) => !shown.includes(id))];
+	return ids.slice(0, layoutLimits.railAgents);
+}
+
+/** Moves `id` by `delta` places in `order` (Alt+↑/↓); the same order when it cannot move. */
+export function moveInOrder(order: readonly string[], id: string, delta: number): string[] {
+	const from = order.indexOf(id);
+	const to = from + delta;
+	if (from < 0 || to < 0 || to >= order.length) return [...order];
+	const next = order.filter((item) => item !== id);
+	next.splice(to, 0, id);
+	return next;
+}
+
 class LayoutState {
 	readonly doc: PreferenceDoc<Layout>;
 
@@ -253,12 +278,7 @@ class LayoutState {
 		return this.value.rail.shortcuts.filter(isKnownShortcut);
 	}
 
-	/** The navigation: the overview and the agents, then the shortcuts. */
-	get navItems(): NavItemId[] {
-		return ['overview', 'agents', ...this.shortcuts];
-	}
-
-	/** Agents placed in the rail, in order. */
+	/** The stored order of the rail's agents (`railOrder` applies it). */
 	get railAgentIds(): string[] {
 		return this.value.rail.agentIds;
 	}
@@ -269,10 +289,6 @@ class LayoutState {
 
 	get room(): Layout['room'] {
 		return this.value.room;
-	}
-
-	isInRail(agentId: string): boolean {
-		return this.railAgentIds.includes(agentId);
 	}
 
 	change(mutate: (layout: Layout) => Layout): Promise<void> {
@@ -291,13 +307,11 @@ class LayoutState {
 		return this.changeRail((rail) => ({ ...rail, expanded }));
 	}
 
-	/** Places an agent at the end of the rail's order, or takes it out of the order. */
-	setInRail(agentId: string, inRail: boolean): Promise<void> {
+	/** Saves the order of the rail's agents (`shown`: every agent the rail shows, in the new order). */
+	setRailOrder(shown: readonly string[]): Promise<void> {
 		return this.changeRail((rail) => ({
 			...rail,
-			agentIds: inRail
-				? [...rail.agentIds.filter((id) => id !== agentId), agentId]
-				: rail.agentIds.filter((id) => id !== agentId)
+			agentIds: railAgentIdsFor(shown, rail.agentIds)
 		}));
 	}
 
