@@ -796,3 +796,19 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 - **Policy.** No change. The bundled SPA keeps spec 22's `img-src`, `media-src` and `frame-src`. A server URL in an `<img>` stays blocked in the apps.
 
 **Consequences.** In the apps an image loads when its message renders, not lazily, and stays in memory as a blob while it is shown. The SPA loads no image, media or frame from the server by URL in a native app any more, which closes D38's open point. The browser keeps its behaviour, including a cookie session's links.
+
+---
+
+## D61 — macOS: the server inside `Contents/MonoBundle`, a zip made with `ditto`, signed inside out, and MAUI Essentials from maui-labs
+*Status: accepted, 2026-12-17 (the owner's choices for spec 21 NA-06 and NA-10; checked in CI on a macOS runner, spec 21 §9.1; not yet run on a Mac by a person)*
+
+**Context.** D40 bundles the self-contained server in `server/<rid>/` next to a desktop app, where `EmbeddedServerLocator` looks (`AppContext.BaseDirectory`). On macOS that is `Contents/MonoBundle` inside the `.app`, while Apple documents `Contents/MacOS` and `Contents/Helpers` for nested executables; NA-06 left the place open. Spec 21 §6.7 names "`.app` in a zip/dmg", ad-hoc signed by default, Developer ID signing and notarization when the secrets of D46 exist. The AppKit backend has no MAUI Essentials of its own, so the shared adapters (`Preferences`, `SecureStorage`, `Launcher`, `Share`, `FilePicker`) had nothing behind them on macOS.
+
+**Decision.**
+- **Place.** The server is in `otomo.app/Contents/MonoBundle/server/<rid>/` (`osx-arm64`, `osx-x64`): `BundleServer.targets` puts it there for a macOS head (the SDK's `AppBundleDir`), and the locator needs no change. .NET for macOS keeps the app's own managed and native code in the same folder.
+- **Signing inside out.** `scripts/package-macos.sh` signs every Mach-O file in the bundle, deepest first (the server's executable and `.dylib`s included), then the bundle, and checks it with `codesign --verify --deep --strict`. Without the Apple secrets: ad-hoc (`--sign -`). With the six `APPLE_*` secrets of D46 other than `APPLE_IOS_PROFILE_BASE64`: the Developer ID Application identity of `APPLE_TEAM_ID` from a temporary keychain, the hardened runtime with a secure timestamp and the entitlements .NET needs (`allow-jit`, `allow-unsigned-executable-memory`, `disable-library-validation`), then notarization with the App Store Connect API key (`notarytool --wait`) and stapling. Some set: the script stops.
+- **Format.** A zip of `otomo.app` made with `ditto` (signatures and modes kept), no dmg and no installer package: `otomo-<version>-macos-<arch>.zip` when signed and notarized, `otomo-<version>-macos-<arch>-adhoc.zip` when ad-hoc signed, as Android names its debug-key APK (D46).
+- **Essentials.** The macOS head references `Microsoft.Maui.Platforms.MacOS.Essentials` (the maui-labs release of the backend) and calls `AddMacOSEssentials()`, so the shared Essentials adapters work there as on Windows.
+- **Lifecycle.** Closing the window quits the app; Quit, `SIGTERM` and `SIGINT` go through `applicationShouldTerminate:`, which answers "later" until `EmbeddedServerManager.QuitAsync` has stopped the server (spec 21 §5.4).
+
+**Consequences.** The ad-hoc zip opens only after the user allows it (Gatekeeper; `docs/guides/installing-apps.md`), and an app moved out of quarantine keeps working. Every Mach-O file of the server is re-signed by otomo's identity, so library validation passes for the files otomo ships. The `.app` is about the size of the Linux publish folder (the server dominates). The x64 package is made the same way but no CI job builds it.
