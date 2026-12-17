@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expectAccessible } from './axe.ts';
-import { expect, test, type Locator } from './fixtures.ts';
+import { expect, test, type APIRequestContext, type Locator } from './fixtures.ts';
 import { scriptedAgent, signIn } from './helpers.ts';
 
 // Spec 23 AF-01: 30 living and 30 static avatars (each face three times) render under the SPA's
@@ -93,4 +93,61 @@ test('avatars: an agent keeps its face after a rename', async ({ page }) => {
 		page.locator(`[data-avatar][data-seed="${before}"]`).first(),
 		'the agents list draws the same face'
 	).toBeVisible();
+});
+
+/** The helper of the moods script; a rerun of this file reuses it, so its slug stays `moods-helper`. */
+async function moodsHelper(request: APIRequestContext): Promise<{ id: string; slug: string }> {
+	const page = (await (
+		await request.get('/api/agents?limit=200', { headers: { 'X-Otomo-Client': 'web' } })
+	).json()) as { items: { id: string; slug: string }[] };
+	return (
+		page.items.find((a) => a.slug === 'moods-helper') ??
+		(await scriptedAgent(request, 'Moods helper', 'moods-helper'))
+	);
+}
+
+test('avatars: the mood follows a run through thinking, a tool, waiting and done', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await signIn(page, '/');
+	const helper = await moodsHelper(page.request);
+	expect(helper.slug).toBe('moods-helper');
+	const lead = await scriptedAgent(page.request, 'Moods lead', 'moods-lead', { delegation: true });
+
+	await page.goto(`/agents/${lead.id}/threads/new`);
+	const face = page.getByTestId('chat-header').locator('[data-avatar]');
+	await expect(face).toHaveAttribute('data-mood', 'neutral');
+	const composer = page.getByLabel('Message', { exact: true });
+	await composer.fill('Go.');
+	await composer.press('Enter');
+
+	// The model works (no text streams yet): thinking. The wait-mode delegation runs: focused. A question: alert.
+	await expect(face).toHaveAttribute('data-mood', 'thinking');
+	await expect(face).toHaveAttribute('data-mood', 'focused', { timeout: 10_000 });
+	await expect(face).toHaveAttribute('data-mood', 'alert', { timeout: 15_000 });
+	await page
+		.locator('[data-testid="input-card"][data-status="pending"]')
+		.getByTestId('option-yes')
+		.click();
+	// Done: back to neutral, and the answer is there.
+	await expect(page.getByTestId('assistant-message').last()).toContainText('All wrapped up.');
+	await expect(face).toHaveAttribute('data-mood', 'neutral');
+});
+
+test('avatars: the motion preference turns living avatars static and back', async ({ page }) => {
+	await signIn(page, '/settings/appearance');
+	const preview = page.getByTestId('avatar-motion-preview').locator('[data-avatar]');
+	await expect(preview).toBeVisible();
+	// Before any change: a saved change shows a toast that fades in.
+	await expectAccessible(page, 'appearance settings with avatar motion');
+	await page.getByTestId('avatar-motion-still').click();
+	await expect(preview).toHaveAttribute('data-avatar', 'static');
+	await expect(page.getByTestId('avatar-motion-still')).toHaveAttribute('aria-pressed', 'true');
+	// A calm avatar waiting for an answer looks at the viewer instead of following the cursor; it is living again.
+	await page.getByTestId('avatar-motion-calm').click();
+	await expect(preview).toHaveAttribute('data-avatar', 'live');
+	await expect(preview).toHaveAttribute('data-mood', 'alert');
+	await page.getByTestId('avatar-motion-auto').click();
+	await expect(page.getByTestId('avatar-motion-auto')).toHaveAttribute('aria-pressed', 'true');
 });

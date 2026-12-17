@@ -30,7 +30,8 @@ public sealed record AgentSummaryDto(
     int PendingInputCount,
     SandboxStatus? SandboxStatus,
     DateTimeOffset? LastActivityAt,
-    string? CurrentActivity = null);
+    string? CurrentActivity = null,
+    string? LastErrorCode = null);
 
 public sealed record AgentVersionDto(Guid Id, int Number, AgentConfig Config, string? ChangeNote, DateTimeOffset CreatedAt);
 
@@ -53,7 +54,9 @@ public sealed record AgentDto(
     DateTimeOffset CreatedAt,
     AgentVersionDto CurrentVersion,
     AgentRequirements Requirements,
-    IReadOnlyList<AgentConfigIssue> Validation);
+    IReadOnlyList<AgentConfigIssue> Validation,
+    string? CurrentActivity = null,
+    string? LastErrorCode = null);
 
 public sealed record AgentVersionSummaryDto(Guid Id, int Number, string? ChangeNote, DateTimeOffset CreatedAt, Guid? CreatedBy, bool IsCurrent);
 
@@ -347,7 +350,8 @@ internal static class AgentEndpoints
 
     internal static AgentSummaryDto ToSummary(Agent a, AgentRuntimeState? state, SandboxStatus? sandbox) => new(
         a.Id, a.Name, a.Slug, a.Description, a.Appearance.ForAgent(a.Id), a.HarnessKind, a.Enabled, a.ArchivedAt, StatusOf(a, state),
-        state?.ActiveRunCount ?? 0, state?.PendingInputCount ?? 0, sandbox, state?.LastActivityAt, a.Enabled ? state?.CurrentActivity : null);
+        state?.ActiveRunCount ?? 0, state?.PendingInputCount ?? 0, sandbox, state?.LastActivityAt, a.Enabled ? state?.CurrentActivity : null,
+        state?.LastErrorCode);
 
     private static AgentStatus StatusOf(Agent agent, AgentRuntimeState? state) =>
         agent.Enabled ? state?.Status ?? AgentStatus.Idle : AgentStatus.Disabled;
@@ -364,6 +368,8 @@ internal static class AgentEndpoints
             new AgentVersionDto(version.Id, version.Number, version.Config, version.ChangeNote, version.CreatedAt),
             validation.Requirements,
             // A stored config can become invalid later (a referenced skill is deleted); show those as warnings too.
-            [.. validation.Errors, .. validation.Warnings]);
+            [.. validation.Errors, .. validation.Warnings],
+            a.Enabled ? state?.CurrentActivity : null,
+            state?.LastErrorCode);
     }
 }

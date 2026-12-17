@@ -12067,6 +12067,18 @@
             "items": {
               "$ref": "#/components/schemas/AgentConfigIssue"
             }
+          },
+          "currentActivity": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lastErrorCode": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         },
         "description": "An agent with its current configuration; `validation` holds the config's warnings (spec 05 §5.1)."
@@ -12183,6 +12195,12 @@
             "format": "date-time"
           },
           "currentActivity": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lastErrorCode": {
             "type": [
               "null",
               "string"

@@ -3,18 +3,25 @@
 	import { ArrowLeft } from '@lucide/svelte';
 	import type { Schemas } from '#lib/api/client.ts';
 	import AgentAvatar from '#lib/avatars/agent-avatar.svelte';
+	import type { ReactionBatch } from '#lib/avatars/agent-life.svelte.ts';
+	import { neutralExpression, type AgentExpression } from '#lib/avatars/expression.ts';
 	import AgentStatus from '#lib/components/agents/agent-status.svelte';
 	import { t } from '#lib/i18n/t.ts';
 
 	let {
 		agent,
 		status,
+		expression = neutralExpression,
+		reaction = null,
 		title,
 		titleSlot,
 		actions
 	}: {
 		agent: { id: string; name: string; appearance: Schemas['AgentAppearance'] } | null;
 		status: Schemas['AgentStatus'] | null;
+		/** The agent's face (spec 23 §6.2); its status is also in text next to it. */
+		expression?: AgentExpression;
+		reaction?: ReactionBatch | null;
 		title: string;
 		/** Replaces the plain title (inline editing). */
 		titleSlot?: Snippet;
@@ -36,7 +43,13 @@
 		<ArrowLeft class="size-4" />
 	</a>
 	{#if agent}
-		<AgentAvatar seed={agent.appearance.avatarSeed} agentId={agent.id} size={28} />
+		<AgentAvatar
+			seed={agent.appearance.avatarSeed}
+			agentId={agent.id}
+			size={28}
+			{expression}
+			{reaction}
+		/>
 	{/if}
 	<div class="flex min-w-0 flex-1 flex-col">
 		<div class="flex min-w-0 items-center gap-2">

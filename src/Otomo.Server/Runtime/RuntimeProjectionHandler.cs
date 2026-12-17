@@ -78,6 +78,7 @@ internal sealed class RuntimeProjectionHandler(TimeProvider time, AgentStatusCha
                     Status = RunStatus.Queued,
                     DurableTaskId = c.RunId,
                 });
+                await MarkParentAgentAsync(db, c.ParentRunId, ct);
                 break;
 
             case RunStarted c when await db.Runs.FindAsync([c.RunId], ct) is { } run:
@@ -131,6 +132,7 @@ internal sealed class RuntimeProjectionHandler(TimeProvider time, AgentStatusCha
                     agentState.LastErrorMessage = null;
                 }
                 await RecomputeAsync(db, agentState, ct);
+                await MarkParentAgentAsync(db, run.ParentRunId, ct);
                 break;
 
             case RunStepStarted c:
@@ -289,6 +291,15 @@ internal sealed class RuntimeProjectionHandler(TimeProvider time, AgentStatusCha
     }
 
     private static bool IsActive(RunStatus status) => status is RunStatus.Running or RunStatus.WaitingForInput;
+
+    /// <summary>A child run started or ended: the delegating agent's <c>delegatingToAgentIds</c> changed (spec 23 §5.1).</summary>
+    private async Task MarkParentAgentAsync(OtomoDbContext db, Guid? parentRunId, CancellationToken ct)
+    {
+        if (parentRunId is { } id && await db.Runs.FindAsync([id], ct) is { } parent)
+        {
+            statusChanges.Mark(parent.AgentId);
+        }
+    }
 
     /// <summary>
     /// Sets the current activity of the run's agent (spec 17 §6.1) while the run is active; <paramref name="activity"/> null

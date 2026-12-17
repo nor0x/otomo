@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { listAgents, queryKeys } from '#lib/api/agents.ts';
 	import AgentAvatar from '#lib/avatars/agent-avatar.svelte';
+	import { agentLife } from '#lib/avatars/agent-life.svelte.ts';
 	import { inbox } from '#lib/state/inbox.svelte.ts';
 	import { layout } from '#lib/state/layout.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
@@ -86,7 +87,12 @@
 						data-agent={agent.id}
 						class={cn(linkClass, 'py-1', compact && 'justify-center px-0', active && activeClass)}
 					>
-						<AgentAvatar seed={agent.appearance.avatarSeed} agentId={agent.id} size={28} />
+						<AgentAvatar
+							seed={agent.appearance.avatarSeed}
+							agentId={agent.id}
+							size={28}
+							expression={agentLife.expressionOf(agent)}
+						/>
 						{#if !compact}<span class="min-w-0 flex-1 truncate pr-6">{agent.name}</span>{/if}
 					</a>
 					{#if !compact}

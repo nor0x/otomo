@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Otomo.Core;
 using Otomo.Core.Agents;
 using Otomo.Core.Entries;
@@ -448,5 +449,83 @@ public sealed class DelegationTests
         await WaitForRunAsync(client2, leadRunId, RunStatus.Completed);
         var entries = (await EntriesAsync(client2, thread.Id)).Items;
         entries.Last(e => e.Type == EntryTypes.AssistantMessage).Payload.GetProperty("text").GetString().ShouldBe("Lead got: A short text.");
+    }
+
+    [Fact]
+    public async Task Agent_status_names_the_delegate_while_a_wait_delegation_runs()
+    {
+        var models = new ScriptedModels();
+        var scripts = new AgentScripts(models);
+        var events = new RecordingEventPublisher();
+        var app = Create(models);
+        var inner = app.ExtraServices;
+        app.ExtraServices = s =>
+        {
+            inner?.Invoke(s);
+            s.Replace(ServiceDescriptor.Singleton<Otomo.Core.Abstractions.IEventPublisher>(events));
+        };
+        await using var _ = app;
+        var client = await app.AuthenticatedClientAsync();
+        await AddConnectionAsync(app);
+        var writer = await AgentScripts.CreateAgentAsync(client, "writer", "Writer");
+        var lead = await AgentScripts.CreateAgentAsync(client, "lead", "Lead", Delegating());
+        scripts.Script("lead", Turns.Tool(DelegateToAgentTool.Name, Delegate(writer.Slug, "Write it.")), Turns.Text("Thanks."));
+        scripts.Script("writer", Ask("Short or long?"), Turns.Text("A short text."));
+
+        var thread = await CreateThreadAsync(client, lead.Id);
+        var leadRunId = (await SubmitAsync(client, thread.Id, "go")).RunId;
+        var question = await PendingQuestionAsync(app, writer.Id);
+
+        // Spec 23 §5.1: while the lead waits on the writer, its agent.status names the writer.
+        await WaitUntilAsync(() => Task.FromResult(LatestStatus(events, lead.Id)?.DelegatingToAgentIds is [var target] && target == writer.Id),
+            "agent.status of the lead naming the writer");
+        LatestStatus(events, writer.Id)!.DelegatingToAgentIds.ShouldBeEmpty();
+
+        await AnswerAsync(client, question, "short");
+        await WaitForRunAsync(client, leadRunId, RunStatus.Completed);
+        await WaitUntilAsync(() => Task.FromResult(LatestStatus(events, lead.Id) is { Status: AgentStatus.Idle, DelegatingToAgentIds: [] }),
+            "agent.status of the idle lead without delegates");
+    }
+
+    [Fact]
+    public async Task Agent_status_and_the_agent_list_carry_the_last_error_code_until_a_run_completes()
+    {
+        var models = new ScriptedModels();
+        var events = new RecordingEventPublisher();
+        var app = Create(models);
+        var inner = app.ExtraServices;
+        app.ExtraServices = s =>
+        {
+            inner?.Invoke(s);
+            s.Replace(ServiceDescriptor.Singleton<Otomo.Core.Abstractions.IEventPublisher>(events));
+        };
+        await using var _ = app;
+        var client = await app.AuthenticatedClientAsync();
+        await AddConnectionAsync(app);
+        var agentId = await CreateAgentAsync(client);
+        models.For(ModelId).Responder = (_, _) => new ScriptedTurn { Error = new ScriptedError(Otomo.Providers.ModelCallErrorKind.AuthFailed, "Bad key") };
+
+        var (threadId, failed) = await RunAsync(client, agentId, "hi", RunStatus.Failed);
+        failed.ErrorCode.ShouldNotBeNullOrEmpty();
+        await WaitUntilAsync(() => Task.FromResult(LatestStatus(events, agentId) is { Status: AgentStatus.Error } s && s.LastErrorCode == failed.ErrorCode),
+            "agent.status with the error code");
+        var list = await client.GetFromJsonAsync<Otomo.Server.Api.CursorPage<AgentSummaryDto>>("/api/agents", OtomoJson.Options, Ct);
+        list!.Items.Single(a => a.Id == agentId).LastErrorCode.ShouldBe(failed.ErrorCode);
+        (await client.GetFromJsonAsync<AgentDto>($"/api/agents/{agentId}", OtomoJson.Options, Ct))!.LastErrorCode.ShouldBe(failed.ErrorCode);
+
+        models.For(ModelId).Responder = (_, _) => Turns.Text("Fine now.");
+        var run = await WaitForRunAsync(client, (await SubmitAsync(client, threadId, "again")).RunId, RunStatus.Completed);
+        run.Status.ShouldBe(RunStatus.Completed);
+        await WaitUntilAsync(() => Task.FromResult(LatestStatus(events, agentId) is { Status: AgentStatus.Idle, LastErrorCode: null }),
+            "agent.status without an error code");
+    }
+
+    private static Otomo.Server.Runtime.AgentStatusEventData? LatestStatus(RecordingEventPublisher events, Guid agentId)
+    {
+        lock (events.Events)
+        {
+            return events.Events.Where(e => e.Type == "agent.status").Select(e => e.Data)
+                .OfType<Otomo.Server.Runtime.AgentStatusEventData>().LastOrDefault(d => d.AgentId == agentId);
+        }
     }
 }

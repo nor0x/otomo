@@ -5,6 +5,7 @@
 	import { cancelRun, type Run } from '#lib/api/threads.ts';
 	import { runsOfAgent } from '#lib/api/workspace.ts';
 	import AgentAvatar from '#lib/avatars/agent-avatar.svelte';
+	import { agentLife } from '#lib/avatars/agent-life.svelte.ts';
 	import AgentStatus from '#lib/components/agents/agent-status.svelte';
 	import EmptyState from '#lib/components/common/empty-state.svelte';
 	import Button from '#lib/components/ui/button.svelte';
@@ -62,7 +63,13 @@
 						data-status={agent.status}
 					>
 						<a href="/agents/{agent.id}" class="flex items-center gap-3">
-							<AgentAvatar seed={agent.appearance.avatarSeed} agentId={agent.id} size={40} />
+							<AgentAvatar
+								seed={agent.appearance.avatarSeed}
+								agentId={agent.id}
+								size={40}
+								expression={agentLife.expressionOf(agent)}
+								reaction={agentLife.reactions.get(agent.id) ?? null}
+							/>
 							<div class="flex min-w-0 flex-col">
 								<span class="truncate font-medium hover:underline">{agent.name}</span>
 								<AgentStatus status={agent.status} />

@@ -2,8 +2,11 @@
 	import { onDestroy, untrack } from 'svelte';
 	import { cn } from '#lib/utils.ts';
 	import { Avatomo, type AvatomoAvatar, type AvatomoGaze } from './avatomo.ts';
+	import { preferences } from '#lib/state/preferences.svelte.ts';
+	import type { ReactionBatch } from './agent-life.svelte.ts';
 	import { neutralExpression, type AgentExpression, type AvatarGaze } from './expression.ts';
 	import { liveBudget } from './live-budget.svelte.ts';
+	import { applyMotion, deviceMotion, reactionAmplitude, resolveMotion } from './motion.svelte.ts';
 	import { effectiveSeed } from './seeds.ts';
 	import { staticAvatar } from './static-cache.ts';
 
@@ -19,6 +22,8 @@
 		label = null,
 		gaze,
 		interactive = false,
+		reaction = null,
+		doze = false,
 		class: className
 	}: {
 		/** The agent's avatar seed; an invalid or missing one draws the face of `agentId`. */
@@ -35,18 +40,32 @@
 		gaze?: AvatarGaze;
 		/** Clicks poke it (room and profile only). Always passed to avatomo, whose own default is true. */
 		interactive?: boolean;
+		/** One-shot reactions (from `agentLife.reactions`); each batch plays once, never one that was there before. */
+		reaction?: ReactionBatch | null;
+		/** Idle in the room: dozes after 5 minutes without user input when the motion preference is lively. */
+		doze?: boolean;
 		class?: string;
 	} = $props();
 
+	const device = deviceMotion();
+	const motion = $derived(resolveMotion(preferences.appearance.avatarMotion, device));
+	const shown = $derived(applyMotion(expression, motion));
+
 	const drawn = $derived(effectiveSeed(seed, agentId));
-	const wantsLive = $derived(mode === 'live' || (mode === 'auto' && size >= 40));
+	// Still motion and archived agents are static everywhere; otherwise `live` asks for it and `auto` from 40 px (§6.3).
+	const wantsLive = $derived(
+		motion !== 'still' && !expression.still && (mode === 'live' || (mode === 'auto' && size >= 40))
+	);
 	const holder = Symbol('avatar');
 	let live = $state(false);
 	let host = $state<HTMLElement>();
 	let avatar = $state.raw<AvatomoAvatar | null>(null);
 
-	const look = $derived<AvatomoGaze>(gaze ?? expression.gaze);
-	const entering = $derived(expression.state);
+	const look = $derived<AvatomoGaze>(gaze ?? shown.gaze);
+	const entering = $derived(shown.state);
+	const sleepAfter = $derived(doze && motion === 'lively' ? 5 * 60_000 : 0);
+	// Batches that were there before this avatar was drawn are not played.
+	let played = untrack(() => reaction?.id ?? 0);
 	let entered: AgentExpression['state'] = undefined;
 
 	$effect(() => {
@@ -77,9 +96,10 @@
 			element,
 			untrack(() => ({
 				seed: drawn,
-				mood: expression.mood,
+				mood: shown.mood,
 				gaze: look,
-				interactive
+				interactive,
+				sleepAfter
 			}))
 		);
 		hideSvg(element);
@@ -103,7 +123,7 @@
 	});
 	// Only real changes go to avatomo: setMood ends a running emote, setGaze restarts the wandering.
 	$effect(() => {
-		const mood = expression.mood;
+		const mood = shown.mood;
 		if (avatar && avatar.mood !== mood) avatar.setMood(mood);
 	});
 	$effect(() => {
@@ -111,10 +131,22 @@
 		if (avatar && avatar.gaze !== target) avatar.setGaze(target);
 	});
 	$effect(() => {
-		avatar?.set({ interactive });
+		avatar?.set({ interactive, sleepAfter });
 	});
 	$effect(() => {
-		avatar?.talk(expression.talking);
+		avatar?.talk(shown.talking);
+	});
+	$effect(() => {
+		const batch = reaction;
+		if (!avatar || !batch || batch.id <= played) return;
+		played = batch.id;
+		const amp = reactionAmplitude(motion, device.reducedMotion);
+		untrack(() => {
+			for (const item of batch.items) {
+				if (item.emote) avatar?.emote(item.emote.mood, item.emote.ms);
+				if (item.react) avatar?.react(item.react, amp);
+			}
+		});
 	});
 	$effect(() => {
 		// `alert` jumps once on entering it, not on every new expression object.
@@ -136,11 +168,11 @@
 		aria-hidden={label ? undefined : 'true'}
 		data-avatar="live"
 		data-seed={drawn}
-		data-mood={expression.mood}
+		data-mood={shown.mood}
 	></span>
 {:else}
 	<img
-		src={staticAvatar(drawn, expression.mood)}
+		src={staticAvatar(drawn, shown.mood)}
 		alt={label ?? ''}
 		width={size}
 		height={size}
@@ -150,6 +182,6 @@
 		style:height="{size}px"
 		data-avatar="static"
 		data-seed={drawn}
-		data-mood={expression.mood}
+		data-mood={shown.mood}
 	/>
 {/if}

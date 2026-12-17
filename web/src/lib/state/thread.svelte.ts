@@ -87,6 +87,14 @@ export class ThreadStore {
 	thread = $state<ThreadDetail | null>(null);
 	entries = $state<ThreadEntry[]>([]);
 	activeRun = $state<Run | null>(null);
+
+	/** Text of the active run streams in: an assistant message is still open (spec 23 §6.2, "talking"). */
+	get streaming(): boolean {
+		return (
+			!!this.activeRun &&
+			this.entries.some((e) => e.state === 'Streaming' && e.type === 'assistant.message')
+		);
+	}
 	plan = $state<Plan | null>(null);
 	toolCalls = $state<Record<string, ToolCallInfo>>({});
 	lastEnded = $state<EndedRun | null>(null);
