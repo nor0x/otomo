@@ -7,6 +7,9 @@
 	<uses-permission android:name="android.permission.INTERNET" />
 	<!-- The app lock's BiometricPrompt (spec 21 §6.6, NA-09). -->
 	<uses-permission android:name="android.permission.USE_BIOMETRIC" />
+	<!-- Local notifications (spec 21 §6.4, NA-08), Android 13+: asked for on the next return to the foreground after the
+	     first notification that needed it (NotificationPermissionGate). -->
+	<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 	<!-- The QR scanner for pairing (spec 21 NA-07), asked for when the user scans. Not required: without a camera the
 	     app installs and pairs by URL and code. -->
 	<uses-permission android:name="android.permission.CAMERA" />
