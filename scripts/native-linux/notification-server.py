@@ -12,13 +12,16 @@ import os
 import signal
 import sys
 
+import gi
 from gi.repository import Gio, GLib
 
 try:
+    gi.require_version("GLibUnix", "2.0")
     from gi.repository import GLibUnix
 
     signal_add = GLibUnix.signal_add
-except ImportError:  # PyGObject before GLibUnix
+# GLib before 2.80 has no GLibUnix; GLib 2.80 (Ubuntu 24.04) has the namespace but not yet signal_add.
+except (ValueError, ImportError, AttributeError):
     signal_add = GLib.unix_signal_add
 
 INTROSPECTION = """
