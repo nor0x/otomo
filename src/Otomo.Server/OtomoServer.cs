@@ -102,6 +102,7 @@ public static class OtomoServer
         services.AddOtomoProviders(builder.Configuration);
         services.AddScoped<IProviderStore, EfProviderStore>();
         services.AddScoped<AgentService>();
+        services.AddScoped<AgentProfileService>();
         services.AddScoped<Otomo.Runtime.Inputs.IApprovalRuleStore, ApprovalRuleStore>();
         services.AddScoped<AgentPackageService>();
         services.AddScoped<SkillService>();

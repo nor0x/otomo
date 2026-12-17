@@ -726,6 +726,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agents/{id}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The agent's profile (spec 23 §5.2): what it knows, can and makes, its routines, who it works with and its computer. */
+        get: operations["Agents_Profile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agents/{id}/versions": {
         parameters: {
             query?: never;
@@ -2968,6 +2985,22 @@ export interface components {
             currentActivity?: null | string;
             lastErrorCode?: null | string;
         };
+        /**
+         * @description An agent's profile (spec 23 §5.2): who it is, what it knows, can and makes, its routines, who it works with and its
+         *     computer. Names, descriptions and counts only: no secret values or names, no MCP server URLs.
+         */
+        AgentProfileDto: {
+            agent: components["schemas"]["AgentDto"];
+            model: null | components["schemas"]["ProfileModelDto"];
+            harness: components["schemas"]["HarnessKind"];
+            knows: components["schemas"]["ProfileKnowsDto"];
+            can: components["schemas"]["ProfileCanDto"];
+            makes: components["schemas"]["ProfileMakesDto"];
+            routines: components["schemas"]["ProfileRoutineDto"][];
+            worksWith: components["schemas"]["ProfileWorksWithDto"];
+            computer: components["schemas"]["ProfileComputerDto"];
+            stats: components["schemas"]["ProfileStatsDto"];
+        };
         /** @description What an agent's configuration needs to work (spec 05 §4.1). */
         AgentRequirements: {
             needsSandbox: boolean;
@@ -4532,6 +4565,106 @@ export interface components {
             status?: null | number;
             detail?: null | string;
             instance?: null | string;
+        };
+        ProfileCanDto: {
+            skills: components["schemas"]["ProfileSkillDto"][];
+            toolGroups: components["schemas"]["ProfileToolGroupDto"][];
+            mcpServers: components["schemas"]["ProfileMcpServerDto"][];
+        };
+        ProfileColleagueDto: {
+            /** Format: uuid */
+            agentId: string;
+            name: string;
+            slug: string;
+            avatarSeed: string;
+            /** Format: int32 */
+            mentions: number;
+            /** Format: int32 */
+            delegations: number;
+        };
+        ProfileComputerDto: {
+            sandbox: null | components["schemas"]["ProfileSandboxDto"];
+            browserMode: components["schemas"]["BrowserMode"];
+        };
+        ProfileDelegationDto: {
+            enabled: boolean;
+            allowedAgentIds: string[];
+        };
+        ProfileKnowledgeBaseDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int32 */
+            documentCount: number;
+            status: components["schemas"]["KnowledgeBaseStatus"];
+        };
+        ProfileKnowsDto: {
+            knowledgeBases: components["schemas"]["ProfileKnowledgeBaseDto"][];
+            autoRetrieve: boolean;
+            allowWrite: boolean;
+        };
+        ProfileMakesDto: {
+            outputType: null | components["schemas"]["ProfileOutputTypeDto"];
+            recentArtifacts: components["schemas"]["ArtifactDto"][];
+            /** Format: int32 */
+            artifactCount: number;
+        };
+        ProfileMcpServerDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int32 */
+            toolCount: number;
+        };
+        ProfileModelDto: {
+            connectionName: string;
+            modelId: string;
+            displayName: string;
+        };
+        ProfileOutputTypeDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            kind: components["schemas"]["OutputKind"];
+        };
+        ProfileRoutineDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            enabled: boolean;
+            /** Format: date-time */
+            nextFireAt: null | string;
+            lastRunStatus: null | components["schemas"]["JobRunStatus"];
+        };
+        /** @description The agent's sandbox; `status` is null until the sandbox is first created. */
+        ProfileSandboxDto: {
+            status: null | components["schemas"]["SandboxStatus"];
+            templateName: string;
+        };
+        ProfileSkillDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description: string;
+        };
+        /** @description `cost7d` is null when the agent used no model in the last 7 days. */
+        ProfileStatsDto: {
+            /** Format: int32 */
+            threads: number;
+            /** Format: int32 */
+            runs7d: number;
+            /** Format: double */
+            cost7d: null | number;
+        };
+        /** @description A tool group: `files`, `shell`, `web`, `browser`, `knowledge`, `output` or `agents`. */
+        ProfileToolGroupDto: {
+            group: string;
+            enabled: boolean;
+        };
+        ProfileWorksWithDto: {
+            colleaguesEnabled: boolean;
+            delegation: components["schemas"]["ProfileDelegationDto"];
+            recent: components["schemas"]["ProfileColleagueDto"][];
         };
         ProviderConnectionDto: {
             /** Format: uuid */
@@ -7335,6 +7468,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Agents_Profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentProfileDto"];
+                };
             };
             /** @description Not Found */
             404: {
