@@ -39,7 +39,7 @@ public sealed class LayoutToolTests
         var notes = new { id = "notes", type = "markdown", size = "md", options = new { content = "## Today" } };
         scripts.Script("designer",
             Turns.Tool("get_layout", new { }),
-            Turns.Tool("update_layout", new { patch = new { sidebar = new { collapsed = true }, home = new { widgets = new[] { notes } } } }),
+            Turns.Tool("update_layout", new { patch = new { rail = new { expanded = true }, home = new { widgets = new[] { notes } } } }),
             Turns.Tool("update_layout", new { patch = new { home = new { widgets = new[] { new { id = "x", type = "inbox", size = "huge" } } } } }),
             Turns.Tool("update_layout", new { patch = "collapse it" }),
             Turns.Text("done"));
@@ -65,12 +65,12 @@ public sealed class LayoutToolTests
         approvals.ShouldAllBe(a => a.GetProperty("toolSource").GetString() == "Workspace" && a.GetProperty("rememberPatterns").GetArrayLength() == 0);
         HasPreview(approvals[0]).ShouldBeFalse();
         var update = approvals[1];
-        update.GetProperty("summary").GetString().ShouldBe("Designer (@designer) wants to: Change the layout (sidebar and overview dashboard) of Owner.");
+        update.GetProperty("summary").GetString().ShouldBe("Designer (@designer) wants to: Change the layout (rail, room and board) of Owner.");
         var preview = update.GetProperty("preview");
         preview.GetProperty("kind").GetString().ShouldBe("layout");
-        preview.GetProperty("before").GetProperty("sidebar").GetProperty("collapsed").GetBoolean().ShouldBeFalse();
-        preview.GetProperty("before").GetProperty("home").GetProperty("widgets").GetArrayLength().ShouldBe(4);
-        preview.GetProperty("after").GetProperty("sidebar").GetProperty("collapsed").GetBoolean().ShouldBeTrue();
+        preview.GetProperty("before").GetProperty("rail").GetProperty("expanded").GetBoolean().ShouldBeFalse();
+        preview.GetProperty("before").GetProperty("home").GetProperty("widgets").GetArrayLength().ShouldBe(3);
+        preview.GetProperty("after").GetProperty("rail").GetProperty("expanded").GetBoolean().ShouldBeTrue();
         preview.GetProperty("after").GetProperty("home").GetProperty("widgets")[0].GetProperty("id").GetString().ShouldBe("notes");
         // A patch that will not work says so before the user approves it.
         approvals[2].GetProperty("summary").GetString()!.ShouldContain("will fail");
@@ -80,7 +80,7 @@ public sealed class LayoutToolTests
         var results = await AgentScripts.ToolResultsAsync(client, thread.Id);
         results[0].Status.ShouldBe("Ok", results[0].Text);
         var read = JsonElement.Parse(results[0].Text);
-        read.GetProperty("layout").GetProperty("version").GetInt32().ShouldBe(1);
+        read.GetProperty("layout").GetProperty("version").GetInt32().ShouldBe(2);
         read.GetProperty("schema").GetProperty("$schema").GetString()!.ShouldContain("json-schema.org");
         results[1].Status.ShouldBe("Ok", results[1].Text);
         results[2].Status.ShouldBe("Error");
@@ -91,8 +91,8 @@ public sealed class LayoutToolTests
 
         // The owner's layout has the approved patch, not the refused ones.
         var layout = await LayoutAsync(client);
-        layout.GetProperty("sidebar").GetProperty("collapsed").GetBoolean().ShouldBeTrue();
-        layout.GetProperty("sidebar").GetProperty("items").GetArrayLength().ShouldBe(9);
+        layout.GetProperty("rail").GetProperty("expanded").GetBoolean().ShouldBeTrue();
+        layout.GetProperty("rail").GetProperty("shortcuts").GetArrayLength().ShouldBe(2);
         var widgets = layout.GetProperty("home").GetProperty("widgets");
         (widgets.GetArrayLength(), widgets[0].GetProperty("id").GetString()).ShouldBe((1, "notes"));
     }
@@ -111,24 +111,24 @@ public sealed class LayoutToolTests
         await using var user = await McpClient.CreateAsync(transport, cancellationToken: Ct);
         var tools = await user.ListToolsAsync(cancellationToken: Ct);
         tools.Select(t => t.Name).ShouldContain("get_layout");
-        tools.Single(t => t.Name == "update_layout").Description!.ShouldContain("\"pinnedAgentIds\"");
+        tools.Single(t => t.Name == "update_layout").Description!.ShouldContain("\"agentIds\"");
 
         static string Text(CallToolResult result) => string.Concat(result.Content.OfType<TextContentBlock>().Select(c => c.Text));
         var changed = await user.CallToolAsync("update_layout", new Dictionary<string, object?>
         {
-            ["patch"] = new Dictionary<string, object?> { ["sidebar"] = new Dictionary<string, object?> { ["items"] = new[] { "agents", "inbox" } } },
+            ["patch"] = new Dictionary<string, object?> { ["rail"] = new Dictionary<string, object?> { ["shortcuts"] = new[] { "jobs", "inbox" } } },
         }, cancellationToken: Ct);
         (changed.IsError ?? false).ShouldBeFalse(Text(changed));
         var invalid = await user.CallToolAsync("update_layout", new Dictionary<string, object?>
         {
-            ["patch"] = new Dictionary<string, object?> { ["version"] = 2 },
+            ["patch"] = new Dictionary<string, object?> { ["version"] = 3 },
         }, cancellationToken: Ct);
         (invalid.IsError ?? false).ShouldBeTrue();
         Text(invalid).ShouldContain("/version");
 
-        (await LayoutAsync(client)).GetProperty("sidebar").GetProperty("items").EnumerateArray().Select(i => i.GetString()).ShouldBe(["agents", "inbox"]);
+        (await LayoutAsync(client)).GetProperty("rail").GetProperty("shortcuts").EnumerateArray().Select(i => i.GetString()).ShouldBe(["jobs", "inbox"]);
         var read = await user.CallToolAsync("get_layout", new Dictionary<string, object?>(), cancellationToken: Ct);
-        JsonElement.Parse(Text(read)).GetProperty("layout").GetProperty("sidebar").GetProperty("items").GetArrayLength().ShouldBe(2);
+        JsonElement.Parse(Text(read)).GetProperty("layout").GetProperty("rail").GetProperty("shortcuts").GetArrayLength().ShouldBe(2);
         await using var db = app.CreateDbContext();
         (await db.InputRequests.CountAsync(Ct)).ShouldBe(0);
     }

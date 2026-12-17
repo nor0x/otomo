@@ -3,12 +3,12 @@ import {
 	defaultLayout,
 	isKnownWidget,
 	moveBefore,
-	moveNavItem,
+	moveShortcut,
 	moveWidget,
 	newWidgetId,
 	normalizeLayout,
-	placeNavItem,
-	setNavItemShown,
+	placeShortcut,
+	setShortcutShown,
 	type Widget
 } from './layout.svelte.ts';
 
@@ -16,17 +16,20 @@ const w = (id: string, type = 'markdown'): Widget => ({ id, type, size: 'md' });
 const ids = (widgets: Widget[]) => widgets.map((x) => x.id);
 
 describe('layout', () => {
-	it('defaults to the overview of spec 17 and every nav item', () => {
+	it('defaults to the v2 rail, room and board (spec 23 §4.5)', () => {
 		const layout = normalizeLayout(undefined);
 		expect(layout).toEqual(defaultLayout());
-		expect(ids(layout.home.widgets)).toEqual(['agents', 'inbox', 'running', 'jobs']);
-		expect(layout.sidebar.items).toContain('logs');
+		expect(layout.version).toBe(2);
+		expect(ids(layout.home.widgets)).toEqual(['jobs', 'artifacts', 'usage']);
+		expect(layout.rail).toEqual({ agentIds: [], expanded: false, shortcuts: ['inbox', 'library'] });
+		expect(layout.room).toEqual({ showResting: false, board: true });
 	});
 
-	it('keeps widgets and nav items of a newer server but shows only known ones', () => {
+	it('keeps widgets and shortcuts of a newer server but shows only known ones', () => {
 		const layout = normalizeLayout({
-			version: 1,
-			sidebar: { items: ['agents', 'calendar'], pinnedAgentIds: ['a'], collapsed: true },
+			version: 2,
+			rail: { agentIds: ['a'], expanded: true, shortcuts: ['jobs', 'calendar'] },
+			room: { showResting: true, board: false },
 			home: {
 				widgets: [
 					{ id: 'a', type: 'markdown', size: 'md', options: { content: 'x' } },
@@ -40,11 +43,16 @@ describe('layout', () => {
 		expect(ids(layout.home.widgets)).toEqual(['a', 'b', 'c']);
 		expect(layout.home.widgets[2].size).toBe('md');
 		expect(layout.home.widgets.filter(isKnownWidget).map((x) => x.id)).toEqual(['a', 'c']);
-		expect(layout.sidebar).toEqual({
-			items: ['agents', 'calendar'],
-			pinnedAgentIds: ['a'],
-			collapsed: true
+		expect(layout.rail).toEqual({
+			agentIds: ['a'],
+			expanded: true,
+			shortcuts: ['jobs', 'calendar']
 		});
+		expect(layout.room).toEqual({ showResting: true, board: false });
+	});
+
+	it('the retired agentGrid widget is not a known widget', () => {
+		expect(isKnownWidget(w('g', 'agentGrid'))).toBe(false);
 	});
 
 	it('moves widgets among the visible ones and keeps unknown ones in place', () => {
@@ -62,20 +70,20 @@ describe('layout', () => {
 		expect(newWidgetId([])).toBe('w1');
 	});
 
-	it('reorders, hides and shows sidebar items', () => {
-		const items = ['overview', 'agents', 'future', 'jobs'];
-		expect(moveNavItem(items, 'jobs', -1)).toEqual(['overview', 'jobs', 'future', 'agents']);
-		expect(moveNavItem(items, 'overview', -1)).toEqual(items);
-		expect(setNavItemShown(items, 'agents', false)).toEqual(['overview', 'future', 'jobs']);
-		expect(setNavItemShown(items, 'inbox', true)).toEqual([
-			'overview',
+	it('reorders, hides and shows shortcuts', () => {
+		const items = ['inbox', 'jobs', 'future', 'logs'];
+		expect(moveShortcut(items, 'logs', -1)).toEqual(['inbox', 'logs', 'future', 'jobs']);
+		expect(moveShortcut(items, 'inbox', -1)).toEqual(items);
+		expect(setShortcutShown(items, 'jobs', false)).toEqual(['inbox', 'future', 'logs']);
+		expect(setShortcutShown(items, 'library', true)).toEqual([
 			'inbox',
-			'agents',
+			'library',
+			'jobs',
 			'future',
-			'jobs'
+			'logs'
 		]);
-		expect(setNavItemShown(items, 'logs', true)).toEqual([...items, 'logs']);
-		expect(placeNavItem(items, 'jobs', 'agents')).toEqual(['overview', 'jobs', 'agents', 'future']);
-		expect(placeNavItem(items, 'overview', null)).toEqual(['agents', 'future', 'jobs', 'overview']);
+		expect(setShortcutShown(['inbox'], 'usage', true)).toEqual(['inbox', 'usage']);
+		expect(placeShortcut(items, 'logs', 'jobs')).toEqual(['inbox', 'logs', 'jobs', 'future']);
+		expect(placeShortcut(items, 'inbox', null)).toEqual(['jobs', 'future', 'logs', 'inbox']);
 	});
 });

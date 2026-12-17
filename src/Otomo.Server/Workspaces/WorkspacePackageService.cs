@@ -508,6 +508,12 @@ public sealed class WorkspacePackageService(
         if (!run.DryRun)
         {
             var value = map.Count > 0 ? WorkspacePackage.Remap(item.Value, map) : item.Value;
+            // A package from before spec 23 holds a version 1 layout: it replaces the layout, so it is upgraded as a
+            // whole (a v1 save would only merge its widgets).
+            if (item.Key == PreferenceSchemas.Layout && LayoutUpgrader.IsV1(value))
+            {
+                value = LayoutUpgrader.Upgrade(value);
+            }
             // References that did not resolve stay; the dashboard shows them as missing, like a deleted agent.
             await preferences.SaveAsync(userId, item.Key, value, current.Stamp, ct);
         }

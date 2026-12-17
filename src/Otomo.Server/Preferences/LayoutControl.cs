@@ -18,9 +18,10 @@ namespace Otomo.Server.Preferences;
 public static class LayoutControl
 {
     public static string UpdateDescription { get; } =
-        "Changes the user's layout (sidebar items and order, pinned agents, collapsed sidebar, overview dashboard widgets) " +
-        "with a JSON merge patch (RFC 7386) on the layout document: objects merge key by key, null removes a key, and an " +
-        "array is replaced as a whole (send the full `home.widgets` or `sidebar.items` list). Call get_layout first. " +
+        "Changes the user's layout (the rail: order of its agents, expanded or not, and its shortcuts; the room's options; " +
+        "the widgets of the board below the room) with a JSON merge patch (RFC 7386) on the layout document (version 2): " +
+        "objects merge key by key, null removes a key, and an array is replaced as a whole (send the full `home.widgets`, " +
+        "`rail.agentIds` or `rail.shortcuts` list). Call get_layout first. " +
         "The result must match this JSON Schema: " + Minified(PreferenceSchemas.SchemaText(PreferenceSchemas.Layout));
 
     /// <summary>The user whose layout the call reads or changes.</summary>
@@ -56,7 +57,7 @@ public static class LayoutControl
         ArgumentNullException.ThrowIfNull(call);
         var userId = await TargetAsync(call, ct);
         var name = await call.Service<OtomoDbContext>().Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.DisplayName).FirstOrDefaultAsync(ct);
-        var what = $"Change the layout (sidebar and overview dashboard) of {name ?? "the workspace owner"}.";
+        var what = $"Change the layout (rail, room and board) of {name ?? "the workspace owner"}.";
         try
         {
             var current = await call.Service<PreferenceService>().GetAsync(userId, PreferenceSchemas.Layout, ct);

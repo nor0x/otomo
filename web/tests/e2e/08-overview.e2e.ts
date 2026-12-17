@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures.ts';
-import { scriptedAgent, signIn } from './helpers.ts';
+import { scriptedAgent, signIn, withRunningNow } from './helpers.ts';
 
 // Spec 19 UI-12 (fixed layout, D18): the agent grid shows live status from `agent.status`, "Running now"
 // lists active runs and can stop them. Two agents: an idle echo agent and the slow scripted agent.
@@ -9,6 +9,7 @@ test('overview: live agent status and running now', async ({ page }, info) => {
 	await signIn(page, '/');
 	const idle = await scriptedAgent(page.request, 'Quiet helper', 'echo');
 	const busy = await scriptedAgent(page.request, 'Busy worker', 'slow');
+	await withRunningNow(page.request);
 	await page.reload();
 
 	const idleCard = page.locator(`[data-testid="overview-agent"][data-agent="${idle.id}"]`);

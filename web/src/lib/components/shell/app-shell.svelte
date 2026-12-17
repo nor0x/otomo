@@ -54,18 +54,15 @@
 
 <div class="flex h-dvh overflow-hidden">
 	<aside
-		class={cn('hidden shrink-0 border-r bg-surface lg:block', layout.collapsed ? 'w-16' : 'w-64')}
+		class={cn('hidden shrink-0 border-r bg-surface lg:block', layout.expanded ? 'w-64' : 'w-16')}
 		data-testid="sidebar"
-		data-collapsed={layout.collapsed}
+		data-collapsed={!layout.expanded}
 	>
 		<Sidebar
 			{status}
 			{onsignout}
-			compact={layout.collapsed}
-			oncollapse={() =>
-				void layout
-					.changeSidebar((sidebar) => ({ ...sidebar, collapsed: !sidebar.collapsed }))
-					.catch(() => {})}
+			compact={!layout.expanded}
+			oncollapse={() => void layout.setExpanded(!layout.expanded).catch(() => {})}
 		/>
 	</aside>
 

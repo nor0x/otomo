@@ -74,3 +74,62 @@ export async function scriptedAgent(
 		})
 	);
 }
+
+/** The server's default `layout` (spec 23 §4.5, version 2). */
+export function defaultLayout(): Record<string, unknown> {
+	return {
+		version: 2,
+		rail: { agentIds: [], expanded: false, shortcuts: ['inbox', 'library'] },
+		room: { showResting: false, board: true },
+		home: {
+			widgets: [
+				{ id: 'jobs', type: 'upcomingJobs', size: 'md' },
+				{ id: 'artifacts', type: 'pinnedArtifacts', size: 'md' },
+				{ id: 'usage', type: 'usage', size: 'sm' }
+			]
+		}
+	};
+}
+
+type LayoutDoc = Record<string, unknown> & {
+	rail: Record<string, unknown>;
+	room: Record<string, unknown>;
+	home: { widgets: Record<string, unknown>[] };
+};
+
+/** Changes the owner's `layout` preference through the API (tests that need a widget or the expanded rail). */
+export async function changeLayout(
+	request: APIRequestContext,
+	mutate: (layout: LayoutDoc) => Record<string, unknown>
+): Promise<void> {
+	const current = await request.get('/api/preferences/layout', { headers });
+	expect(current.ok()).toBe(true);
+	const { value } = (await current.json()) as { value: LayoutDoc };
+	const saved = await request.put('/api/preferences/layout', {
+		headers: { ...headers, 'If-Match': current.headers()['etag'] },
+		data: mutate(value)
+	});
+	expect(saved.ok(), await saved.text()).toBe(true);
+}
+
+/** Puts the `layout` preference back to the server's default. */
+export function resetLayout(request: APIRequestContext): Promise<void> {
+	return changeLayout(request, () => defaultLayout());
+}
+
+/**
+ * Puts the "Running now" and "Inbox" widgets first on the board (they are not on the default board of spec 23, but the
+ * overview tests of spec 17 and 19 read them).
+ */
+export function withRunningNow(request: APIRequestContext): Promise<void> {
+	return changeLayout(request, (layout) => ({
+		...layout,
+		home: {
+			widgets: [
+				{ id: 'running', type: 'runningNow', size: 'md' },
+				{ id: 'inbox', type: 'inbox', size: 'sm' },
+				...layout.home.widgets.filter((w) => w.type !== 'runningNow' && w.type !== 'inbox')
+			]
+		}
+	}));
+}

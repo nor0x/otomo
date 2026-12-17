@@ -201,7 +201,8 @@ test('usage: totals, per-day chart and table, agents and models; the dashboard w
 	});
 	expect(put.ok(), await put.text()).toBe(true);
 	await page.goto('/');
-	const widget = page.getByTestId('usage-widget');
+	// The default board has a usage widget of its own; this one comes first.
+	const widget = page.getByTestId('usage-widget').first();
 	await expect(widget).toHaveAttribute('data-range', '30d');
 	await expect(widget.getByTestId('usage-widget-cost')).toHaveText(/^\$\d/);
 	await expect(widget.getByTestId('column-chart')).toBeVisible();

@@ -4,72 +4,92 @@
 	import { toast } from 'svelte-sonner';
 	import { listAgents, queryKeys } from '#lib/api/agents.ts';
 	import AgentAvatar from '#lib/avatars/agent-avatar.svelte';
-	import { navItems } from '#lib/components/shell/nav.ts';
+	import { hasPage, navItems } from '#lib/components/shell/nav.ts';
 	import Button from '#lib/components/ui/button.svelte';
 	import Card from '#lib/components/ui/card.svelte';
 	import Label from '#lib/components/ui/label.svelte';
 	import {
 		defaultLayout,
-		isKnownNavItem,
+		isKnownShortcut,
 		layout,
 		layoutLimits,
-		moveNavItem,
-		navItemIds,
-		placeNavItem,
-		setNavItemShown,
+		placeShortcut,
+		setShortcutShown,
+		shortcutIds,
 		type Layout,
-		type NavItemId
+		type ShortcutId
 	} from '#lib/state/layout.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
 	import { cn } from '#lib/utils.ts';
 
-	// Settings → Layout (spec 20 §6.1, §6.2): which sidebar items show and in which order (drag or move), the collapsed
-	// sidebar, pinned agents, and a reset of the dashboard (which is edited on the overview itself). Each change saves
-	// at once to the `layout` preference.
+	// Settings → Layout (spec 20 §6.1, §6.2; layout version 2 of spec 23 §4.5): which shortcuts show below the
+	// overview and the agents and in which order (drag or move), the collapsed sidebar (the rail not expanded), the
+	// agents placed in it, the room's options, and a reset of the board. Each change saves at once to the `layout`
+	// preference. AF-06 turns the sidebar into the rail.
 
 	const labels = new Map(navItems.map((item) => [item.id, item]));
 	const select = 'h-9 rounded-md border border-input bg-surface px-2 text-sm shadow-xs';
 
-	const sidebar = $derived(layout.value.sidebar);
-	// Shown items in the user's order, then the hidden ones in the default order.
+	const rail = $derived(layout.value.rail);
+	// Shortcuts with a page: shown ones in the user's order, then the hidden ones in the default order.
+	const shown = $derived(layout.shortcuts.filter(hasPage));
 	const rows = $derived([
-		...layout.navItems.map((id) => ({ id, shown: true })),
-		...navItemIds.filter((id) => !sidebar.items.includes(id)).map((id) => ({ id, shown: false }))
+		...shown.map((id) => ({ id, shown: true })),
+		...shortcutIds
+			.filter((id) => hasPage(id) && !rail.shortcuts.includes(id))
+			.map((id) => ({ id, shown: false }))
 	]);
-	const shownCount = $derived(layout.navItems.length);
+	const shownCount = $derived(shown.length);
 
 	const agents = createQuery(() => ({
 		queryKey: queryKeys.agents(),
 		queryFn: () => listAgents()
 	}));
 	const byId = $derived(new Map((agents.data ?? []).map((a) => [a.id, a])));
-	const unpinned = $derived((agents.data ?? []).filter((a) => !layout.isPinned(a.id)));
+	const unpinned = $derived((agents.data ?? []).filter((a) => !layout.isInRail(a.id)));
 	let pick = $state('');
-	let dragId = $state<NavItemId | null>(null);
+	let dragId = $state<ShortcutId | null>(null);
 
-	function save(change: (sidebar: Layout['sidebar']) => Layout['sidebar']) {
-		layout.changeSidebar(change).then(
+	function save(change: (rail: Layout['rail']) => Layout['rail']) {
+		layout.changeRail(change).then(
 			() => toast.success(t('settings.saved'), { id: 'layout-saved' }),
 			() => toast.error(layout.doc.error ?? t('settings.saveFailed'))
 		);
 	}
 
-	function drop(target: NavItemId) {
+	function saveRoom(change: Partial<Layout['room']>) {
+		layout
+			.changeRoom((room) => ({ ...room, ...change }))
+			.then(
+				() => toast.success(t('settings.saved'), { id: 'layout-saved' }),
+				() => toast.error(layout.doc.error ?? t('settings.saveFailed'))
+			);
+	}
+
+	/** Moves a shortcut past its shown neighbour (one without a page, such as Library before AF-11, is skipped). */
+	function move(id: ShortcutId, delta: -1 | 1) {
+		const at = shown.indexOf(id);
+		const before = delta < 0 ? shown[at - 1] : (shown[at + 2] ?? null);
+		if (before === undefined || (delta > 0 && at + 1 >= shown.length)) return;
+		save((r) => ({ ...r, shortcuts: placeShortcut(r.shortcuts, id, before) }));
+	}
+
+	function drop(target: ShortcutId) {
 		const id = dragId;
 		dragId = null;
 		if (!id || id === target) return;
-		const visible = layout.navItems;
+		const visible = shown;
 		const from = visible.indexOf(id);
 		const to = visible.indexOf(target);
 		const before = from < to ? (visible[to + 1] ?? null) : target;
-		save((s) => ({ ...s, items: placeNavItem(s.items, id, before) }));
+		save((r) => ({ ...r, shortcuts: placeShortcut(r.shortcuts, id, before) }));
 	}
 
 	function pin() {
 		if (!pick) return;
 		const id = pick;
 		pick = '';
-		layout.setPinned(id, true).then(
+		layout.setInRail(id, true).then(
 			() => toast.success(t('settings.saved'), { id: 'layout-saved' }),
 			() => toast.error(layout.doc.error ?? t('settings.saveFailed'))
 		);
@@ -125,11 +145,11 @@
 						type="checkbox"
 						checked={row.shown}
 						data-testid="sidebar-show-{row.id}"
-						onchange={(event) =>
-							save((s) => ({
-								...s,
-								items: setNavItemShown(s.items, row.id, event.currentTarget.checked)
-							}))}
+						onchange={(event) => {
+							// Read now: the change is applied again when it is saved, after the event.
+							const checked = event.currentTarget.checked;
+							save((r) => ({ ...r, shortcuts: setShortcutShown(r.shortcuts, row.id, checked) }));
+						}}
 					/>
 					{#if item}<item.icon class="size-4 shrink-0" />{/if}
 					<span class="truncate">{item ? t(item.label) : row.id}</span>
@@ -142,7 +162,7 @@
 						aria-label={t('layout.moveUp')}
 						title={t('layout.moveUp')}
 						data-testid="sidebar-up-{row.id}"
-						onclick={() => save((s) => ({ ...s, items: moveNavItem(s.items, row.id, -1) }))}
+						onclick={() => move(row.id, -1)}
 					>
 						<ArrowUp />
 					</Button>
@@ -153,23 +173,26 @@
 						aria-label={t('layout.moveDown')}
 						title={t('layout.moveDown')}
 						data-testid="sidebar-down-{row.id}"
-						onclick={() => save((s) => ({ ...s, items: moveNavItem(s.items, row.id, 1) }))}
+						onclick={() => move(row.id, 1)}
 					>
 						<ArrowDown />
 					</Button>
 				{/if}
 			</li>
 		{/each}
-		{#each sidebar.items.filter((id) => !isKnownNavItem(id)) as id (id)}
+		{#each rail.shortcuts.filter((id) => !isKnownShortcut(id)) as id (id)}
 			<li class="px-3 py-1.5 text-xs text-muted-foreground">{t('layout.unknownItem', { id })}</li>
 		{/each}
 	</ul>
 	<label class="flex items-center gap-2 text-sm">
 		<input
 			type="checkbox"
-			checked={sidebar.collapsed}
+			checked={!rail.expanded}
 			data-testid="sidebar-collapsed"
-			onchange={(event) => save((s) => ({ ...s, collapsed: event.currentTarget.checked }))}
+			onchange={(event) => {
+				const collapsed = event.currentTarget.checked;
+				save((r) => ({ ...r, expanded: !collapsed }));
+			}}
 		/>
 		{t('layout.collapsed')}
 	</label>
@@ -180,9 +203,9 @@
 		<h2 class="text-base font-semibold">{t('layout.pinned')}</h2>
 		<p class="text-sm text-muted-foreground">{t('layout.pinned.body')}</p>
 	</div>
-	{#if sidebar.pinnedAgentIds.length}
+	{#if rail.agentIds.length}
 		<ul class="flex flex-col divide-y rounded-md border">
-			{#each sidebar.pinnedAgentIds as id (id)}
+			{#each rail.agentIds as id (id)}
 				{@const agent = byId.get(id)}
 				<li class="flex items-center gap-3 px-3 py-2" data-testid="pinned-row" data-agent={id}>
 					{#if agent}<AgentAvatar
@@ -196,7 +219,7 @@
 					<Button
 						variant="ghost"
 						size="sm"
-						onclick={() => void layout.setPinned(id, false).catch(() => {})}
+						onclick={() => void layout.setInRail(id, false).catch(() => {})}
 					>
 						<PinOff />{t('layout.unpin')}
 					</Button>
@@ -204,7 +227,7 @@
 			{/each}
 		</ul>
 	{/if}
-	{#if sidebar.pinnedAgentIds.length < layoutLimits.pinnedAgents && unpinned.length}
+	{#if rail.agentIds.length < layoutLimits.railAgents && unpinned.length}
 		<div class="flex flex-wrap items-end gap-2">
 			<div class="flex min-w-48 flex-1 flex-col gap-1.5">
 				<Label for="pin-agent">{t('layout.pinAgent')}</Label>
@@ -220,6 +243,31 @@
 			</Button>
 		</div>
 	{/if}
+</Card>
+
+<Card class="flex flex-col gap-3 p-5" data-testid="room-settings">
+	<div class="flex flex-col gap-1">
+		<h2 class="text-base font-semibold">{t('layout.room')}</h2>
+		<p class="text-sm text-muted-foreground">{t('layout.room.body')}</p>
+	</div>
+	<label class="flex items-center gap-2 text-sm">
+		<input
+			type="checkbox"
+			checked={layout.room.showResting}
+			data-testid="room-show-resting"
+			onchange={(event) => saveRoom({ showResting: event.currentTarget.checked })}
+		/>
+		{t('layout.room.showResting')}
+	</label>
+	<label class="flex items-center gap-2 text-sm">
+		<input
+			type="checkbox"
+			checked={layout.room.board}
+			data-testid="room-board"
+			onchange={(event) => saveRoom({ board: event.currentTarget.checked })}
+		/>
+		{t('layout.room.board')}
+	</label>
 </Card>
 
 <Card class="flex flex-col gap-3 p-5" data-testid="dashboard-settings">

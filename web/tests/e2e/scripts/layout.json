@@ -1,23 +1,31 @@
 {
-	"description": "Spec 20 ST-05: an agent with workspace control adds a notes widget and collapses the sidebar.",
+	"description": "Spec 20 ST-05 (layout v2 of spec 23): an agent with workspace control adds a notes widget to the board and expands the rail.",
 	"turns": [
 		{
-			"text": ["I'll add your notes to the dashboard."],
+			"text": ["I'll add your notes to the board."],
 			"toolCalls": [
 				{
 					"name": "update_layout",
 					"arguments": {
 						"patch": {
-							"sidebar": { "collapsed": true },
+							"rail": {
+								"expanded": true
+							},
 							"home": {
 								"widgets": [
-									{ "id": "agents", "type": "agentGrid", "size": "full" },
+									{
+										"id": "usage",
+										"type": "usage",
+										"size": "full"
+									},
 									{
 										"id": "notes",
 										"type": "markdown",
 										"size": "md",
 										"title": "Standup",
-										"options": { "content": "## Agenda" }
+										"options": {
+											"content": "## Agenda"
+										}
 									}
 								]
 							}
@@ -25,11 +33,17 @@
 					}
 				}
 			],
-			"usage": { "inputTokens": 100, "outputTokens": 40 }
+			"usage": {
+				"inputTokens": 100,
+				"outputTokens": 40
+			}
 		},
 		{
-			"text": ["Done: your dashboard has the notes now."],
-			"usage": { "inputTokens": 150, "outputTokens": 10 }
+			"text": ["Done: your board has the notes now."],
+			"usage": {
+				"inputTokens": 150,
+				"outputTokens": 10
+			}
 		}
 	]
 }

@@ -23,7 +23,7 @@
 
 	// Pin or unpin an agent in the sidebar (the `layout` preference, spec 20 §6.2).
 	function togglePin(id: string, pin: boolean) {
-		layout.setPinned(id, pin).then(
+		layout.setInRail(id, pin).then(
 			() => toast.success(pin ? t('layout.pinnedToast') : t('layout.unpinnedToast')),
 			() => toast.error(layout.doc.error ?? t('settings.saveFailed'))
 		);
@@ -52,7 +52,7 @@
 	{:else if agents.data}
 		<ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
 			{#each agents.data as agent (agent.id)}
-				{@const pinned = layout.isPinned(agent.id)}
+				{@const pinned = layout.isInRail(agent.id)}
 				<li class="relative">
 					<a href="/agents/{agent.id}" class="block h-full" data-testid="agent-card">
 						<Card class="flex h-full flex-col gap-3 p-4 transition-colors hover:bg-muted/40">
