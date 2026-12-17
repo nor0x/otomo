@@ -19820,7 +19820,7 @@
             "type": "boolean"
           }
         },
-        "description": "A third-party package otomo ships with (spec 20 ST-10); `Ecosystem` is `nuget` or `npm`."
+        "description": "A third-party package otomo ships with (spec 20 ST-10); `Ecosystem` is `nuget`, `npm` or\n    `vendored` (a file copied into the web UI, spec 23 §5.3)."
       },
       "ThreadDetailDto": {
         "required": [

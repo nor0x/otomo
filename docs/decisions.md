@@ -847,7 +847,7 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 ---
 
 ## D64 — Living avatars from a vendored avatomo, with stable faces, a live budget and a motion preference
-*Status: proposed, 2026-12-17 (spec 23; accepted when AF-01 starts)*
+*Status: accepted, 2026-12-17*
 
 **Context.** Agents need an identity that is recognizable at a glance and can show their state. The owner built avatomo, a dependency-free MIT library of reproducible, animated SVG avatars that follow the cursor and show moods and reactions. It is not published to npm, and CI has no access to the owner's machine. The SPA runs under a strict CSP (spec 22 DP-09), in web views on phones, and must stay accessible.
 
