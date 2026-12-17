@@ -134,6 +134,44 @@ public sealed class HarnessTests
         reruns.OrderBy(r => r).ShouldBe([false, true]);
     }
 
+    [Fact]
+    public async Task A_second_stop_waits_until_the_running_phases_have_ended()
+    {
+        // The host stops its services twice under WebApplicationFactory (its own StopAsync and the app's RunAsync); a
+        // second stop that returned at once let the host dispose the storage while a phase still gave its task back.
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var def = Task("slow-stop", new Phases
+        {
+            ["wait"] = async (ctx, ct) =>
+            {
+                started.TrySetResult();
+                try
+                {
+                    await System.Threading.Tasks.Task.Delay(Timeout.Infinite, ct);
+                }
+                catch (OperationCanceledException)
+                {
+                    await release.Task;
+                    throw;
+                }
+                return PhaseOutcome<Counter>.Complete(ctx.State);
+            },
+        });
+        await using var h = new TestHarness(new TaskRegistry().Register(def));
+        await h.Harness.StartTaskAsync(def, new Counter(), null, Ct);
+        await h.StartAsync();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+
+        var first = h.Harness.StopAsync(Ct);
+        var second = h.Harness.StopAsync(Ct);
+        await System.Threading.Tasks.Task.Delay(200, Ct);
+        (first.IsCompleted, second.IsCompleted).ShouldBe((false, false));
+
+        release.SetResult();
+        await System.Threading.Tasks.Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(10), Ct);
+    }
+
     // ---------- DH-05 commits, intents, memos ----------
 
     [Fact]

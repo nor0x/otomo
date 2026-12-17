@@ -22,6 +22,7 @@ public sealed class DurableHarness : IAsyncDisposable
     private CancellationTokenSource? _stop;
     private Task? _loop;
     private Task? _cleanupLoop;
+    private Task? _stopping;
     private volatile Exception? _fault;
     private volatile bool _crashed;
     private Dictionary<DurableTaskStatus, int> _counts = [];
@@ -278,6 +279,7 @@ public sealed class DurableHarness : IAsyncDisposable
                 return Task.CompletedTask;
             }
             _stop = new CancellationTokenSource();
+            _stopping = null;
             var token = _stop.Token;
             _loop = Task.Run(() => LoopAsync(token), CancellationToken.None);
             _cleanupLoop = Task.Run(() => CleanupLoopAsync(token), CancellationToken.None);
@@ -285,25 +287,32 @@ public sealed class DurableHarness : IAsyncDisposable
         return Task.CompletedTask;
     }
 
-    /// <summary>Stops claiming, cancels running phases (they give their tasks back) and waits for them to end.</summary>
-    public async Task StopAsync(CancellationToken ct)
+    /// <summary>
+    /// Stops claiming, cancels running phases (they give their tasks back) and waits for them to end. Every caller waits
+    /// for the same stop: a host stops its services from both <c>StopAsync</c> and the end of <c>RunAsync</c>, and a
+    /// second caller that returned early would let the host dispose the storage under a phase still committing.
+    /// </summary>
+    public Task StopAsync(CancellationToken ct)
     {
-        Task? loop;
-        Task? cleanup;
-        CancellationTokenSource? stop;
+        Task? stopping;
         lock (_lifecycle)
         {
-            loop = _loop;
-            cleanup = _cleanupLoop;
-            stop = _stop;
-            _loop = null;
-            _cleanupLoop = null;
-            _stop = null;
+            if (_stop is { } stop)
+            {
+                var loop = _loop;
+                var cleanup = _cleanupLoop;
+                _loop = null;
+                _cleanupLoop = null;
+                _stop = null;
+                _stopping = Task.Run(() => StopRunningAsync(stop, loop, cleanup), CancellationToken.None);
+            }
+            stopping = _stopping;
         }
-        if (stop is null)
-        {
-            return;
-        }
+        return stopping is null ? Task.CompletedTask : stopping.WaitAsync(ct);
+    }
+
+    private async Task StopRunningAsync(CancellationTokenSource stop, Task? loop, Task? cleanup)
+    {
         await stop.CancelAsync();
         var pending = new List<Task>();
         if (loop is not null)
@@ -315,7 +324,7 @@ public sealed class DurableHarness : IAsyncDisposable
             pending.Add(cleanup);
         }
         pending.AddRange(_running.Values.Select(w => w.Completion));
-        await Task.WhenAll(pending).WaitAsync(ct);
+        await Task.WhenAll(pending);
         stop.Dispose();
     }
 
