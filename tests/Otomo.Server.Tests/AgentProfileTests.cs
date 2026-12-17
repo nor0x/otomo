@@ -69,9 +69,9 @@ public sealed class AgentProfileTests
         profile.WorksWith.ColleaguesEnabled.ShouldBeTrue();
         profile.WorksWith.Delegation.Enabled.ShouldBeTrue();
         profile.WorksWith.Delegation.AllowedAgentIds.ShouldBe([seeded.Researcher]);
-        // Both directions within 30 days: Ada → Researcher twice, Mia → Ada once; the old delegation to Old is left out.
+        // Both directions within 30 days: Ada → Researcher twice, Mia → Ada once, Ada mentioned Mia once; Old is too old.
         profile.WorksWith.Recent.Select(c => (c.Name, c.Slug, c.Mentions, c.Delegations)).ShouldBe([
-            ("Researcher", "researcher", 0, 2), ("Mia", "mia", 0, 1),
+            ("Mia", "mia", 1, 1), ("Researcher", "researcher", 0, 2),
         ]);
         profile.WorksWith.Recent.ShouldAllBe(c => !string.IsNullOrEmpty(c.AvatarSeed));
 
@@ -221,6 +221,9 @@ public sealed class AgentProfileTests
         Delegate(db, ada, researcher, adaThread.Id, now.AddDays(-10));
         Delegate(db, mia, ada, adaThread.Id, now.AddDays(-2));
         Delegate(db, ada, old, adaThread.Id, now.AddDays(-40));
+        // Ada's chat mentioned Mia once (a guest run in Mia's guest thread for it), and Old 40 days ago.
+        Mention(db, adaThread.Id, mia, now.AddDays(-3));
+        Mention(db, adaThread.Id, old, now.AddDays(-40));
 
         db.UsageRecords.AddRange(
             new UsageRecord { AgentId = ada, ConnectionId = connection.Id, ModelId = "m1", CostMicroUsd = 1_000, CreatedAt = now.AddDays(-1) },
@@ -238,6 +241,13 @@ public sealed class AgentProfileTests
         db.Agents.Add(agent);
         db.AgentVersions.Add(version);
         return agent.Id;
+    }
+
+    private static void Mention(OtomoDbContext db, Guid hostThreadId, Guid guest, DateTimeOffset at)
+    {
+        var guestThread = new AgentThread { AgentId = guest, Title = "With Ada: Chat", Origin = ThreadOrigin.Mention, ParentThreadId = hostThreadId };
+        db.Threads.Add(guestThread);
+        db.Runs.Add(new Run { AgentId = guest, ThreadId = guestThread.Id, Origin = RunOrigin.Mention, Status = RunStatus.Completed, CreatedAt = at });
     }
 
     private static void Delegate(OtomoDbContext db, Guid from, Guid to, Guid threadId, DateTimeOffset at)

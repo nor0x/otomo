@@ -215,6 +215,7 @@ export const notificationKinds: NotificationKind[] = [
 	'InputRequested',
 	'RunFailed',
 	'RunCompleted',
+	'GuestReplied',
 	'JobFailed',
 	'SandboxFailed',
 	'System'

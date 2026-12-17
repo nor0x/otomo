@@ -3756,6 +3756,40 @@
         }
       }
     },
+    "/api/threads/{id}/stop": {
+      "post": {
+        "tags": [
+          "Threads"
+        ],
+        "operationId": "Threads_Stop",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/threads/{id}/submissions": {
       "post": {
         "tags": [
@@ -15199,9 +15233,40 @@
               "null",
               "string"
             ]
+          },
+          "hostThread": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/InputRequestHostThreadDto"
+              }
+            ]
           }
         },
         "description": "A question or approval (spec 15 §4); `payload` is a `QuestionPayload` or `ApprovalPayload`."
+      },
+      "InputRequestHostThreadDto": {
+        "required": [
+          "threadId",
+          "title",
+          "agentName"
+        ],
+        "type": "object",
+        "properties": {
+          "threadId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "agentName": {
+            "type": "string"
+          }
+        },
+        "description": "The host conversation of a guest's request (spec 23 §6.5): the inbox says \"in Ada's conversation\"."
       },
       "InputRequestKind": {
         "enum": [
@@ -17569,7 +17634,8 @@
           "RunCompleted",
           "JobFailed",
           "SandboxFailed",
-          "System"
+          "System",
+          "GuestReplied"
         ]
       },
       "NotificationPageDto": {

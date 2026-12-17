@@ -62,7 +62,7 @@ public enum JobTriggerKind { Cron, Webhook, Manual }
 
 public enum JobRunStatus { Queued, Running, Succeeded, Failed, Skipped, Cancelled }
 
-public enum NotificationKind { InputRequested, RunFailed, RunCompleted, JobFailed, SandboxFailed, System }
+public enum NotificationKind { InputRequested, RunFailed, RunCompleted, JobFailed, SandboxFailed, System, GuestReplied }
 
 public enum PushSubscriptionKind { WebPush, Native }
 
@@ -97,3 +97,6 @@ public enum ExternalCliKind { ClaudeCode, Codex }
 public enum ExternalCliAuth { Subscription, ApiKey }
 
 public enum ExternalPermissionMode { AskOtomo, AcceptEdits, BypassAll }
+
+/// <summary>How a guest turn ended (spec 23 §4.3, <c>guest.message</c>).</summary>
+public enum GuestTurnStatus { Completed, Failed, Cancelled }

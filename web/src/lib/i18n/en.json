@@ -1048,6 +1048,7 @@
 	"notificationSettings.event.InputRequested": "An agent asks a question or needs an approval",
 	"notificationSettings.event.RunFailed": "A run fails",
 	"notificationSettings.event.RunCompleted": "A long or scheduled run finishes",
+	"notificationSettings.event.GuestReplied": "A mentioned agent answers",
 	"notificationSettings.event.JobFailed": "A job fails",
 	"notificationSettings.event.SandboxFailed": "A sandbox fails",
 	"notificationSettings.event.System": "System messages",

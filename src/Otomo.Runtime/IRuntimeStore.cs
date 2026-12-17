@@ -39,6 +39,8 @@ public interface IRuntimeStore
     /// <summary>The agents with these slugs (lower case), archived and disabled ones included (spec 23 §6.4).</summary>
     Task<IReadOnlyList<Agent>> GetAgentsBySlugsAsync(IReadOnlyCollection<string> slugs, CancellationToken ct);
 
+    Task<Run?> GetRunAsync(Guid runId, CancellationToken ct);
+
     /// <summary>The guests of a host thread (spec 23 §4.2).</summary>
     Task<IReadOnlyList<ThreadGuest>> GetThreadGuestsAsync(Guid threadId, CancellationToken ct);
 }

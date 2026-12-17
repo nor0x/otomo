@@ -255,6 +255,10 @@ internal sealed class FakeRuntimeStore : IRuntimeStore
     public Task<IReadOnlyList<Agent>> GetAgentsBySlugsAsync(IReadOnlyCollection<string> slugs, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<Agent>>([.. Agents.Values.Where(a => slugs.Contains(a.Slug))]);
 
+    public ConcurrentDictionary<Guid, Run> Runs { get; } = new();
+
+    public Task<Run?> GetRunAsync(Guid runId, CancellationToken ct) => Task.FromResult(Runs.GetValueOrDefault(runId));
+
     public ConcurrentDictionary<(Guid ThreadId, Guid AgentId), ThreadGuest> Guests { get; } = new();
 
     public Task<IReadOnlyList<ThreadGuest>> GetThreadGuestsAsync(Guid threadId, CancellationToken ct) =>

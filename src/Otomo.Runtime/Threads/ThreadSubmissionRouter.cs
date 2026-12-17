@@ -15,6 +15,9 @@ public static class SubmissionErrors
     public const string ThreadNotFound = "thread_not_found";
     public const string UnknownType = "unknown_submission_type";
     public const string HarnessNotSupported = "harness_not_supported";
+
+    /// <summary>A <c>host.resume</c> for a run that is not waiting to start anymore (cancelled, or started).</summary>
+    public const string RunNotQueued = "run_not_queued";
 }
 
 /// <summary>
@@ -53,6 +56,10 @@ public sealed class ThreadSubmissionRouter(
         }
 
         var input = ThreadSubmission.FromJson(submission.Payload);
+        if (submission.Type == SubmissionTypes.HostResume)
+        {
+            return await ResumeHostAsync(ctx, thread, agent, input, ct);
+        }
         var runId = input.RunId == Guid.Empty ? Guid.CreateVersion7(time.GetUtcNow()) : input.RunId;
         var origin = SubmissionTypes.OriginOf(submission.Type);
         var now = time.GetUtcNow();
@@ -103,6 +110,11 @@ public sealed class ThreadSubmissionRouter(
             return new RouteDecision.Attached(active, result);
         }
 
+        if (submission.Type == SubmissionTypes.MentionPrompt && input.MentionContext is { } mentionContext)
+        {
+            // The host conversation goes first, as its own entry: retries and the auto-approver never read it as the user's words.
+            ThreadEvents.AppendEntry(tx, threadId, EntryTypes.MentionContext, mentionContext, runId, now);
+        }
         var created = ThreadEvents.AppendEntry(tx, threadId, EntryTypes.UserMessage, message, runId, now);
         tx.Project(new RunCreated(runId, agent.Id, agent.CurrentVersionId, threadId, submission.Id, origin, input.ParentRunId, input.JobRunId));
         ThreadEvents.EmitRunStatus(tx, new RunStatusEventData(runId, threadId, agent.Id, RunStatus.Queued));
@@ -122,6 +134,39 @@ public sealed class ThreadSubmissionRouter(
             runTask, external);
         tx.SetStateDoc(threadId, ThreadDocs.ActiveRun, new ActiveRunDoc(runId));
         return new RouteDecision.StartTask(runId, result);
+    }
+
+    /// <summary>
+    /// <c>host.resume</c> (spec 23 §6.5 <c>finish</c>): starts the deferred host run, or queues it behind the thread's active run.
+    /// Its run row and its <c>user.message</c> exist since the mention; nothing is appended.
+    /// </summary>
+    private async Task<RouteDecision> ResumeHostAsync(
+        SubmissionContext ctx, Core.Entities.AgentThread thread, Core.Entities.Agent agent, ThreadSubmission input, CancellationToken ct)
+    {
+        var run = await store.GetRunAsync(input.RunId, ct);
+        var mentionTask = input.MentionTaskId is { } mentionTaskId ? await ctx.Reader.GetTaskAsync(mentionTaskId, ct) : null;
+        if (run is null || run.ThreadId != thread.Id || run.Status != RunStatus.Queued || await ctx.Reader.GetTaskAsync(run.Id, ct) is not null
+            || mentionTask is { CancelRequested: true })
+        {
+            return new RouteDecision.Rejected(SubmissionErrors.RunNotQueued, "The run is not waiting to start.");
+        }
+        var tx = ctx.Tx;
+        if (await ActiveRunAsync(ctx, thread.Id, ct) is { } active)
+        {
+            var queue = await ctx.Reader.GetStateDocAsync(thread.Id, ThreadDocs.Queue, ct);
+            var items = queue is null ? [] : EntryJson.Read<QueueDoc>(queue.Value)?.Items ?? [];
+            if (items.All(i => i.RunId != run.Id))
+            {
+                items.Add(new QueuedRun(run.Id, run.SubmissionId, input.EntryId ?? Guid.Empty, run.Origin, input.UserId, null));
+            }
+            tx.SetStateDoc(thread.Id, ThreadDocs.Queue, new QueueDoc(items), queue?.Version ?? 0);
+            return new RouteDecision.Attached(active);
+        }
+        RunStarts.TryStart(tx, agent.HarnessKind,
+            new RunStartArgs(run.Id, thread.Id, agent.Id, agent.CurrentVersionId, run.SubmissionId, run.Origin, input.UserId, null, null, null, null),
+            runTask, external);
+        tx.SetStateDoc(thread.Id, ThreadDocs.ActiveRun, new ActiveRunDoc(run.Id));
+        return new RouteDecision.StartTask(run.Id);
     }
 
     /// <summary>Parses the text and resolves the mentions against the workspace's agents (spec 23 §6.4.2–4).</summary>
