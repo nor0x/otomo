@@ -43,12 +43,12 @@ internal static class KnowledgeHosting
         }
         if (!string.IsNullOrWhiteSpace(knowledge.ConnectionString))
         {
-            return KnowledgeGraphConnection.Postgres(knowledge.ConnectionString);
+            return KnowledgeGraphConnection.Postgres(knowledge.ConnectionString, paths.Root);
         }
         if (database.Provider != DatabaseProvider.Postgres || string.IsNullOrWhiteSpace(database.ConnectionString))
         {
             throw new InvalidOperationException("The PostgreSQL knowledge backend needs Otomo:Knowledge:ConnectionString when the main database is not PostgreSQL.");
         }
-        return KnowledgeGraphConnection.Postgres(new NpgsqlConnectionStringBuilder(database.ConnectionString) { Database = DefaultPostgresDatabase }.ConnectionString);
+        return KnowledgeGraphConnection.Postgres(new NpgsqlConnectionStringBuilder(database.ConnectionString) { Database = DefaultPostgresDatabase }.ConnectionString, paths.Root);
     }
 }

@@ -36,10 +36,19 @@ public sealed class KnowledgeOptions
 /// <param name="SqliteFile">SQLite: the database file (<c>DataDir/knowledge.db</c>).</param>
 /// <param name="IndexDirectory">SQLite: the folder of the per-graph HNSW index files (<c>DataDir/knowledge.hnsw</c>).</param>
 /// <param name="PostgresConnectionString">PostgreSQL: the knowledge database.</param>
-public sealed record KnowledgeGraphConnection(KnowledgeBackend Backend, string? SqliteFile, string? IndexDirectory, string? PostgresConnectionString)
+/// <param name="LiteGraphBackupsDirectory">
+/// LiteGraph's backups folder, which its client creates when it opens (default <c>./backups/</c>, relative to the working
+/// directory, which is read-only for a service): <c>DataDir/backups</c>, otomo's own. otomo never uses LiteGraph's
+/// backups, so nothing is written there.
+/// </param>
+public sealed record KnowledgeGraphConnection(
+    KnowledgeBackend Backend, string? SqliteFile, string? IndexDirectory, string? PostgresConnectionString, string LiteGraphBackupsDirectory)
 {
     public static KnowledgeGraphConnection Sqlite(string dataDir) =>
-        new(KnowledgeBackend.Sqlite, Path.Combine(dataDir, "knowledge.db"), Path.Combine(dataDir, "knowledge.hnsw"), null);
+        new(KnowledgeBackend.Sqlite, Path.Combine(dataDir, "knowledge.db"), Path.Combine(dataDir, "knowledge.hnsw"), null, BackupsDirectory(dataDir));
 
-    public static KnowledgeGraphConnection Postgres(string connectionString) => new(KnowledgeBackend.Postgres, null, null, connectionString);
+    public static KnowledgeGraphConnection Postgres(string connectionString, string dataDir) =>
+        new(KnowledgeBackend.Postgres, null, null, connectionString, BackupsDirectory(dataDir));
+
+    private static string BackupsDirectory(string dataDir) => Path.Combine(dataDir, "backups");
 }

@@ -13,6 +13,20 @@ public sealed class GraphStoreTests
 
     [Theory]
     [MemberData(nameof(Backends))]
+    public async Task LiteGraphs_backups_folder_is_in_the_data_folder_and_stays_empty(StoreBackend backend)
+    {
+        // Found in the DP-07 rehearsal: by default LiteGraph's client creates ./backups/ in the working directory, which
+        // is read-only for the systemd unit (/opt/otomo) and the server image (/app), so no document could be indexed.
+        await using var t = await TestGraphStore.CreateAsync(backend);
+        var folder = Path.Combine(t.DataDirectory, "backups");
+        Directory.Exists(folder).ShouldBeFalse();
+        await t.Store.EnsureGraphAsync(Workspace, Guid.CreateVersion7(), Dims, TestContext.Current.CancellationToken);
+        Directory.Exists(folder).ShouldBeTrue();
+        Directory.GetFileSystemEntries(folder).ShouldBeEmpty();
+    }
+
+    [Theory]
+    [MemberData(nameof(Backends))]
     public async Task Inserts_a_document_graph_and_finds_it_by_vector_and_keyword(StoreBackend backend)
     {
         await using var t = await TestGraphStore.CreateAsync(backend);

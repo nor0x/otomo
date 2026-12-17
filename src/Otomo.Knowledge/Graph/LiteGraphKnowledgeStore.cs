@@ -527,7 +527,10 @@ public sealed class LiteGraphKnowledgeStore(KnowledgeGraphConnection connection,
                 }
                 repository = new SqliteGraphRepository(file, false);
             }
-            var opened = new LiteGraphClient(repository, new LoggingSettings { Enable = false }, new CachingSettings { Enable = false }, null, true)
+            // Its backups folder (which the client creates) in the data folder: by default LiteGraph creates ./backups/ in the
+            // working directory, which is read-only for the server image (/app) and the systemd unit (/opt/otomo).
+            var storage = new StorageSettings { BackupsDirectory = connection.LiteGraphBackupsDirectory };
+            var opened = new LiteGraphClient(repository, new LoggingSettings { Enable = false }, new CachingSettings { Enable = false }, storage, true)
             {
                 MaxRelevanceCandidates = MaxRelevanceCandidates,
             };
