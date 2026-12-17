@@ -113,8 +113,12 @@ test('sandbox: engine, template, agent sandbox, terminal, files and computer', a
 	await page.getByRole('link', { name: 'Ports' }).click();
 	await expect(page.getByTestId('ports')).toContainText('Nothing is listening yet.');
 	await page.getByRole('link', { name: 'Files' }).click();
+	// The side panel stays open beside the computer page with its own file browser; this is the page's.
 	await expect(
-		page.getByTestId('file-browser').getByRole('button', { name: 'notes.txt', exact: true })
+		page
+			.getByRole('main')
+			.getByTestId('file-browser')
+			.getByRole('button', { name: 'notes.txt', exact: true })
 	).toBeVisible();
 	await page.screenshot({ path: info.outputPath('computer-files.png'), fullPage: true });
 });
