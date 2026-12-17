@@ -40,6 +40,20 @@
     <ProjectReference Include="../Otomo.App.Shared/Otomo.App.Shared.csproj" />
   </ItemGroup>
 
+  <!--
+    The SPA (BuildSpa.targets) into Contents/Resources/wwwroot/. Resizetizer collects it from Otomo.App.Shared as
+    MauiAsset items with LogicalName wwwroot/…, but for net11.0-macos the AppKit backend turns only the head's own assets
+    into bundle resources (it skips items with MSBuildSourceProjectFile), so the SPA was missing (spec 21 §9.1).
+  -->
+  <Target Name="OtomoBundleSpa" BeforeTargets="_CollectBundleResources" DependsOnTargets="ResizetizeCollectItems">
+    <ItemGroup>
+      <_OtomoSpaBundleResource Include="@(MauiAsset)" Condition="$([System.String]::Copy('%(MauiAsset.LogicalName)').StartsWith('wwwroot/'))" />
+      <BundleResource Remove="@(_OtomoSpaBundleResource)" MatchOnMetadata="FullPath" MatchOnMetadataOptions="PathLike" />
+      <BundleResource Include="@(_OtomoSpaBundleResource)" />
+    </ItemGroup>
+    <Error Condition="'@(_OtomoSpaBundleResource)' == '' and '$(OtomoBuildSpa)' != 'false'" Text="OtomoBundleSpa: no wwwroot/ assets from Otomo.App.Shared (BuildSpa)." />
+  </Target>
+
   <!-- After BundleOtomoServer has put the server into the bundle: the bundle, links and modes kept (ditto). -->
   <Target Name="OtomoPublishAppBundle"
           AfterTargets="BundleOtomoServer"
