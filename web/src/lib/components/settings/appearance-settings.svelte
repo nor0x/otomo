@@ -2,8 +2,11 @@
 	import { Check } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import Card from '#lib/components/ui/card.svelte';
+	import AgentAvatar from '#lib/avatars/agent-avatar.svelte';
+	import { expressionFor } from '#lib/avatars/expression.ts';
 	import {
 		accents,
+		avatarMotions,
 		codeThemes,
 		fontSizes,
 		preferences,
@@ -23,6 +26,8 @@
 	const densities: Density[] = ['comfortable', 'compact'];
 	const widths: ChatWidth[] = ['narrow', 'normal', 'wide'];
 	const accentNames = Object.keys(accents) as Accent[];
+	// The preview waits for an answer: it follows the cursor when lively, looks at the viewer when calm.
+	const previewExpression = expressionFor({ status: 'WaitingForInput' });
 
 	const segment = 'rounded-md border px-3 py-1.5 text-sm transition-colors';
 	const selected = 'border-primary bg-accent text-accent-foreground';
@@ -111,6 +116,29 @@
 				</button>
 			{/each}
 		</div>
+	</fieldset>
+
+	<fieldset class="flex flex-col gap-2">
+		<legend class="mb-2 text-sm font-medium">{t('settings.avatarMotion')}</legend>
+		<div class="flex flex-wrap items-center gap-4">
+			<div class="flex flex-wrap gap-2">
+				{#each avatarMotions as motion (motion)}
+					<button
+						type="button"
+						class={cn(segment, a.avatarMotion === motion && selected)}
+						aria-pressed={a.avatarMotion === motion}
+						data-testid="avatar-motion-{motion}"
+						onclick={() => save({ avatarMotion: motion })}
+					>
+						{t(`settings.avatarMotion.${motion}`)}
+					</button>
+				{/each}
+			</div>
+			<div data-testid="avatar-motion-preview">
+				<AgentAvatar seed="otomo" size={56} expression={previewExpression} interactive />
+			</div>
+		</div>
+		<p class="text-xs text-muted-foreground">{t(`settings.avatarMotion.${a.avatarMotion}.hint`)}</p>
 	</fieldset>
 
 	<div class="flex flex-wrap gap-6">

@@ -19,6 +19,9 @@ export type Accent = keyof typeof accents;
 export type Density = 'comfortable' | 'compact';
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type ChatWidth = 'narrow' | 'normal' | 'wide';
+/** How much avatars move (spec 23 §6.3). */
+export type AvatarMotion = 'auto' | 'lively' | 'calm' | 'still';
+export const avatarMotions: readonly AvatarMotion[] = ['auto', 'lively', 'calm', 'still'];
 
 export const codeThemes = [
 	'github',
@@ -41,6 +44,7 @@ export interface Appearance {
 	codeTheme: CodeTheme;
 	chatWidth: ChatWidth;
 	rightPanelWidth: number;
+	avatarMotion: AvatarMotion;
 }
 
 export interface ChatPreferences {
@@ -61,7 +65,8 @@ export const appearanceDefaults: Appearance = {
 	fontSize: 16,
 	codeTheme: 'github',
 	chatWidth: 'normal',
-	rightPanelWidth: 384
+	rightPanelWidth: 384,
+	avatarMotion: 'auto'
 };
 
 export const chatDefaults: ChatPreferences = {
@@ -97,7 +102,8 @@ export function normalizeAppearance(value: unknown): Appearance {
 		fontSize: int(v.fontSize, fontSizes.min, fontSizes.max, d.fontSize),
 		codeTheme: pick(v.codeTheme, codeThemes, d.codeTheme),
 		chatWidth: pick(v.chatWidth, ['narrow', 'normal', 'wide'], d.chatWidth),
-		rightPanelWidth: int(v.rightPanelWidth, panelWidths.min, panelWidths.max, d.rightPanelWidth)
+		rightPanelWidth: int(v.rightPanelWidth, panelWidths.min, panelWidths.max, d.rightPanelWidth),
+		avatarMotion: pick(v.avatarMotion, avatarMotions, d.avatarMotion)
 	};
 }
 

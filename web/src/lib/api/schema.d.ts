@@ -2965,6 +2965,8 @@ export interface components {
             currentVersion: components["schemas"]["AgentVersionDto"];
             requirements: components["schemas"]["AgentRequirements"];
             validation: components["schemas"]["AgentConfigIssue"][];
+            currentActivity?: null | string;
+            lastErrorCode?: null | string;
         };
         /** @description What an agent's configuration needs to work (spec 05 §4.1). */
         AgentRequirements: {
@@ -2995,6 +2997,7 @@ export interface components {
             /** Format: date-time */
             lastActivityAt: null | string;
             currentActivity?: null | string;
+            lastErrorCode?: null | string;
         };
         AgentTemplateDto: {
             key: string;

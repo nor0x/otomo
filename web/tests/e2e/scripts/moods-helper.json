@@ -1,0 +1,10 @@
+{
+	"description": "AF-03: a slow answer, so the lead's wait-mode delegation stays active for a few seconds.",
+	"turns": [
+		{
+			"text": ["Taking ", "my ", "time ", "with ", "this."],
+			"delayMs": 700,
+			"usage": { "inputTokens": 80, "outputTokens": 10 }
+		}
+	]
+}

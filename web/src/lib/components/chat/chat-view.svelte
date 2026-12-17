@@ -16,6 +16,7 @@
 		type SubmissionMode
 	} from '#lib/api/threads.ts';
 	import AgentAvatar from '#lib/avatars/agent-avatar.svelte';
+	import { agentLife } from '#lib/avatars/agent-life.svelte.ts';
 	import EmptyState from '#lib/components/common/empty-state.svelte';
 	import { useHub } from '#lib/realtime/hub.svelte.ts';
 	import { listArtifacts } from '#lib/api/artifacts.ts';
@@ -93,6 +94,14 @@
 	const userCommands = $derived((commandsQuery.data ?? []).filter((c) => c.enabled));
 
 	const items = $derived(store ? buildItems(store.entries, store.toolCalls) : []);
+	// The agent's face (spec 23 §6.2): its listed state, the live agent.status over it, talking while text streams.
+	const summary = $derived(agentsQuery.data?.find((a) => a.id === agentId));
+	const expression = $derived(
+		agentLife.expressionOf(
+			summary ?? { id: agentId, status: liveStatus ?? agent?.status ?? 'Idle' },
+			{ streaming: store?.streaming ?? false }
+		)
+	);
 	const running = $derived(!!store?.activeRun);
 
 	onMount(() => {
@@ -179,6 +188,7 @@
 					attachments: fileIds,
 					mode: running ? mode : undefined
 				});
+				agentLife.messageSent(agentId);
 				stick = true;
 			} else {
 				const created = await submitNewThread(agentId, {
@@ -285,6 +295,8 @@
 	{/if}
 	<ChatHeader
 		{agent}
+		{expression}
+		reaction={agentLife.reactions.get(agentId) ?? null}
 		status={liveStatus ?? agent?.status ?? null}
 		title={store?.thread?.title ?? (store ? '' : t('chat.newThread'))}
 		titleSlot={store?.thread ? titleSlot : undefined}
@@ -356,6 +368,8 @@
 						seed={agent.appearance.avatarSeed}
 						agentId={agent.id}
 						size={56}
+						{expression}
+						reaction={agentLife.reactions.get(agentId) ?? null}
 					/>{/if}
 			</EmptyState>
 		</div>
