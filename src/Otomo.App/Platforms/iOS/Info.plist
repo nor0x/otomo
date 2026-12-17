@@ -5,7 +5,7 @@
 	<!-- NA-10: the app icon from MauiIcon (D45). -->
 	<key>XSAppIconAssets</key>
 	<string>Assets.xcassets/appicon.appiconset</string>
-	<!-- otomo:// deep links (spec 21 §6.5); OpenUrl in the app delegate hands them to DeepLinkRouter (NA-08, not written yet). -->
+	<!-- otomo:// deep links (spec 21 §6.5); with the scene lifecycle they reach the scene delegate (OpenUrlContexts), which hands them to DeepLinkRouter (NA-08, not written yet). -->
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -23,6 +23,24 @@
 	<!-- The QR scanner for pairing (spec 21 NA-07). -->
 	<key>NSCameraUsageDescription</key>
 	<string>otomo uses the camera to scan the QR code that pairs it with a server.</string>
+	<!-- The UIKit scene lifecycle, required by the iOS 27 SDK (MT7199): one window scene from MAUI's SceneDelegate. -->
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneConfigurationName</key>
+					<string>__MAUI_DEFAULT_SCENE_CONFIGURATION__</string>
+					<key>UISceneDelegateClassName</key>
+					<string>SceneDelegate</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIDeviceFamily</key>
