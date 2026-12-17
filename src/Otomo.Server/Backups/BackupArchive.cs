@@ -64,8 +64,32 @@ public static class BackupArchive
         }
     }
 
-    /// <summary>A consistent copy of a live SQLite database through the online backup API.</summary>
-    public static void Snapshot(string sourceFile, string destinationFile)
+    /// <summary>
+    /// A consistent copy of a live SQLite database through the online backup API. The server keeps writing meanwhile, so
+    /// both connections wait for locks as the server's own do (busy_timeout, SqlitePragmaInterceptor), and a copy that
+    /// still meets a busy or locked database is started again, up to <see cref="SnapshotAttempts"/> times.
+    /// </summary>
+    public static async Task SnapshotAsync(string sourceFile, string destinationFile, CancellationToken ct)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                Snapshot(sourceFile, destinationFile);
+                return;
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode is SqliteBusy or SqliteLocked && attempt < SnapshotAttempts)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(250 * attempt), ct);
+            }
+        }
+    }
+
+    private const int SqliteBusy = 5;
+    private const int SqliteLocked = 6;
+    private const int SnapshotAttempts = 5;
+
+    private static void Snapshot(string sourceFile, string destinationFile)
     {
         var source = new SqliteConnectionStringBuilder { DataSource = sourceFile, Mode = SqliteOpenMode.ReadOnly, Pooling = false };
         var destination = new SqliteConnectionStringBuilder { DataSource = destinationFile, Pooling = false };
@@ -73,13 +97,19 @@ public static class BackupArchive
         using var to = new SqliteConnection(destination.ConnectionString);
         from.Open();
         to.Open();
+        foreach (var connection in new[] { from, to })
+        {
+            using var pragma = connection.CreateCommand();
+            pragma.CommandText = "PRAGMA busy_timeout=5000;";
+            pragma.ExecuteNonQuery();
+        }
         from.BackupDatabase(to);
     }
 
     private static async Task WriteSnapshotAsync(TarWriter tar, string database, string entryName, string workDir, CancellationToken ct)
     {
         var copy = Path.Combine(workDir, entryName);
-        Snapshot(database, copy);
+        await SnapshotAsync(database, copy, ct);
         await tar.WriteEntryAsync(copy, entryName, ct);
         File.Delete(copy);
     }
