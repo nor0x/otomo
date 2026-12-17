@@ -827,3 +827,74 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 - **MSIX.** Built with `-p:WindowsPackageType=MSIX`, self-contained (.NET and the Windows App SDK inside), with the zip's server as content in `server\<rid>\` (`OtomoMsixServerDir`). Its version is `M.m.p.s`: D46's numbers with the stage (99 for a release, `n` for a prerelease) as the fourth part, since MSIX allows at most 65535 there and the version code would not fit. With both `WINDOWS_CERT_*` secrets the publisher is the certificate's subject and `signtool` signs it: `otomo-<version>-windows-<arch>.msix`. Without them it is still built and attached, with the publisher `CN=otomo, OID.2.25.311729368913984317654407730594956997722=1` that Windows requires for unsigned packages: `otomo-<version>-windows-<arch>-unsigned.msix`, meant to be installed with `Add-AppxPackage -AllowUnsigned` (not yet tried). One secret alone stops the build. The zip, `otomo-<version>-windows-<arch>.zip` with one top folder, always ships.
 
 **Consequences.** Two unpackaged copies take turns owning `otomo://`; the one last started wins until another starts. Inside the MSIX, Windows redirects writes to `%LOCALAPPDATA%` into the package's own folder, so a packaged and an unpackaged app keep separate data, and uninstalling the package removes its data. An unsigned MSIX and the zip show SmartScreen warnings (`docs/guides/installing-apps.md`). The badge needs package identity (NA-08), so only the MSIX can have one.
+
+---
+
+## D63 — Agents are the navigation: the rail and the room replace the feature sidebar and the agent grid
+*Status: proposed, 2026-12-17 (spec 23; accepted when AF-06 starts)*
+
+**Context.** The UI is organized around features: a sidebar of Overview, Inbox, Agents, Artifacts, Jobs, Knowledge, Skills, Usage and Logs (spec 19 §6.2), and an overview dashboard whose agent grid is one widget among ten (spec 20). The agents are what the app is for, but they are one item in a list and a tile on a dashboard. The owner wants the agents to be the main thing in the UI, without large changes to what the backend does.
+
+**Decision.**
+- The left column becomes the **rail**: every agent's avatar in the user's order, "New agent", then Inbox, Library and Settings. Agents are no longer pinned; all non-archived agents are in the rail. On phones the bottom tabs are Room, Inbox, Library, Settings, with an agent switcher in the agent space.
+- The home page becomes the **room**: agents grouped by what they need from the user (Needs you, Working, Around, Resting), with a crew composer. The spec 20 widget board stays below it; the `agentGrid` widget is retired.
+- An agent's pages become its **agent space** with the tabs Chat, Profile (new), Computer, Activity (new, runs, logs and usage of the agent), Settings.
+- Feature pages move behind one **Library** page. Their routes do not change, and every page that exists is reachable in at most two clicks.
+- The `layout` preference moves to version 2 (rail, room, board). The server upgrades v1 documents on read. A v1 write from an older native app is merged into the stored v2 document and replaces only the widgets, so it cannot erase the rail order.
+
+**Consequences.** Spec 19 §6.2 (sidebar, bottom tabs) and spec 20's sidebar customization and `agentGrid` widget are superseded by spec 23. The `update_layout` tool describes v2. Lists of work (artifacts, jobs, runs, usage, logs) gain an agent filter in the UI. Artifacts, jobs, runs and logs already filter by agent; `GET /api/usage` gains `?agentId=`. The full agent list (archived agents, import) moves behind the Library's Agents tile.
+
+---
+
+## D64 — Living avatars from a vendored avatomo, with stable faces, a live budget and a motion preference
+*Status: proposed, 2026-12-17 (spec 23; accepted when AF-01 starts)*
+
+**Context.** Agents need an identity that is recognizable at a glance and can show their state. The owner built avatomo, a dependency-free MIT library of reproducible, animated SVG avatars that follow the cursor and show moods and reactions. It is not published to npm, and CI has no access to the owner's machine. The SPA runs under a strict CSP (spec 22 DP-09), in web views on phones, and must stay accessible.
+
+**Decision.**
+- avatomo 0.1.0 is **vendored** byte-identical into `web/src/lib/vendor/avatomo/` with its license (which the avatomo project must add first, with a copyright line) and a script to update it from a path. A typed wrapper imports it for its side effect (`globalThis.Avatomo`). One component, `AgentAvatar`, renders every avatar.
+- **Faces are stable.** A snapshot test pins five seeds' static SVGs. An avatomo update that changes a face needs a new decision entry, because a changed face is a changed identity.
+- **Cost.** Avatars smaller than 40 px and avatars in lists are static: `<img>` elements with avatomo's `toDataURI`, cached. Each is its own SVG document, so repeated faces never share gradient IDs. At most 40 living avatars per page; past that, static. avatomo's shared loop and off-screen skipping stay.
+- **Motion preference** `appearance.avatarMotion`: `auto` (lively with a fine pointer, calm with a coarse one), `lively`, `calm` (no cursor following, no dozing, smaller reactions), `still` (static everywhere). `prefers-reduced-motion` caps it at calm.
+- **Accessibility.** Avatars are decorative (`aria-hidden`) unless labelled; status is always in text too; agent colors never color text.
+- Avatars need no `{@html}`: living ones are built by avatomo in their own element, static ones are `data:` images (`img-src data:` is already allowed). Seeds are validated on the server and in the SPA.
+
+**Consequences.** avatomo's style writes (CSSOM and one `<style>` element) fit the SPA's existing `style-src 'unsafe-inline'`; nothing needs `'unsafe-eval'`. The third-party license list includes vendored files. Publishing avatomo to npm later replaces the vendored copy without changing the component.
+
+---
+
+## D65 — The avatar seed is the agent's visual identity; it defaults to the agent's ID, emoji leaves the UI and color follows the avatar
+*Status: proposed, 2026-12-17 (spec 23; accepted when AF-02 starts)*
+
+**Context.** `AgentAppearanceJson` has `Emoji`, `Color` and an unused `AvatarBlobHash` (spec 02 §4.3). An avatomo face comes from a seed. Deriving the seed from the name or slug would change the face on every rename; adding a column with a data migration for existing agents is more work than the default needs.
+
+**Decision.** `AgentAppearanceJson` gains `AvatarSeed` (`^[A-Za-z0-9._-]{1,64}$`). When null, the seed is the agent's ID in `N` format, filled in by the server in every DTO, so existing agents get a stable face without a migration. New agents get a random seed or their template's. `Emoji` stays in the schema and in packages but is no longer shown or edited. The SPA saves `Color` as the avatar's base color whenever it saves a seed. Agent packages carry `avatarSeed`; built-in templates have fixed seeds.
+
+**Consequences.** Two agents can share a face (an imported package keeps its seed); the avatar picker lets the user change it. Places that cannot draw an avatar use `Color`.
+
+---
+
+## D66 — Mentions address agents: user messages only, guest turns in guest threads, the host answers after its guests only when mentioned
+*Status: proposed, 2026-12-17 (spec 23; accepted when AF-12 starts)*
+
+**Context.** The owner wants agents to know about each other and wants to bring other agents into a chat by mentioning them. Today `@slug` in the composer only inserts text (spec 19 §6.3); delegation (spec 17) lets an agent hand work to another when its settings allow it; spec 17 §11 lists group chats with mentions as later work. A mention must not become a way for untrusted text to start agents, must not bypass the guest's own approvals, and must be safe to rerun after a crash.
+
+**Decision.**
+- Only `user.message` submissions written by the user and sent with `parseMentions: true` (by the new SPA's composers) are parsed. Job prompts, webhooks, delegation prompts, `send_message`, retries and agent output never mention anyone, and older clients keep today's behavior.
+- The addressed agents are the valid mentions; with none, the host. Mentioned agents other than the host are **guests**. A guest must be enabled, not archived and native, with no active run in its guest thread; at most 5 guests per message. Threads of external CLI agents take no guests.
+- Each guest answers in its own **guest thread** (`ThreadOrigin.Mention`, one per host thread and guest, reused), with its own configuration and approval policy. It gets the user's message as its `user.message` and a fenced excerpt of the host conversation as a separate `mention.context` entry, which retries and the auto-approver never treat as the user's words. Its final answer is posted into the host thread as a `guest.message`. A guest run is the user's request, not a delegation: `RunOrigin.Mention`, no `ParentRunId`.
+- One durable **mention task** (`otomo.mention`) per message follows the job run's pattern (D26, D27): guest prompts are queued submissions with the task as `ParentTaskId`, it wakes on `durable.child` or `otomo.run.ended`, reads each turn's status from the `Run` row, and uses request IDs of at most 50 characters. When the host was mentioned too, the router creates the host's run at once as a deferred `Queued` run, and the task starts it after all guests have ended. When the host is not mentioned, the message does not steer, queue or start a host run, and active host runs do not see it. The task's abort handler closes every unfinished guest turn.
+- The host sees guest answers as `<agent_message>` data blocks (D16), and messages not addressed to it with a `[To @…]` prefix.
+
+**Consequences.** New entry types `guest.turn`, `guest.message` and `mention.context`, the `thread_guests` table, `RunOrigin.Mention`, `NotificationKind.GuestReplied`, the submission types `mention.prompt` and `host.resume`, and `POST /api/threads/{id}/stop`, which stops the host and its guests together. Deleting a thread with an active mention task is refused. Agents mentioning agents, hostless group threads and external CLI guests remain later work.
+
+---
+
+## D67 — Agents know their colleagues by name and description
+*Status: proposed, 2026-12-17 (spec 23; accepted when AF-14 starts)*
+
+**Context.** For mentions and delegation to work well, an agent should know which other agents exist and what they do, so it can suggest the right colleague or delegate to it. Today only the delegation tools' descriptions list agents, and only when delegation is on.
+
+**Decision.** `AgentConfig.Colleagues.Enabled` (default true) adds a "Colleagues" section to the system prompt after the skills index: up to 30 other agents that can be mentioned (enabled, not archived, native), ordered by slug, as `@slug — name: description` (description cut at 200 characters), and one sentence saying whether the agent may delegate to them or should suggest that the user mention them. It is left out when there are no other agents. It holds no configuration. It is not a permission setting, so an agent may change it on itself.
+
+**Consequences.** The system prompt's stable prefix changes when agents are added, renamed or described differently, which costs a prompt-cache miss once per change. The section gives no ability to contact anyone; delegation still needs its own settings.

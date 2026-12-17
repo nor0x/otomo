@@ -85,6 +85,25 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **Terminal launch** | `TerminalLaunch` | A command the server registers for the next opening of a sandbox terminal session, such as the CLI's login command or `claude --resume` (spec 08 §6.1, §6.6). |
 | **Agent status** | `AgentStatus` | Live state of an agent: `Idle`, `Running`, `WaitingForInput`, `Error`, `Disabled`. |
 
+## Agents first (spec 23)
+
+| Term | Type | Meaning |
+|---|---|---|
+| **Avatar seed** | `AgentAppearance.AvatarSeed` | The string avatomo derives an agent's face, colors, shape, hair and motion traits from; the same seed gives the same face everywhere. Defaults to the agent's ID; renaming an agent keeps its face (spec 23 §4.1, D65). |
+| **Living avatar** / **static avatar** | `AgentAvatar` | An avatar animated by avatomo (breathes, blinks, looks around, follows the cursor, reacts), or avatomo's `toSVG` snapshot of one mood with no animation. Small and listed avatars are static; at most 40 living ones per page (spec 23 §6.3, D64). |
+| **Expression** | `AgentExpression` | The mood, gaze, talking state and one-shot reactions an avatar shows, computed from the agent's real status, current activity and stream; never shows work that is not happening (spec 23 §6.2). |
+| **Rail** | | The app's left column: the otomo mark, every agent's avatar in the user's order, "New agent", then Inbox, Library and Settings. Replaces the feature sidebar (spec 23 §7.1, D63). |
+| **Room** | | The home page `/`: all agents grouped as Needs you, Working, Around and Resting, a crew composer, and the widget board below (spec 23 §7.2). |
+| **Agent space** | | An agent's pages under `/agents/[id]`: header with its living avatar and the tabs Chat, Profile, Computer, Activity, Settings (spec 23 §7.3). |
+| **Profile** | `AgentProfileDto` | An agent's character sheet: who it is, what it knows, can do and makes, its routines, who it works with and its computer, with quick changes that save a new agent version (spec 23 §7.4). |
+| **Library** | | `/library`: the shared resources in one place (artifacts, knowledge, skills, jobs, and links to output types, MCP servers, sandbox templates, usage and logs), each item showing the agents that use or made it (spec 23 §7.7). |
+| **Mention** | `MentionRef` | `@slug` in a message the user writes, which addresses that agent: it answers. Only user-authored messages are parsed (spec 23 §6.4, D66). |
+| **Host** / **guest** | `ThreadGuest` | The agent a thread belongs to, and another agent mentioned in it. |
+| **Guest turn** | `guest.turn`, `guest.message` | One answer of a guest to one mention: worked out in its guest thread with its own configuration, then posted into the host thread (spec 23 §6.5). |
+| **Guest thread** | `ThreadOrigin.Mention` | The guest's own thread for one host thread (`ParentThreadId` = the host thread), reused by every later turn of that guest there. |
+| **Mention task** | `MentionTaskDefinition` | The durable task `otomo.mention` behind one user message that addresses guests: starts the guest turns as child tasks, posts each answer, then starts the host's run if the host was mentioned too (spec 23 §6.5). |
+| **Colleagues section** | `ColleaguesConfig` | The system-prompt section that lists the other agents by `@slug`, name and description and says how this agent can involve them; on by default (spec 23 §6.7, D67). |
+
 ## Durable execution (spec 07)
 
 | Term | Type | Meaning |
@@ -169,7 +188,7 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **Webhook token** | `JobTrigger.WebhookTokenHash` | The 32 random bytes (base64url) in a webhook trigger's URL. Only its SHA-256 is stored; the URL is shown once and can be rotated (spec 16 §6.2). |
 | **Workspace-control tools** | | Tools (and an MCP server) that let agents manage otomo itself: create agents, edit jobs, change layout. Always gated by approval. |
 | **Preference** | `UserPreference` | A per-user JSON document under a key (`appearance`, `chat`, `layout`), validated against its JSON Schema in `Otomo.Server/Preferences/Schemas/` (spec 20 §4.1). A key nobody saved is its default. |
-| **Layout** | `layout` preference | The user's customizable UI arrangement: sidebar items, pinned agents and the overview dashboard's widgets (spec 20 §4.1). Agents change it only through `update_layout`, with approval. |
+| **Layout** | `layout` preference | The user's customizable UI arrangement: sidebar items, pinned agents and the overview dashboard's widgets (spec 20 §4.1); version 2 holds the rail, the room options and the widget board instead (spec 23 §4.5). Agents change it only through `update_layout`, with approval. |
 | **Widget** | | One tile of the overview dashboard (`agentGrid`, `inbox`, `runningNow`, `upcomingJobs`, `usage`, `pinnedArtifacts`, `artifact`, `markdown`, `quickPrompt`, `jobStatus`), with a size and options. Unknown types from a newer server are ignored. |
 | **Approval preview** | | The before/after view an approval card shows for a change an agent asks to make, computed when the approval is asked for (first used by `update_layout`, D34). |
 | **Slash command** | `SlashCommand` | A chat shortcut. Built-in (`/new`, `/terminal`, ...) or user-defined: a prompt template with `{{input}}`, `{{date}}` and `{{agent.name}}`, for all agents or one (spec 20 §6.3). |
