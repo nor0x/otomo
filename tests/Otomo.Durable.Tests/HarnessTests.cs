@@ -372,10 +372,17 @@ public sealed class HarnessTests
     [Fact]
     public async Task Signals_wake_a_sleeping_task_and_report_their_outcome()
     {
+        // The woken phase waits until the duplicate has been sent: a task that completed first answers Closed, which
+        // spec 07 §6.3 checks before Duplicate.
+        var duplicateSent = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var def = Task("ask", new Phases
         {
             ["ask"] = (ctx, _) => System.Threading.Tasks.Task.FromResult(PhaseOutcome<Counter>.Sleep("answered", ctx.State, null, Answer.Wait("q1"))),
-            ["answered"] = (ctx, _) => System.Threading.Tasks.Task.FromResult(PhaseOutcome<Counter>.Complete(ctx.State with { Note = ctx.ReadSignal(Answer, "q1") })),
+            ["answered"] = async (ctx, ct) =>
+            {
+                await duplicateSent.Task.WaitAsync(ct);
+                return PhaseOutcome<Counter>.Complete(ctx.State with { Note = ctx.ReadSignal(Answer, "q1") });
+            },
         });
         await using var h = new TestHarness(new TaskRegistry().Register(def));
         var id = await h.Harness.StartTaskAsync(def, new Counter(), null, Ct);
@@ -386,6 +393,7 @@ public sealed class HarnessTests
         (await h.Harness.SignalAsync(id, Answer, "q1", "", Ct)).ShouldBe(SignalResult.Invalid);
         (await h.Harness.SignalAsync(id, Answer, "q1", "blue", Ct)).ShouldBe(SignalResult.Delivered);
         (await h.Harness.SignalAsync(id, Answer, "q1", "red", Ct)).ShouldBe(SignalResult.Duplicate);
+        duplicateSent.SetResult();
 
         (await h.WaitForAsync(id, DurableTaskStatus.Completed)).State["note"]!.GetValue<string>().ShouldBe("blue");
         (await h.Harness.SignalAsync(id, Answer, "q2", "late", Ct)).ShouldBe(SignalResult.Closed);
