@@ -75,7 +75,7 @@ internal static class WindowsActivation
     private static string? LinkOf(AppActivationArguments args) => args.Kind switch
     {
         ExtendedActivationKind.Protocol when args.Data is IProtocolActivatedEventArgs protocol =>
-            CommandLineLinks.Find([protocol.Uri.OriginalString], out _),
+            CommandLineLinks.Find((string[])[protocol.Uri.OriginalString], out _),
         ExtendedActivationKind.Launch when args.Data is ILaunchActivatedEventArgs launch =>
             CommandLineLinks.Find(CommandLineLinks.SplitWindows(launch.Arguments), out _),
         _ => null,
@@ -83,7 +83,7 @@ internal static class WindowsActivation
 
     private static void BringToFront()
     {
-        if (Microsoft.Maui.Controls.Application.Current?.Windows.FirstOrDefault()?.Handler?.PlatformView is not Microsoft.UI.Xaml.Window window)
+        if (Microsoft.Maui.Controls.Application.Current?.Windows is not [var first, ..] || first.Handler?.PlatformView is not Microsoft.UI.Xaml.Window window)
         {
             return;
         }
