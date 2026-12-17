@@ -279,6 +279,7 @@ Security model (documented in spec 22's threat model):
   - The token reaches the container as a tar extracted to `/run` before the first start: `otomo/` (0700) and `otomo/token` (0400), both uid 1000.
   - A missing base image is pulled; pull failures are reported as `image_build_failed`. The container's env is the template `EnvVars`, then `SandboxLaunch.Environment` (resolved secrets, agent values), then `OTOMO_SANDBOX_ID`, `OTOMO_AGENT_ID` and `OTOMO_BRIDGE_URL`.
   - ContainerNetwork mode is chosen when `/.dockerenv` or `/run/.containerenv` exists. The server container is `Otomo:Sandbox:ServerContainer`, or else the host name (Docker sets it to the container ID).
+  - The server's container is connected to a sandbox's network also when the sandbox's container already exists, not only when it is created: `docker compose down` and `up`, or an image update, give the server a new container while the sandboxes keep running, and before this fix their status stayed `Provisioning` until the health check failed (`health_timeout`). Found in spec 22's DP-02 rehearsal (2026-12-17); test `Container_network_mode_connects_a_new_server_container_to_an_existing_sandbox`.
   - Volume sizes are not reported in v1, because Docker only gives them through the slow `system df`.
 - **Host bridge framing**:
   - A body chunk is a text frame `{ type: "body", id }` followed immediately by one binary frame. Both sides send the pair under one lock.

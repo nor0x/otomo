@@ -210,6 +210,12 @@ public sealed partial class DockerSandboxProvider : ISandboxProvider, IDisposabl
         else
         {
             imageTag = existing.Config.Image;
+            if (ConnectMode == SandboxConnectMode.ContainerNetwork)
+            {
+                // The sandbox outlives the server's container: after `docker compose down` and `up`, or an image update,
+                // a new server container must join the sandbox's own network again (spec 09 §6.4).
+                await EnsureNetworkAsync(client, sandbox, ct);
+            }
         }
 
         var started = !existing.State.Running;
