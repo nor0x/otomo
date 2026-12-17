@@ -28,9 +28,11 @@ first knowledge base is created (the bundled user may create databases).
 
 ## An existing PostgreSQL server
 
-PostgreSQL 15 or later with the [pgvector](https://github.com/pgvector/pgvector) extension (Debian and Ubuntu:
-`postgresql-17-pgvector` from the PostgreSQL apt repository). As a superuser (`sudo -u postgres psql`), create a role and
-both databases, and the extension (which only a superuser may create):
+PostgreSQL 15 or later with the [pgvector](https://github.com/pgvector/pgvector) extension. Debian 13 has both in its
+own archive (`sudo apt-get install postgresql-17 postgresql-17-pgvector`); Ubuntu 24.04 has PostgreSQL 16 with
+`postgresql-16-pgvector` (universe), and PostgreSQL 17 with `postgresql-17-pgvector` comes from the PostgreSQL apt
+repository. As a superuser (`sudo -u postgres psql`), create a role and both databases, and the extension (which only a
+superuser may create):
 
 ```sql
 CREATE ROLE otomo LOGIN PASSWORD '<password>';

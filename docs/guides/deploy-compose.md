@@ -12,6 +12,10 @@ behind [Tailscale](deploy-tailscale.md) or [Caddy](deploy-caddy.md). For a serve
 
 - A Linux VM with Docker Engine and the compose plugin ([Docker's install guide](https://docs.docker.com/engine/install/)),
   amd64 or arm64. Ubuntu 24.04 or Debian 13 are what the guides assume.
+- A user that may run `docker`: the commands below run without `sudo`. Docker's install guide does not do that; its
+  [post-installation steps](https://docs.docker.com/engine/install/linux-postinstall/) do
+  (`sudo usermod -aG docker $USER`, then log in again). Membership in the `docker` group is root-equivalent (T4), like
+  the server's own access to the socket; otherwise run each `docker` command with `sudo`.
 - 2 CPUs and 4 GB of memory for the server and a few sandboxes; 30 GB of disk (the default sandbox image is about 4.3 GB,
   and every sandbox keeps a volume).
 - Only SSH open to the internet. otomo itself listens on `127.0.0.1` and is reached through Tailscale or a reverse proxy.
@@ -34,8 +38,9 @@ Edit `.env` (every setting is explained in it):
   ```bash
   sed -i "s/^DOCKER_GID=.*/DOCKER_GID=$(stat -c %g /var/run/docker.sock)/" .env
   ```
-- `OTOMO_SETUP_TOKEN`: leave it empty and the server generates one at every start until setup is done (step 3), or set
-  your own long random value. It protects the setup page: whoever completes setup owns the server.
+- `OTOMO_SETUP_TOKEN`: leave it empty and the server generates a new one at every start (step 3), or set your own long
+  random value. It protects the setup page: whoever completes setup owns the server. After setup it is not needed any
+  more, though the server still prints a new one at each start.
 - `OTOMO_PUBLIC_BASE_URL`: the `https://` address people use, once you have one ([Tailscale](deploy-tailscale.md) or
   [Caddy](deploy-caddy.md)). Webhook URLs, pairing links and notification links use it.
 - `OTOMO_PROXY_TRUSTED=true` only behind Caddy on this machine; keep `false` with `tailscale serve`.
@@ -63,6 +68,8 @@ prints `Healthy`. The port is published on `127.0.0.1` only (`ss -ltn` shows `12
 ```bash
 docker compose logs otomo | grep "setup token"
 ```
+
+The token is on the line `otomo setup token: ots_…`; every start prints a new one, so after a restart use the last.
 
 ## 4. Set up
 
