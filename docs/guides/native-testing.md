@@ -240,14 +240,27 @@ Requirements: Windows 10 1809 or newer, or Windows 11, with the WebView2 runtime
 ### 3.4 Android
 
 - [ ] The APK installs ([`installing-apps.md`](installing-apps.md) §3); note which one (`-android.apk`, release key,
-      or `-android-debugkey.apk`) and that the launcher shows the icon and the name "otomo". The app asks for
-      notification permission (Android 13+) when it first needs it.
+      or `-android-debugkey.apk`) and that the launcher shows the icon and the name "otomo". On Android 13+, the app
+      asks for the notification permission once, the next time it comes to the foreground after the first notification
+      it could not show; that notification is only in the inbox (D59).
 - [ ] With the release-signed APK: a newer release installs over it and keeps the paired servers.
 - [ ] Scanning the pairing QR code works with the camera (ZXing.Net.Maui).
 - [ ] `otomo://` links open the app (intent filter), from a browser and from another app.
 - [ ] The back button navigates inside the SPA before it leaves the app.
 - [ ] The app lock's prompt (§2.6) is the system's biometric sheet and offers the PIN, pattern or password too; on
       Android 10 it falls back to the device credential.
+- [ ] A file picker with an accept list greys out the other files; Back returns no files.
+
+On the emulator (spec 21 §9.1, "Android (NA-08, D59)"):
+- Install a debug APK for `android-x64` that carries its assemblies:
+  `dotnet build src/Otomo.App -f net11.0-android -r android-x64 -p:EmbedAssembliesIntoApk=true`, then
+  `adb install -r src/Otomo.App/bin/Debug/net11.0-android/android-x64/io.otomo.app-Signed.apk`.
+- Reach a server on the host with `adb reverse tcp:<port> tcp:<port>` and pair with `http://127.0.0.1:<port>`.
+  Emulator 37's network stack (netsim) did not reach the host's loopback through `10.0.2.2`.
+- Debug builds' WebViews can be inspected: `adb forward tcp:<local port> localabstract:webview_devtools_remote_<pid>`
+  gives the DevTools protocol for the app's process (`adb shell pidof io.otomo.app`).
+- `adb shell am start -W -a android.intent.action.VIEW -d 'otomo://open?route=/inbox'` sends a link; with
+  `am force-stop io.otomo.app` first it is a cold start.
 
 ### 3.5 iOS
 
