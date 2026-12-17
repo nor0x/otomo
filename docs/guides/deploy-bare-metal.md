@@ -199,6 +199,8 @@ manager with `sudo loginctl enable-linger otomo`, enable its socket with
 The `systemd` phase runs this guide in a throwaway Debian 13 container with systemd as PID 1 (rootless Podman, nothing
 of the host mounted): the archive in `/opt/otomo`, `install-service`, the user, `systemctl enable --now`, `Healthy` on
 loopback, the web UI from `wwwroot/`, the process running as `otomo` with the `docker` group, the token in a `0600` file,
-writes only under `/var/lib/otomo`, a stop → restore → start of a backup, and a container restart standing in for a
-reboot. `systemd-analyze verify` and `systemd-analyze security` check the unit, and the unit above must equal the one
+writes only under `/var/lib/otomo`, one knowledge document indexed and found (also after the restore and the restart),
+a stop → restore → start of a backup, and a container restart standing in for a reboot. The knowledge check uses the
+test-only Fake model provider, turned on by the script's own drop-in
+(`/etc/systemd/system/otomo.service.d/test-guides.conf`), not by this guide. `systemd-analyze verify` and `systemd-analyze security` check the unit, and the unit above must equal the one
 `install-service` writes. There is no Docker engine inside, so no sandbox starts; a real machine shows that.

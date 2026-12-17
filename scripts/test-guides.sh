@@ -178,6 +178,48 @@ backup() {
   return 1
 }
 
+# --- Knowledge ---------------------------------------------------------------------------------------------------------
+# One document indexed with the Fake provider's embedding model `embed` and found by a search. The provider is a test
+# kind: this script turns it on in its own compose override and systemd drop-in, never in a guide.
+FAKE_PROVIDER_ENV="OTOMO__TESTING__ENABLEFAKEPROVIDER"
+KNOWLEDGE_TITLE="Guide test handbook"
+KNOWLEDGE_MARKDOWN="$(printf '# Lighthouse\n\nThe lighthouse keeper feeds the cormorants at dawn and logs the tide at noon.\n')"
+KNOWLEDGE_QUERY="who feeds the cormorants"
+# <transport> <method> <path> [json]: prints the response body, fails on an error status.
+host_call() {
+  api "$KBASE" "$KJAR" "$1" "$2" "${3-}"
+  [[ "$STATUS" == 2* ]] || { echo "$1 $2: $STATUS $(cat "$WORK/body")" >&2; return 1; }
+  cat "$WORK/body"
+}
+container_call() {
+  local data=()
+  if [[ -n "${3-}" ]]; then put_file /root/request.json "$3"; data=(-H 'Content-Type: application/json' --data-binary @/root/request.json); fi
+  podman exec "$SYSTEMD_CTR" curl -fsS -b /root/jar -c /root/jar -H 'X-Otomo-Client: t' -X "$1" "${data[@]}" "http://127.0.0.1:8080$2"
+}
+# knowledge_indexed <transport> <id var>: a Fake connection, a knowledge base on `embed` and the document, Ready within
+# 120 s; the knowledge base's ID in the variable.
+knowledge_indexed() {
+  local call="$1" connection kb doc status=""
+  connection="$($call POST /api/providers '{"name": "Guide test embeddings", "kind": "Fake"}' | jq -er .id)" || return 1
+  kb="$($call POST /api/knowledge-bases "$(jq -n --arg c "$connection" '{name: "Guide test", embeddingModel: {connectionId: $c, modelId: "embed"}}')" | jq -er .id)" || return 1
+  doc="$($call POST "/api/knowledge-bases/$kb/documents/text" "$(jq -n --arg t "$KNOWLEDGE_TITLE" --arg m "$KNOWLEDGE_MARKDOWN" '{title: $t, markdown: $m}')" | jq -er .id)" || return 1
+  for _ in $(seq 1 120); do
+    status="$($call GET "/api/knowledge-bases/$kb/documents/$doc" | jq -r '.status + " " + (.errorMessage // "")')"
+    case "$status" in
+      "Ready "*) printf -v "$2" '%s' "$kb"; return 0 ;;
+      "Failed "*) echo "document: $status"; return 1 ;;
+    esac
+    sleep 1
+  done
+  echo "document: $status"; return 1
+}
+# knowledge_found <transport> <knowledge base>: the search's first hit is the document's chunk.
+knowledge_found() {
+  local result
+  result="$($1 POST "/api/knowledge-bases/$2/search" "$(jq -n --arg q "$KNOWLEDGE_QUERY" '{query: $q, topK: 3}')")" || return 1
+  equals "$(jq -r '.hits[0].documentTitle' <<<"$result")" "$KNOWLEDGE_TITLE" && contains "$(jq -r '.hits[0].text' <<<"$result")" "feeds the cormorants"
+}
+
 # --- Compose -----------------------------------------------------------------------------------------------------------
 # set_env <file> <key> <value>: sets KEY=value, also where the template has it commented out.
 set_env() {
@@ -204,6 +246,9 @@ prepare_compose() {
   guide_run deploy-compose.md "$1" unused 'sed -i "s/^DOCKER_GID=.*/DOCKER_GID=$(stat -c %g /var/run/docker.sock)/" .env'
   set_env "$1/.env" OTOMO_IMAGE "$IMAGE"
   set_env "$1/.env" OTOMO_PORT "$2"
+  # The test's own override (not the guide's): the Fake provider for the knowledge checks. `docker compose` reads it
+  # next to docker-compose.yml.
+  printf 'services:\n  otomo:\n    environment:\n      %s: "true"\n' "$FAKE_PROVIDER_ENV" > "$1/docker-compose.override.yml"
 }
 wait_healthy() {
   local container="$1" state
@@ -276,11 +321,15 @@ if wants compose || wants backup || wants tailscale || wants caddy; then
     meta_has "$BASE" '.needsSetup == true and .setupTokenRequired == true and .features.sandbox == "available"'
   check "setup without the token is refused" setup_refused_without_token "$BASE"
   check "setup with the token creates the owner" setup_with_token "$BASE" "$WORK/jar"
+  KBASE="$BASE"; KJAR="$WORK/jar"; KB=""
+  check "a knowledge document is indexed (Fake embeddings, test override only)" knowledge_indexed host_call KB
+  check "  and found by a search" knowledge_found host_call "$KB"
   check "the web UI is served with the SPA's CSP" spa_served "$BASE"
   check "docker compose down" guide_run deploy-compose.md "$DIR" "$PROJECT" 'docker compose down'
   check "docker compose up -d again" start_main
   check "the data stayed: no setup needed" meta_has "$BASE" '.needsSetup == false'
   check "the owner signs in" login "$BASE" "$WORK/jar"
+  check "the knowledge document is still found" knowledge_found host_call "$KB"
 fi
 
 # === backup =============================================================================================================
@@ -313,6 +362,7 @@ if wants backup; then
   check "otomo becomes healthy" wait_healthy "$MAIN"
   check "the owner signs in" login "$BASE" "$WORK/jar"
   check "the secret from before the backup is back, the one after is gone" secrets_are "$BASE" "$WORK/jar" "before-backup "
+  check "the knowledge document came back with the backup" knowledge_found host_call "$KB"
 fi
 
 # === tailscale ==========================================================================================================
@@ -424,15 +474,15 @@ if wants postgres; then
   check "setup with the token" setup_with_token "$PG_BASE" "$WORK/pg-jar"
   psql_value() { in_compose "$PG_DIR" "$PG_PROJECT" "docker compose exec -T postgres psql -U otomo -d $1 -tAc \"$2\""; }
   check "the tables are in PostgreSQL" bash -c '(( $1 > 10 ))' _ "$(psql_value otomo "select count(*) from information_schema.tables where table_schema = 'public'")"
+  check "no otomo_knowledge before the first knowledge base" equals "$(psql_value postgres "select count(*) from pg_database where datname = 'otomo_knowledge'")" 0
+  KBASE="$PG_BASE"; KJAR="$WORK/pg-jar"; PG_KB=""
+  check "a knowledge document is indexed (Fake embeddings, test override only)" knowledge_indexed host_call PG_KB
+  check "  in the otomo_knowledge database otomo created" bash -c '(( $1 > 0 ))' _ \
+    "$(psql_value otomo_knowledge "select count(*) from information_schema.tables where table_schema not in ('pg_catalog', 'information_schema')")"
+  check "  and found by a search" knowledge_found host_call "$PG_KB"
   check "a secret before the backup" create_secret "$PG_BASE" "$WORK/pg-jar" pg-before
   PG_ARCHIVE=""
   check "an otomo backup in PostgreSQL mode" backup "$PG_BASE" "$WORK/pg-jar" PG_ARCHIVE
-  # otomo creates otomo_knowledge with the first knowledge base, which needs an embedding model (a real provider). A
-  # stand-in with the vector extension and a marker row checks the dump and restore commands for it.
-  check "no otomo_knowledge before the first knowledge base" equals "$(psql_value postgres "select count(*) from pg_database where datname = 'otomo_knowledge'")" 0
-  check "a stand-in otomo_knowledge with the vector extension and a marker row" in_compose "$PG_DIR" "$PG_PROJECT" '
-    docker compose exec -T postgres createdb -U otomo otomo_knowledge &&
-    docker compose exec -T postgres psql -U otomo -d otomo_knowledge -qc "create extension vector; create table guide_marker (v vector(3)); insert into guide_marker values (\$\$[1,2,3]\$\$);"'
   for cmd in \
     'docker compose exec -T postgres pg_dump -U otomo --format=custom otomo > otomo.dump' \
     'docker compose exec -T postgres pg_dump -U otomo --format=custom otomo_knowledge > otomo_knowledge.dump'; do
@@ -453,7 +503,7 @@ if wants postgres; then
   check "otomo becomes healthy" wait_healthy "$PG_MAIN"
   check "the owner signs in" login "$PG_BASE" "$WORK/pg-jar"
   check "the secret from before the dump is back, the one after is gone" secrets_are "$PG_BASE" "$WORK/pg-jar" "pg-before "
-  check "the knowledge database came back from its dump" equals "$(psql_value otomo_knowledge "select v::text from guide_marker")" "[1,2,3]"
+  check "the knowledge document came back from its dump" knowledge_found host_call "$PG_KB"
   PORT="$MAIN_PORT"
 fi
 
@@ -573,6 +623,8 @@ EOF
   check "a second install-service does not replace the unit" fails cx '/opt/otomo/otomo-server install-service >/dev/null 2>&1'
   check "systemd-analyze verify accepts the unit" cx 'systemd-analyze verify /etc/systemd/system/otomo.service'
   check "the service user" bguide 'getent passwd otomo >/dev/null || sudo useradd --system --user-group --home-dir /var/lib/otomo --no-create-home --shell /usr/sbin/nologin otomo'
+  check "the test's own drop-in turns on the Fake provider (not the guide's)" cx "mkdir -p /etc/systemd/system/otomo.service.d &&
+    printf '[Service]\nEnvironment=$FAKE_PROVIDER_ENV=true\n' > /etc/systemd/system/otomo.service.d/test-guides.conf"
   check "systemctl enable --now otomo" bguide 'sudo systemctl daemon-reload && sudo systemctl enable --now otomo'
   check "/health/ready answers Healthy" wait_ready
   check "systemctl status otomo" bguide 'systemctl status otomo'
@@ -583,6 +635,9 @@ EOF
   check "the web UI is the archive's wwwroot/index.html (D53)" cx 'cmp <(curl -fsS http://127.0.0.1:8080/agents) /opt/otomo/wwwroot/index.html'
   check "the data folder is otomo's and 0750" equals "$(podman exec "$SYSTEMD_CTR" stat -c '%U %a' /var/lib/otomo)" "otomo 750"
   check "setup needs the token from the environment file" setup_in_container
+  SYS_KB=""
+  check "a knowledge document is indexed (Fake embeddings, test drop-in only)" knowledge_indexed container_call SYS_KB
+  check "  and found by a search" knowledge_found container_call "$SYS_KB"
   check "systemd-analyze security rates the unit OK" bash -c '[[ "$1" =~ (OK|SAFE) ]] && echo "$1"' _ \
     "$(podman exec "$SYSTEMD_CTR" systemd-analyze security otomo --no-pager | tail -n 1)"
   BFILE=""
@@ -594,11 +649,13 @@ EOF
   check "start the service" rguide 'sudo systemctl start otomo'
   check "otomo is ready again" wait_ready
   check "the secret from before the backup is back, the one after is gone" container_secrets_are "bare-before "
+  check "the knowledge document came back with the backup" knowledge_found container_call "$SYS_KB"
   check "after the restore, the data folder belongs to otomo again" equals "$(podman exec "$SYSTEMD_CTR" find /var/lib/otomo -not -user otomo)" ""
   check "files of otomo only under /var/lib/otomo" equals "$(podman exec "$SYSTEMD_CTR" find / -xdev -user otomo -not -path '/var/lib/otomo*' 2>/dev/null)" ""
   podman restart -t 30 "$SYSTEMD_CTR" >/dev/null
   check "after a restart of the machine (the container), systemd runs again" wait_system
   check "  and starts otomo" wait_ready
+  check "  and finds the knowledge document" knowledge_found container_call "$SYS_KB"
   check "the uninstall command" bguide 'sudo systemctl disable --now otomo && sudo rm /etc/systemd/system/otomo.service && sudo systemctl daemon-reload'
   check "  (nothing listens any more)" fails cx 'curl -fsS http://127.0.0.1:8080/health/ready'
 fi

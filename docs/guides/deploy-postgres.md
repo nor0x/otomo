@@ -63,6 +63,8 @@ restore.
 
 The `postgres` phase starts the compose file with the profile and the four lines above (a throwaway password), checks
 that otomo is healthy on PostgreSQL (its tables are there, setup and sign-in work) and that PostgreSQL publishes no
-port, and runs the `pg_dump`/`pg_restore` round trip of [backup-restore.md](backup-restore.md#postgresql). Creating a
-knowledge base needs an embedding model from a real provider, so `otomo_knowledge` is a stand-in made by the script
-(with the `vector` extension). The "existing server" part is not run (it would need PostgreSQL installed on the host).
+port, creates a knowledge base (otomo then creates `otomo_knowledge`), indexes and finds one document, and runs the
+`pg_dump`/`pg_restore` round trip of [backup-restore.md](backup-restore.md#postgresql), after which the document is
+found again. The embeddings come from the test-only Fake model provider, turned on by the script's own compose override
+(`OTOMO__TESTING__ENABLEFAKEPROVIDER=true`), never by this guide. The "existing server" part is not run (it would need
+PostgreSQL installed on the host).
