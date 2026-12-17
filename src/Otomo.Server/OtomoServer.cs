@@ -268,10 +268,12 @@ public static class OtomoServer
         }
 
         // Logs in the database (spec 18 OB-02). The writer starts early, so it stops late and stores the last events.
+        // The sink itself is always registered: DiagnosticsService needs it, and in Development the host validates every
+        // service on build, also while `dotnet build` generates openapi.json. Only then is it kept out of the pipeline.
         services.AddOptions<OtomoLoggingOptions>().Bind(builder.Configuration.GetSection(OtomoLoggingOptions.Section));
+        services.AddSingleton<DatabaseLogSink>();
         if (!IsGeneratingOpenApiDocument)
         {
-            services.AddSingleton<DatabaseLogSink>();
             services.AddSingleton<Serilog.Core.ILogEventSink>(sp => sp.GetRequiredService<DatabaseLogSink>());
             services.AddHostedService<DatabaseLogWriter>();
             services.AddHostedService<RetentionService>();
