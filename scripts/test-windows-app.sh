@@ -72,9 +72,10 @@ switch ($Action) {
       ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
   }
   'reg' {
-    # '-' stands for an empty name (the default value or the key itself); a missing value prints <missing>.
-    $key = if ($A -eq '-') { 'HKCU:\Software\Classes\otomo' } else { "HKCU:\Software\Classes\otomo\$A" }
-    $value = (Get-Item -LiteralPath $key).GetValue($(if ($B -eq '-') { '' } else { $B }))
+    # '@' stands for an empty name (the key itself, or its default value, as in reg.exe); a bare '-' would be read
+    # by powershell -File as a parameter. A missing value prints <missing>.
+    $key = if ($A -eq '@') { 'HKCU:\Software\Classes\otomo' } else { "HKCU:\Software\Classes\otomo\$A" }
+    $value = (Get-Item -LiteralPath $key).GetValue($(if ($B -eq '@') { '' } else { $B }))
     if ($null -eq $value) { '<missing>' } else { $value }
   }
 }
@@ -136,9 +137,9 @@ done
 ok "the app started its bundled server (pid $SERVER_PID, port $port), ready"
 
 expected="\"$(cygpath -w "$EXE")\" \"%1\""
-command="$(ps1 reg 'shell\open\command' - || true)"
+command="$(ps1 reg 'shell\open\command' @ || true)"
 [[ "$command" == "$expected" ]] || fail "HKCU otomo command is '$command', expected '$expected'"
-[[ "$(ps1 reg - 'URL Protocol')" == "" && "$(ps1 reg - -)" == "URL:otomo" ]] || fail "HKCU otomo is not a URL protocol"
+[[ "$(ps1 reg @ 'URL Protocol')" == "" && "$(ps1 reg @ @)" == "URL:otomo" ]] || fail "HKCU otomo is not a URL protocol"
 ok "the app registered otomo:// for the user, pointing at itself"
 
 second="$(ps1 start-wait "$(cygpath -w "$EXE")" 'otomo://open?route=/inbox' 60 || true)"
