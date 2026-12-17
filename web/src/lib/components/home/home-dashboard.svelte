@@ -61,7 +61,8 @@
 	const shown = $derived(widgets.filter(isKnownWidget));
 	const full = $derived(widgets.length >= layoutLimits.widgets);
 
-	function edit() {
+	/** Starts editing the board ("Arrange" in the room, spec 23 §7.2). */
+	export function edit() {
 		draft = $state.snapshot(layout.value.home.widgets);
 	}
 
