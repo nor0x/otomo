@@ -7,6 +7,8 @@
 	import Button from '#lib/components/ui/button.svelte';
 	import Dialog from '#lib/components/ui/dialog.svelte';
 	import AgentAvatar from '#lib/avatars/agent-avatar.svelte';
+	import AvatarPickerDialog from '#lib/avatars/avatar-picker-dialog.svelte';
+	import { effectiveSeed } from '#lib/avatars/seeds.ts';
 	import {
 		archiveAgent,
 		deleteAgent,
@@ -42,6 +44,7 @@
 	let duplicateOpen = $state(false);
 	let duplicateName = $state('');
 	let deleteOpen = $state(false);
+	let lookOpen = $state(false);
 	let busy = $state(false);
 
 	async function refresh() {
@@ -140,7 +143,22 @@
 		<span class="text-sm font-medium">{t('agents.general.look')}</span>
 		<div class="flex items-center gap-3" data-testid="agent-look">
 			<AgentAvatar seed={appearance.avatarSeed} agentId={agent.id} size={56} />
+			<Button
+				variant="outline"
+				size="sm"
+				onclick={() => (lookOpen = true)}
+				data-testid="change-look"
+			>
+				{t('agents.general.changeLook')}
+			</Button>
 		</div>
+		<AvatarPickerDialog
+			bind:open={lookOpen}
+			seed={effectiveSeed(appearance.avatarSeed, agent.id)}
+			agentId={agent.id}
+			onsave={(look: Pick<AgentAppearance, 'avatarSeed' | 'color'>) =>
+				(appearance = { ...appearance, ...look })}
+		/>
 		{#if fieldErrors.appearance}
 			<p class="text-xs text-destructive">{fieldErrors.appearance.join(' ')}</p>
 		{/if}

@@ -151,3 +151,104 @@ test('avatars: the motion preference turns living avatars static and back', asyn
 	await page.getByTestId('avatar-motion-auto').click();
 	await expect(page.getByTestId('avatar-motion-auto')).toHaveAttribute('aria-pressed', 'true');
 });
+
+/** A skill to equip; a rerun of this file reuses it. */
+async function toneSkill(request: APIRequestContext): Promise<{ id: string; name: string }> {
+	const headers = { 'X-Otomo-Client': 'web' };
+	const skills = (await (await request.get('/api/skills', { headers })).json()) as {
+		id: string;
+		name: string;
+	}[];
+	const existing = skills.find((s) => s.name === 'tone-guide');
+	if (existing) return existing;
+	const response = await request.post('/api/skills', {
+		headers,
+		data: {
+			name: 'tone-guide',
+			description: 'Keeps a friendly, plain tone.',
+			body: 'Write plainly.'
+		}
+	});
+	expect(response.status()).toBe(201);
+	return (await response.json()) as { id: string; name: string };
+}
+
+test('avatars: create an agent from a template with a picked face and a skill; it greets and keeps its face', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await signIn(page, '/agents/new');
+	const skill = await toneSkill(page.request);
+	await page.reload();
+
+	// 1. What should it do? The writer template.
+	await page.getByTestId('template-writer').click();
+	// 2. Meet your agent: name and description prefilled, the template's face in the middle of the picker.
+	const meet = page.getByTestId('new-agent-meet');
+	await expect(meet.getByLabel('Name')).toHaveValue('Writer');
+	const name = `Picked face ${Date.now() % 100_000}`;
+	await meet.getByLabel('Name').fill(name);
+	const options = meet.getByTestId('avatar-option');
+	await expect(options).toHaveCount(9);
+	await expect(options.nth(4)).toHaveAttribute('data-seed', 'writer.2');
+	await expect(options.nth(4)).toHaveAttribute('aria-checked', 'true');
+	const before = await options.nth(0).getAttribute('data-seed');
+	await meet.getByTestId('avatar-shuffle').click();
+	await expect(options.nth(0)).not.toHaveAttribute('data-seed', before ?? '');
+	await expect(options.nth(4)).toHaveAttribute('data-seed', 'writer.2');
+	const picked = (await options.nth(2).getAttribute('data-seed')) ?? '';
+	await options.nth(2).click();
+	await expect(options.nth(2)).toHaveAttribute('aria-checked', 'true');
+	await expect(meet.getByTestId('avatar-moods').locator('[data-seed]')).toHaveCount(5);
+	await expect(meet.getByTestId('avatar-moods').locator(`[data-seed="${picked}"]`)).toHaveCount(5);
+	// 3. Equip it: the skill.
+	await page
+		.getByTestId('equip-skills')
+		.getByLabel(/tone-guide/)
+		.check();
+	await page.getByTestId('create-agent').click();
+
+	// The new agent's empty chat: its living avatar greets with its name and description.
+	await expect(page).toHaveURL(/\/agents\/[0-9a-f-]+\/threads\/new$/);
+	const id = /\/agents\/([0-9a-f-]+)\//.exec(page.url())![1];
+	const greeting = page.getByTestId('agent-greeting');
+	await expect(greeting.getByTestId('agent-greeting-bubble')).toContainText(`Hi, I'm ${name}.`);
+	await expect(greeting.locator('[data-avatar="live"]')).toHaveAttribute('data-seed', picked);
+	await expectAccessible(page, 'new agent greeting');
+
+	// The face and the skill persist.
+	const agent = (await (
+		await page.request.get(`/api/agents/${id}`, { headers: { 'X-Otomo-Client': 'web' } })
+	).json()) as {
+		appearance: { avatarSeed: string; color: string };
+		currentVersion: { config: { skillIds: string[] }; changeNote: string | null };
+	};
+	expect(agent.appearance.avatarSeed).toBe(picked);
+	expect(agent.appearance.color).toMatch(/^#[0-9a-f]{6}$/);
+	expect(agent.currentVersion.config.skillIds).toContain(skill.id);
+	await page.reload();
+	await expect(page.getByTestId('chat-header').locator('[data-avatar]')).toHaveAttribute(
+		'data-seed',
+		picked
+	);
+
+	// Agent editor, General: "Change look" picks another face, saved with the editor.
+	await page.goto(`/agents/${id}/settings`);
+	await page.getByTestId('change-look').click();
+	const dialog = page.getByRole('dialog');
+	await expect(dialog.getByTestId('avatar-option').nth(4)).toHaveAttribute('data-seed', picked);
+	const other = (await dialog.getByTestId('avatar-option').nth(0).getAttribute('data-seed')) ?? '';
+	await dialog.getByTestId('avatar-option').nth(0).click();
+	await dialog.getByTestId('avatar-save').click();
+	await expect(page.getByTestId('agent-look').locator('[data-avatar]')).toHaveAttribute(
+		'data-seed',
+		other
+	);
+	await page.getByTestId('save-bar').getByRole('button', { name: 'Save' }).click();
+	await expect(page.getByTestId('save-bar')).toBeHidden();
+	await page.reload();
+	await expect(page.getByTestId('agent-look').locator('[data-avatar]')).toHaveAttribute(
+		'data-seed',
+		other
+	);
+});

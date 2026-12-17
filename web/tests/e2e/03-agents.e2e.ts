@@ -21,6 +21,10 @@ test('create an agent from a template, edit it and restore an old version', asyn
 	await page.getByLabel('Name').fill('Ada’s helper');
 	await page.getByRole('button', { name: 'Create agent' }).click();
 
+	// Create opens the new agent's chat (spec 23 §7.5); its settings are one step away.
+	await expect(page).toHaveURL(/\/agents\/[0-9a-f-]+\/threads\/new$/);
+	await expect(page.getByTestId('agent-greeting')).toContainText("Hi, I'm Ada’s helper.");
+	await page.goto(page.url().replace(/\/threads\/new$/, '/settings'));
 	await expect(page).toHaveURL(/\/agents\/[0-9a-f-]+\/settings$/);
 	await expect(page.getByLabel('Slug')).toHaveValue('ada-s-helper');
 	await expect(page.getByText('Version 1')).toBeVisible();
