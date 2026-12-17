@@ -2482,6 +2482,48 @@
         }
       }
     },
+    "/api/agents/{id}/profile": {
+      "get": {
+        "tags": [
+          "Agents"
+        ],
+        "description": "The agent's profile (spec 23 §5.2): what it knows, can and makes, its routines, who it works with and its computer.",
+        "operationId": "Agents_Profile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentProfileDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/agents/{id}/versions": {
       "get": {
         "tags": [
@@ -12091,6 +12133,64 @@
         },
         "description": "An agent with its current configuration; `validation` holds the config's warnings (spec 05 §5.1)."
       },
+      "AgentProfileDto": {
+        "required": [
+          "agent",
+          "model",
+          "harness",
+          "knows",
+          "can",
+          "makes",
+          "routines",
+          "worksWith",
+          "computer",
+          "stats"
+        ],
+        "type": "object",
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/AgentDto"
+          },
+          "model": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProfileModelDto"
+              }
+            ]
+          },
+          "harness": {
+            "$ref": "#/components/schemas/HarnessKind"
+          },
+          "knows": {
+            "$ref": "#/components/schemas/ProfileKnowsDto"
+          },
+          "can": {
+            "$ref": "#/components/schemas/ProfileCanDto"
+          },
+          "makes": {
+            "$ref": "#/components/schemas/ProfileMakesDto"
+          },
+          "routines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileRoutineDto"
+            }
+          },
+          "worksWith": {
+            "$ref": "#/components/schemas/ProfileWorksWithDto"
+          },
+          "computer": {
+            "$ref": "#/components/schemas/ProfileComputerDto"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/ProfileStatsDto"
+          }
+        },
+        "description": "An agent's profile (spec 23 §5.2): who it is, what it knows, can and makes, its routines, who it works with and its\ncomputer. Names, descriptions and counts only: no secret values or names, no MCP server URLs."
+      },
       "AgentRequirements": {
         "required": [
           "needsSandbox",
@@ -17841,6 +17941,392 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "ProfileCanDto": {
+        "required": [
+          "skills",
+          "toolGroups",
+          "mcpServers"
+        ],
+        "type": "object",
+        "properties": {
+          "skills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileSkillDto"
+            }
+          },
+          "toolGroups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileToolGroupDto"
+            }
+          },
+          "mcpServers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileMcpServerDto"
+            }
+          }
+        }
+      },
+      "ProfileColleagueDto": {
+        "required": [
+          "agentId",
+          "name",
+          "slug",
+          "avatarSeed",
+          "mentions",
+          "delegations"
+        ],
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "avatarSeed": {
+            "type": "string"
+          },
+          "mentions": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "delegations": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ProfileComputerDto": {
+        "required": [
+          "sandbox",
+          "browserMode"
+        ],
+        "type": "object",
+        "properties": {
+          "sandbox": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProfileSandboxDto"
+              }
+            ]
+          },
+          "browserMode": {
+            "$ref": "#/components/schemas/BrowserMode"
+          }
+        }
+      },
+      "ProfileDelegationDto": {
+        "required": [
+          "enabled",
+          "allowedAgentIds"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "allowedAgentIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "ProfileKnowledgeBaseDto": {
+        "required": [
+          "id",
+          "name",
+          "documentCount",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "documentCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "$ref": "#/components/schemas/KnowledgeBaseStatus"
+          }
+        }
+      },
+      "ProfileKnowsDto": {
+        "required": [
+          "knowledgeBases",
+          "autoRetrieve",
+          "allowWrite"
+        ],
+        "type": "object",
+        "properties": {
+          "knowledgeBases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileKnowledgeBaseDto"
+            }
+          },
+          "autoRetrieve": {
+            "type": "boolean"
+          },
+          "allowWrite": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ProfileMakesDto": {
+        "required": [
+          "outputType",
+          "recentArtifacts",
+          "artifactCount"
+        ],
+        "type": "object",
+        "properties": {
+          "outputType": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProfileOutputTypeDto"
+              }
+            ]
+          },
+          "recentArtifacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtifactDto"
+            }
+          },
+          "artifactCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ProfileMcpServerDto": {
+        "required": [
+          "id",
+          "name",
+          "toolCount"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "toolCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ProfileModelDto": {
+        "required": [
+          "connectionName",
+          "modelId",
+          "displayName"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionName": {
+            "type": "string"
+          },
+          "modelId": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          }
+        }
+      },
+      "ProfileOutputTypeDto": {
+        "required": [
+          "id",
+          "name",
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/OutputKind"
+          }
+        }
+      },
+      "ProfileRoutineDto": {
+        "required": [
+          "id",
+          "name",
+          "enabled",
+          "nextFireAt",
+          "lastRunStatus"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "nextFireAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastRunStatus": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JobRunStatus"
+              }
+            ]
+          }
+        }
+      },
+      "ProfileSandboxDto": {
+        "required": [
+          "status",
+          "templateName"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SandboxStatus"
+              }
+            ]
+          },
+          "templateName": {
+            "type": "string"
+          }
+        },
+        "description": "The agent's sandbox; `status` is null until the sandbox is first created."
+      },
+      "ProfileSkillDto": {
+        "required": [
+          "id",
+          "name",
+          "description"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      },
+      "ProfileStatsDto": {
+        "required": [
+          "threads",
+          "runs7d",
+          "cost7d"
+        ],
+        "type": "object",
+        "properties": {
+          "threads": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "runs7d": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cost7d": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        },
+        "description": "`cost7d` is null when the agent used no model in the last 7 days."
+      },
+      "ProfileToolGroupDto": {
+        "required": [
+          "group",
+          "enabled"
+        ],
+        "type": "object",
+        "properties": {
+          "group": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "description": "A tool group: `files`, `shell`, `web`, `browser`, `knowledge`, `output` or `agents`."
+      },
+      "ProfileWorksWithDto": {
+        "required": [
+          "colleaguesEnabled",
+          "delegation",
+          "recent"
+        ],
+        "type": "object",
+        "properties": {
+          "colleaguesEnabled": {
+            "type": "boolean"
+          },
+          "delegation": {
+            "$ref": "#/components/schemas/ProfileDelegationDto"
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileColleagueDto"
+            }
           }
         }
       },

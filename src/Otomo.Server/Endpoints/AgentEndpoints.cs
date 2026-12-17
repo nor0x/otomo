@@ -103,6 +103,8 @@ internal static class AgentEndpoints
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity).ProducesProblem(StatusCodes.Status428PreconditionRequired);
         agents.MapPost("/validate-config", ValidateConfigAsync).WithName("Agents_ValidateConfig");
         agents.MapPut("/{id:guid}/enabled", SetEnabledAsync).WithName("Agents_SetEnabled").ProducesProblem(StatusCodes.Status404NotFound);
+        agents.MapGet("/{id:guid}/profile", ProfileAsync).WithName("Agents_Profile").ProducesProblem(StatusCodes.Status404NotFound)
+            .WithDescription("The agent's profile (spec 23 §5.2): what it knows, can and makes, its routines, who it works with and its computer.");
         agents.MapGet("/{id:guid}/versions", ListVersionsAsync).WithName("Agents_ListVersions").ProducesProblem(StatusCodes.Status404NotFound);
         agents.MapGet("/{id:guid}/versions/{number:int}", GetVersionAsync).WithName("Agents_GetVersion").ProducesProblem(StatusCodes.Status404NotFound);
         agents.MapPost("/{id:guid}/versions/{number:int}/restore", RestoreVersionAsync).WithName("Agents_RestoreVersion")
@@ -166,6 +168,14 @@ internal static class AgentEndpoints
         var agent = await FindAsync(db, id, tracking: false, ct);
         ETags.Set(response, agent.ConcurrencyStamp);
         return TypedResults.Ok(await ToDtoAsync(db, agents, agent, ct));
+    }
+
+    private static async Task<Ok<AgentProfileDto>> ProfileAsync(
+        Guid id, HttpResponse response, OtomoDbContext db, AgentService agents, AgentProfileService profiles, CancellationToken ct)
+    {
+        var agent = await FindAsync(db, id, tracking: false, ct);
+        ETags.Set(response, agent.ConcurrencyStamp);
+        return TypedResults.Ok(await profiles.BuildAsync(await ToDtoAsync(db, agents, agent, ct), ct));
     }
 
     private static async Task<Ok<AgentDto>> UpdateAsync(
