@@ -987,6 +987,17 @@ function wtype(...args) {
 }
 
 /**
+ * Replaces the text of the focused entry with <text>: Home, then Shift+End selects all of it, and typing replaces the
+ * selection. Not Ctrl+A: GTK 4.14's file dialog prefills its location entry with the selected item and keeps it
+ * ("published/" + the typed path), where newer GTK selects it.
+ */
+async function replaceText(text) {
+	wtype('-k', 'Home', '-M', 'shift', '-k', 'End', '-m', 'shift');
+	await sleep(300);
+	wtype(text);
+}
+
+/**
  * An idle virtual keyboard for the whole run (a wtype that only sleeps). Without any keyboard on the seat GTK treats
  * the window as inactive between wtype calls, so the page would lose focus whenever one ends.
  */
@@ -1123,9 +1134,9 @@ async function scenarioIntegrations(notifications) {
 	await sleep(800);
 	app.screenshot('file-dialog');
 	wtype('-M', 'ctrl', 'l', '-m', 'ctrl');
-	await sleep(500);
-	wtype('-M', 'ctrl', 'a', '-m', 'ctrl');
-	wtype(uploadPath);
+	// The location entry can take a moment to appear (WebKit and GTK render in software without a GPU).
+	await sleep(1500);
+	await replaceText(uploadPath);
 	await sleep(500);
 	wtype('-k', 'Return');
 	const pick = await page.waitFor('window.__na08Pick', { timeoutMs: 60_000, what: 'the picked file to upload' }).catch(() => null);
@@ -1161,8 +1172,7 @@ async function scenarioIntegrations(notifications) {
 		const saveShown = await until(() => windowOpen('Save a copy'), 30_000, 'the Save dialog').then(() => true, () => false);
 		await sleep(800);
 		app.screenshot('save-dialog');
-		wtype('-M', 'ctrl', 'a', '-m', 'ctrl');
-		wtype(savedPath);
+		await replaceText(savedPath);
 		await sleep(500);
 		wtype('-k', 'Return');
 		const shared = await page.waitFor('window.__na08Share', { timeoutMs: 30_000, what: 'the share to finish' }).catch(() => null);
@@ -1368,13 +1378,22 @@ function readSettings() {
 	return JSON.parse(readFileSync(SETTINGS_FILE, 'utf8'));
 }
 
-/** The QR code on screen, read back with zbarimg from a screenshot, or null without zbarimg. */
-function scanQrCode(app) {
+/**
+ * The QR code on screen, read back with zbarimg from a screenshot, or null without zbarimg. Up to 10 screenshots a
+ * second apart: without a GPU (WebKit renders in software) the dialog can take seconds to reach the screen.
+ */
+async function scanQrCode(app) {
 	const shot = join(ARTIFACTS, `${app.name}-pair.png`);
-	app.screenshot('pair');
-	const result = spawnSync('zbarimg', ['--quiet', '--raw', shot], { encoding: 'utf8' });
-	if (result.error) return null;
-	return result.stdout.trim();
+	let text = '';
+	for (let attempt = 0; attempt < 10; attempt++) {
+		if (attempt > 0) await sleep(1000);
+		app.screenshot('pair');
+		const result = spawnSync('zbarimg', ['--quiet', '--raw', shot], { encoding: 'utf8' });
+		if (result.error) return null;
+		text = result.stdout.trim();
+		if (text) break;
+	}
+	return text;
 }
 
 async function scenarioSharing() {
@@ -1473,7 +1492,7 @@ async function scenarioSharing() {
 	check('the dialog shows the code, the server address and the otomo://pair link with them',
 		shown.server === `http://${LAN}:${SHARED_PORT}` && link.protocol === 'otomo:' && linkUrl === shown.server && link.searchParams.get('code') === shown.code && shown.modules > 20,
 		`${shown.server}, ${shown.modules} modules`);
-	const scanned = scanQrCode(app);
+	const scanned = await scanQrCode(app);
 	if (scanned === null) console.log('note  zbarimg is not installed: the QR code was not read back');
 	else check('the QR code on screen reads back as the link', scanned === shown.link);
 	const paired = await call(`http://${LAN}:${SHARED_PORT}/api/devices/pair`, { method: 'POST', body: { code: shown.code, deviceName: 'Test phone', platform: 'Android' } });

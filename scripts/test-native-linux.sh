@@ -239,12 +239,14 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
+# --unsupported-gpu: sway before 1.10 (Ubuntu 24.04's 1.9) refuses to start when the proprietary Nvidia module is
+# loaded, even with the headless backend and the pixman renderer, which never touch the GPU.
 env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u SWAYSOCK -u XDG_CURRENT_DESKTOP \
   XDG_RUNTIME_DIR="$WORK/runtime" \
   XDG_DATA_HOME="$WORK/xdg/data" XDG_CONFIG_HOME="$WORK/xdg/config" \
   XDG_CACHE_HOME="$WORK/xdg/cache" XDG_STATE_HOME="$WORK/xdg/state" \
   WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman \
-  dbus-run-session --config-file="$WORK/bus.conf" -- sway -c "$WORK/sway.conf" >"$WORK/artifacts/sway.log" 2>&1 &
+  dbus-run-session --config-file="$WORK/bus.conf" -- sway --unsupported-gpu -c "$WORK/sway.conf" >"$WORK/artifacts/sway.log" 2>&1 &
 SESSION_PID=$!
 
 for _ in $(seq 1 100); do
