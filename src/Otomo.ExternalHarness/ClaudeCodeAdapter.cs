@@ -46,7 +46,7 @@ public sealed class ClaudeCodeAdapter : ExternalCliAdapterBase
         return
         [
             new CliFile($"{ctx.RunDirectory}/instructions.md", ctx.Instructions),
-            new CliFile($"{ctx.RunDirectory}/mcp.json", mcp.ToJsonString(new JsonSerializerOptions { WriteIndented = true })),
+            new CliFile($"{ctx.RunDirectory}/mcp.json", mcp.ToJsonString(new JsonSerializerOptions { WriteIndented = true, NewLine = "\n" })),
         ];
     }
 

@@ -259,7 +259,7 @@ public sealed partial class SkillArchive
     /// <summary>A <c>SKILL.md</c> with the given name and description.</summary>
     public static string RenderSkillMd(string name, string description, string body)
     {
-        var serializer = new SerializerBuilder().Build();
+        var serializer = new SerializerBuilder().WithNewLine("\n").Build();
         var yaml = serializer.Serialize(new Dictionary<string, string> { ["name"] = name?.Trim() ?? "", ["description"] = description?.Trim() ?? "" });
         return $"---\n{yaml}---\n{(body ?? "").TrimStart('\n')}";
     }
@@ -275,7 +275,7 @@ public sealed partial class SkillArchive
     public static string SetFrontmatterValue(string skillMd, string key, string value)
     {
         var (yaml, body) = Split(skillMd);
-        var entry = new SerializerBuilder().Build().Serialize(new Dictionary<string, string> { [key] = value });
+        var entry = new SerializerBuilder().WithNewLine("\n").Build().Serialize(new Dictionary<string, string> { [key] = value });
         var lines = yaml.TrimEnd('\n').Split('\n');
         var start = Array.FindIndex(lines, l => l.StartsWith(key + ":", StringComparison.Ordinal));
         string updated;
