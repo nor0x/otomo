@@ -46,12 +46,18 @@ test('orchestration: delegation card, breadcrumb and workspace overview', async 
 	// The overview: the lead runs (waiting for the helper), the helper waits for an answer; both runs are listed.
 	await withRunningNow(page.request);
 	await page.goto('/');
-	const leadCard = page.locator(`[data-testid="overview-agent"][data-agent="${lead.id}"]`);
-	const helperCard = page.locator(`[data-testid="overview-agent"][data-agent="${helper.id}"]`);
-	await expect(leadCard).toHaveAttribute('data-status', 'Running');
-	await expect(leadCard.getByTestId('agent-activity')).toContainText('delegate_to_agent');
-	await expect(helperCard).toHaveAttribute('data-status', 'WaitingForInput');
-	await expect(helperCard.getByTestId('agent-pending')).toHaveText('1');
+	// In the room the lead works (a dashed line joins it to its delegate); the helper needs the user.
+	const leadCard = page.locator(
+		`[data-testid="room-agent"][data-agent="${lead.id}"][data-group="working"]`
+	);
+	const helperCard = page.locator(
+		`[data-testid="room-agent"][data-agent="${helper.id}"][data-group="needs"]`
+	);
+	await expect(leadCard.getByTestId('room-bubble')).toContainText('delegate_to_agent');
+	await expect(helperCard.getByTestId('room-need')).toContainText(
+		'How long should the summary be?'
+	);
+	await expect(page.getByTestId('room-delegation')).toHaveCount(1);
 	const running = page.getByTestId('running-now');
 	await expect(running.locator(`[data-testid="running-run"][data-agent="${lead.id}"]`)).toHaveCount(
 		1

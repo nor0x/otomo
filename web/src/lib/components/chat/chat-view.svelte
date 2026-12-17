@@ -17,6 +17,7 @@
 	} from '#lib/api/threads.ts';
 	import EmptyState from '#lib/components/common/empty-state.svelte';
 	import { agentLife } from '#lib/avatars/agent-life.svelte.ts';
+	import { rememberLastAgent } from '#lib/state/last-agent.ts';
 	import { useHub } from '#lib/realtime/hub.svelte.ts';
 	import { listArtifacts } from '#lib/api/artifacts.ts';
 	import {
@@ -199,6 +200,7 @@
 				void queryClient.invalidateQueries({ queryKey: ['threads', agentId] });
 				await goto(`/agents/${agentId}/threads/${created.threadId}`, { replaceState: true });
 			}
+			rememberLastAgent(agentId);
 			return true;
 		} catch (error) {
 			toast.error(error instanceof ApiError ? error.title : t('chat.composer.sendFailed'));

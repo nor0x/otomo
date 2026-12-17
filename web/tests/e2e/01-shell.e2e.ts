@@ -31,7 +31,9 @@ test('setup → sign out → login → overview', async ({ page }) => {
 	await expect(page.getByTestId('onboarding-step')).toHaveAttribute('data-step', '1');
 	await page.getByRole('link', { name: 'Skip for now' }).click();
 	await expect(page).toHaveURL(/\/$/);
-	await expect(page.getByTestId('greeting')).toHaveText(`Hello, ${owner.name}`);
+	await expect(page.getByTestId('greeting')).toHaveText(
+		new RegExp(`^Good (morning|afternoon|evening), ${owner.name}$`)
+	);
 	await expect(page.getByTestId('connection-indicator').first()).toHaveAttribute(
 		'data-status',
 		'connected'
