@@ -4,7 +4,7 @@
 	import { ApiError } from '#lib/api/errors.ts';
 	import { cancelRun, type Run } from '#lib/api/threads.ts';
 	import { runsOfAgent } from '#lib/api/workspace.ts';
-	import AgentAvatar from '#lib/components/agents/agent-avatar.svelte';
+	import AgentAvatar from '#lib/avatars/agent-avatar.svelte';
 	import AgentStatus from '#lib/components/agents/agent-status.svelte';
 	import EmptyState from '#lib/components/common/empty-state.svelte';
 	import Button from '#lib/components/ui/button.svelte';
@@ -62,7 +62,7 @@
 						data-status={agent.status}
 					>
 						<a href="/agents/{agent.id}" class="flex items-center gap-3">
-							<AgentAvatar appearance={agent.appearance} />
+							<AgentAvatar seed={agent.appearance.avatarSeed} agentId={agent.id} size={40} />
 							<div class="flex min-w-0 flex-col">
 								<span class="truncate font-medium hover:underline">{agent.name}</span>
 								<AgentStatus status={agent.status} />

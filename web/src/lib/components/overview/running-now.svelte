@@ -3,7 +3,7 @@
 	import { toast } from 'svelte-sonner';
 	import { ApiError } from '#lib/api/errors.ts';
 	import { cancelRun, type Run } from '#lib/api/threads.ts';
-	import AgentAvatar from '#lib/components/agents/agent-avatar.svelte';
+	import AgentAvatar from '#lib/avatars/agent-avatar.svelte';
 	import { formatElapsed } from '#lib/components/chat/format.ts';
 	import Button from '#lib/components/ui/button.svelte';
 	import Card from '#lib/components/ui/card.svelte';
@@ -51,7 +51,11 @@
 						data-status={run.status}
 						data-agent={run.agentId}
 					>
-						{#if agent}<AgentAvatar appearance={agent.appearance} size="sm" />{/if}
+						{#if agent}<AgentAvatar
+								seed={agent.appearance.avatarSeed}
+								agentId={agent.id}
+								size={28}
+							/>{/if}
 						<div class="flex min-w-0 flex-1 flex-col">
 							<a
 								href="/agents/{run.agentId}/threads/{run.threadId}"

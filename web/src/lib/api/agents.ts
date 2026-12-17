@@ -22,6 +22,7 @@ export function fullAppearance(a: Schemas['AgentAppearance']): AgentAppearance {
 	return {
 		emoji: a.emoji ?? '🤖',
 		color: a.color ?? '#6366f1',
+		avatarSeed: a.avatarSeed ?? null,
 		avatarBlobHash: a.avatarBlobHash ?? null
 	};
 }

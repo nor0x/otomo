@@ -2,7 +2,7 @@ schema: otomo.agent/v1
 name: Writer
 slug: writer
 description: Drafts and edits documents and delivers them as Word files.
-appearance: { emoji: "✍️", color: "#ec4899" }
+appearance: { avatarSeed: "writer.2", color: "#dd5886" }
 harness: { kind: Native }
 tools:
   enabledBuiltins: [ask_user, update_plan, wait, web_fetch, publish_artifact, shell, read_file, write_file, edit_file, list_files, search_files]

@@ -2897,9 +2897,18 @@ export interface components {
             url: string;
         };
         AgentAppearance: {
+            /** @description No longer shown or edited (spec 23 §4.1, D65); kept so older packages import without loss. */
             emoji?: string;
-            /** @description Hex color, e.g. `#6366f1`. */
+            /**
+             * @description Hex color, e.g. `#6366f1`. The SPA saves the avatar's base color with every seed; used where an avatar
+             *     cannot be drawn.
+             */
             color?: string;
+            /**
+             * @description The string avatomo derives the agent's face from, `^[A-Za-z0-9._-]{1,64}$` (spec 23 §4.1, D65). Null means
+             *     the agent's ID in `N` format, which every DTO fills in.
+             */
+            avatarSeed?: null | string;
             avatarBlobHash?: null | string;
         };
         AgentConfig: {
@@ -5054,7 +5063,10 @@ export interface components {
             session: string;
             command: string;
         };
-        /** @description A third-party package otomo ships with (spec 20 ST-10); `Ecosystem` is `nuget` or `npm`. */
+        /**
+         * @description A third-party package otomo ships with (spec 20 ST-10); `Ecosystem` is `nuget`, `npm` or
+         *         `vendored` (a file copied into the web UI, spec 23 §5.3).
+         */
         ThirdPartyPackageDto: {
             ecosystem: string;
             name: string;

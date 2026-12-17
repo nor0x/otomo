@@ -40,8 +40,13 @@ public sealed class AgentManifest
 
 public sealed class AppearanceYaml
 {
-    public string? Emoji { get; set; }
+    /// <summary>The face (spec 23 §4.1); an imported agent keeps it.</summary>
+    public string? AvatarSeed { get; set; }
+
     public string? Color { get; set; }
+
+    /// <summary>Read from older packages and kept; no longer written (D65).</summary>
+    public string? Emoji { get; set; }
 }
 
 /// <summary>A model by provider kind; import picks a connection of that kind offering the model.</summary>

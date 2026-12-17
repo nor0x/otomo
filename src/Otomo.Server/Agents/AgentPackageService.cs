@@ -52,7 +52,7 @@ public sealed class AgentPackageService(OtomoDbContext db, AgentService agents, 
             Name = agent.Name,
             Slug = agent.Slug,
             Description = agent.Description,
-            Appearance = new AppearanceYaml { Emoji = agent.Appearance.Emoji, Color = agent.Appearance.Color },
+            Appearance = new AppearanceYaml { AvatarSeed = agent.Appearance.ForAgent(agent.Id).AvatarSeed, Color = agent.Appearance.Color },
             Model = new ModelYaml
             {
                 Primary = Model(config.Model.Primary),
@@ -168,12 +168,36 @@ public sealed class AgentPackageService(OtomoDbContext db, AgentService agents, 
         var slug = options.Slug is not null
             ? await agents.RequireFreeSlugAsync(options.Slug, null, ct)
             : await agents.UniqueSlugAsync(slugBase, null, ct);
-        var appearance = options.Appearance
-            ?? new AgentAppearance { Emoji = m.Appearance?.Emoji ?? new AgentAppearance().Emoji, Color = m.Appearance?.Color ?? new AgentAppearance().Color };
+        var appearance = PackageAppearance(m, warnings);
+        if (options.Appearance is { } chosen)
+        {
+            // A look chosen at import time (the new-agent flow) wins; without a seed of its own it keeps the package's.
+            appearance = chosen.AvatarSeed is null ? chosen with { AvatarSeed = appearance.AvatarSeed } : chosen;
+        }
         var agent = await agents.CreateAsync(new AgentDraft(
             name, slug, options.Description ?? m.Description ?? "", appearance, config, options.SourceTemplateKey,
             options.SourceTemplateKey is null ? "Imported from a package" : $"Created from template {options.SourceTemplateKey}"), ct);
         return new AgentImportResult(agent, warnings);
+    }
+
+    /// <summary>
+    /// The appearance a package describes (spec 23 §4.1): its seed and color, and the emoji of older packages. An invalid
+    /// seed is dropped with a warning, so the agent gets the face of its own ID.
+    /// </summary>
+    internal static AgentAppearance PackageAppearance(AgentManifest m, List<string>? warnings = null)
+    {
+        var seed = m.Appearance?.AvatarSeed;
+        if (seed is not null && !AgentService.IsValidAvatarSeed(seed))
+        {
+            warnings?.Add("The package's avatar seed is not valid; the agent gets a face of its own.");
+            seed = null;
+        }
+        return new AgentAppearance
+        {
+            Emoji = m.Appearance?.Emoji ?? new AgentAppearance().Emoji,
+            Color = m.Appearance?.Color ?? new AgentAppearance().Color,
+            AvatarSeed = seed,
+        };
     }
 
     /// <summary>

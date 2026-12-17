@@ -2,7 +2,7 @@ schema: otomo.agent/v1
 name: Claude Code
 slug: claude-code
 description: Runs the official Claude Code CLI in the agent's sandbox, signed in with your own subscription.
-appearance: { emoji: "🛠️", color: "#d97757" }
+appearance: { avatarSeed: "claude-code", color: "#e1a960" }
 harness:
   kind: ExternalCli
   externalCli: { cli: ClaudeCode, auth: Subscription, permissionMode: AskOtomo }

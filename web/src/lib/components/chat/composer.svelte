@@ -11,7 +11,7 @@
 		X
 	} from '@lucide/svelte';
 	import type { SubmissionMode } from '#lib/api/threads.ts';
-	import AgentAvatar from '#lib/components/agents/agent-avatar.svelte';
+	import AgentAvatar from '#lib/avatars/agent-avatar.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Menu from '#lib/components/ui/menu.svelte';
 	import { getBridge } from '#lib/native/index.ts';
@@ -243,7 +243,11 @@
 							</span>
 							<span class="text-xs text-muted-foreground">{t('chat.command.custom')}</span>
 						{:else}
-							<AgentAvatar appearance={option.agent.appearance} size="sm" />
+							<AgentAvatar
+								seed={option.agent.appearance.avatarSeed}
+								agentId={option.agent.id}
+								size={28}
+							/>
 							<span class="truncate font-medium">{option.agent.name}</span>
 							<span class="truncate text-muted-foreground">@{option.agent.slug}</span>
 						{/if}

@@ -15,7 +15,7 @@
 		type InputRequestPayload,
 		type SubmissionMode
 	} from '#lib/api/threads.ts';
-	import AgentAvatar from '#lib/components/agents/agent-avatar.svelte';
+	import AgentAvatar from '#lib/avatars/agent-avatar.svelte';
 	import EmptyState from '#lib/components/common/empty-state.svelte';
 	import { useHub } from '#lib/realtime/hub.svelte.ts';
 	import { listArtifacts } from '#lib/api/artifacts.ts';
@@ -352,7 +352,11 @@
 				title={t('chat.empty.title', { agent: agent?.name ?? '' })}
 				body={t('chat.empty.body')}
 			>
-				{#if agent}<AgentAvatar appearance={agent.appearance} size="lg" />{/if}
+				{#if agent}<AgentAvatar
+						seed={agent.appearance.avatarSeed}
+						agentId={agent.id}
+						size={56}
+					/>{/if}
 			</EmptyState>
 		</div>
 	{/if}

@@ -8,7 +8,7 @@
 	import Button from '#lib/components/ui/button.svelte';
 	import Card from '#lib/components/ui/card.svelte';
 	import Dialog from '#lib/components/ui/dialog.svelte';
-	import AgentAvatar from '#lib/components/agents/agent-avatar.svelte';
+	import AgentAvatar from '#lib/avatars/agent-avatar.svelte';
 	import {
 		createAgent,
 		importAgent,
@@ -129,7 +129,7 @@
 					>
 						<Card class="flex h-full flex-col gap-3 p-4 transition-colors hover:bg-muted/40">
 							<div class="flex items-center gap-3">
-								<AgentAvatar appearance={template.appearance} />
+								<AgentAvatar seed={template.appearance.avatarSeed} size={40} />
 								<span class="font-medium">{template.name}</span>
 							</div>
 							<p class="text-sm text-muted-foreground">{template.description}</p>
@@ -149,7 +149,7 @@
 <Dialog bind:open={dialogOpen} title={t('agents.gallery.create')}>
 	<form class="flex flex-col gap-4 p-5" onsubmit={create}>
 		<div class="flex items-center gap-3">
-			{#if chosen}<AgentAvatar appearance={chosen.appearance} />{/if}
+			{#if chosen}<AgentAvatar seed={chosen.appearance.avatarSeed} size={40} />{/if}
 			<h2 class="text-base font-semibold">{chosen?.name ?? t('agents.gallery.blank')}</h2>
 		</div>
 		<FormField
