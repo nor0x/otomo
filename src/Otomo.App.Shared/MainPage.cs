@@ -71,7 +71,10 @@ public sealed partial class MainPage : ContentPage
         }
         var lifetime = new CancellationTokenSource();
         _lifetime = lifetime.Token;
-        Show(server is null ? webHost.View : Splash());
+        // Mobile: nothing until the startup profile is known. A web view shown now loads the page at once (HybridWebView
+        // does by itself), before the profile store has set the connection, so its CSP would admit no server and a link
+        // the app was started with would go to a page that is then replaced (first run on Android, spec 21 §9.1).
+        Show(server is null ? new ContentView() : Splash());
         Loaded += (_, _) => Start();
         Unloaded += (_, _) => lifetime.Cancel();
     }

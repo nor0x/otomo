@@ -8,8 +8,8 @@ namespace Otomo.App.Shared.WebHost;
 
 /// <summary>
 /// The web host on MAUI's <see cref="HybridWebView"/>, which D37 expects on Windows (WebView2), Android and iOS
-/// (spec 21 §5.2). It uses only the portable <c>Microsoft.Maui.Controls</c> API, so it lives here; it has not run on any
-/// platform yet (those heads cannot be built where NA-03 was done), and the GTK4 backend has no <c>HybridWebView</c>.
+/// (spec 21 §5.2). It uses only the portable <c>Microsoft.Maui.Controls</c> API, so it lives here; it has run on the
+/// Android emulator (spec 21 §9.1), not yet on Windows or iOS, and the GTK4 backend has no <c>HybridWebView</c>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -36,6 +36,7 @@ public sealed partial class HybridWebViewHost : IOtomoWebHost
     private readonly ILogger<HybridWebViewHost> _logger;
     private readonly string _bridgeKey;
     private readonly Dictionary<string, Task<string?>> _documents;
+    private int _served;
 
     public HybridWebViewHost(INativePlatform platform, NativeBridgeDispatcher dispatcher, ActiveConnection connection, ILogger<HybridWebViewHost> logger)
     {
@@ -75,23 +76,37 @@ public sealed partial class HybridWebViewHost : IOtomoWebHost
 
     public event EventHandler<WebPageState>? PageStateChanged;
 
-    private void PageCalled()
+    private void PageCalled() => SetPageState(WebPageState.Loaded);
+
+    private void SetPageState(WebPageState state)
     {
-        if (PageState != WebPageState.Loaded)
+        if (PageState != state)
         {
-            PageState = WebPageState.Loaded;
-            PageStateChanged?.Invoke(this, WebPageState.Loaded);
+            PageState = state;
+            PageStateChanged?.Invoke(this, state);
         }
     }
 
-    /// <summary>The control loads the bundled SPA by itself once it is shown; a server URL is not supported here.</summary>
+    /// <summary>
+    /// The control loads the bundled SPA by itself once it is shown. A later load (another profile became active, D41)
+    /// sends the page to the root, so <c>index.html</c> is served again with the new connection's CSP (D38) and the SPA
+    /// starts with the new connection; the first run on Android found that without it the page stayed where it was. A
+    /// server URL is not supported here.
+    /// </summary>
     public Task LoadAsync(WebHostSource source, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(source);
         ct.ThrowIfCancellationRequested();
-        return source is WebHostSource.Bundled
-            ? Task.CompletedTask
-            : throw new NotSupportedException("HybridWebViewHost loads only the bundled SPA (D37).");
+        if (source is not WebHostSource.Bundled)
+        {
+            throw new NotSupportedException("HybridWebViewHost loads only the bundled SPA (D37).");
+        }
+        if (Volatile.Read(ref _served) == 0)
+        {
+            return Task.CompletedTask; // The control has not asked for the page yet: it gets the current connection then.
+        }
+        SetPageState(WebPageState.Loading);
+        return _view.Dispatcher.DispatchAsync(() => _view.EvaluateJavaScriptAsync("location.replace('/')"));
     }
 
     public Task SendToJsAsync(string json, CancellationToken ct)
@@ -135,12 +150,22 @@ public sealed partial class HybridWebViewHost : IOtomoWebHost
         }
         var headers = new Dictionary<string, string>
         {
-            ["Content-Type"] = "text/html; charset=utf-8",
+            ["Content-Type"] = HtmlContentType,
             ["Content-Security-Policy"] = BundledSpaContentSecurityPolicy.Build(html, _connection.ServerOrigin),
         };
         e.Handled = true;
         e.SetResponse(200, "OK", headers, new MemoryStream(Encoding.UTF8.GetBytes(html)));
+        Volatile.Write(ref _served, 1);
     }
+
+    /// <summary>
+    /// The <c>Content-Type</c> of the documents this host serves. On Android, MAUI hands the header's value to
+    /// <c>WebResourceResponse</c> as the MIME type, gives the encoding (UTF-8) itself and keeps the header too: with a
+    /// <c>charset</c> parameter Chromium got the MIME type <c>text/html; charset=utf-8</c> and a doubled header, and showed
+    /// the page as text (first run on Android, spec 21 §9.1). So Android gets the bare MIME type; the other platforms
+    /// keep the charset in the header until they have run.
+    /// </summary>
+    internal static string HtmlContentType => OperatingSystem.IsAndroid() ? "text/html" : "text/html; charset=utf-8";
 
     /// <summary>
     /// The HTML documents of the bundle that get the native bridge and the CSP (D38, D39): the SPA's <c>index.html</c>
