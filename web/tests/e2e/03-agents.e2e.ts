@@ -79,8 +79,8 @@ test('create an agent from a template, edit it and restore an old version', asyn
 	await expect(page.getByLabel('Instructions', { exact: true })).toHaveValue(original);
 
 	// The list (behind the Library, spec 23 §7.7) shows the new agent.
-	await page.getByTestId('rail').getByRole('button', { name: 'Library' }).click();
-	await page.getByRole('menuitem', { name: 'Agents' }).click();
+	await page.getByTestId('rail').locator('[data-nav="library"]').click();
+	await page.locator('[data-tile="agents"]').click();
 	await expect(page.getByTestId('agent-card')).toHaveCount(1);
 	await expect(page.getByTestId('agent-card')).toContainText('@ada-s-helper');
 });

@@ -12313,6 +12313,16 @@
               "null",
               "string"
             ]
+          },
+          "uses": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AgentUsesDto"
+              }
+            ]
           }
         }
       },
@@ -12342,6 +12352,54 @@
             "$ref": "#/components/schemas/AgentRequirements"
           }
         }
+      },
+      "AgentUsesDto": {
+        "required": [
+          "skillIds",
+          "knowledgeBaseIds",
+          "mcpServerIds",
+          "outputTypeId",
+          "sandboxTemplateId"
+        ],
+        "type": "object",
+        "properties": {
+          "skillIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "knowledgeBaseIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "mcpServerIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "outputTypeId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "sandboxTemplateId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        },
+        "description": "What the agent's current configuration uses, for the Library's \"used by\" faces (spec 23 §6.8, §7.7). IDs only;\n`sandboxTemplateId` is the template the agent's sandbox is built from, null without a sandbox.\nOnly `GET /api/agents` fills it."
       },
       "AgentValidationResult": {
         "required": [

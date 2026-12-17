@@ -3031,6 +3031,7 @@ export interface components {
             lastActivityAt: null | string;
             currentActivity?: null | string;
             lastErrorCode?: null | string;
+            uses?: null | components["schemas"]["AgentUsesDto"];
         };
         AgentTemplateDto: {
             key: string;
@@ -3038,6 +3039,20 @@ export interface components {
             description: string;
             appearance: components["schemas"]["AgentAppearance"];
             requirements: components["schemas"]["AgentRequirements"];
+        };
+        /**
+         * @description What the agent's current configuration uses, for the Library's "used by" faces (spec 23 §6.8, §7.7). IDs only;
+         *     `sandboxTemplateId` is the template the agent's sandbox is built from, null without a sandbox.
+         *     Only `GET /api/agents` fills it.
+         */
+        AgentUsesDto: {
+            skillIds: string[];
+            knowledgeBaseIds: string[];
+            mcpServerIds: string[];
+            /** Format: uuid */
+            outputTypeId: null | string;
+            /** Format: uuid */
+            sandboxTemplateId: null | string;
         };
         AgentValidationResult: {
             errors: components["schemas"]["AgentConfigIssue"][];

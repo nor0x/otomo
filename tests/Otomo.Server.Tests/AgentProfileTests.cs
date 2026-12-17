@@ -123,6 +123,39 @@ public sealed class AgentProfileTests
         await (await client.GetAsync($"/api/agents/{Guid.CreateVersion7()}/profile", Ct)).ShouldBeProblemAsync(HttpStatusCode.NotFound, "agent_not_found");
     }
 
+    [Fact]
+    public async Task The_agent_list_says_what_each_agent_uses()
+    {
+        await using var app = new OtomoAppFactory();
+        var client = await app.AuthenticatedClientAsync();
+        var seeded = await SeedAsync(app, app.Clock.GetUtcNow());
+
+        var response = await client.GetAsync("/api/agents", Ct);
+        var json = await response.Content.ReadAsStringAsync(Ct);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, json);
+        var page = JsonSerializer.Deserialize<Api.CursorPage<Endpoints.AgentSummaryDto>>(json, OtomoJson.Options)!;
+
+        var ada = page.Items.Single(a => a.Id == seeded.Ada).Uses!;
+        ada.SkillIds.ShouldBe([seeded.Skill]);
+        ada.KnowledgeBaseIds.ShouldBe([seeded.KnowledgeBase]);
+        ada.McpServerIds.ShouldBe([seeded.McpServer]);
+        ada.OutputTypeId.ShouldBe(seeded.OutputType);
+        // No template configured: the workspace default.
+        ada.SandboxTemplateId.ShouldBe(WellKnownIds.DefaultSandboxTemplate);
+        var researcher = page.Items.Single(a => a.Id == seeded.Researcher).Uses!;
+        researcher.ShouldBe(new Endpoints.AgentUsesDto([], [], [], null, null), new UsesComparer());
+        json.ShouldNotContain(SecretName);
+    }
+
+    private sealed class UsesComparer : IEqualityComparer<Endpoints.AgentUsesDto>
+    {
+        public bool Equals(Endpoints.AgentUsesDto? x, Endpoints.AgentUsesDto? y) =>
+            x is not null && y is not null && x.SkillIds.SequenceEqual(y.SkillIds) && x.KnowledgeBaseIds.SequenceEqual(y.KnowledgeBaseIds)
+            && x.McpServerIds.SequenceEqual(y.McpServerIds) && x.OutputTypeId == y.OutputTypeId && x.SandboxTemplateId == y.SandboxTemplateId;
+
+        public int GetHashCode(Endpoints.AgentUsesDto obj) => 0;
+    }
+
     private sealed record Seeded(
         Guid Ada, Guid Researcher, Guid KnowledgeBase, Guid Skill, Guid McpServer, Guid OutputType, Guid Job, string TemplateName);
 

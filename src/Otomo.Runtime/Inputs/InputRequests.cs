@@ -142,7 +142,7 @@ public static class InputRequestCommits
         var (title, body) = draft.Payload switch
         {
             ApprovalPayload a => ($"{draft.AgentName} needs your approval", $"Run {a.ToolName}: {a.Reason}"),
-            QuestionPayload q => ($"{draft.AgentName} has a question", Shorten(q.Prompt, 200)),
+            QuestionPayload q => ($"{draft.AgentName} asks a question", Shorten(q.Prompt, 200)),
             _ => ($"{draft.AgentName} needs your input", ""),
         };
         NotificationCommits.Request(tx, NotificationKind.InputRequested, title, body, draft.AgentId, draft.ThreadId, now);

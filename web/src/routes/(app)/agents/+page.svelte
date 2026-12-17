@@ -10,8 +10,10 @@
 	import { refreshAgentsOnEvents } from '#lib/components/agents/agent-events.ts';
 	import { listAgents, queryKeys } from '#lib/api/agents.ts';
 	import { t } from '#lib/i18n/t.ts';
+	import { page } from '$app/state';
 
-	let archived = $state(false);
+	// The full agent list (spec 23 §7.7: the Library's Agents tile), with archived agents behind `?archived=true`.
+	let archived = $state(page.url.searchParams.get('archived') === 'true');
 	const agents = createQuery(() => ({
 		queryKey: queryKeys.agents(archived),
 		queryFn: () => listAgents(archived)
@@ -19,7 +21,7 @@
 	refreshAgentsOnEvents(useQueryClient());
 </script>
 
-<PageHeader title={t('nav.agents')}>
+<PageHeader title={t('nav.agents')} library>
 	{#snippet actions()}
 		<div class="flex items-center gap-3">
 			<label class="flex items-center gap-2 text-sm text-muted-foreground">

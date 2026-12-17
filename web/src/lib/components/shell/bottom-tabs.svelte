@@ -1,15 +1,15 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { inbox } from '#lib/state/inbox.svelte.ts';
-	import { shell } from '#lib/state/shell.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
 	import { cn } from '#lib/utils.ts';
-	import { isActive, libraryShortcut, navItems, settingsItem } from './nav.ts';
+	import { isActive, navItems, settingsItem } from './nav.ts';
 
 	// Bottom tabs on phones (spec 23 §7.1): Room, Inbox, Library, Settings.
 
 	const room = navItems.find((item) => item.id === 'room')!;
 	const inboxItem = navItems.find((item) => item.id === 'inbox')!;
+	const libraryItem = navItems.find((item) => item.id === 'library')!;
 	const itemClass =
 		'flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] text-muted-foreground';
 </script>
@@ -19,7 +19,7 @@
 	data-testid="bottom-tabs"
 	class="flex border-t bg-surface pb-[env(safe-area-inset-bottom)] sm:hidden"
 >
-	{#each [room, inboxItem] as item (item.href)}
+	{#each [room, inboxItem, libraryItem] as item (item.href)}
 		{@const active = isActive(item.href, page.url.pathname)}
 		<a
 			href={item.href}
@@ -40,10 +40,6 @@
 			{t(item.label)}
 		</a>
 	{/each}
-	<button type="button" class={itemClass} onclick={() => (shell.libraryOpen = true)}>
-		<libraryShortcut.icon class="size-5" />
-		{t(libraryShortcut.label)}
-	</button>
 	<a
 		href={settingsItem.href}
 		aria-current={isActive(settingsItem.href, page.url.pathname) ? 'page' : undefined}

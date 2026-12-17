@@ -153,7 +153,7 @@ public sealed class NotificationTests
         await WaitUntilAsync(() => Task.FromResult(mock.Requests.Count >= 4), "the channel calls");
         var requests = mock.Requests.ToList();
         var ntfy = requests.Single(r => r.Path == "/ntfy/otomo-topic");
-        ntfy.Header("Title").ShouldBe("Helper has a question");
+        ntfy.Header("Title").ShouldBe("Helper asks a question");
         ntfy.Header("Authorization").ShouldBe("Bearer " + NtfyToken);
         ntfy.Header("Click").ShouldBe($"https://otomo.example.com/agents/{agentId}/threads/{thread}");
         ntfy.Text.ShouldBe("Which region?");
@@ -161,7 +161,7 @@ public sealed class NotificationTests
         var telegram = requests.Single(r => r.Path == $"/telegram/bot{TelegramToken}/sendMessage");
         var message = JsonDocument.Parse(telegram.Body).RootElement;
         message.GetProperty("chat_id").GetString().ShouldBe("4242");
-        message.GetProperty("text").GetString()!.ShouldStartWith("Helper has a question\nWhich region?");
+        message.GetProperty("text").GetString()!.ShouldStartWith("Helper asks a question\nWhich region?");
         var hook = requests.Single(r => r.Path == "/hook");
         hook.Header("Authorization").ShouldBe("Bearer " + WebhookToken);
         JsonDocument.Parse(hook.Body).RootElement.GetProperty("kind").GetString().ShouldBe("InputRequested");
@@ -255,7 +255,7 @@ public sealed class NotificationTests
         VerifyJwt(authorization["vapid t=".Length..authorization.IndexOf(',', StringComparison.Ordinal)], vapid, mock.BaseUrl.GetLeftPart(UriPartial.Authority));
 
         var payload = JsonDocument.Parse(Decrypt(push.Body, browser, browserPublic, authSecret)).RootElement;
-        payload.GetProperty("title").GetString().ShouldBe("Helper has a question");
+        payload.GetProperty("title").GetString().ShouldBe("Helper asks a question");
         payload.GetProperty("url").GetString()!.ShouldStartWith($"/agents/{agentId}/threads/");
 
         await WaitUntilAsync(async () =>

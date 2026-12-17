@@ -65,7 +65,11 @@
 		<span class="font-medium">{agentName}</span>
 		<span class="text-muted-foreground"> · </span>
 		{#if requests.length > 1}
-			<a href="/inbox" class="underline-offset-2 hover:underline" data-testid="room-waiting">
+			<a
+				href="/inbox?agent={agentId}"
+				class="underline-offset-2 hover:underline"
+				data-testid="room-waiting"
+			>
 				{t('room.waiting', { count: requests.length })}
 			</a>
 		{:else}

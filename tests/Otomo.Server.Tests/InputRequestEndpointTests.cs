@@ -111,7 +111,7 @@ public sealed class InputRequestEndpointTests
         var page = (await client.GetFromJsonAsync<NotificationPageDto>("/api/notifications", OtomoJson.Options, Ct))!;
         var notification = page.Items.ShouldHaveSingleItem();
         notification.Kind.ShouldBe(NotificationKind.InputRequested);
-        notification.Title.ShouldBe("Helper has a question");
+        notification.Title.ShouldBe("Helper asks a question");
         notification.Route.ShouldBe($"/agents/{agentId}/threads/{thread.Id}");
         page.UnreadCount.ShouldBe(1);
 

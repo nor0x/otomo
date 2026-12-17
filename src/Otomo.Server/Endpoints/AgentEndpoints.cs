@@ -31,7 +31,20 @@ public sealed record AgentSummaryDto(
     SandboxStatus? SandboxStatus,
     DateTimeOffset? LastActivityAt,
     string? CurrentActivity = null,
-    string? LastErrorCode = null);
+    string? LastErrorCode = null,
+    AgentUsesDto? Uses = null);
+
+/// <summary>
+/// What the agent's current configuration uses, for the Library's "used by" faces (spec 23 §6.8, §7.7). IDs only;
+/// <c>sandboxTemplateId</c> is the template the agent's sandbox is built from, null without a sandbox.
+/// Only <c>GET /api/agents</c> fills it.
+/// </summary>
+public sealed record AgentUsesDto(
+    IReadOnlyList<Guid> SkillIds,
+    IReadOnlyList<Guid> KnowledgeBaseIds,
+    IReadOnlyList<Guid> McpServerIds,
+    Guid? OutputTypeId,
+    Guid? SandboxTemplateId);
 
 public sealed record AgentVersionDto(Guid Id, int Number, AgentConfig Config, string? ChangeNote, DateTimeOffset CreatedAt);
 
@@ -142,8 +155,13 @@ internal static class AgentEndpoints
         var ids = rows.Select(a => a.Id).ToArray();
         var states = await db.AgentRuntimeStates.AsNoTracking().Where(s => ids.Contains(s.AgentId)).ToDictionaryAsync(s => s.AgentId, ct);
         var sandboxes = await db.Sandboxes.AsNoTracking().Where(s => ids.Contains(s.AgentId)).ToDictionaryAsync(s => s.AgentId, s => s.Status, ct);
+        var versionIds = rows.Select(a => a.CurrentVersionId).ToArray();
+        var configs = await db.AgentVersions.AsNoTracking().Where(v => versionIds.Contains(v.Id)).ToDictionaryAsync(v => v.AgentId, v => v.Config, ct);
+        var workspace = await db.Workspaces.AsNoTracking().FirstOrDefaultAsync(w => w.Id == db.Workspace.WorkspaceId, ct);
+        var defaultTemplate = workspace?.Settings.DefaultSandboxTemplateId ?? WellKnownIds.DefaultSandboxTemplate;
         return TypedResults.Ok(page.ToPage(rows, a => Cursor.From(a.CreatedAt, a.Id),
-            a => ToSummary(a, states.GetValueOrDefault(a.Id), sandboxes.TryGetValue(a.Id, out var s) ? s : null)));
+            a => ToSummary(a, states.GetValueOrDefault(a.Id), sandboxes.TryGetValue(a.Id, out var s) ? s : null)
+                with { Uses = configs.TryGetValue(a.Id, out var config) ? UsesOf(config, defaultTemplate) : null }));
     }
 
     private static async Task<IResult> CreateAsync(
@@ -362,6 +380,13 @@ internal static class AgentEndpoints
         a.Id, a.Name, a.Slug, a.Description, a.Appearance.ForAgent(a.Id), a.HarnessKind, a.Enabled, a.ArchivedAt, StatusOf(a, state),
         state?.ActiveRunCount ?? 0, state?.PendingInputCount ?? 0, sandbox, state?.LastActivityAt, a.Enabled ? state?.CurrentActivity : null,
         state?.LastErrorCode);
+
+    private static AgentUsesDto UsesOf(AgentConfig config, Guid defaultTemplate) => new(
+        [.. config.SkillIds.Distinct()],
+        [.. config.Knowledge.KnowledgeBaseIds.Distinct()],
+        [.. config.McpServers.Select(m => m.McpServerId).Distinct()],
+        config.OutputTypeId,
+        config.Sandbox.Enabled ? config.Sandbox.TemplateId ?? defaultTemplate : null);
 
     private static AgentStatus StatusOf(Agent agent, AgentRuntimeState? state) =>
         agent.Enabled ? state?.Status ?? AgentStatus.Idle : AgentStatus.Disabled;

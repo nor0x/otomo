@@ -18,6 +18,7 @@ import type { ShortcutId } from '#lib/state/layout.svelte.ts';
 export type PageId =
 	| 'room'
 	| 'inbox'
+	| 'library'
 	| 'agents'
 	| 'artifacts'
 	| 'jobs'
@@ -38,6 +39,7 @@ export interface NavItem {
 export const navItems: NavItem[] = [
 	{ id: 'room', href: '/', label: 'nav.room', icon: House },
 	{ id: 'inbox', href: '/inbox', label: 'nav.inbox', icon: Inbox },
+	{ id: 'library', href: '/library', label: 'nav.library', icon: Library },
 	{ id: 'agents', href: '/agents', label: 'nav.agents', icon: Bot },
 	{ id: 'artifacts', href: '/artifacts', label: 'nav.artifacts', icon: FileStack },
 	{ id: 'jobs', href: '/jobs', label: 'nav.jobs', icon: CalendarClock },
@@ -52,24 +54,14 @@ const byId = new Map(navItems.map((item) => [item.id as string, item]));
 
 export const settingsItem = byId.get('settings')!;
 
-/** The Library's pages (spec 23 §7.7); until AF-11 adds its page, the Library is a menu of them. */
+/** The Library's pages (spec 23 §7.7). */
 export const libraryItems = navItems.filter((item) =>
 	['agents', 'artifacts', 'knowledge', 'skills', 'jobs', 'usage', 'logs'].includes(item.id)
 );
 
-/** The Library shortcut: no page of its own yet, it opens `libraryItems`. */
-export const libraryShortcut = {
-	id: 'library' as const,
-	label: 'nav.library' as MessageKey,
-	icon: Library
-};
-
-export type RailShortcut = NavItem | typeof libraryShortcut;
-
 /** The rail's shortcuts from the `layout` preference (spec 23 §4.5), in the user's order. */
-export function railShortcuts(ids: readonly ShortcutId[]): RailShortcut[] {
-	return ids.flatMap((id): RailShortcut[] => {
-		if (id === 'library') return [libraryShortcut];
+export function railShortcuts(ids: readonly ShortcutId[]): NavItem[] {
+	return ids.flatMap((id): NavItem[] => {
 		const item = byId.get(id);
 		return item ? [item] : [];
 	});
@@ -77,7 +69,7 @@ export function railShortcuts(ids: readonly ShortcutId[]): RailShortcut[] {
 
 /** The label of a page or shortcut, by id. */
 export function labelOf(id: string): MessageKey | undefined {
-	return id === 'library' ? libraryShortcut.label : byId.get(id)?.label;
+	return byId.get(id)?.label;
 }
 
 export function isActive(href: string, pathname: string): boolean {

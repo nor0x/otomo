@@ -123,6 +123,7 @@ test('main pages: light and dark theme', async ({ page }) => {
 			await expect(page.getByTestId('palette-input')).toBeVisible();
 			await expectAccessible(page, `command palette (${theme})`);
 			await page.keyboard.press('Escape');
+			await expect(page.getByRole('dialog', { name: 'Command palette' })).toBeHidden();
 			await page.keyboard.press('Control+/');
 			await expect(page.getByRole('dialog')).toBeVisible();
 			await expectAccessible(page, `shortcuts dialog (${theme})`);
@@ -138,14 +139,14 @@ test('main pages: light and dark theme', async ({ page }) => {
 	}
 });
 
-test('the shell at 390 px: bottom tabs and the Library sheet', async ({ page }) => {
+test('the shell at 390 px: bottom tabs and the Library', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 800 });
 	await signIn(page, '/');
 	await expect(page.getByTestId('bottom-tabs')).toBeVisible();
 	await expectAccessible(page, 'overview at 390 px');
-	await page.getByTestId('bottom-tabs').getByRole('button', { name: 'Library' }).click();
-	await expect(page.getByRole('dialog')).toBeVisible();
-	await expectAccessible(page, 'Library sheet at 390 px');
+	await page.getByTestId('bottom-tabs').getByRole('link', { name: 'Library' }).click();
+	await expect(page.getByTestId('library')).toBeVisible();
+	await expectAccessible(page, 'Library at 390 px');
 });
 
 test('keyboard: skip to content, then the navigation', async ({ page }) => {

@@ -189,7 +189,7 @@ public sealed class JobRunTaskTests
         failed.ErrorMessage.ShouldNotBeNullOrEmpty();
         await using var db = app.CreateDbContext();
         var notification = await db.Notifications.AsNoTracking().SingleAsync(n => n.Kind == NotificationKind.JobFailed, Ct);
-        notification.Title.ShouldBe("Job \"Doomed\" failed");
+        notification.Title.ShouldBe("Helper's job \"Doomed\" failed");
         notification.Route.ShouldBe($"/agents/{agentId}/threads/{failed.ThreadId}");
         var listed = await JobEndpointTests.GetJobAsync(client, job.Id);
         listed.LastRun!.Status.ShouldBe(JobRunStatus.Failed);

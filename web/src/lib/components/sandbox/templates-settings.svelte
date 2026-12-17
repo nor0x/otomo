@@ -2,6 +2,9 @@
 	import { ArrowLeft, Box, Plus } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
+	import AvatarStack from '#lib/components/library/avatar-stack.svelte';
+	import { usersOf } from '#lib/components/library/uses.ts';
+	import { listAgents, queryKeys as agentQueryKeys } from '#lib/api/agents.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import {
@@ -54,6 +57,11 @@
 	async function refresh() {
 		await queryClient.invalidateQueries({ queryKey: queryKeys.templates });
 	}
+
+	const usingAgents = createQuery(() => ({
+		queryKey: agentQueryKeys.agents(false),
+		queryFn: () => listAgents()
+	}));
 </script>
 
 <Card class="flex flex-col gap-4 p-5" data-testid="templates-settings">
@@ -125,6 +133,7 @@
 								</span>
 							</span>
 							{#if template.isBuiltIn}<Badge>{t('templates.builtIn')}</Badge>{/if}
+							<AvatarStack agents={usersOf(usingAgents.data, 'sandboxTemplate', template.id)} />
 							<span class="text-xs text-muted-foreground">
 								{t('templates.sandboxCount', { count: template.sandboxCount })}
 							</span>

@@ -13,6 +13,7 @@
 		getUsage,
 		getUsageSummary,
 		noAgentKey,
+		totalOf,
 		otherSeries,
 		reportDays,
 		stackByDay,
@@ -24,6 +25,9 @@
 	import { shortDay } from '#lib/components/usage/format.ts';
 	import { t, type MessageKey } from '#lib/i18n/t.ts';
 	import { cn } from '#lib/utils.ts';
+	import { listAgents, queryKeys as agentQueryKeys } from '#lib/api/agents.ts';
+	import AgentFilterControl from '#lib/components/library/agent-filter-control.svelte';
+	import { useAgentFilter } from '#lib/components/library/agent-filter.svelte.ts';
 
 	// The usage page (spec 18 §7): totals for today, 7 and 30 days; cost or tokens per local day, stacked by agent or
 	// model (dataviz conventions: fixed series order, "Other" past six, legend, table view); agents and models tables.
@@ -34,7 +38,15 @@
 
 	let period = $state<UsagePeriod>('30d');
 	let measure = $state<Measure>('cost');
-	let split = $state<Split>('agent');
+	let chosenSplit = $state<Split>('agent');
+	// A Library page (spec 23 §7.7): `?agent=` keeps one agent's usage, stacked by model.
+	const filter = useAgentFilter();
+	const agentId = $derived(filter.id || null);
+	const split = $derived<Split>(agentId ? 'model' : chosenSplit);
+	const agents = createQuery(() => ({
+		queryKey: agentQueryKeys.agents(false),
+		queryFn: () => listAgents()
+	}));
 	let tableView = $state(false);
 
 	const summary = createQuery(() => ({
@@ -43,21 +55,23 @@
 		refetchInterval: 60_000
 	}));
 	const days = createQuery(() => ({
-		queryKey: usageQueryKeys.report(period, 'day', null),
-		queryFn: () => getUsage(period, 'day')
+		queryKey: usageQueryKeys.report(period, 'day', null, agentId),
+		queryFn: () => getUsage(period, 'day', null, Date.now(), agentId)
 	}));
 	const perDay = createQuery(() => ({
-		queryKey: usageQueryKeys.report(period, 'day', split),
-		queryFn: () => getUsage(period, 'day', split)
+		queryKey: usageQueryKeys.report(period, 'day', split, agentId),
+		queryFn: () => getUsage(period, 'day', split, Date.now(), agentId)
 	}));
 	const byAgent = createQuery(() => ({
 		queryKey: usageQueryKeys.report(period, 'agent', null),
-		queryFn: () => getUsage(period, 'agent')
+		queryFn: () => getUsage(period, 'agent'),
+		enabled: !agentId
 	}));
 	const byModel = createQuery(() => ({
-		queryKey: usageQueryKeys.report(period, 'model', null),
-		queryFn: () => getUsage(period, 'model')
+		queryKey: usageQueryKeys.report(period, 'model', null, agentId),
+		queryFn: () => getUsage(period, 'model', null, Date.now(), agentId)
 	}));
+	const agentTotals = $derived(days.data ? totalOf(days.data.rows) : null);
 
 	const valueOf = (r: UsageRow) =>
 		measure === 'cost' ? r.costUsd : r.inputTokens + r.outputTokens;
@@ -88,8 +102,9 @@
 	const toggleOn = 'bg-background shadow-xs font-medium';
 </script>
 
-<PageHeader title={t('nav.usage')}>
+<PageHeader title={t('nav.usage')} library>
 	{#snippet actions()}
+		<AgentFilterControl agents={agents.data} value={agentId ?? ''} onchange={filter.set} />
 		<div class="flex rounded-lg bg-muted p-0.5" role="group" aria-label={t('usage.period')}>
 			{#each periods as p (p)}
 				<button
@@ -107,24 +122,37 @@
 </PageHeader>
 
 <div class="mx-auto flex max-w-6xl flex-col gap-4 p-4 sm:p-6" data-testid="usage-page">
-	<dl class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-		{#each tiles as tile (tile.label)}
-			<Card class="flex flex-col gap-0.5 p-4">
-				<dt class="text-xs text-muted-foreground">{t(tile.label)}</dt>
-				<dd class="text-2xl font-semibold tabular-nums" data-testid="usage-tile-cost">
-					{tile.totals ? formatUsd(tile.totals.costUsd) : '…'}
-				</dd>
-				{#if tile.totals}
-					<dd class="text-xs text-muted-foreground tabular-nums">
-						{t('usage.tokensInOut', {
-							input: formatTokens(tile.totals.inputTokens),
-							output: formatTokens(tile.totals.outputTokens)
-						})} · {t('usage.calls', { count: tile.totals.calls })}
+	{#if agentId}
+		<p class="text-sm text-muted-foreground" data-testid="usage-agent-total">
+			{#if agentTotals}
+				{t('agentSpace.usage.total', {
+					cost: formatUsd(agentTotals.costUsd),
+					input: formatTokens(agentTotals.inputTokens),
+					output: formatTokens(agentTotals.outputTokens),
+					calls: agentTotals.calls
+				})}
+			{/if}
+		</p>
+	{:else}
+		<dl class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+			{#each tiles as tile (tile.label)}
+				<Card class="flex flex-col gap-0.5 p-4">
+					<dt class="text-xs text-muted-foreground">{t(tile.label)}</dt>
+					<dd class="text-2xl font-semibold tabular-nums" data-testid="usage-tile-cost">
+						{tile.totals ? formatUsd(tile.totals.costUsd) : '…'}
 					</dd>
-				{/if}
-			</Card>
-		{/each}
-	</dl>
+					{#if tile.totals}
+						<dd class="text-xs text-muted-foreground tabular-nums">
+							{t('usage.tokensInOut', {
+								input: formatTokens(tile.totals.inputTokens),
+								output: formatTokens(tile.totals.outputTokens)
+							})} · {t('usage.calls', { count: tile.totals.calls })}
+						</dd>
+					{/if}
+				</Card>
+			{/each}
+		</dl>
+	{/if}
 
 	<Card class="flex flex-col gap-3 p-4">
 		<div class="flex flex-wrap items-center justify-between gap-2">
@@ -145,19 +173,21 @@
 						</button>
 					{/each}
 				</div>
-				<div class="flex rounded-lg bg-muted p-0.5" role="group" aria-label={t('usage.stackBy')}>
-					{#each ['agent', 'model'] as const as s (s)}
-						<button
-							type="button"
-							class={cn(toggle, split === s && toggleOn)}
-							aria-pressed={split === s}
-							onclick={() => (split = s)}
-							data-testid="usage-split-{s}"
-						>
-							{t(`usage.splits.${s}`)}
-						</button>
-					{/each}
-				</div>
+				{#if !agentId}
+					<div class="flex rounded-lg bg-muted p-0.5" role="group" aria-label={t('usage.stackBy')}>
+						{#each ['agent', 'model'] as const as s (s)}
+							<button
+								type="button"
+								class={cn(toggle, split === s && toggleOn)}
+								aria-pressed={split === s}
+								onclick={() => (chosenSplit = s)}
+								data-testid="usage-split-{s}"
+							>
+								{t(`usage.splits.${s}`)}
+							</button>
+						{/each}
+					</div>
+				{/if}
 				<Button
 					variant="ghost"
 					size="icon"
@@ -221,13 +251,16 @@
 	</Card>
 
 	<div class="grid gap-4 lg:grid-cols-2">
-		<UsageTable
-			title={t('usage.topAgents')}
-			nameHeader={t('usage.agent')}
-			query={byAgent}
-			fallbackName={(key: string) => (key === noAgentKey ? t('usage.noAgent') : key)}
-			testid="usage-agents"
-		/>
+		{#if !agentId}
+			<UsageTable
+				title={t('usage.topAgents')}
+				nameHeader={t('usage.agent')}
+				query={byAgent}
+				fallbackName={(key: string) => (key === noAgentKey ? t('usage.noAgent') : key)}
+				testid="usage-agents"
+				agents={agents.data}
+			/>
+		{/if}
 		<UsageTable
 			title={t('usage.byModel')}
 			nameHeader={t('usage.model')}
