@@ -46,6 +46,12 @@
 	type Tab = { id: string; href: string; label: MessageKey; match: string[] };
 	const tabs = $derived<Tab[]>([
 		{ id: 'chat', href: `/agents/${agent.id}`, label: 'agentSpace.tab.chat', match: ['threads'] },
+		{
+			id: 'profile',
+			href: `/agents/${agent.id}/profile`,
+			label: 'agentSpace.tab.profile',
+			match: ['profile']
+		},
 		...(sandbox
 			? [
 					{
