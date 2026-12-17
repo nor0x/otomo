@@ -366,17 +366,23 @@ public sealed class DurableHarness : IAsyncDisposable
                     }
                 }
                 await RefreshCountsAsync(stop);
+                var now = Time.GetUtcNow();
                 var delay = Options.PollInterval;
                 if (await Storage.NextWakeAtAsync(stop) is { } next)
                 {
-                    var until = next - Time.GetUtcNow();
+                    var until = next - now;
                     delay = until < TimeSpan.Zero ? TimeSpan.Zero : until < delay ? until : delay;
                 }
                 if (delay > TimeSpan.Zero)
                 {
                     using var timer = CancellationTokenSource.CreateLinkedTokenSource(stop);
                     var sleep = Task.Delay(delay, Time, timer.Token);
-                    await Task.WhenAny(wake, sleep);
+                    // The timer counts from when it was made: if the clock passed the end of the sleep before that (a
+                    // slow query, or a test clock moved from another thread), it would wait for a time already gone.
+                    if (Time.GetUtcNow() - now < delay)
+                    {
+                        await Task.WhenAny(wake, sleep);
+                    }
                     await timer.CancelAsync();
                 }
             }
