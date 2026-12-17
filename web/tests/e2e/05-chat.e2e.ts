@@ -12,7 +12,7 @@ test('chat: streamed answer, reasoning, plan and two tool calls', async ({ page 
 	// An agent without threads opens an empty new chat.
 	await page.goto(`/agents/${agent.id}`);
 	await expect(page).toHaveURL(new RegExp(`/agents/${agent.id}/threads/new$`));
-	await expect(page.getByText('Start a conversation with Scripted chat')).toBeVisible();
+	await expect(page.getByTestId('agent-greeting-bubble')).toContainText("Hi, I'm Scripted chat.");
 
 	const composer = page.getByLabel('Message', { exact: true });
 	await composer.fill('Summarize http://127.0.0.1:9/status');

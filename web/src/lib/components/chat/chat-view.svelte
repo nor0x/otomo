@@ -15,9 +15,8 @@
 		type InputRequestPayload,
 		type SubmissionMode
 	} from '#lib/api/threads.ts';
-	import AgentAvatar from '#lib/avatars/agent-avatar.svelte';
-	import { agentLife } from '#lib/avatars/agent-life.svelte.ts';
 	import EmptyState from '#lib/components/common/empty-state.svelte';
+	import { agentLife } from '#lib/avatars/agent-life.svelte.ts';
 	import { useHub } from '#lib/realtime/hub.svelte.ts';
 	import { listArtifacts } from '#lib/api/artifacts.ts';
 	import {
@@ -33,6 +32,7 @@
 	import { AttachmentQueue } from './attachments.svelte.ts';
 	import { buildItems } from './chat-items.ts';
 	import type { SlashCommand } from './composer-menu.ts';
+	import AgentGreeting from './agent-greeting.svelte';
 	import ChatHeader from './chat-header.svelte';
 	import Composer from './composer.svelte';
 	import MessageList from './message-list.svelte';
@@ -359,19 +359,17 @@
 			{/snippet}
 		</MessageList>
 	{:else}
-		<div class="flex min-h-0 flex-1 flex-col justify-center overflow-y-auto">
-			<EmptyState
-				title={t('chat.empty.title', { agent: agent?.name ?? '' })}
-				body={t('chat.empty.body')}
-			>
-				{#if agent}<AgentAvatar
-						seed={agent.appearance.avatarSeed}
-						agentId={agent.id}
-						size={56}
-						{expression}
-						reaction={agentLife.reactions.get(agentId) ?? null}
-					/>{/if}
-			</EmptyState>
+		<div class="flex min-h-0 flex-1 flex-col justify-center overflow-y-auto py-6">
+			{#if agent}
+				<AgentGreeting
+					agentId={agent.id}
+					seed={agent.appearance.avatarSeed}
+					name={agent.name}
+					description={summary?.description}
+					{expression}
+					reaction={agentLife.reactions.get(agentId) ?? null}
+				/>
+			{/if}
 		</div>
 	{/if}
 
