@@ -13,10 +13,11 @@ public partial class App : MauiWinUIApplication
     protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
     {
         base.OnLaunched(args);
+        var services = IPlatformApplication.Current!.Services;
 #if !OTOMO_MSIX
         // The unpackaged app (the zip) registers itself for otomo:// links at every start (D62).
-        WindowsProtocolRegistrar.Register(Services);
+        WindowsProtocolRegistrar.Register(services);
 #endif
-        WindowsActivation.Launched(Services);
+        WindowsActivation.Launched(services);
     }
 }
