@@ -211,6 +211,7 @@ public sealed class AgentPackage
         .WithNamingConvention(CamelCaseNamingConvention.Instance)
         .ConfigureDefaultValuesHandling(DefaultValuesHandling.OmitNull | DefaultValuesHandling.OmitEmptyCollections)
         .DisableAliases()
+        .WithNewLine("\n")
         .Build();
 
     public static string ToYaml(object value) => Serializer.Serialize(value);

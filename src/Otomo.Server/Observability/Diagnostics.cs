@@ -154,7 +154,7 @@ public sealed class DiagnosticsService(
         return ($"otomo-diagnostics-{diagnostics.GeneratedAt:yyyyMMdd-HHmmss}.zip", buffer.ToArray());
     }
 
-    private static readonly JsonSerializerOptions Indented = new(OtomoJson.Options) { WriteIndented = true };
+    private static readonly JsonSerializerOptions Indented = new(OtomoJson.Options) { WriteIndented = true, NewLine = "\n" };
 
     /// <summary>The workspace's secret values, longest first (so a value that contains another is replaced whole).</summary>
     private async Task<List<string>> SecretValuesAsync(CancellationToken ct)

@@ -193,7 +193,7 @@ public sealed class WorkspacePackage
 
     private static byte[] Json<T>(T value) => JsonSerializer.SerializeToUtf8Bytes(value, Indented);
 
-    private static readonly JsonSerializerOptions Indented = new(OtomoJson.Options) { WriteIndented = true };
+    private static readonly JsonSerializerOptions Indented = new(OtomoJson.Options) { WriteIndented = true, NewLine = "\n" };
 
     private static T Parse<T>(byte[] bytes, string name)
     {
