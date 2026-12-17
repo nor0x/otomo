@@ -18,13 +18,18 @@
 	import Card from '#lib/components/ui/card.svelte';
 	import Input from '#lib/components/ui/input.svelte';
 	import { ago } from '#lib/i18n/format.ts';
+	import AgentAvatar from '#lib/avatars/agent-avatar.svelte';
+	import AgentFilterControl from '#lib/components/library/agent-filter-control.svelte';
+	import { useAgentFilter } from '#lib/components/library/agent-filter.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
 
 	// The artifacts of all agents (spec 14 §7): a gallery with filters (agent, kind, pinned, archived) and a title search.
+	// A Library page (spec 23 §7.7): every card shows its maker's face, and the agent filter is `?agent=`.
 
 	followArtifactEvents();
 
-	let agentId = $state('');
+	const agentFilter = useAgentFilter();
+	const agentId = $derived(agentFilter.id);
 	let kind = $state<OutputKind | ''>('');
 	let pinned = $state(false);
 	let archived = $state(false);
@@ -39,7 +44,7 @@
 	});
 
 	const agents = createQuery(() => ({ queryKey: queryKeys.agents(), queryFn: () => listAgents() }));
-	const agentNames = $derived(new Map((agents.data ?? []).map((a) => [a.id, a.name])));
+	const agentOf = $derived(new Map((agents.data ?? []).map((a) => [a.id, a])));
 
 	const filter = $derived<ArtifactFilter>({
 		agentId: agentId || undefined,
@@ -58,7 +63,7 @@
 	const filtered = $derived(!!(agentId || kind || pinned || archived || q));
 </script>
 
-<PageHeader title={t('nav.artifacts')} />
+<PageHeader title={t('nav.artifacts')} library />
 
 <div class="mx-auto flex max-w-6xl flex-col gap-4 p-4 sm:p-6">
 	<div class="flex flex-wrap items-center gap-2">
@@ -72,16 +77,7 @@
 				bind:value={search}
 			/>
 		</div>
-		<select
-			class="h-9 rounded-md border border-input bg-surface px-2 text-sm shadow-xs"
-			aria-label={t('artifacts.gallery.agent')}
-			bind:value={agentId}
-		>
-			<option value="">{t('artifacts.gallery.allAgents')}</option>
-			{#each agents.data ?? [] as agent (agent.id)}
-				<option value={agent.id}>{agent.name}</option>
-			{/each}
-		</select>
+		<AgentFilterControl agents={agents.data} value={agentId} onchange={agentFilter.set} />
 		<select
 			class="h-9 rounded-md border border-input bg-surface px-2 text-sm shadow-xs"
 			aria-label={t('artifacts.gallery.kind')}
@@ -116,6 +112,7 @@
 		<ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
 			{#each items as artifact (artifact.id)}
 				{@const Icon = kindIcons[artifact.kind]}
+				{@const maker = agentOf.get(artifact.agentId)}
 				<li>
 					<a
 						href="/artifacts/{artifact.id}"
@@ -138,7 +135,17 @@
 								class="mt-auto flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground"
 							>
 								<span>{t(`artifacts.kind.${artifact.kind}`)}</span>
-								<span>{agentNames.get(artifact.agentId) ?? ''}</span>
+								{#if maker}
+									<span class="flex items-center gap-1" data-testid="artifact-maker">
+										<AgentAvatar
+											seed={maker.appearance.avatarSeed}
+											agentId={maker.id}
+											size={16}
+											mode="static"
+										/>
+										{maker.name}
+									</span>
+								{/if}
 								<span>
 									{t('artifacts.version.option', { number: artifact.currentVersion?.number ?? 0 })}
 								</span>

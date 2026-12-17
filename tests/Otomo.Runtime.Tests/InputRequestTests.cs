@@ -73,7 +73,7 @@ public sealed class InputRequestTests
         request.DurableTaskId.ShouldNotBeNull();
         (await f.EntriesAsync(thread)).OfType(EntryTypes.InputRequest).ShouldHaveSingleItem();
         (await f.EventsAsync()).ShouldContain(e => e.Type == InputEvents.Created);
-        f.Projected<NotificationRequested>().ShouldContain(n => n.Kind == NotificationKind.InputRequested && n.Title == "Helper has a question");
+        f.Projected<NotificationRequested>().ShouldContain(n => n.Kind == NotificationKind.InputRequested && n.Title == "Helper asks a question");
 
         var userId = Guid.CreateVersion7();
         var result = await Service(f).AnswerAsync(request.Id, Json(new { selectedOptionIds = new[] { "blue" } }), userId, RuntimeFixture.Ct);

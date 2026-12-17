@@ -13,9 +13,20 @@
 		listKnowledgeBases,
 		type KnowledgeBaseWithEtag
 	} from '#lib/api/knowledge.ts';
+	import { listAgents, queryKeys as agentQueryKeys } from '#lib/api/agents.ts';
+	import AvatarStack from '#lib/components/library/avatar-stack.svelte';
+	import { giveToAgent } from '#lib/components/library/give-to-agent.svelte.ts';
+	import { usersOf } from '#lib/components/library/uses.ts';
+	import { toast } from 'svelte-sonner';
 	import { t } from '#lib/i18n/t.ts';
 
-	// The knowledge bases of the workspace (spec 11 §7): documents, chunks, status and the agents using each.
+	// The knowledge bases of the workspace (spec 11 §7): documents, chunks, status and the agents using each, with
+	// their faces (spec 23 §6.8). A new knowledge base can be given to an agent right away (spec 23 §7.7).
+
+	const agents = createQuery(() => ({
+		queryKey: agentQueryKeys.agents(false),
+		queryFn: () => listAgents()
+	}));
 
 	const queryClient = useQueryClient();
 	const bases = createQuery(() => ({
@@ -28,10 +39,14 @@
 	async function created(result: KnowledgeBaseWithEtag) {
 		await queryClient.invalidateQueries({ queryKey: knowledgeQueryKeys.all });
 		await goto(`/knowledge/${result.base.id}`);
+		const gift = { kind: 'knowledgeBase' as const, id: result.base.id, name: result.base.name };
+		toast.success(t('library.give.created', { name: result.base.name }), {
+			action: { label: t('library.give.action'), onClick: () => giveToAgent.offer(gift) }
+		});
 	}
 </script>
 
-<PageHeader title={t('nav.knowledge')}>
+<PageHeader title={t('nav.knowledge')} library>
 	{#snippet actions()}
 		<Button onclick={() => (newOpen = true)}><Plus />{t('knowledge.new.open')}</Button>
 	{/snippet}
@@ -67,6 +82,7 @@
 										? t('knowledge.usedBy', { agents: kb.usedBy.join(', ') })
 										: t('knowledge.unused')}
 								</span>
+								<AvatarStack agents={usersOf(agents.data, 'knowledgeBase', kb.id)} />
 							</div>
 						</Card>
 					</a>

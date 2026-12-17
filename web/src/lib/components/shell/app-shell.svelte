@@ -13,7 +13,7 @@
 	import AgentSwitcher from './agent-switcher.svelte';
 	import BottomTabs from './bottom-tabs.svelte';
 	import CommandPalette from './command-palette.svelte';
-	import LibrarySheet from './library-sheet.svelte';
+	import GiveToAgentDialog from '#lib/components/library/give-to-agent-dialog.svelte';
 	import Rail from './rail.svelte';
 	import RightPanel from './right-panel.svelte';
 	import RightPanelContent from './right-panel-content.svelte';
@@ -133,7 +133,7 @@
 	/>
 </Dialog>
 
-<LibrarySheet />
+<GiveToAgentDialog />
 <AgentSwitcher />
 
 <Dialog

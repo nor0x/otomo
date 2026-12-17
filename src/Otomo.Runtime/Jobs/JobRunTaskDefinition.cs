@@ -343,6 +343,9 @@ public sealed class JobRunTaskDefinition(ILogger<JobRunTaskDefinition> log) : Ta
     {
         var s = ctx.State;
         var job = await ctx.Services.GetRequiredService<IJobStore>().GetJobAsync(s.JobId, ct);
+        var agent = (s.AgentId ?? job?.AgentId) is { } ownerId
+            ? await ctx.Services.GetRequiredService<IRuntimeStore>().GetAgentAsync(ownerId, ct)
+            : null;
         var now = ctx.Time.GetUtcNow();
         var status = s.Outcome ?? JobRunStatus.Failed;
         var error = s.ErrorMessage;
@@ -355,7 +358,9 @@ public sealed class JobRunTaskDefinition(ILogger<JobRunTaskDefinition> log) : Ta
                 var route = s.ThreadId is { } threadId && (s.AgentId ?? job?.AgentId) is { } agentId
                     ? $"/agents/{agentId}/threads/{threadId}"
                     : $"/jobs/{s.JobId}";
-                NotificationCommits.Request(tx, NotificationKind.JobFailed, $"Job \"{job?.Name ?? "?"}\" failed", error ?? "The job run failed.", route, now);
+                // The title names the agent (spec 23 §6.8).
+                var title = agent is null ? $"Job \"{job?.Name ?? "?"}\" failed" : $"{agent.Name}'s job \"{job?.Name ?? "?"}\" failed";
+                NotificationCommits.Request(tx, NotificationKind.JobFailed, title, error ?? "The job run failed.", route, now);
             }
         };
     }

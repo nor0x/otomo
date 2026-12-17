@@ -2,6 +2,9 @@
 	import { ArrowLeft, Plus } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
+	import AvatarStack from '#lib/components/library/avatar-stack.svelte';
+	import { usersOf } from '#lib/components/library/uses.ts';
+	import { listAgents, queryKeys as agentQueryKeys } from '#lib/api/agents.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import {
@@ -50,6 +53,11 @@
 	async function refresh() {
 		await queryClient.invalidateQueries({ queryKey: outputTypeQueryKeys.all });
 	}
+
+	const usingAgents = createQuery(() => ({
+		queryKey: agentQueryKeys.agents(false),
+		queryFn: () => listAgents()
+	}));
 </script>
 
 <Card class="flex flex-col gap-4 p-5" data-testid="output-types-settings">
@@ -124,6 +132,7 @@
 								</span>
 							</span>
 							{#if type.isBuiltIn}<Badge>{t('outputTypes.builtIn')}</Badge>{/if}
+							<AvatarStack agents={usersOf(usingAgents.data, 'outputType', type.id)} />
 							<span class="text-xs whitespace-nowrap text-muted-foreground">
 								{t('outputTypes.usedByCount', { count: type.usedBy.length })}
 							</span>

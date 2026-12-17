@@ -1,0 +1,23 @@
+{
+	"description": "Spec 23 AF-11: publishes one markdown artifact from content, then answers.",
+	"turns": [
+		{
+			"text": ["Writing it down."],
+			"toolCalls": [
+				{
+					"name": "publish_artifact",
+					"arguments": {
+						"title": "Library note",
+						"kind": "markdown",
+						"content": "# Library note\n\nMade for the Library test."
+					}
+				}
+			],
+			"usage": { "inputTokens": 100, "outputTokens": 20 }
+		},
+		{
+			"text": ["The note is published."],
+			"usage": { "inputTokens": 120, "outputTokens": 10 }
+		}
+	]
+}

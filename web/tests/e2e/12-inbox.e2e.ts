@@ -53,7 +53,7 @@ test('inbox: answer a question, open its notification, configure notifications',
 	await bell.click();
 	const center = page.getByTestId('notification-center');
 	const notification = center.getByTestId('notification').first();
-	await expect(notification).toContainText('Inbox helper has a question');
+	await expect(notification).toContainText('Inbox helper asks a question');
 	await expect(notification).toHaveAttribute('data-read', 'false');
 	await page.screenshot({ path: info.outputPath('notification-center.png') });
 	await notification.click();

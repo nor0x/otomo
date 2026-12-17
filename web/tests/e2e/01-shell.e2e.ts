@@ -64,7 +64,7 @@ for (const { width, layout } of [
 		await page.setViewportSize({ width, height: 800 });
 		await signIn(page);
 
-		// The rail (spec 23 §7.1): on desktops and tablets; phones have bottom tabs. The Library holds the Agents page.
+		// The rail (spec 23 §7.1): on desktops and tablets; phones have bottom tabs. The Library leads to the Agents page.
 		const rail = page.getByTestId('rail');
 		const topBar = page.getByTestId('top-bar');
 		const tabs = page.getByTestId('bottom-tabs');
@@ -72,17 +72,16 @@ for (const { width, layout } of [
 			await expect(rail).toBeHidden();
 			await expect(topBar).toBeVisible();
 			await expect(tabs).toBeVisible();
-			await tabs.getByRole('button', { name: 'Library' }).click();
-			await page.getByTestId('library-sheet').getByRole('link', { name: 'Agents' }).click();
-			await expect(page.getByRole('dialog')).toBeHidden();
+			await tabs.getByRole('link', { name: 'Library' }).click();
 		} else {
 			await expect(rail).toBeVisible();
 			await expect(rail).toHaveAttribute('data-expanded', 'false');
 			await expect(topBar).toBeHidden();
 			await expect(tabs).toBeHidden();
-			await rail.getByRole('button', { name: 'Library' }).click();
-			await page.getByRole('menuitem', { name: 'Agents' }).click();
+			await rail.locator('[data-nav="library"]').click();
 		}
+		await expect(page).toHaveURL(/\/library$/);
+		await page.locator('[data-tile="agents"]').click();
 		await expect(page).toHaveURL(/\/agents$/);
 		await expect(page.getByRole('heading', { name: 'Agents', level: 1 })).toBeVisible();
 		await expect(

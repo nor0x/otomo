@@ -1,13 +1,11 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { House, LogOut, PanelLeftClose, PanelLeftOpen, Plus, Search } from '@lucide/svelte';
-	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { useQueryClient } from '@tanstack/svelte-query';
 	import ConnectionIndicator from '#lib/components/common/connection-indicator.svelte';
 	import { refreshAgentsOnEvents } from '#lib/components/agents/agent-events.ts';
 	import NotificationBell from '#lib/components/inputs/notification-bell.svelte';
-	import Menu from '#lib/components/ui/menu.svelte';
 	import type { HubStatus } from '#lib/realtime/hub.svelte.ts';
 	import { inbox } from '#lib/state/inbox.svelte.ts';
 	import { layout, moveInOrder, placeShortcut } from '#lib/state/layout.svelte.ts';
@@ -16,7 +14,7 @@
 	import { cn } from '#lib/utils.ts';
 	import RailAgent from './rail-agent.svelte';
 	import { useRailAgents } from './rail-agents.svelte.ts';
-	import { isActive, libraryItems, railShortcuts, settingsItem } from './nav.ts';
+	import { isActive, railShortcuts, settingsItem } from './nav.ts';
 
 	// The rail (spec 23 §7.1, D63): the room, every agent in the user's order, "New agent", the shortcuts and Settings.
 	// Agents reorder by dragging or with Alt+↑/↓ on a focused avatar; the order saves to `layout.rail.agentIds`.
@@ -172,65 +170,36 @@
 	<nav aria-label={t('nav.main')} class="flex flex-col gap-1 border-t pt-2">
 		<ul class="flex flex-col gap-0.5" data-testid="nav-items">
 			{#each shortcuts as item (item.id)}
+				{@const active = isActive(item.href, page.url.pathname)}
 				<li>
-					{#if item.id === 'library'}
-						<Menu
-							side="top"
-							align="start"
-							items={libraryItems.map((page) => ({
-								label: t(page.label),
-								icon: page.icon,
-								onselect: () => {
-									onnavigate?.();
-									void goto(page.href);
-								}
-							}))}
-						>
-							{#snippet trigger({ props })}
-								<button
-									{...props}
-									type="button"
-									aria-label={expanded ? undefined : t(item.label)}
-									title={expanded ? undefined : t(item.label)}
-									data-nav="library"
-									class={cn(itemClass(false), 'w-[calc(100%-1rem)]', !expanded && 'w-14')}
-								>
-									<item.icon class="size-4 shrink-0" />
-									{#if expanded}<span class="flex-1 text-left">{t(item.label)}</span>{/if}
-								</button>
-							{/snippet}
-						</Menu>
-					{:else}
-						{@const active = isActive(item.href, page.url.pathname)}
-						<a
-							href={item.href}
-							onclick={onnavigate}
-							aria-current={active ? 'page' : undefined}
-							aria-label={expanded ? undefined : t(item.label)}
-							title={expanded ? undefined : t(item.label)}
-							data-nav={item.id}
-							class={itemClass(active)}
-						>
-							<span class="relative">
-								<item.icon class="size-4 shrink-0" />
-								{#if !expanded && item.id === 'inbox' && inbox.pending > 0}
-									<span class="absolute -top-1 -right-1.5 size-2 rounded-full bg-primary"></span>
-								{/if}
-							</span>
-							{#if expanded}
-								<span class="flex-1">{t(item.label)}</span>
-								{#if item.id === 'inbox' && inbox.pending > 0}
-									<span
-										class="rounded-full bg-primary px-1.5 text-xs leading-5 font-medium text-primary-foreground"
-										data-testid="inbox-badge"
-										aria-label={t('inbox.badge', { count: inbox.pending })}
-									>
-										{inbox.pending}
-									</span>
-								{/if}
+					<a
+						href={item.href}
+						onclick={onnavigate}
+						aria-current={active ? 'page' : undefined}
+						aria-label={expanded ? undefined : t(item.label)}
+						title={expanded ? undefined : t(item.label)}
+						data-nav={item.id}
+						class={itemClass(active)}
+					>
+						<span class="relative">
+							<item.icon class="size-4 shrink-0" />
+							{#if !expanded && item.id === 'inbox' && inbox.pending > 0}
+								<span class="absolute -top-1 -right-1.5 size-2 rounded-full bg-primary"></span>
 							{/if}
-						</a>
-					{/if}
+						</span>
+						{#if expanded}
+							<span class="flex-1">{t(item.label)}</span>
+							{#if item.id === 'inbox' && inbox.pending > 0}
+								<span
+									class="rounded-full bg-primary px-1.5 text-xs leading-5 font-medium text-primary-foreground"
+									data-testid="inbox-badge"
+									aria-label={t('inbox.badge', { count: inbox.pending })}
+								>
+									{inbox.pending}
+								</span>
+							{/if}
+						{/if}
+					</a>
 				</li>
 			{/each}
 			<li>

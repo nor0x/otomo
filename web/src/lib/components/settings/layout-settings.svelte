@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { ArrowDown, ArrowUp, GripVertical } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
-	import { labelOf, libraryShortcut, railShortcuts } from '#lib/components/shell/nav.ts';
+	import { labelOf, railShortcuts } from '#lib/components/shell/nav.ts';
 	import Button from '#lib/components/ui/button.svelte';
 	import Card from '#lib/components/ui/card.svelte';
 	import {
@@ -22,9 +22,7 @@
 	// change saves at once to the `layout` preference. The agents' order is changed in the rail itself.
 
 	const icons = new Map(
-		[...railShortcuts(shortcutIds), libraryShortcut].map(
-			(item) => [item.id as string, item.icon] as const
-		)
+		railShortcuts(shortcutIds).map((item) => [item.id as string, item.icon] as const)
 	);
 
 	const rail = $derived(layout.value.rail);
