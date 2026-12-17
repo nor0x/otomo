@@ -23,6 +23,7 @@
 	} from '@lucide/svelte';
 	import type { Component } from 'svelte';
 	import { getConnection } from '#lib/api/client.ts';
+	import ServerImage from '#lib/components/common/server-image.svelte';
 	import { formatDuration } from '#lib/i18n/format.ts';
 	import { t } from '#lib/i18n/t.ts';
 	import { cn } from '#lib/utils.ts';
@@ -115,14 +116,11 @@
 	{#if images.length}
 		<div class="flex flex-wrap gap-2 px-3 pb-2 pl-9" data-testid="tool-images">
 			{#each images as image (image.fileId)}
-				<a href={fileUrl(image.fileId)} target="_blank" rel="noopener noreferrer">
-					<img
-						src={fileUrl(image.fileId)}
-						alt={pageUrl ? t('chat.tool.screenshotOf', { url: pageUrl }) : image.fileName}
-						class="max-h-40 max-w-64 rounded-md border object-cover"
-						loading="lazy"
-					/>
-				</a>
+				<ServerImage
+					url={fileUrl(image.fileId)}
+					alt={pageUrl ? t('chat.tool.screenshotOf', { url: pageUrl }) : image.fileName}
+					class="max-h-40 max-w-64 rounded-md border object-cover"
+				/>
 			{/each}
 		</div>
 	{/if}
