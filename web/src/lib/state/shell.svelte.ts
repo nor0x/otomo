@@ -2,7 +2,12 @@
 class ShellState {
 	paletteOpen = $state(false);
 	shortcutsOpen = $state(false);
+	/** The expanded rail over the content (tablets, spec 23 §7.1). */
 	navOpen = $state(false);
+	/** The Library's pages as a sheet (phones). */
+	libraryOpen = $state(false);
+	/** The agent switcher sheet (phones, spec 23 §7.1). */
+	switcherOpen = $state(false);
 	rightPanelOpen = $state(false);
 	/** The agent's thread list as a sheet (below the desktop breakpoint). */
 	threadListOpen = $state(false);

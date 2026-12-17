@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { Menu, PanelRight, Search } from '@lucide/svelte';
+	import { PanelRight, Search } from '@lucide/svelte';
 	import Dialog from '#lib/components/ui/dialog.svelte';
 	import ConnectionIndicator from '#lib/components/common/connection-indicator.svelte';
 	import NotificationBell from '#lib/components/inputs/notification-bell.svelte';
@@ -10,12 +10,14 @@
 	import { shell } from '#lib/state/shell.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
 	import { cn } from '#lib/utils.ts';
+	import AgentSwitcher from './agent-switcher.svelte';
 	import BottomTabs from './bottom-tabs.svelte';
 	import CommandPalette from './command-palette.svelte';
+	import LibrarySheet from './library-sheet.svelte';
+	import Rail from './rail.svelte';
 	import RightPanel from './right-panel.svelte';
 	import RightPanelContent from './right-panel-content.svelte';
 	import ShortcutsDialog from './shortcuts-dialog.svelte';
-	import Sidebar from './sidebar.svelte';
 	import { handleShortcut } from './shortcuts.ts';
 
 	let {
@@ -24,11 +26,18 @@
 		children
 	}: { status: HubStatus; onsignout: () => void; children: Snippet } = $props();
 
-	// Breakpoints (spec 19 §6.2): desktop ≥ 1024 px, tablet 640–1023 px, mobile < 640 px.
+	// Breakpoints (spec 23 §7.1): desktop ≥ 1024 px with the rail as the preference says, tablet 640–1023 px with the
+	// collapsed rail (expanding it overlays the content), phones < 640 px with bottom tabs and no rail.
 	const desktop = new MediaQuery('min-width: 1024px');
 	const mobile = new MediaQuery('max-width: 639.98px');
 
 	const panelSheetOpen = $derived(shell.rightPanelOpen && !desktop.current);
+	const expanded = $derived(desktop.current && layout.expanded);
+
+	function toggleRail() {
+		if (desktop.current) void layout.setExpanded(!layout.expanded).catch(() => {});
+		else shell.navOpen = true;
+	}
 
 	// "Skip to content" (spec 19 §6.6): the first stop of the Tab key, moving the focus past the navigation.
 	let main = $state<HTMLElement>();
@@ -54,32 +63,25 @@
 
 <div class="flex h-dvh overflow-hidden">
 	<aside
-		class={cn('hidden shrink-0 border-r bg-surface lg:block', layout.expanded ? 'w-64' : 'w-16')}
-		data-testid="sidebar"
-		data-collapsed={!layout.expanded}
+		class={cn('hidden shrink-0 border-r bg-surface sm:block', expanded ? 'w-60' : 'w-18')}
+		data-testid="rail"
+		data-expanded={expanded}
 	>
-		<Sidebar
+		<Rail
 			{status}
 			{onsignout}
-			compact={!layout.expanded}
-			oncollapse={() => void layout.setExpanded(!layout.expanded).catch(() => {})}
+			{expanded}
+			ontoggle={toggleRail}
+			toggleLabel={expanded ? t('rail.collapse') : t('rail.expand')}
 		/>
 	</aside>
 
 	<div class="flex min-w-0 flex-1 flex-col">
 		<header
-			class="flex items-center gap-2 border-b bg-surface px-3 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] lg:hidden"
+			class="flex items-center gap-2 border-b bg-surface px-3 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:hidden"
 			data-testid="top-bar"
 		>
-			<button
-				type="button"
-				class="hidden rounded-md p-1.5 hover:bg-muted sm:inline-flex"
-				aria-label={t('nav.menu')}
-				onclick={() => (shell.navOpen = true)}
-			>
-				<Menu class="size-5" />
-			</button>
-			<span class="font-semibold">{t('app.name')}</span>
+			<a href="/" class="font-semibold">{t('app.name')}</a>
 			<div class="flex-1"></div>
 			<ConnectionIndicator {status} compact />
 			<NotificationBell />
@@ -119,9 +121,20 @@
 	{/if}
 </div>
 
-<Dialog bind:open={shell.navOpen} side="left" title={t('nav.main')}>
-	<Sidebar {status} {onsignout} onnavigate={() => (shell.navOpen = false)} />
+<Dialog bind:open={shell.navOpen} side="left" title={t('nav.main')} class="w-60">
+	<Rail
+		{status}
+		{onsignout}
+		expanded
+		cards={false}
+		ontoggle={() => (shell.navOpen = false)}
+		toggleLabel={t('rail.collapse')}
+		onnavigate={() => (shell.navOpen = false)}
+	/>
 </Dialog>
+
+<LibrarySheet />
+<AgentSwitcher />
 
 <Dialog
 	bind:open={() => panelSheetOpen, (v) => (shell.rightPanelOpen = v)}

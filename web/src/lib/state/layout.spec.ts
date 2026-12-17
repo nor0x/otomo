@@ -3,11 +3,13 @@ import {
 	defaultLayout,
 	isKnownWidget,
 	moveBefore,
-	moveShortcut,
+	moveInOrder,
 	moveWidget,
 	newWidgetId,
 	normalizeLayout,
 	placeShortcut,
+	railAgentIdsFor,
+	railOrder,
 	setShortcutShown,
 	type Widget
 } from './layout.svelte.ts';
@@ -72,8 +74,6 @@ describe('layout', () => {
 
 	it('reorders, hides and shows shortcuts', () => {
 		const items = ['inbox', 'jobs', 'future', 'logs'];
-		expect(moveShortcut(items, 'logs', -1)).toEqual(['inbox', 'logs', 'future', 'jobs']);
-		expect(moveShortcut(items, 'inbox', -1)).toEqual(items);
 		expect(setShortcutShown(items, 'jobs', false)).toEqual(['inbox', 'future', 'logs']);
 		expect(setShortcutShown(items, 'library', true)).toEqual([
 			'inbox',
@@ -85,5 +85,26 @@ describe('layout', () => {
 		expect(setShortcutShown(['inbox'], 'usage', true)).toEqual(['inbox', 'usage']);
 		expect(placeShortcut(items, 'logs', 'jobs')).toEqual(['inbox', 'logs', 'jobs', 'future']);
 		expect(placeShortcut(items, 'inbox', null)).toEqual(['jobs', 'future', 'logs', 'inbox']);
+	});
+
+	it('orders the rail: the stored order first, then the other agents as listed (spec 23 §7.1)', () => {
+		const agents = ['a', 'b', 'c', 'd'].map((id) => ({ id }));
+		expect(railOrder(agents, ['c', 'gone', 'a']).map((a) => a.id)).toEqual(['c', 'a', 'b', 'd']);
+		expect(railOrder(agents, []).map((a) => a.id)).toEqual(['a', 'b', 'c', 'd']);
+	});
+
+	it('saves a new rail order and keeps the place of agents it does not show', () => {
+		expect(railAgentIdsFor(['b', 'a'], ['a', 'archived', 'b'])).toEqual(['b', 'a', 'archived']);
+		const many = Array.from({ length: 205 }, (_, i) => `id${i}`);
+		expect(railAgentIdsFor(many, [])).toHaveLength(200);
+	});
+
+	it('moves an agent with Alt+↑/↓', () => {
+		const order = ['a', 'b', 'c'];
+		expect(moveInOrder(order, 'c', -1)).toEqual(['a', 'c', 'b']);
+		expect(moveInOrder(order, 'a', 1)).toEqual(['b', 'a', 'c']);
+		expect(moveInOrder(order, 'a', -1)).toEqual(order);
+		expect(moveInOrder(order, 'c', 1)).toEqual(order);
+		expect(moveInOrder(order, 'x', 1)).toEqual(order);
 	});
 });

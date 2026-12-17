@@ -831,7 +831,7 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 ---
 
 ## D63 — Agents are the navigation: the rail and the room replace the feature sidebar and the agent grid
-*Status: proposed, 2026-12-17 (spec 23; accepted when AF-06 starts)*
+*Status: accepted, 2026-12-17*
 
 **Context.** The UI is organized around features: a sidebar of Overview, Inbox, Agents, Artifacts, Jobs, Knowledge, Skills, Usage and Logs (spec 19 §6.2), and an overview dashboard whose agent grid is one widget among ten (spec 20). The agents are what the app is for, but they are one item in a list and a tile on a dashboard. The owner wants the agents to be the main thing in the UI, without large changes to what the backend does.
 

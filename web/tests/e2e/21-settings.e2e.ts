@@ -170,52 +170,42 @@ test('layout: widget types and shortcuts from a newer server are ignored', async
 	await page.goto('/');
 	await expect.poll(() => widgetIds(page)).toEqual(['w2']);
 	await expect(page.getByRole('heading', { name: 'Hello there' })).toBeVisible();
-	const nav = page.getByTestId('sidebar').getByTestId('nav-items').locator('a');
-	await expect(nav).toHaveText(['Overview', 'Agents', 'Jobs', 'Settings']);
+	const nav = page.getByTestId('rail').getByTestId('nav-items').locator('a');
+	await expect(nav).toHaveText(['Jobs', 'Settings']);
 	await page.unroute('**/api/preferences/layout');
 });
 
-test('layout: shortcuts, agents in the rail and the expanded sidebar persist', async ({ page }) => {
+test('layout: the shortcuts of the rail and the expanded rail persist', async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 800 });
 	await signIn(page, '/settings/layout');
 	await resetLayout(page.request);
-	const name = `Pinned helper ${Date.now()}`;
-	const agent = await scriptedAgent(page.request, name, 'slow');
 	await page.reload();
-	// The default: Overview, Agents, Inbox (Library has no page before AF-11), Settings; the sidebar collapsed.
-	const sidebar = page.getByTestId('sidebar');
-	await expect(sidebar).toHaveAttribute('data-collapsed', 'true');
-	const nav = sidebar.getByTestId('nav-items').locator('a');
+	// The default (spec 23 §4.5): Inbox and Library below the agents, then Settings; the rail collapsed.
+	const rail = page.getByTestId('rail');
+	await expect(rail).toHaveAttribute('data-expanded', 'false');
+	const nav = rail.getByTestId('nav-items').locator('[data-nav]');
+	await expect(nav).toHaveCount(3);
+
+	await page.getByTestId('shortcut-show-skills').check();
 	await expect(nav).toHaveCount(4);
+	await page.getByTestId('shortcut-up-skills').click();
+	await expect(nav.nth(1)).toHaveAttribute('data-nav', 'skills');
+	await page.getByTestId('shortcut-show-inbox').uncheck();
+	await expect(nav).toHaveCount(3);
+	await expect(nav.first()).toHaveAttribute('data-nav', 'skills');
 
-	await page.getByTestId('sidebar-show-skills').check();
-	await expect(nav).toHaveCount(5);
-	await page.getByTestId('sidebar-up-skills').click();
-	await expect(nav.nth(2)).toHaveAttribute('data-nav', 'skills');
-
-	// Place it in the rail from the agent's menu on the agents page.
-	await page.goto('/agents');
-	await page
-		.getByRole('listitem')
-		.filter({ has: page.getByText(name, { exact: true }) })
-		.getByTestId('agent-menu')
-		.click();
-	await page.getByRole('menuitem', { name: 'Pin to sidebar' }).click();
-	const pinned = sidebar.getByTestId('pinned-agent');
-	await expect(pinned).toHaveAttribute('data-agent', agent.id);
-
-	await page.getByTestId('sidebar-collapse').click();
-	await expect(sidebar).toHaveAttribute('data-collapsed', 'false');
+	await rail.getByTestId('rail-toggle').click();
+	await expect(rail).toHaveAttribute('data-expanded', 'true');
+	await expect(page.getByTestId('rail-expanded')).toBeChecked();
 
 	await page.reload();
-	await expect(sidebar).toHaveAttribute('data-collapsed', 'false');
-	await expect(nav).toHaveCount(5);
-	await expect(nav.nth(2)).toHaveAttribute('data-nav', 'skills');
-	await expect(pinned).toHaveAttribute('data-agent', agent.id);
-	await page.getByTestId('sidebar-collapse').click();
-	await expect(sidebar).toHaveAttribute('data-collapsed', 'true');
-	await pinned.click();
-	await expect(page).toHaveURL(new RegExp(`/agents/${agent.id}`));
+	await expect(rail).toHaveAttribute('data-expanded', 'true');
+	await expect(nav).toHaveCount(3);
+	await expect(nav.first()).toHaveAttribute('data-nav', 'skills');
+	await page.getByTestId('rail-expanded').uncheck();
+	await expect(rail).toHaveAttribute('data-expanded', 'false');
+	await nav.first().click();
+	await expect(page).toHaveURL(/\/skills$/);
 
 	await resetLayout(page.request);
 });
@@ -257,8 +247,8 @@ test('layout: an agent changes the layout after approval, with a before/after pr
 	await approval.getByTestId('approve').click();
 	await expect(approval).toHaveAttribute('data-status', 'resolved');
 
-	// The change shows live: the sidebar expands and the board has the notes.
-	await expect(page.getByTestId('sidebar')).toHaveAttribute('data-collapsed', 'false');
+	// The change shows live: the rail expands and the board has the notes.
+	await expect(page.getByTestId('rail')).toHaveAttribute('data-expanded', 'true');
 	await page.goto('/');
 	await expect.poll(() => widgetIds(page)).toEqual(['usage', 'notes']);
 	await expect(page.getByRole('heading', { name: 'Agenda' })).toBeVisible();

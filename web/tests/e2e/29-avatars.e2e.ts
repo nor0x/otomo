@@ -76,7 +76,8 @@ test('avatars: an agent keeps its face after a rename', async ({ page }) => {
 	const look = page.getByTestId('agent-look');
 	const before = await face(look);
 	expect(before).toBe(agent.id.replaceAll('-', ''));
-	const src = await page.locator('nav [data-avatar="static"]').first().getAttribute('src');
+	const inRail = page.locator(`[data-testid="rail-agent"][data-agent="${agent.id}"] [data-seed]`);
+	await expect(inRail).toHaveAttribute('data-seed', before!);
 
 	await page.getByLabel('Name').fill('Face keeper renamed');
 	await page.getByLabel('Slug').fill('face-keeper-renamed');
@@ -84,9 +85,9 @@ test('avatars: an agent keeps its face after a rename', async ({ page }) => {
 	await expect(page.getByTestId('save-bar')).toBeHidden();
 
 	await page.reload();
-	await expect(page.getByLabel('Name')).toHaveValue('Face keeper renamed');
+	await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Face keeper renamed');
 	expect(await face(page.getByTestId('agent-look'))).toBe(before);
-	await expect(page.locator('nav [data-avatar="static"]').first()).toHaveAttribute('src', src!);
+	await expect(inRail).toHaveAttribute('data-seed', before!);
 
 	await page.goto('/agents');
 	await expect(
