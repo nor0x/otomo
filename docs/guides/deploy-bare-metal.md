@@ -17,8 +17,10 @@ or [Caddy](deploy-caddy.md).
   ```
   (`libicu76` on Debian 13, `libicu74` on Ubuntu 24.04.)
 - Docker Engine for sandboxes ([Docker's install guide](https://docs.docker.com/engine/install/)), which creates the
-  `docker` group. Without it the server runs, and **Settings → Sandbox templates & engine** says that no engine is
-  available.
+  `docker` group. Install it before the service: the unit runs the server with that group, and without the group
+  systemd does not start it (`status=216/GROUP`; `install-service` warns). Without Docker, write the unit with
+  `install-service --no-docker` (step 3); the server then runs, and **Settings → Sandbox templates & engine** says that
+  no engine is available.
 
 ## 2. Install the server
 
