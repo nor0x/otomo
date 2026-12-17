@@ -27,7 +27,7 @@ test('agent space: header, every tab, Activity and the redirects', async ({ page
 	await expect(header).toContainText(`@${plain.slug}`);
 	const tabs = header.getByRole('navigation').getByRole('link');
 	// No sandbox: no Computer tab.
-	await expect(tabs).toHaveText(['Chat', 'Activity', 'Settings']);
+	await expect(tabs).toHaveText(['Chat', 'Profile', 'Activity', 'Settings']);
 	await expect(header.locator('[data-tab="chat"]')).toHaveAttribute('aria-current', 'page');
 	await expect(page.getByText('Echo: Hello there')).toBeVisible();
 
@@ -65,7 +65,7 @@ test('agent space: header, every tab, Activity and the redirects', async ({ page
 		.getByTestId('agent-space-header')
 		.getByRole('navigation')
 		.getByRole('link');
-	await expect(boxedTabs).toHaveText(['Chat', 'Computer', 'Activity', 'Settings']);
+	await expect(boxedTabs).toHaveText(['Chat', 'Profile', 'Computer', 'Activity', 'Settings']);
 	await page.locator('[data-tab="computer"]').click();
 	await expect(page).toHaveURL(new RegExp(`/agents/${boxed.id}/computer$`));
 });

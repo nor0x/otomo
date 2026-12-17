@@ -182,7 +182,7 @@
 			</div>
 			<span class="text-xs" data-testid="rail-card-activity">{line}</span>
 			<div class="flex flex-wrap gap-1">
-				{#each [{ href: `/agents/${agent.id}`, label: t('rail.chat'), icon: MessageSquare }, { href: `/agents/${agent.id}/threads/new`, label: t('rail.newThread'), icon: SquarePen }, { href: `/agents/${agent.id}/settings`, label: t('rail.profile'), icon: UserRound }] as link (link.href)}
+				{#each [{ href: `/agents/${agent.id}`, label: t('rail.chat'), icon: MessageSquare }, { href: `/agents/${agent.id}/threads/new`, label: t('rail.newThread'), icon: SquarePen }, { href: `/agents/${agent.id}/profile`, label: t('rail.profile'), icon: UserRound }] as link (link.href)}
 					<a
 						href={link.href}
 						onclick={() => {

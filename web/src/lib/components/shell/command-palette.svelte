@@ -105,7 +105,7 @@
 										class={itemClass}
 										value={t('palette.profile', { name: agent.name })}
 										keywords={[agent.slug]}
-										onSelect={() => run(() => void goto(`/agents/${agent.id}/settings`))}
+										onSelect={() => run(() => void goto(`/agents/${agent.id}/profile`))}
 									>
 										<UserRound class="size-4 text-muted-foreground" />
 										{t('palette.profile', { name: agent.name })}
