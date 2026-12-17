@@ -9,7 +9,8 @@ using Otomo.Server.Hosting;
 
 namespace Otomo.Server.About;
 
-/// <summary>A third-party package otomo ships with (spec 20 ST-10); <c>Ecosystem</c> is <c>nuget</c> or <c>npm</c>.</summary>
+/// <summary>A third-party package otomo ships with (spec 20 ST-10); <c>Ecosystem</c> is <c>nuget</c>, <c>npm</c> or
+/// <c>vendored</c> (a file copied into the web UI, spec 23 §5.3).</summary>
 public sealed record ThirdPartyPackageDto(string Ecosystem, string Name, string Version, string License, string Url, bool HasText);
 
 /// <summary>A package's license text, copyright and license URL, as the package ships them.</summary>

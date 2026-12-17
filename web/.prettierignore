@@ -13,3 +13,6 @@ src/lib/api/schema.d.ts
 src/lib/api/openapi.json
 playwright-report
 test-results
+
+# Vendored unchanged (spec 23 §5.3)
+src/lib/vendor/avatomo/avatomo.js
