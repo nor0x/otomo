@@ -29,11 +29,24 @@
     <RuntimeIdentifiers Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android' and '$(Configuration)' == 'Release'">android-arm64;android-x64</RuntimeIdentifiers>
 
     <!--
-      Windows: unpackaged by default (the zip of scripts/publish-desktop.sh). Platforms/Windows/Package.appxmanifest
-      (NA-10: identity, the otomo protocol) is for the MSIX build with -p:WindowsPackageType=MSIX, which belongs to the
-      Windows packaging task (spec 21 §9.1).
+      Windows: unpackaged by default (the zip, scripts/package-windows.sh). Platforms/Windows/Package.appxmanifest
+      (identity, the otomo protocol) is for the MSIX build with -p:WindowsPackageType=MSIX (D62).
     -->
     <WindowsPackageType>None</WindowsPackageType>
+  </PropertyGroup>
+
+  <!--
+    Windows (D62): Platforms/Windows/Program.cs is the entry point (single instance before any window), and OTOMO_MSIX
+    marks the MSIX build, which leaves the otomo:// registration to its manifest.
+  -->
+  <PropertyGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <DefineConstants Condition="'$(WindowsPackageType)' == 'MSIX'">$(DefineConstants);OTOMO_MSIX</DefineConstants>
+    <!--
+      MSIX versions are four numbers of at most 65535, and MAUI puts ApplicationVersion into the fourth: on Windows it is
+      D46's stage (99 for a release, n for a prerelease), so the package is M.m.p.s and orders as the version codes do.
+    -->
+    <ApplicationVersion Condition="'$(_OtomoVersionStage)' != ''">$(_OtomoVersionStage)</ApplicationVersion>
   </PropertyGroup>
 
   <!--
@@ -59,5 +72,49 @@
   <ItemGroup>
     <ProjectReference Include="../Otomo.App.Shared/Otomo.App.Shared.csproj" />
   </ItemGroup>
+
+  <!--
+    The MSIX package (NA-10, D62; scripts/package-windows.sh). BundleOtomoServer copies the server next to a published
+    app, after the package is made, so the MSIX build takes it as content instead: -p:OtomoMsixServerDir=<folder> with a
+    self-contained otomo-server for the runtime ID (the zip's server\<rid>\) becomes server\<rid>\ in the package.
+  -->
+  <Target Name="OtomoMsixServer"
+          BeforeTargets="AssignTargetPaths"
+          Condition="'$(WindowsPackageType)' == 'MSIX' and '$(OtomoMsixServerDir)' != '' and $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
+    <PropertyGroup>
+      <_OtomoMsixServerDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OtomoMsixServerDir)'))</_OtomoMsixServerDir>
+    </PropertyGroup>
+    <Error Condition="'$(RuntimeIdentifier)' == ''" Text="OtomoMsixServer: the MSIX build needs a runtime ID (-r win-x64)." />
+    <Error Condition="!Exists('$(_OtomoMsixServerDir)otomo-server.exe')" Text="OtomoMsixServer: $(_OtomoMsixServerDir) has no otomo-server.exe." />
+    <ItemGroup>
+      <_OtomoMsixServerFile Include="$(_OtomoMsixServerDir)**/*" Exclude="$(_OtomoMsixServerDir)wwwroot/**" />
+      <Content Include="@(_OtomoMsixServerFile)"
+               Link="server\$(RuntimeIdentifier)\%(_OtomoMsixServerFile.RecursiveDir)%(_OtomoMsixServerFile.Filename)%(_OtomoMsixServerFile.Extension)"
+               CopyToOutputDirectory="PreserveNewest"
+               CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
+  <!--
+    The package's publisher (D62): Package.appxmanifest says CN=otomo; the build takes OtomoMsixPublisher (an environment
+    variable is enough), which must equal the signing certificate's subject, or for an unsigned package carry Windows'
+    "unsigned" OID. After MAUI has filled in the manifest's placeholders.
+  -->
+  <Target Name="OtomoMsixPublisher"
+          AfterTargets="MauiGeneratePackageAppxManifest"
+          Condition="'$(WindowsPackageType)' == 'MSIX' and '$(OtomoMsixPublisher)' != '' and '@(AppxManifest)' != ''">
+    <PropertyGroup>
+      <_OtomoMsixManifest>$(IntermediateOutputPath)otomo-msix\Package.appxmanifest</_OtomoMsixManifest>
+    </PropertyGroup>
+    <Copy SourceFiles="@(AppxManifest)" DestinationFiles="$(_OtomoMsixManifest)" />
+    <XmlPoke XmlInputPath="$(_OtomoMsixManifest)"
+             Query="/m:Package/m:Identity/@Publisher"
+             Value="$(OtomoMsixPublisher)"
+             Namespaces="&lt;Namespace Prefix='m' Uri='http://schemas.microsoft.com/appx/manifest/foundation/windows10' /&gt;" />
+    <ItemGroup>
+      <AppxManifest Remove="@(AppxManifest)" />
+      <AppxManifest Include="$(_OtomoMsixManifest)" />
+    </ItemGroup>
+  </Target>
 
 </Project>

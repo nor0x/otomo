@@ -22,6 +22,10 @@ public static class MauiProgram
 #endif
             // D37 expects HybridWebView on Android, iOS and Windows; not run on any of them yet (spec 21 §9.1).
             .AddOtomoWebHost<HybridWebViewHost>();
+#if WINDOWS
+        // The embedded server (spec 21 §5.4) in %LOCALAPPDATA%\otomo; Program quits it after the last window (D62).
+        builder.AddOtomoEmbeddedServer<WindowsAppDataFolder>();
+#endif
 #if ANDROID || IOS
         // The camera QR scanner for pairing (spec 21 NA-07); the desktop heads keep NoQrCodeScanner.
         builder.UseBarcodeReader();
