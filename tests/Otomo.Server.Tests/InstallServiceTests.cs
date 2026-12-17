@@ -13,14 +13,14 @@ public sealed class InstallServiceTests : IDisposable
     private const string Token = "ots_test-token-not-a-secret";
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private readonly string _root = Directory.CreateTempSubdirectory("otomo-install-service-").FullName;
+    private readonly string _root = TestRoot();
     private readonly string _exec;
 
     public InstallServiceTests()
     {
-        var opt = Path.Combine(_root, "opt", "otomo");
+        var opt = $"{_root}/opt/otomo";
         Directory.CreateDirectory(opt);
-        _exec = Path.Combine(opt, "otomo-server");
+        _exec = $"{opt}/otomo-server";
         File.WriteAllText(_exec, "#!/bin/sh\n");
         if (!OperatingSystem.IsWindows())
         {
@@ -30,8 +30,28 @@ public sealed class InstallServiceTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
-    private string UnitDir => Path.Combine(_root, "etc", "systemd", "system");
-    private string EnvFile => Path.Combine(_root, "etc", "otomo", "otomo.env");
+    /// <summary>
+    /// A new test folder as a POSIX path, the only kind the command accepts (D54). On Windows (the dotnet-os CI row) that
+    /// is a folder beside the tests on the current drive, written without its drive letter and with forward slashes,
+    /// which Windows resolves on the current drive.
+    /// </summary>
+    private static string TestRoot()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return Directory.CreateTempSubdirectory("otomo-install-service-").FullName;
+        }
+        var folder = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, $"otomo-install-service-{Guid.NewGuid():N}")).FullName;
+        var drive = Path.GetPathRoot(folder)!;
+        if (!string.Equals(drive, Path.GetPathRoot(Environment.CurrentDirectory), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"The tests must run from the drive of {folder}.");
+        }
+        return "/" + Path.GetRelativePath(drive, folder).Replace('\\', '/');
+    }
+
+    private string UnitDir => $"{_root}/etc/systemd/system";
+    private string EnvFile => $"{_root}/etc/otomo/otomo.env";
 
     private InstallServiceHost Host(bool linux = true, string? processPath = null, bool groupExists = true) =>
         new(linux, processPath ?? _exec, () => Token, _ => groupExists, File.Exists);
@@ -53,7 +73,7 @@ public sealed class InstallServiceTests : IDisposable
 
         code.ShouldBe(0, error);
         error.ShouldBeEmpty();
-        var unit = await File.ReadAllTextAsync(Path.Combine(UnitDir, "otomo.service"), Ct);
+        var unit = await File.ReadAllTextAsync($"{UnitDir}/otomo.service", Ct);
         var lines = unit.Split('\n');
         lines.ShouldContain("User=otomo");
         lines.ShouldContain("Group=otomo");
@@ -86,7 +106,7 @@ public sealed class InstallServiceTests : IDisposable
         if (!OperatingSystem.IsWindows())
         {
             File.GetUnixFileMode(EnvFile).ShouldBe(UnixFileMode.UserRead | UnixFileMode.UserWrite);
-            File.GetUnixFileMode(Path.Combine(UnitDir, "otomo.service"))
+            File.GetUnixFileMode($"{UnitDir}/otomo.service")
                 .ShouldBe(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
         }
     }
@@ -128,12 +148,12 @@ public sealed class InstallServiceTests : IDisposable
         var (code, _, error) = await RunAsync(Host(), Paths("--urls", "http://127.0.0.1:8081"));
         code.ShouldBe(1);
         error.ShouldContain("--force");
-        (await File.ReadAllTextAsync(Path.Combine(UnitDir, "otomo.service"), Ct)).ShouldContain("--urls http://127.0.0.1:8080");
+        (await File.ReadAllTextAsync($"{UnitDir}/otomo.service", Ct)).ShouldContain("--urls http://127.0.0.1:8080");
 
         var (forced, output, _) = await RunAsync(Host(), Paths("--urls", "http://127.0.0.1:8081", "--force"));
         forced.ShouldBe(0);
         output.ShouldContain("Kept");
-        (await File.ReadAllTextAsync(Path.Combine(UnitDir, "otomo.service"), Ct)).ShouldContain("--urls http://127.0.0.1:8081");
+        (await File.ReadAllTextAsync($"{UnitDir}/otomo.service", Ct)).ShouldContain("--urls http://127.0.0.1:8081");
         (await File.ReadAllTextAsync(EnvFile, Ct)).ShouldBe("OTOMO__AUTH__SETUPTOKEN=mine\n");
     }
 
@@ -189,7 +209,7 @@ public sealed class InstallServiceTests : IDisposable
         {
             return; // root writes anywhere
         }
-        var locked = Path.Combine(_root, "locked");
+        var locked = $"{_root}/locked";
         Directory.CreateDirectory(locked);
         File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserExecute);
         try
@@ -213,6 +233,12 @@ public sealed class InstallServiceTests : IDisposable
 
         var (code, output, error) = await RunProcessAsync("dotnet", dll, "install-service", "--print");
         code.ShouldBe(1, output);
+        if (!OperatingSystem.IsLinux())
+        {
+            // D54: Linux only; elsewhere the command refuses before anything else (the Windows and macOS CI rows).
+            error.ShouldContain("runs on Linux only");
+            return;
+        }
         error.ShouldContain("framework-dependent");
 
         (code, output, error) = await RunProcessAsync("dotnet", dll, "install-service", "--print", "--exec", _exec);
@@ -231,7 +257,7 @@ public sealed class InstallServiceTests : IDisposable
         }
         (await RunAsync(Host(), Paths())).Code.ShouldBe(0);
 
-        var (code, output, error) = await RunProcessAsync(analyze, "verify", Path.Combine(UnitDir, "otomo.service"));
+        var (code, output, error) = await RunProcessAsync(analyze, "verify", $"{UnitDir}/otomo.service");
         // verify reports problems of this unit by its file name; other output is about the host's own units.
         (output + error).ShouldNotContain("otomo.service:");
         code.ShouldBe(0, output + error);
