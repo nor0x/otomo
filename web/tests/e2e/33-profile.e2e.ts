@@ -76,4 +76,17 @@ test('profile: blocks, give a skill, and a stale change', async ({ page }, info)
 	expect(after.find((v) => v.isCurrent)!.changeNote).toBe('Elsewhere');
 	await page.getByTestId('profile-conflict').getByRole('button', { name: 'Reload' }).click();
 	await expect(page.getByTestId('profile-conflict')).toBeHidden();
+
+	// AF-14: the colleagues switch saves a version with its note.
+	const colleagues = page.getByTestId('profile-colleagues');
+	await expect(colleagues).toBeChecked();
+	await colleagues.uncheck();
+	await expect(page.getByText('Saved as version 4')).toBeVisible();
+	await expect(colleagues).not.toBeChecked();
+	const off = (await (
+		await page.request.get(`/api/agents/${agent.id}/versions`, { headers })
+	).json()) as Version[];
+	expect(off.find((v) => v.isCurrent)!.changeNote).toBe(
+		'Turned off knowing its colleagues from the profile'
+	);
 });

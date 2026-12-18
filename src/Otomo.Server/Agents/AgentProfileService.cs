@@ -84,8 +84,7 @@ internal sealed class AgentProfileService(OtomoDbContext db, ArtifactService art
             await MakesAsync(agent.Id, config, ct),
             await RoutinesAsync(agent.Id, ct),
             new ProfileWorksWithDto(
-                // ColleaguesConfig arrives with spec 23 AF-14; until then every agent knows its colleagues (its default).
-                ColleaguesEnabled: true,
+                ColleaguesEnabled: config.Colleagues.Enabled,
                 new ProfileDelegationDto(config.Delegation.Enabled, config.Delegation.AllowedAgentIds),
                 await RecentColleaguesAsync(agent.Id, now.AddDays(-30), ct)),
             await ComputerAsync(agent.Id, config, ct),

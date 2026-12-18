@@ -21,6 +21,9 @@ public sealed record AgentConfig
     public RunLimits Limits { get; init; } = new();
     public DelegationSettings Delegation { get; init; } = new();
     public WorkspaceControlSettings WorkspaceControl { get; init; } = new();
+
+    /// <summary>The colleagues section of the system prompt (spec 23 §6.7, D67); not a permission.</summary>
+    public ColleaguesConfig Colleagues { get; init; } = new();
 }
 
 public sealed record ModelSelection
@@ -122,6 +125,12 @@ public sealed record DelegationSettings
     /// <summary>Empty with <see cref="Enabled"/> means any agent.</summary>
     public Guid[] AllowedAgentIds { get; init; } = [];
     public int MaxDepth { get; init; } = 2;
+}
+
+/// <summary>Spec 23 §6.7: whether the agent's system prompt lists its colleagues (other mentionable agents).</summary>
+public sealed record ColleaguesConfig
+{
+    public bool Enabled { get; init; } = true;
 }
 
 public sealed record WorkspaceControlSettings
