@@ -2,7 +2,8 @@ import { test as base, expect, type BrowserContext } from '@playwright/test';
 
 // Every e2e test runs with the server's Content-Security-Policy (spec 22 DP-09) and fails on any violation: a
 // `securitypolicyviolation` event in a page or frame, or a CSP error the browser logs (workers report only there).
-// The check is on the context, so it covers every page a test opens in it.
+// The check is on the context, so it covers every page a test opens in it. A test may list the violations it causes
+// on purpose with `test.use({ expectedCsp: /…/ })`.
 
 export type { APIRequestContext, Locator, Page } from '@playwright/test';
 export { expect };
@@ -33,11 +34,14 @@ export async function watchCsp(context: BrowserContext, violations: string[]): P
 	});
 }
 
-export const test = base.extend({
-	context: async ({ context }, use) => {
+export const test = base.extend<{ expectedCsp: RegExp | null }>({
+	// Violations a test causes on purpose (a script block proving it has no network) match this pattern.
+	expectedCsp: [null, { option: true }],
+	context: async ({ context, expectedCsp }, use) => {
 		const violations: string[] = [];
 		await watchCsp(context, violations);
 		await use(context);
-		expect([...new Set(violations)], 'Content-Security-Policy violations').toEqual([]);
+		const unexpected = violations.filter((v) => !expectedCsp?.test(v));
+		expect([...new Set(unexpected)], 'Content-Security-Policy violations').toEqual([]);
 	}
 });

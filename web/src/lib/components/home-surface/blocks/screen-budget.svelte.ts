@@ -1,14 +1,18 @@
-// At most 4 live screens per tab (spec 26 §6.8); more show snapshots. A screen holds a slot while it streams.
+// Per-tab budgets of spec 26 §6.8 and §4.4: at most 4 live screens (more show snapshots) and 8 script block frames
+// (more wait for a slot). A block holds a slot while it streams or while its frame is loaded.
 
 export const maxLiveScreens = 4;
+export const maxScriptFrames = 8;
 
-class ScreenBudget {
+export class Budget {
 	holders = $state<symbol[]>([]);
+
+	constructor(readonly size: number) {}
 
 	/** Takes a slot if one is free. */
 	acquire(holder: symbol): boolean {
 		if (this.holders.includes(holder)) return true;
-		if (this.holders.length >= maxLiveScreens) return false;
+		if (this.holders.length >= this.size) return false;
 		this.holders.push(holder);
 		return true;
 	}
@@ -18,4 +22,5 @@ class ScreenBudget {
 	}
 }
 
-export const screenBudget = new ScreenBudget();
+export const screenBudget = new Budget(maxLiveScreens);
+export const scriptBudget = new Budget(maxScriptFrames);

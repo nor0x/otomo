@@ -82,6 +82,24 @@ External CLI agents (Claude Code, Codex) think inside the sandbox, so some of ot
 - **No self-update.** The server shows the owner a notice and the commands for their deployment; it never downloads or
   runs anything. Clients compare API versions with `/api/meta` and stop at `/incompatible` instead of misbehaving.
 
+### Home designs (spec 26, D70)
+
+- **Designs are untrusted content.** Packs can come from other people and agents write designs, so a design can show,
+  link and lead, but never act for the user: no intent sends a message, answers an approval, starts a job or changes
+  data. Approvals asked from a styled or templated design open in a dialog outside the surface, and links that leave
+  otomo show the full URL first.
+- **Templates and CSS** are sanitized on the server and again in the client (allow-listed elements and attributes,
+  CSS without external URLs or `@import`, spec 26 §8.1).
+- **Script blocks** run in `<iframe sandbox="allow-scripts">` with an opaque origin and a policy without network
+  (`connect-src 'none'`, no external scripts, styles, images or fonts). The frame document is served with
+  `Content-Security-Policy: sandbox allow-scripts; …` and carries the same policy as a `<meta>`, so it also holds
+  where the native apps show it as `srcdoc`; there, for now, the SPA's inherited policy refuses its scripts (spec
+  26 §9.1). A block gets only the data scopes its manifest declares (shown before install), may ask only for the
+  intents it declares, and stores at most 64 KB per user and instance.
+- **Residual risks.** A block can show misleading content inside its own frame, and it can spend CPU: a frame that is
+  not ready in 10 s, or that the host's long-task observer blames for blocking the page for more than 2 s, is unloaded
+  with "Reload block", and at most 8 frames load at once.
+
 ## 5. HTTP security headers (DP-09)
 
 Every response the server sends carries (unless the endpoint sets the header itself):
@@ -105,6 +123,9 @@ base-uri 'self'; form-action 'self'; frame-ancestors 'none'; manifest-src 'self'
 The native apps serve their bundled SPA with the same policy, where `'self'` is the bundled origin (`app://0.0.0.1` on
 Linux) and `connect-src` lists the active server's origin and its `ws:`/`wss:` counterpart instead of the request's host
 (D38).
+
+CORS allows only the native apps' origins and `Otomo:Cors:AllowedOrigins`, and exposes `ETag` and
+`Content-Disposition` to them (If-Match edits and download names).
 
 JSON responses get `default-src 'none'; frame-ancestors 'none'`. Scripts never get `'unsafe-inline'`, `'unsafe-eval'` or
 `'wasm-unsafe-eval'`.

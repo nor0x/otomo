@@ -413,6 +413,8 @@ Unique `(KnowledgeBaseId, ContentHash)`.
 
 **HomePackVersion** (`home_pack_versions`): `PackId` (cascade), `Number` (unique per pack), `Manifest` JSON, `Files` JSON (`{ path, fileId, mediaType, sizeBytes, sha256 }[]`), `ChangeNote?`, `CreatedByUserId?`, `CreatedByAgentId?`, `CreatedAt`. Not workspace-scoped itself: reached through its pack.
 
+**HomeBlockStorage** (`home_block_storage`, spec 26 §5.6): `UserId` (cascade), `Instance` string(200) (`<design ref>/<block id>`, unique per workspace and user), `Value` JSON (at most 64 KB, checked by the service). What a script block keeps with `storage.set`.
+
 **PushSubscription** (`push_subscriptions`): `UserId`, `DeviceId?`, `Kind` (`WebPush`, `Native`), `Endpoint`, `P256dh?`, `Auth?`, `NativeToken?`, `LastUsedAt?`.
 
 ### 4.11 Observability

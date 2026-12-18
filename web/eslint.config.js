@@ -10,7 +10,10 @@ const gitignorePath = path.resolve(import.meta.dirname, '.gitignore');
 
 export default defineConfig(
 	includeIgnoreFile(gitignorePath),
-	{ ignores: ['src/lib/api/schema.d.ts', 'src/lib/vendor/avatomo/avatomo.js'] },
+	{
+		// The script block SDK runs inside block frames (plain browser JavaScript, spec 26 §5.6), not in the app.
+		ignores: ['src/lib/api/schema.d.ts', 'src/lib/vendor/avatomo/avatomo.js', 'src/lib/home/sdk/**']
+	},
 	js.configs.recommended,
 	ts.configs.recommendedTypeChecked,
 	svelte.configs.recommended,

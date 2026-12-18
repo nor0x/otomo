@@ -1,3 +1,5 @@
+import { getContext, setContext } from 'svelte';
+
 // Intents of home designs (spec 26 §6.6): what blocks, template links and script blocks may ask the host for.
 // `navigate` takes a route name, never a raw path; `compose` only prefills the composer, the user sends.
 
@@ -92,4 +94,93 @@ export function takeComposeDraft(agentId: string): string | null {
 	const text = draft.text;
 	draft = null;
 	return text;
+}
+
+// ── running intents ─────────────────────────────────────────────────────────────────────────────
+
+export const intentNames = ['navigate', 'compose', 'openUrl', 'copy', 'notify'] as const;
+export type IntentName = (typeof intentNames)[number];
+
+/** What the host does for intents; the page gives it (dialogs and toasts live outside the surface). */
+export interface IntentHost {
+	agents(): readonly { id: string; slug: string }[];
+	goto(path: string): void;
+	/** Shows the "Open link?" dialog. */
+	openUrl(url: string): void;
+	/** Shows a toast with "Copy"; the user's click copies. */
+	copy(text: string): void;
+	/** Shows a toast labelled with the block's title. */
+	notify(text: string): void;
+}
+
+/** An intent the host refuses, with a code the block receives. */
+export class IntentError extends Error {
+	constructor(
+		readonly code: string,
+		message: string
+	) {
+		super(message);
+	}
+}
+
+const textArg = (args: Record<string, unknown>, name: string, max: number): string => {
+	const value = args[name];
+	if (typeof value !== 'string' || !value)
+		throw new IntentError('invalid_args', `'${name}' must be text.`);
+	if (value.length > max)
+		throw new IntentError('invalid_args', `'${name}' is longer than ${max} characters.`);
+	return value;
+};
+
+/**
+ * Runs an intent of spec 26 §6.6. Nothing here sends a message, answers an approval, starts a job or changes data:
+ * `navigate` goes to a named route, `compose` only fills in the composer, the others ask the user first.
+ */
+export function runIntent(name: string, args: unknown, host: IntentHost): void {
+	const a = (args !== null && typeof args === 'object' ? args : {}) as Record<string, unknown>;
+	switch (name) {
+		case 'navigate': {
+			const agent = findAgent(host.agents(), a.agent)?.id ?? a.agent;
+			const path = routeFor(typeof a.to === 'string' ? a.to : '', { agent, id: a.id });
+			if (!path)
+				throw new IntentError('invalid_route', 'There is no such route, or an ID is missing.');
+			host.goto(path);
+			return;
+		}
+		case 'compose': {
+			const text = textArg(a, 'text', maxComposeText);
+			const agents = host.agents();
+			const agent = a.agent === undefined ? agents[0] : findAgent(agents, a.agent);
+			if (!agent) throw new IntentError('agent_not_found', 'There is no such agent.');
+			setComposeDraft(agent.id, text);
+			host.goto(routeFor('agent.chat', { agent: agent.id })!);
+			return;
+		}
+		case 'openUrl': {
+			const url = textArg(a, 'url', 2048);
+			if (!URL.canParse(url) || new URL(url).protocol !== 'https:')
+				throw new IntentError('invalid_args', 'Only https: URLs open.');
+			host.openUrl(url);
+			return;
+		}
+		case 'copy':
+			host.copy(textArg(a, 'text', 10_000));
+			return;
+		case 'notify':
+			host.notify(textArg(a, 'text', 200));
+			return;
+		default:
+			throw new IntentError('unknown_intent', `There is no intent '${name}'.`);
+	}
+}
+
+const intentHostKey = Symbol('home-intents');
+
+/** The page's intent host for blocks. */
+export function setIntentHost(host: IntentHost): void {
+	setContext(intentHostKey, host);
+}
+
+export function intentHost(): IntentHost | undefined {
+	return getContext<IntentHost | undefined>(intentHostKey);
 }

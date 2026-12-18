@@ -1433,6 +1433,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/home/blocks/{packId}/{version}/{name}/frame": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Home_GetBlockFrame"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/block-storage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Home_GetBlockStorage"];
+        put: operations["Home_SetBlockStorage"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/home/designs/resolve": {
         parameters: {
             query?: never;
@@ -4127,6 +4159,10 @@ export interface components {
             pinned: components["schemas"]["HomeArtifactDto"][];
             recent: components["schemas"]["HomeArtifactDto"][];
         };
+        /** @description A script block's stored value for the current user; `null` when it stored nothing. */
+        HomeBlockStorageDto: {
+            value: null | components["schemas"]["JsonElement"];
+        };
         /** @description A built-in block (spec 26 §5.4): name, title, what it shows, the data scopes it reads and its option schema. */
         HomeCatalogBlockDto: {
             name: string;
@@ -4362,7 +4398,8 @@ export interface components {
          * @description A design ready for the home surface (spec 26 §6.1): the design document, its theme's tokens per color scheme with
          *     `asset:` fonts turned into font families, the background, and the theme's and design's CSS as the server
          *     sanitized and scoped them (§8.1). The client applies only this CSS, never a pack's CSS file. `assets` maps the
-         *     design pack's `assets/` files to their URLs, for the `image` block and template `asset:` sources; `options` are the values the user set for a template's options.
+         *     design pack's `assets/` files to their URLs, for the `image` block and template `asset:` sources; `options` are the values the user set for a template's options;
+         *     `scriptBlocks` are the script blocks the design uses, by the type it writes (§5.6).
          */
         HomeResolvedDesignDto: {
             ref: string;
@@ -4382,12 +4419,33 @@ export interface components {
             assets: {
                 [key: string]: string;
             };
+            scriptBlocks: {
+                [key: string]: components["schemas"]["HomeResolvedScriptBlockDto"];
+            };
             removed: components["schemas"]["HomePackIssue"][];
         };
         /** @description A font of the pack: the family name the tokens use and the URL of its `woff2` file. */
         HomeResolvedFontDto: {
             family: string;
             url: string;
+        };
+        /**
+         * @description A script block a design uses (spec 26 §4.5, §5.6), as the host needs it: its manifest's data scopes, intents,
+         *     storage and background, the URL of its frame document and the URLs of its pack's assets. `type` is the block
+         *     type as the design writes it (`script:radar` or `script:nor0x/synthwave#radar`).
+         */
+        HomeResolvedScriptBlockDto: {
+            type: string;
+            ref: string;
+            title: string;
+            data: string[];
+            intents: string[];
+            storage: boolean;
+            background: string;
+            frameUrl: string;
+            assets: {
+                [key: string]: string;
+            };
         };
         /**
          * @description A theme as the surface applies it. `scheme` is `light`, `dark` or `both`; `light` and
@@ -5806,6 +5864,10 @@ export interface components {
         };
         SetAgentEnabledRequest: {
             enabled: boolean;
+        };
+        /** @description A value for a script block to store: JSON of at most 64 KB. */
+        SetHomeBlockStorageRequest: {
+            value: null | components["schemas"]["JsonElement"];
         };
         SetJobEnabledRequest: {
             enabled: boolean;
@@ -10332,6 +10394,103 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_GetBlockFrame: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                packId: string;
+                version: number;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_GetBlockStorage: {
+        parameters: {
+            query: {
+                instance: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeBlockStorageDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_SetBlockStorage: {
+        parameters: {
+            query: {
+                instance: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetHomeBlockStorageRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -47,6 +47,10 @@ internal static class HomeEndpoints
         home.MapGet("/assets/{sha256:regex(^[0-9a-f]{{64}}$)}", AssetAsync).WithName("Home_GetAsset")
             .Produces(StatusCodes.Status200OK, contentType: "application/octet-stream").ProducesProblem(StatusCodes.Status404NotFound);
 
+        home.MapGet("/blocks/{packId:guid}/{version:int}/{name}/frame", BlockFrameAsync).WithName("Home_GetBlockFrame")
+            .Produces<string>(contentType: "text/html").ProducesProblem(StatusCodes.Status404NotFound);
+        home.MapGet("/block-storage", GetBlockStorageAsync).WithName("Home_GetBlockStorage").ProducesProblem(StatusCodes.Status400BadRequest);
+        home.MapPut("/block-storage", SetBlockStorageAsync).WithName("Home_SetBlockStorage").ProducesProblem(StatusCodes.Status400BadRequest);
         app.MapGet("/api/agents/{id:guid}/computer/snapshot", ScreenSnapshotAsync).WithTags("Agents").WithName("Agents_ComputerSnapshot")
             .Produces(StatusCodes.Status200OK, contentType: "image/jpeg").ProducesProblem(StatusCodes.Status404NotFound);
 
@@ -62,6 +66,10 @@ internal static class HomeEndpoints
     }
 
     private static HomeActor Actor(ClaimsPrincipal user) => new(user.GetUserId(), null);
+
+    /// <summary>Block storage belongs to a user; a caller without one (an agent's token) has none.</summary>
+    private static Guid UserOf(ClaimsPrincipal user) =>
+        user.GetUserId() ?? throw new OtomoException("unauthenticated", "Sign in first.", 401);
 
     /// <summary>The built-in pack first (on the first page), then the local and installed packs, most recently changed first.</summary>
     private static async Task<Ok<CursorPage<HomePackSummaryDto>>> ListAsync(int? limit, string? cursor, HomePackService service, CancellationToken ct) =>
@@ -98,6 +106,32 @@ internal static class HomeEndpoints
         http.Response.Headers[HeaderNames.ContentSecurityPolicy] = ArtifactEndpoints.PassiveContentCsp;
         http.Response.Headers[HeaderNames.CacheControl] = "private, max-age=31536000, immutable";
         return TypedResults.Stream(content, mediaType);
+    }
+
+    /// <summary>
+    /// The frame document of a script block (§5.6): its HTML with its own files and the SDK inlined. It runs in
+    /// <c>&lt;iframe sandbox="allow-scripts"&gt;</c>; the header repeats the sandbox, and the policy allows no network.
+    /// A pack version never changes, so the document is cached.
+    /// </summary>
+    private static async Task<IResult> BlockFrameAsync(Guid packId, int version, string name, HttpContext http, HomePackService service, CancellationToken ct)
+    {
+        var html = await service.ScriptBlockFrameAsync(packId, version, name, ct);
+        http.Response.Headers[HeaderNames.XContentTypeOptions] = "nosniff";
+        http.Response.Headers[HeaderNames.ContentSecurityPolicy] = "sandbox allow-scripts; " + HomePackService.FramePolicy;
+        http.Response.Headers[HeaderNames.CacheControl] = "private, max-age=31536000, immutable";
+        http.Response.Headers["Referrer-Policy"] = "no-referrer";
+        return TypedResults.Content(html, "text/html; charset=utf-8");
+    }
+
+    /// <summary>What a script block stored for the current user (§5.6); <c>instance</c> is the design reference and block ID.</summary>
+    private static async Task<Ok<HomeBlockStorageDto>> GetBlockStorageAsync(string instance, ClaimsPrincipal user, HomePackService service, CancellationToken ct) =>
+        TypedResults.Ok(await service.GetBlockStorageAsync(UserOf(user), instance, ct));
+
+    /// <summary>Stores a script block's value for the current user: JSON of at most 64 KB; <c>null</c> removes it.</summary>
+    private static async Task<NoContent> SetBlockStorageAsync(string instance, SetHomeBlockStorageRequest request, ClaimsPrincipal user, HomePackService service, CancellationToken ct)
+    {
+        await service.SetBlockStorageAsync(UserOf(user), instance, request.Value, ct);
+        return TypedResults.NoContent();
     }
 
     /// <summary>

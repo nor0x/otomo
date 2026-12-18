@@ -1,12 +1,13 @@
 <script lang="ts">
 	// Test host for the home blocks: a query client with the workspace status, the hub, the room data and home data
-	// from fixtures, and the design's assets.
+	// from fixtures, the design's assets and script blocks, and an intent host.
 	import { QueryClient, setQueryClientContext } from '@tanstack/svelte-query';
 	import { onDestroy } from 'svelte';
 	import type { HomeData } from '#lib/api/home.ts';
 	import { inputQueryKeys } from '#lib/api/inputs.ts';
 	import { workspaceQueryKeys } from '#lib/api/workspace.ts';
-	import { setDesignContext } from '#lib/home/block-context.ts';
+	import { setDesignContext, type ScriptBlockInfo } from '#lib/home/block-context.ts';
+	import { setIntentHost, type IntentHost } from '#lib/home/intents.ts';
 	import { HomeDataClient, setHomeData } from '#lib/home/data.svelte.ts';
 	import { parseGridLayout } from '#lib/home/design.ts';
 	import { RoomData, setRoomData } from '#lib/home/room-data.svelte.ts';
@@ -18,12 +19,16 @@
 		type,
 		options = {},
 		data = homeData(),
-		assets = {}
+		assets = {},
+		scriptBlocks = {},
+		intents
 	}: {
 		type: string;
 		options?: Record<string, unknown>;
 		data?: HomeData;
 		assets?: Record<string, string>;
+		scriptBlocks?: Record<string, ScriptBlockInfo>;
+		intents?: IntentHost;
 	} = $props();
 
 	const client = new QueryClient({
@@ -38,10 +43,16 @@
 	const fixed = data;
 	const home = setHomeData(new HomeDataClient(hub, () => Promise.resolve(fixed)));
 	setDesignContext({
+		ref: 'local/local#test',
 		get assets() {
 			return assets;
+		},
+		get scriptBlocks() {
+			return scriptBlocks;
 		}
 	});
+	// svelte-ignore state_referenced_locally
+	if (intents) setIntentHost(intents);
 	onDestroy(() => {
 		room.dispose();
 		home.dispose();

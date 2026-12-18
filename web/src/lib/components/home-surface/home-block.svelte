@@ -3,6 +3,7 @@
 	import type { GridBlock } from '#lib/home/design.ts';
 	import { t } from '#lib/i18n/t.ts';
 	import { builtInBlocks } from './blocks.ts';
+	import ScriptBlock from './blocks/script-block.svelte';
 
 	// One block of a design in its frame (spec 26 §4.4): `card` (the theme's card), `bare` (title, no card) or `none`.
 	// A block that throws shows an error frame with Retry; the rest of the design keeps rendering (§6.1).
@@ -27,7 +28,9 @@
 		</h2>
 	{/if}
 	<svelte:boundary>
-		{#if Block}
+		{#if block.type.startsWith('script:')}
+			<ScriptBlock options={block.options} type={block.type} id={block.id} />
+		{:else if Block}
 			<Block options={block.options} type={block.type} />
 		{:else}
 			<p class="text-sm text-muted-foreground" data-testid="home-block-unavailable">

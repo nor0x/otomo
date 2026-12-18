@@ -4,6 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
+	import { toast } from 'svelte-sonner';
 	import {
 		getHomeCatalog,
 		homeQueryKeys,
@@ -29,8 +30,9 @@
 	import { setApprovalGuard } from '#lib/home/guard.ts';
 	import { homePreference } from '#lib/home/preference.svelte.ts';
 	import type { TemplateAllowList } from '#lib/home/sanitize.ts';
-	import { setDesignContext } from '#lib/home/block-context.ts';
+	import { setDesignContext, type ScriptBlockInfo } from '#lib/home/block-context.ts';
 	import { HomeDataClient, setHomeData } from '#lib/home/data.svelte.ts';
+	import { setIntentHost } from '#lib/home/intents.ts';
 	import { RoomData, setRoomData } from '#lib/home/room-data.svelte.ts';
 	import { safeMode } from '#lib/home/safe-mode.svelte.ts';
 	import { useHub } from '#lib/realtime/hub.svelte.ts';
@@ -48,9 +50,37 @@
 	const room = setRoomData(new RoomData(hub, queryClient));
 	const homeData = setHomeData(new HomeDataClient(hub));
 	setDesignContext({
+		get ref() {
+			return shown?.ref;
+		},
 		get assets() {
-			return view.kind === 'grid' || view.kind === 'template' ? view.design.assets : {};
+			return shown?.assets ?? {};
+		},
+		get scriptBlocks() {
+			return (shown?.scriptBlocks ?? {}) as Record<string, ScriptBlockInfo>;
+		},
+		get theme() {
+			const theme = shown?.theme;
+			return theme
+				? { scheme: theme.scheme, light: theme.light ?? {}, dark: theme.dark ?? {} }
+				: null;
 		}
+	});
+
+	// What blocks may ask for (spec 26 §6.6): routes, a prefilled composer, and dialogs or toasts outside the surface.
+	setIntentHost({
+		agents: () => room.agents,
+		goto: (path) => void goto(path),
+		openUrl: (url) => (externalUrl = url),
+		copy: (text) =>
+			toast(t('home.intent.copyTitle'), {
+				description: text.length > 120 ? `${text.slice(0, 120)}…` : text,
+				action: {
+					label: t('home.intent.copy'),
+					onClick: () => void navigator.clipboard.writeText(text)
+				}
+			}),
+		notify: (text) => toast(text)
 	});
 
 	// Approvals inside a themed or templated surface go through a dialog outside it (spec 26 §6.6); external links
@@ -132,6 +162,9 @@
 			};
 		}
 	});
+
+	// The design on screen, for the blocks' design context above.
+	const shown = $derived(view.kind === 'grid' || view.kind === 'template' ? view.design : null);
 
 	const previewTitle = $derived(design.data?.title ?? choice.ref);
 

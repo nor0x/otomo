@@ -1,8 +1,37 @@
 import { getContext, setContext } from 'svelte';
 
-/** What blocks get from the design they are part of: its pack's assets (`assets/…` → URL). */
+/** A script block a design uses, as the server resolved it (spec 26 §4.5, §5.6). */
+export interface ScriptBlockInfo {
+	/** As the design writes it: `script:<name>` or `script:<author>/<pack>#<name>`. */
+	type: string;
+	ref: string;
+	title: string;
+	data: string[];
+	intents: string[];
+	storage: boolean;
+	background: 'transparent' | 'theme';
+	/** The frame document: the block's HTML with its files and the SDK inlined. */
+	frameUrl: string;
+	/** The block pack's `assets/` files → URLs. */
+	assets: Readonly<Record<string, string>>;
+}
+
+/** Theme tokens per scheme, for script blocks (`--otomo-*`). */
+export interface DesignTheme {
+	scheme: string;
+	light: Readonly<Record<string, string>>;
+	dark: Readonly<Record<string, string>>;
+}
+
+/**
+ * What blocks get from the design they are part of: its reference, its pack's assets (`assets/…` → URL), the script
+ * blocks it uses and its theme.
+ */
 export interface DesignContext {
+	readonly ref?: string;
 	readonly assets: Readonly<Record<string, string>>;
+	readonly scriptBlocks?: Readonly<Record<string, ScriptBlockInfo>>;
+	readonly theme?: DesignTheme | null;
 }
 
 const key = Symbol('home-design');

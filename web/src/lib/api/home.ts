@@ -87,3 +87,38 @@ export async function screenSnapshot(
 	if (!response.ok) return null;
 	return URL.createObjectURL(await response.blob());
 }
+
+/** A script block's stored value for this user (`null` when none), spec 26 §5.6. */
+export async function getBlockStorage(instance: string): Promise<unknown> {
+	const result = await unwrap(
+		api.GET('/api/home/block-storage', { params: { query: { instance } } })
+	);
+	return result.value ?? null;
+}
+
+/** Stores a script block's value for this user (JSON, at most 64 KB). */
+export async function setBlockStorage(instance: string, value: unknown): Promise<void> {
+	await unwrap(
+		api.PUT('/api/home/block-storage', {
+			params: { query: { instance } },
+			body: { value: value as never }
+		})
+	);
+}
+
+/** Fetches a home URL of the active server with the app's credentials (frames and assets in native apps). */
+export async function fetchHome(
+	url: string,
+	connection: ApiConnection = getConnection(),
+	fetcher: typeof fetch = fetch
+): Promise<Response> {
+	const response = await fetcher(url.startsWith('/') ? `${connection.baseUrl}${url}` : url, {
+		credentials: connection.token ? 'omit' : 'include',
+		headers: {
+			'X-Otomo-Client': connection.client,
+			...(connection.token ? { Authorization: `Bearer ${connection.token}` } : {})
+		}
+	});
+	if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+	return response;
+}

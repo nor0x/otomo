@@ -5240,6 +5240,145 @@
         }
       }
     },
+    "/api/home/blocks/{packId}/{version}/{name}/frame": {
+      "get": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_GetBlockFrame",
+        "parameters": [
+          {
+            "name": "packId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/home/block-storage": {
+      "get": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_GetBlockStorage",
+        "parameters": [
+          {
+            "name": "instance",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeBlockStorageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_SetBlockStorage",
+        "parameters": [
+          {
+            "name": "instance",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetHomeBlockStorageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/home/designs/resolve": {
       "get": {
         "tags": [
@@ -16130,6 +16269,25 @@
           }
         }
       },
+      "HomeBlockStorageDto": {
+        "required": [
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "value": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          }
+        },
+        "description": "A script block's stored value for the current user; `null` when it stored nothing."
+      },
       "HomeCatalogBlockDto": {
         "required": [
           "name",
@@ -17030,6 +17188,7 @@
           "theme",
           "css",
           "assets",
+          "scriptBlocks",
           "removed"
         ],
         "type": "object",
@@ -17098,6 +17257,12 @@
               "type": "string"
             }
           },
+          "scriptBlocks": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/HomeResolvedScriptBlockDto"
+            }
+          },
           "removed": {
             "type": "array",
             "items": {
@@ -17105,7 +17270,7 @@
             }
           }
         },
-        "description": "A design ready for the home surface (spec 26 §6.1): the design document, its theme's tokens per color scheme with\n`asset:` fonts turned into font families, the background, and the theme's and design's CSS as the server\nsanitized and scoped them (§8.1). The client applies only this CSS, never a pack's CSS file. `assets` maps the\ndesign pack's `assets/` files to their URLs, for the `image` block and template `asset:` sources; `options` are the values the user set for a template's options."
+        "description": "A design ready for the home surface (spec 26 §6.1): the design document, its theme's tokens per color scheme with\n`asset:` fonts turned into font families, the background, and the theme's and design's CSS as the server\nsanitized and scoped them (§8.1). The client applies only this CSS, never a pack's CSS file. `assets` maps the\ndesign pack's `assets/` files to their URLs, for the `image` block and template `asset:` sources; `options` are the values the user set for a template's options;\n`scriptBlocks` are the script blocks the design uses, by the type it writes (§5.6)."
       },
       "HomeResolvedFontDto": {
         "required": [
@@ -17122,6 +17287,59 @@
           }
         },
         "description": "A font of the pack: the family name the tokens use and the URL of its `woff2` file."
+      },
+      "HomeResolvedScriptBlockDto": {
+        "required": [
+          "type",
+          "ref",
+          "title",
+          "data",
+          "intents",
+          "storage",
+          "background",
+          "frameUrl",
+          "assets"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "intents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "storage": {
+            "type": "boolean"
+          },
+          "background": {
+            "type": "string"
+          },
+          "frameUrl": {
+            "type": "string"
+          },
+          "assets": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "description": "A script block a design uses (spec 26 §4.5, §5.6), as the host needs it: its manifest's data scopes, intents,\nstorage and background, the URL of its frame document and the URLs of its pack's assets. `type` is the block\ntype as the design writes it (`script:radar` or `script:nor0x/synthwave#radar`)."
       },
       "HomeResolvedThemeDto": {
         "required": [
@@ -22397,6 +22615,25 @@
             "type": "boolean"
           }
         }
+      },
+      "SetHomeBlockStorageRequest": {
+        "required": [
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "value": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          }
+        },
+        "description": "A value for a script block to store: JSON of at most 64 KB."
       },
       "SetJobEnabledRequest": {
         "required": [

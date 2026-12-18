@@ -1224,6 +1224,69 @@ async function scenarioLaunchLinks() {
 	await pair.exited(35_000);
 }
 
+/** A request to the server from inside the page, with the bridge's connection, so the token never leaves the page. */
+function pageApi(page, method, path, body) {
+	return page.evaluate(`window.__OTOMO_NATIVE__.invoke('getConnection').then(async (c) => {
+		const headers = { 'X-Otomo-Client': 'native', Authorization: 'Bearer ' + c.token, 'Content-Type': 'application/json' };
+		const send = (m, p, b, extra = {}) => fetch(c.baseUrl + p, { method: m, headers: { ...headers, ...extra }, body: b === undefined ? undefined : JSON.stringify(b) });
+		const body = ${JSON.stringify(body ?? null)};
+		let extra = {};
+		if (${JSON.stringify(method)} === 'PUT') {
+			const target = ${JSON.stringify(path)}.replace(/\\/files$/, '');
+			const current = await send('GET', target);
+			extra = { 'If-Match': current.headers.get('etag') ?? '' };
+		}
+		const response = await send(${JSON.stringify(method)}, ${JSON.stringify(path)}, body ?? undefined, extra);
+		const text = await response.text();
+		return { status: response.status, body: text ? JSON.parse(text) : null };
+	})`);
+}
+
+async function scenarioHomeScriptBlocks() {
+	console.log('\n# 12. A home script block (spec 26 HD-08): loaded as srcdoc with the token, only its scopes, no network');
+	const app = await App.launch('home');
+	await app.server();
+	await app.ready();
+	const page = await app.inspector();
+	await overviewConnected(page);
+	const packs = await pageApi(page, 'GET', '/api/home/packs');
+	const local = packs.body.items.find((p) => p.key === 'local/local');
+	const probe = `otomo.on('init', async (m) => {
+		const out = { scopes: Object.keys(m.data).sort(), instance: m.instanceId };
+		try { await fetch('https://example.com/'); out.fetch = 'allowed'; } catch { out.fetch = 'blocked'; }
+		try { await otomo.intent('openUrl', { url: 'https://example.com' }); out.openUrl = 'allowed'; } catch (e) { out.openUrl = e.message; }
+		await otomo.storage.set(out);
+	});
+	otomo.ready();`;
+	const written = await pageApi(page, 'PUT', `/api/home/packs/${local.id}/files`, {
+		changeNote: 'native test',
+		files: {
+			'blocks/probe/block.json': JSON.stringify({ title: 'Probe', entry: 'index.html', data: ['user', 'now'], intents: ['navigate'], storage: true }),
+			'blocks/probe/index.html': '<!doctype html><html><head></head><body><p>probe</p><script src="probe.js"></script></body></html>',
+			'blocks/probe/probe.js': probe,
+			'designs/native-script.json': JSON.stringify({ title: 'Native script', layout: { kind: 'grid', blocks: [{ id: 'probe', type: 'script:probe', x: 0, y: 0, w: 12, h: 4 }] } })
+		}
+	});
+	check('the local pack takes a script block and a design that uses it', written.status === 200, `status ${written.status}`);
+	const chose = await pageApi(page, 'PUT', '/api/preferences/home', { designId: 'local/local#native-script', phoneDesignId: null, kiosk: { hideRail: false } });
+	check('the home preference chooses the design', chose.status === 200, `status ${chose.status}`);
+	await page.evaluate(`location.assign('/'), true`);
+	const ready = await page.waitFor(`document.querySelector('[data-testid="home-script"]')?.dataset.state === 'ready'`, { timeoutMs: 60_000, what: 'the script block ready' }).then(() => true, () => false);
+	const srcdoc = await page.evaluate(`!!document.querySelector('[data-testid="home-script-frame"]')?.hasAttribute('srcdoc')`);
+	check('the block loads as srcdoc (fetched with the token) and says ready', ready && srcdoc, `ready ${ready}, srcdoc ${srcdoc}; ${cspViolations(page).slice(0, 2).join(' / ')}`);
+	const instance = encodeURIComponent('local/local#native-script/probe');
+	let stored = null;
+	await until(async () => (stored = (await pageApi(page, 'GET', `/api/home/block-storage?instance=${instance}`)).body?.value), 30_000, 'the probe\'s report in block storage').catch(() => {});
+	check('it got only its declared scopes, fetch failed, and the undeclared openUrl was refused',
+		stored && JSON.stringify(stored.scopes) === '["now","user"]' && stored.fetch === 'blocked' && stored.openUrl === 'intent_not_declared' && stored.instance === 'local/local#native-script/probe',
+		JSON.stringify(stored));
+	app.screenshot('home-script');
+	await pageApi(page, 'PUT', '/api/preferences/home', { designId: null, phoneDesignId: null, kiosk: { hideRail: false } });
+	await pageApi(page, 'PUT', `/api/home/block-storage?instance=${instance}`, { value: null });
+	app.closeWindow();
+	await app.exited(35_000);
+}
+
 /** Every file under <folder>, recursively. */
 /** The network events of <page> after <since> of <kind>, whose text matches <pattern>. */
 function networkAfter(page, since, kind, pattern) {
@@ -1725,7 +1788,7 @@ function scanForTokens() {
 
 /** Every scenario but NA-11's, in the test's own network namespace. */
 async function mainPhase(token) {
-	// OTOMO_TEST_ONLY=start,sigterm,crashes,keep,missing,pairing,integrations,links,resume,update,sharing runs some of
+	// OTOMO_TEST_ONLY=start,sigterm,crashes,keep,missing,pairing,integrations,links,resume,home,update,sharing runs some of
 	// the scenarios; sharing runs as a second phase of the shell script (OTOMO_TEST_PHASE=sharing), and update only with
 	// an AppImage and the feed of a newer version (scripts/test-app-update.sh, spec 24 AU-06).
 	const only = process.env.OTOMO_TEST_ONLY?.split(',');
@@ -1746,6 +1809,9 @@ async function mainPhase(token) {
 		if (run('integrations')) await scenarioIntegrations(notifications);
 		if (run('links')) await scenarioLaunchLinks();
 		if (run('resume')) await scenarioResume();
+		// Only when named: a script block cannot run in the apps yet, because its srcdoc frame inherits the SPA's policy
+		// (spec 26 §9.1, HD-08); this scenario shows it.
+		if (only?.includes('home')) await scenarioHomeScriptBlocks();
 		if (APPIMAGE && UPDATE_FEED && run('update')) await scenarioUpdate();
 		await notifications.stop();
 		keyboard.kill('SIGTERM');

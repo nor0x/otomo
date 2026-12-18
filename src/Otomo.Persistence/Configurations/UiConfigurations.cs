@@ -63,3 +63,13 @@ public sealed class HomePackVersionConfiguration : IEntityTypeConfiguration<Home
         builder.HasOne<HomePack>().WithMany().HasForeignKey(e => e.PackId).OnDelete(DeleteBehavior.Cascade);
     }
 }
+
+public sealed class HomeBlockStorageConfiguration() : WorkspaceEntityConfiguration<HomeBlockStorage>("home_block_storage")
+{
+    protected override void ConfigureEntity(EntityTypeBuilder<HomeBlockStorage> builder)
+    {
+        builder.Property(e => e.Instance).HasMaxLength(HomeBlockStorageLimits.MaxInstanceLength);
+        builder.HasIndex(e => new { e.WorkspaceId, e.UserId, e.Instance }).IsUnique();
+        builder.HasOne<User>().WithMany().HasForeignKey(e => e.UserId).OnDelete(DeleteBehavior.Cascade);
+    }
+}

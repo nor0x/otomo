@@ -16,7 +16,7 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261218194657_HomePacks";
+    public override string LastMigrationId => "20261218231441_HomeBlockStorage";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -762,6 +762,57 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_files_workspace_id");
 
                 b.ToTable("files");
+            });
+
+        modelBuilder.Entity("Otomo.Core.Entities.HomeBlockStorage", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("TEXT")
+                    .HasColumnName("id");
+
+                b.Property<long>("CreatedAt")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("created_at");
+
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("created_by_user_id");
+
+                b.Property<string>("Instance")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT")
+                    .HasColumnName("instance");
+
+                b.Property<long>("UpdatedAt")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("updated_at");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("user_id");
+
+                b.Property<string>("Value")
+                    .IsRequired()
+                    .HasColumnType("TEXT")
+                    .HasColumnName("value");
+
+                b.Property<Guid>("WorkspaceId")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("workspace_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_home_block_storage");
+
+                b.HasIndex("UserId")
+                    .HasDatabaseName("ix_home_block_storage_user_id");
+
+                b.HasIndex("WorkspaceId", "UserId", "Instance")
+                    .IsUnique()
+                    .HasDatabaseName("ix_home_block_storage_workspace_id_user_id_instance");
+
+                b.ToTable("home_block_storage");
             });
 
         modelBuilder.Entity("Otomo.Core.Entities.HomePack", b =>
@@ -3613,6 +3664,23 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_files_workspaces_workspace_id");
+            });
+
+        modelBuilder.Entity("Otomo.Core.Entities.HomeBlockStorage", b =>
+            {
+                b.HasOne("Otomo.Core.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_home_block_storage_users_user_id");
+
+                b.HasOne("Otomo.Core.Entities.Workspace", null)
+                    .WithMany()
+                    .HasForeignKey("WorkspaceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_home_block_storage_workspaces_workspace_id");
             });
 
         modelBuilder.Entity("Otomo.Core.Entities.HomePack", b =>

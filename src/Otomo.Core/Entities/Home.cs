@@ -39,3 +39,26 @@ public class HomePackVersion : ICreatedAt
     public Guid? CreatedByAgentId { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 }
+
+/// <summary>
+/// Table <c>home_block_storage</c>: what a script block stored for one user (spec 26 §5.6, <c>storage.set</c>). The
+/// instance is the design reference and the block's ID in it; the value is JSON of at most 64 KB.
+/// </summary>
+public class HomeBlockStorage : WorkspaceEntity
+{
+    public Guid UserId { get; set; }
+
+    /// <summary><c>&lt;design ref&gt;/&lt;block id&gt;</c>.</summary>
+    public string Instance { get; set; } = "";
+    public JsonElement Value { get; set; }
+}
+
+/// <summary>Limits of <see cref="HomeBlockStorage"/>.</summary>
+public static class HomeBlockStorageLimits
+{
+    /// <summary>A design reference (at most 122 characters) and a block ID.</summary>
+    public const int MaxInstanceLength = 200;
+
+    /// <summary>The largest value, as UTF-8 JSON.</summary>
+    public const int MaxValueBytes = 64 * 1024;
+}

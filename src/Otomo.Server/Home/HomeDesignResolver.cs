@@ -9,7 +9,8 @@ namespace Otomo.Server.Home;
 /// A design ready for the home surface (spec 26 §6.1): the design document, its theme's tokens per color scheme with
 /// <c>asset:</c> fonts turned into font families, the background, and the theme's and design's CSS as the server
 /// sanitized and scoped them (§8.1). The client applies only this CSS, never a pack's CSS file. <c>assets</c> maps the
-/// design pack's <c>assets/</c> files to their URLs, for the <c>image</c> block and template <c>asset:</c> sources; <c>options</c> are the values the user set for a template's options.
+/// design pack's <c>assets/</c> files to their URLs, for the <c>image</c> block and template <c>asset:</c> sources; <c>options</c> are the values the user set for a template's options;
+/// <c>scriptBlocks</c> are the script blocks the design uses, by the type it writes (§5.6).
 /// </summary>
 public sealed record HomeResolvedDesignDto(
     string Ref,
@@ -25,6 +26,7 @@ public sealed record HomeResolvedDesignDto(
     HomeResolvedThemeDto? Theme,
     string Css,
     IReadOnlyDictionary<string, string> Assets,
+    IReadOnlyDictionary<string, HomeResolvedScriptBlockDto> ScriptBlocks,
     IReadOnlyList<HomePackIssue> Removed);
 
 /// <summary>
@@ -103,7 +105,7 @@ public sealed partial class HomePackService
             design.TryGetProperty("description", out var description) ? description.GetString() : null,
             layout.Clone(), template,
             design.TryGetProperty("options", out var options) && options.ValueKind == JsonValueKind.Object ? options.Clone() : null,
-            theme, css.ToString(), AssetsOf(pack), removed);
+            theme, css.ToString(), AssetsOf(pack), await ScriptBlocksAsync(pack, layout, template, ct), removed);
     }
 
     /// <summary>
