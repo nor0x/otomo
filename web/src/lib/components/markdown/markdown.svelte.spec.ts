@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
+import { setMentionDirectory } from '#lib/mentions/directory.svelte.ts';
 import Markdown from './markdown.svelte';
 
 declare global {
@@ -145,5 +146,35 @@ describe('markdown renderer (UI-07)', () => {
 		expect(root.querySelector('p')).toBe(intro);
 		expect(root.querySelector('.md-code .shiki')).not.toBeNull();
 		expect(root.querySelectorAll('p')[1].textContent).toBe('After');
+	});
+
+	it('turns @slug of a known agent into a chip with its static avatar (spec 23 §7.6)', async () => {
+		setMentionDirectory([
+			{
+				id: '0190a000-0000-7000-8000-000000000001',
+				name: 'Researcher',
+				slug: 'researcher',
+				description: 'Finds sources',
+				appearance: { avatarSeed: null }
+			}
+		]);
+		const { root } = await mount(
+			'Ask @Researcher, not @nobody or `@researcher` or mail@researcher.example.'
+		);
+		const chips = root.querySelectorAll<HTMLAnchorElement>('[data-testid="mention-chip"]');
+		expect(chips).toHaveLength(1);
+		expect(chips[0].getAttribute('href')).toBe(
+			'/agents/0190a000-0000-7000-8000-000000000001/profile'
+		);
+		expect(chips[0].textContent).toBe('@researcher');
+		expect(chips[0].title).toBe('Researcher — Finds sources');
+		const img = chips[0].querySelector('img')!;
+		expect(img.getAttribute('alt')).toBe('');
+		expect(img.getAttribute('src')).toMatch(/^data:image\/svg\+xml/);
+		// Unknown agents, code and e-mail addresses stay text.
+		expect(root.textContent).toContain('@nobody');
+		expect(root.querySelector('code')?.textContent).toBe('@researcher');
+		expect(root.textContent).toContain('mail@researcher.example');
+		setMentionDirectory([]);
 	});
 });

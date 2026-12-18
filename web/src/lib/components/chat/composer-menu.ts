@@ -126,6 +126,11 @@ export interface MentionAgent {
 /** An agent as the `@` picker shows it. */
 export interface ComposerAgent extends MentionAgent {
 	appearance: Schemas['AgentAppearance'];
+	description?: string;
+	status?: Schemas['AgentStatus'];
+	enabled?: boolean;
+	archivedAt?: string | null;
+	harnessKind?: Schemas['HarnessKind'];
 }
 
 /** Agents whose slug or name starts with the query (any word of the name), slug matches first. */

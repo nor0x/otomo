@@ -169,7 +169,7 @@ public sealed class DelegationTests
         var thread = (await response.Content.ReadFromJsonAsync<ThreadDetailDto>(OtomoJson.Options, Ct))!;
         (thread.AgentId, thread.Origin, thread.ParentThreadId).ShouldBe((writer.Id, ThreadOrigin.Delegation, threadId));
         thread.Title.ShouldBe("From Lead: " + task[..59] + "…");
-        thread.Parent.ShouldBe(new ThreadParentDto(threadId, "Test thread", lead.Id, "Lead", lead.Slug));
+        thread.Parent.ShouldBe(new ThreadParentDto(threadId, "Test thread", lead.Id, "Lead", lead.Slug, ThreadOrigin.Delegation));
 
         var card = (await EntriesAsync(client, threadId)).Items.Single(e => e.Type == EntryTypes.Delegation);
         var payload = card.Payload.Deserialize<DelegationPayload>(OtomoJson.Options)!;

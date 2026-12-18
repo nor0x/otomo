@@ -6,12 +6,22 @@
 		ListEnd,
 		LoaderCircle,
 		Paperclip,
+		Reply,
 		Square,
 		TriangleAlert,
 		X
 	} from '@lucide/svelte';
 	import type { SubmissionMode } from '#lib/api/threads.ts';
 	import AgentAvatar from '#lib/avatars/agent-avatar.svelte';
+	import AgentStatus from '#lib/components/agents/agent-status.svelte';
+	import {
+		addressMentions,
+		ignoreReason,
+		ignoredText,
+		recipientText,
+		type IgnoreReason,
+		type MentionCandidate
+	} from '#lib/mentions/mentions.ts';
 	import Button from '#lib/components/ui/button.svelte';
 	import Menu from '#lib/components/ui/menu.svelte';
 	import { getBridge } from '#lib/native/index.ts';
@@ -38,6 +48,8 @@
 	// The message box (spec 19 §6.3): attachments by button, drop and paste; `/` commands; `@` agent picker;
 	// Enter sends (steers while a run is active, or queues from the menu), Shift+Enter adds a line, Esc stops.
 	// The chat preference (spec 20) can make Ctrl/Cmd+Enter send instead, and queue the default while a run is active.
+	// With a `host`, `@slug` brings other agents in (spec 23 §7.6): a recipient line says who answers, ignored mentions
+	// are listed with their reason, and a message only for guests is sent without steering or queueing the host.
 
 	let {
 		running = false,
@@ -47,6 +59,10 @@
 		agents = [],
 		commands = [],
 		agentName = '',
+		host = null,
+		busy = new Set<string>(),
+		replyTo = null,
+		stoppable = running,
 		onsend,
 		onstop,
 		oncommand
@@ -60,6 +76,14 @@
 		commands?: UserCommand[];
 		/** For `{{agent.name}}` in command templates. */
 		agentName?: string;
+		/** The thread's agent: mentions are previewed against it (spec 23 §6.4). */
+		host?: (MentionCandidate & { name: string }) | null;
+		/** Guests still answering in this thread. */
+		busy?: ReadonlySet<string>;
+		/** The guest who answered last: a "Reply to @slug" chip. */
+		replyTo?: { slug: string; name: string } | null;
+		/** Stop (and Esc) stop something: the host's run or a guest turn. */
+		stoppable?: boolean;
 		onsend: (message: {
 			text: string;
 			mode: SubmissionMode;
@@ -82,6 +106,39 @@
 		dismissed === text ? [] : menuOptions(menuTrigger, agents, commands)
 	);
 	const menuOpen = $derived(options.length > 0);
+
+	/** An agent as the mention preview sees it; a field the list lacks counts as allowed. */
+	const candidate = (agent: ComposerAgent): MentionCandidate => ({
+		id: agent.id,
+		slug: agent.slug,
+		name: agent.name,
+		enabled: agent.enabled ?? true,
+		archivedAt: agent.archivedAt ?? null,
+		harnessKind: agent.harnessKind ?? 'Native'
+	});
+	const addressing = $derived(
+		host ? addressMentions(text, agents.map(candidate), host, busy) : null
+	);
+	const guestsOnly = $derived(
+		!!addressing && addressing.guests.length > 0 && !addressing.hostAddressed
+	);
+	const recipients = $derived(
+		addressing && host
+			? recipientText(
+					addressing.guests.map((g) => g.name),
+					host.name,
+					addressing.hostAddressed
+				)
+			: null
+	);
+	const guestFaces = $derived(
+		(addressing?.guests ?? []).flatMap((g) => agents.find((a) => a.id === g.id) ?? [])
+	);
+	/** Why the picker cannot mention an agent here, or null. */
+	function pickerReason(agent: ComposerAgent): IgnoreReason | null {
+		if (!host || agent.id === host.id) return null;
+		return ignoreReason(candidate(agent), host, busy);
+	}
 	const defaultMode = $derived<SubmissionMode>(
 		preferences.chat.defaultSubmitMode === 'queue' ? 'Queue' : 'Steer'
 	);
@@ -137,6 +194,7 @@
 	async function choose(index: number) {
 		const option = options[index];
 		if (!option || !menuTrigger) return;
+		if (option.kind === 'agent' && pickerReason(option.agent)) return;
 		if (option.kind === 'command') {
 			text = '';
 			oncommand(option.command);
@@ -177,10 +235,24 @@
 		if (event.key === 'Enter' && sends && !event.isComposing) {
 			event.preventDefault();
 			void send();
-		} else if (event.key === 'Escape' && running && onstop) {
+		} else if (event.key === 'Escape' && stoppable && onstop) {
 			event.preventDefault();
 			onstop();
 		}
+	}
+
+	/** Puts `@` (or `@slug `) at the caret and focuses the box; Invite and the reply chip use it. */
+	export async function insertMention(slug = '') {
+		const at = textarea?.selectionStart ?? text.length;
+		const before = text.slice(0, at);
+		const insert = `${before && !/\s$/.test(before) ? ' ' : ''}@${slug}${slug ? ' ' : ''}`;
+		const next = replaceRange(text, at, textarea?.selectionEnd ?? at, insert);
+		text = next.text;
+		dismissed = null;
+		await tick();
+		textarea?.focus();
+		textarea?.setSelectionRange(next.caret, next.caret);
+		caret = next.caret;
 	}
 
 	function onpaste(event: ClipboardEvent) {
@@ -221,6 +293,7 @@
 						id="composer-option-{index}"
 						role="option"
 						aria-selected={index === active}
+						aria-disabled={option.kind === 'agent' && !!pickerReason(option.agent)}
 						class={cn(
 							'flex cursor-default items-center gap-3 rounded-md px-2 py-1.5',
 							index === active && 'bg-muted'
@@ -243,22 +316,71 @@
 							</span>
 							<span class="text-xs text-muted-foreground">{t('chat.command.custom')}</span>
 						{:else}
+							{@const reason = pickerReason(option.agent)}
 							<AgentAvatar
 								seed={option.agent.appearance.avatarSeed}
 								agentId={option.agent.id}
 								size={28}
+								mode="static"
+								class={cn(reason && 'opacity-50')}
 							/>
-							<span class="truncate font-medium">{option.agent.name}</span>
-							<span class="truncate text-muted-foreground">@{option.agent.slug}</span>
+							<span class={cn('flex min-w-0 flex-1 flex-col', reason && 'opacity-60')}>
+								<span class="flex min-w-0 items-baseline gap-2">
+									<span class="truncate font-medium">{option.agent.name}</span>
+									<span class="truncate text-xs text-muted-foreground">@{option.agent.slug}</span>
+								</span>
+								<span class="truncate text-xs text-muted-foreground">
+									{reason ? t(`chat.mention.reason.${reason}`) : (option.agent.description ?? '')}
+								</span>
+							</span>
+							{#if option.agent.status && !reason}<AgentStatus status={option.agent.status} />{/if}
 						{/if}
 					</li>
 				{/each}
 			</ul>
 		{/if}
 
+		{#if replyTo && !text.includes(`@${replyTo.slug}`)}
+			<button
+				type="button"
+				class="mb-2 flex w-fit items-center gap-1 rounded-full border bg-surface px-2.5 py-1 text-xs hover:bg-muted"
+				data-testid="reply-chip"
+				onclick={() => void insertMention(replyTo.slug)}
+			>
+				<Reply class="size-3.5" />{t('chat.mention.reply', { slug: replyTo.slug })}
+			</button>
+		{/if}
 		<div
 			class="flex flex-col gap-2 rounded-2xl border bg-surface p-2 shadow-sm focus-within:ring-2 focus-within:ring-ring"
 		>
+			{#if recipients}
+				<p
+					class="flex items-center gap-1.5 px-1 text-xs text-muted-foreground"
+					data-testid="recipients"
+				>
+					<span class="flex -space-x-1">
+						{#each guestFaces as face (face.id)}
+							<AgentAvatar
+								seed={face.appearance.avatarSeed}
+								agentId={face.id}
+								size={16}
+								mode="static"
+								class="rounded-full ring-1 ring-surface"
+							/>
+						{/each}
+					</span>
+					<span class="min-w-0 truncate">{recipients}</span>
+				</p>
+			{/if}
+			{#if addressing?.ignored.length}
+				<ul class="flex flex-col gap-0.5 px-1 text-xs" data-testid="ignored-mentions">
+					{#each addressing.ignored as mention (mention.slug)}
+						{@const parts = ignoredText(mention).split(`@${mention.slug}`)}
+						<!-- prettier-ignore -->
+						<li class="text-muted-foreground" data-reason={mention.reason}>{#each parts as part, i (i)}{#if i > 0}<span class="font-medium text-foreground underline decoration-amber-500 decoration-wavy underline-offset-2">@{mention.slug}</span>{/if}{part}{/each}</li>
+					{/each}
+				</ul>
+			{/if}
 			{#if attachments.items.length}
 				<ul class="flex flex-wrap gap-2 px-1 pt-1" aria-label={t('chat.attachments.label')}>
 					{#each attachments.items as item (item.key)}
@@ -337,7 +459,7 @@
 					placeholder={placeholder ?? t('chat.composer.placeholder')}
 					class="[field-sizing:content] max-h-60 min-h-9 flex-1 resize-none bg-transparent px-1 py-1.5 text-base outline-none sm:text-sm"
 					{disabled}></textarea>
-				{#if running && onstop}
+				{#if stoppable && onstop}
 					<Button
 						variant="outline"
 						size="icon"
@@ -349,7 +471,20 @@
 						<Square class="fill-current" />
 					</Button>
 				{/if}
-				{#if running}
+				{#if running && guestsOnly}
+					<Button
+						type="submit"
+						class="max-w-48 rounded-full"
+						disabled={!canSend}
+						data-testid="composer-submit"
+					>
+						<span class="truncate">
+							{t('chat.mention.sendTo', {
+								guests: (addressing?.guests ?? []).map((g) => g.name).join(', ')
+							})}
+						</span>
+					</Button>
+				{:else if running}
 					<div class="flex">
 						<Button
 							type="submit"

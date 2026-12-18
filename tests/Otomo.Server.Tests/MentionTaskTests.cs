@@ -213,6 +213,21 @@ public sealed class MentionTaskTests
             .ShouldBe(["Researcher answered in \"Plans\"", "Writer answered in \"Plans\""], ignoreOrder: true);
         notifications.ShouldNotContain(n => n.Kind == NotificationKind.RunCompleted);
         notifications.Where(n => n.Kind == NotificationKind.GuestReplied).ShouldAllBe(n => n.Route.Contains(thread.Id.ToString()));
+
+        // The thread lists its guests; each guest lists the host thread under Joined, its own thread with the host's agent.
+        var detail = (await client.GetFromJsonAsync<ThreadDetailDto>($"/api/threads/{thread.Id}", OtomoJson.Options, Ct))!;
+        detail.Guests!.Select(g => (g.AgentId, g.Slug, g.TurnCount)).ShouldBe([(crew.Researcher.Id, crew.Researcher.Slug, 1), (crew.Writer.Id, crew.Writer.Slug, 1)],
+            ignoreOrder: true);
+        detail.Guests!.ShouldAllBe(g => g.AvatarSeed.Length > 0 && g.LastTurnAt != null);
+        detail.ActiveGuestTurns.ShouldBe([]);
+        var joined = (await client.GetFromJsonAsync<CursorPage<ThreadDto>>($"/api/agents/{crew.Researcher.Id}/threads?role=guest", OtomoJson.Options, Ct))!;
+        joined.Items.Select(t => (t.Id, t.AgentId)).ShouldBe([(thread.Id, crew.Host.Id)]);
+        var own = (await client.GetFromJsonAsync<CursorPage<ThreadDto>>($"/api/agents/{crew.Researcher.Id}/threads", OtomoJson.Options, Ct))!;
+        var guestThread = own.Items.Single();
+        (guestThread.Origin, guestThread.ParentThreadId, guestThread.ParentAgentId).ShouldBe((ThreadOrigin.Mention, thread.Id, crew.Host.Id));
+        var guestDetail = (await client.GetFromJsonAsync<ThreadDetailDto>($"/api/threads/{guestThread.Id}", OtomoJson.Options, Ct))!;
+        guestDetail.Parent.ShouldBe(new ThreadParentDto(thread.Id, "Plans", crew.Host.Id, "Host", crew.Host.Slug, ThreadOrigin.Mention));
+        (await client.GetAsync($"/api/agents/{crew.Researcher.Id}/threads?role=both", Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
     [Fact]
@@ -504,6 +519,12 @@ public sealed class MentionTaskTests
         var request = page!.Items.Single(r => r.Id == requestId);
         request.AgentName.ShouldBe("Researcher");
         request.HostThread.ShouldBe(new InputRequestHostThreadDto(thread.Id, "Release", "Host"));
+
+        // While the guest waits, the host thread shows its turn as active.
+        var waiting = (await client.GetFromJsonAsync<ThreadDetailDto>($"/api/threads/{thread.Id}", OtomoJson.Options, Ct))!;
+        var turn = waiting.ActiveGuestTurns!.Single();
+        turn.AgentId.ShouldBe(crew.Researcher.Id);
+        (await WaitForRunAsync(client, turn.RunId, RunStatus.WaitingForInput)).ThreadId.ShouldBe(turn.GuestThreadId);
 
         var answer = await client.PostAsJsonAsync($"/api/input-requests/{requestId}/answer", new { response = new { decision = "approve" } }, OtomoJson.Options, Ct);
         answer.StatusCode.ShouldBe(HttpStatusCode.OK, await answer.Content.ReadAsStringAsync(Ct));

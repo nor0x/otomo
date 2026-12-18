@@ -9,6 +9,9 @@
 	import type { ChatItem } from './chat-items.ts';
 	import AssistantMessage from './assistant-message.svelte';
 	import EntryNote from './entry-note.svelte';
+	import GuestMessage from './guest-message.svelte';
+	import GuestTurnCard from './guest-turn-card.svelte';
+	import MentionContext from './mention-context.svelte';
 	import ToolCallCard from './tool-call-card.svelte';
 	import ToolGroup from './tool-group.svelte';
 	import UserMessage from './user-message.svelte';
@@ -103,6 +106,12 @@
 						payload={request.request as QuestionPayload | ApprovalPayload}
 						resolution={item.response}
 					/>
+				{:else if item.kind === 'guest-turn'}
+					<GuestTurnCard payload={item.payload} />
+				{:else if item.kind === 'guest-message'}
+					<GuestMessage payload={item.payload} turn={item.turn} />
+				{:else if item.kind === 'mention-context'}
+					<MentionContext payload={item.payload} />
 				{:else}
 					<EntryNote kind={item.kind} entry={item.entry} />
 				{/if}

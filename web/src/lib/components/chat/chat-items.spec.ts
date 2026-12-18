@@ -332,3 +332,61 @@ describe('browser tool cards', () => {
 		expect(resultImages(null)).toEqual([]);
 	});
 });
+
+describe('guest turns (spec 23 §7.6)', () => {
+	const turn = { guestAgentId: 'g1', guestThreadId: 't2', guestRunId: 'gr1', mentionSeq: 1 };
+
+	it('shows an open turn as a card, and an ended one only with its message', () => {
+		const open = buildItems([user('@re look'), entry('guest.turn', turn, { runId: null })], {});
+		expect(open.map((i) => i.kind)).toEqual(['user', 'guest-turn']);
+
+		const message = {
+			...turn,
+			status: 'Completed',
+			text: 'Found it',
+			truncated: false,
+			artifacts: []
+		};
+		const ended = buildItems(
+			[
+				user('@re look'),
+				entry('guest.turn', turn, { runId: null }),
+				entry('guest.message', message, { runId: null })
+			],
+			{}
+		);
+		expect(ended.map((i) => i.kind)).toEqual(['user', 'guest-message']);
+		const item = ended[1] as Extract<ChatItem, { kind: 'guest-message' }>;
+		expect(item.turn).toEqual(turn);
+	});
+
+	it('shows a guest message without a turn (the guest was turned off before it started)', () => {
+		const message = {
+			guestAgentId: 'g1',
+			guestThreadId: '00000000-0000-0000-0000-000000000000',
+			guestRunId: null,
+			mentionSeq: 1,
+			status: 'Failed',
+			text: '',
+			truncated: false,
+			artifacts: [],
+			error: { code: 'agent_disabled', message: 'Turned off' }
+		};
+		const items = buildItems([entry('guest.message', message, { runId: null })], {});
+		expect(items).toMatchObject([{ kind: 'guest-message', turn: null }]);
+	});
+
+	it('shows the mention context of a guest thread', () => {
+		const context = {
+			hostThreadId: 'h1',
+			hostAgentId: 'a1',
+			hostSlug: 'ada',
+			hostName: 'Ada',
+			hostThreadTitle: 'Plans',
+			text: '[user] hi'
+		};
+		expect(buildItems([entry('mention.context', context)], {})).toMatchObject([
+			{ kind: 'mention-context', payload: context }
+		]);
+	});
+});
