@@ -477,7 +477,7 @@ Writing designs is workspace control: only agents with `WorkspaceControl.Enabled
 
 | ID | Task | Acceptance criteria |
 |---|---|---|
-| HD-01 | This spec, D70–D72, glossary section, README row, cross-references from specs 17 and 20 | Docs merged |
+| HD-01 ✅ | This spec, D70–D72, glossary section, README row, cross-references from specs 17 and 20 | Docs merged |
 | HD-02 | Pack storage: `HomePack`, `HomePackVersion`, migrations for both providers, the built-in pack from embedded files, the local pack on first use, manifest and item JSON Schemas, the read, write, version, restore, clone and delete endpoints of §5.1, `home.pack.updated`, retention; OpenAPI and client regenerated | Integration tests: write → new version, `If-Match` conflict, restore, clone copies theme and blocks, built-in and installed packs read-only, delete falls back the preference; `./scripts/ef.sh check` clean |
 | HD-03 | `HomePackValidator`: schemas, references, grid rules, Fluid parse and render, the shared allow-list with `HtmlSanitizer`, CSS sanitizing and scoping, contrast, sizes; `validate` endpoint | Unit tests with valid and invalid fixtures per rule (each removed element and CSS construct of §8.1–8.2 has a fixture); errors carry path, line and column |
 | HD-04 | Home data: `HomeDataDto`, `GET /api/home/data` with scopes, `GET /api/home/catalog`, the computer snapshot endpoint (sandboxd `GET /v1/screen/snapshot`) | Integration tests: scopes, no secret fields (a test walks the DTO), snapshot does not wake a suspended sandbox |
@@ -508,4 +508,4 @@ Writing designs is workspace control: only agents with `WorkspaceControl.Enabled
 - **Avatar skins**: themes that dress avatomo faces (frames, palettes, pixelation) without replacing the face (D65).
 - **More pages**: designs for agent profiles or a per-agent home.
 - **Per-user designs in multi-user workspaces**: today packs belong to the workspace and the `home` preference picks one per user.
-- **Acting intents** (start a job, run a prompt) with a host confirmation, once there is demand and a clear consent design.
+- **Acting intents** (send a prompt, start a job, run a slash command) with a one-time approval in a host dialog, possibly remembered per design and intent, once there is demand and a clear consent design. Needs a new decision next to D70.

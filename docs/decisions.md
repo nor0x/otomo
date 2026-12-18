@@ -931,7 +931,7 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 ---
 
 ## D70 — Home designs: sanitized templates in the page, scripts only in sandboxed frames, and nothing that acts for the user
-*Status: proposed, 2026-12-18 (spec 26)*
+*Status: accepted, 2026-12-18 (spec 26)*
 
 **Context.** Spec 26 lets users and agents shape the home page with any content, arrangement and look, and share the result. Designs come from the internet or from agents that may have read hostile content (D16). The home page shows approvals and runs inside the app's origin, where a script could use the session to do anything the user can.
 
@@ -942,7 +942,7 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 - **No intent acts for the user.** Designs can navigate, prefill the composer and open links after a dialog. They cannot send messages, answer approvals, start jobs or change data. With a custom theme CSS or a template, approval buttons on the home page open the unthemed approval dialog outside the surface.
 - **The rail, the phone tabs and the connection indicator always show** (except in kiosk mode, which only the user starts), and safe mode is always reachable.
 
-**Consequences.** Some designs are harder to build than with free scripts in the page: a fully interactive world (a pixel-RPG map) is one large script block. One more click to approve from a themed home page. The allow-list and the protocol are versioned by `homeApi`, so packs can say what they need.
+**Consequences.** Some designs are harder to build than with free scripts in the page: a fully interactive world (a pixel-RPG map) is one large script block. One more click to approve from a themed home page. The allow-list and the protocol are versioned by `homeApi`, so packs can say what they need. "Nothing acts for the user" may be lifted later, for example by acting intents that need a one-time approval in a host dialog (spec 26 §11); that would be a new decision.
 
 ---
 
@@ -958,7 +958,7 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 ---
 
 ## D72 — Packs are the format for sharing home customization: a zip with a manifest, installed read-only, shared by file, URL or gallery index
-*Status: proposed, 2026-12-18 (spec 26)*
+*Status: accepted, 2026-12-18 (spec 26)*
 
 **Context.** Users should be able to share designs, themes and blocks the way herdr's gallery shares layouts and mods, and agents should be able to install one from a link. A format without a schema makes installs guesswork.
 
