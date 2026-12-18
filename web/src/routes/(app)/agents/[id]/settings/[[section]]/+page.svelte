@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { ArrowLeft } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { beforeNavigate, goto } from '$app/navigation';
@@ -9,8 +8,6 @@
 	import Button from '#lib/components/ui/button.svelte';
 	import Dialog from '#lib/components/ui/dialog.svelte';
 	import Input from '#lib/components/ui/input.svelte';
-	import AgentAvatar from '#lib/components/agents/agent-avatar.svelte';
-	import AgentStatus from '#lib/components/agents/agent-status.svelte';
 	import IssueList from '#lib/components/agents/issue-list.svelte';
 	import SectionGeneral from '#lib/components/agents/section-general.svelte';
 	import SectionInstructions from '#lib/components/agents/section-instructions.svelte';
@@ -253,29 +250,11 @@
 	<PageHeader title={t('nav.agents')} />
 	<p role="alert" class="p-6 text-sm text-destructive">{agentQuery.error?.message}</p>
 {:else if agent && draft}
-	<PageHeader title={agent.name}>
-		{#snippet actions()}
-			<div class="flex items-center gap-3">
-				<AgentStatus status={agent!.status} />
-				<span class="text-xs text-muted-foreground">
-					{t('agents.editor.version', { number: agent!.currentVersion.number })}
-				</span>
-			</div>
-		{/snippet}
-	</PageHeader>
-
 	<div class="mx-auto flex max-w-6xl flex-col gap-4 p-4 sm:p-6 md:flex-row md:gap-8">
 		<nav aria-label={t('agents.editor.sections')} class="shrink-0 md:w-56">
-			<a
-				href="/agents"
-				class="mb-3 hidden items-center gap-1 text-sm text-muted-foreground hover:text-foreground md:flex"
-			>
-				<ArrowLeft class="size-4" />{t('nav.agents')}
-			</a>
-			<div class="mb-3 hidden items-center gap-2 md:flex">
-				<AgentAvatar appearance={draft.appearance} size="sm" />
-				<span class="truncate text-sm font-medium">{draft.name}</span>
-			</div>
+			<p class="mb-3 hidden px-3 text-xs text-muted-foreground md:block">
+				{t('agents.editor.version', { number: agent.currentVersion.number })}
+			</p>
 			<ul class="flex gap-1 overflow-x-auto md:flex-col">
 				{#each visible as id (id)}
 					{@const count = errorCount(id)}

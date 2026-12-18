@@ -124,7 +124,7 @@ public sealed class RuntimeServerTests
         var first = await PostAsync();
         var second = await PostAsync();
         second.ShouldBe(first);
-        await WaitForRunAsync(client, first.RunId, RunStatus.Completed);
+        await WaitForRunAsync(client, first.RunId!.Value, RunStatus.Completed);
         var threads = (await client.GetFromJsonAsync<Otomo.Server.Api.CursorPage<ThreadDto>>($"/api/agents/{agentId}/threads", OtomoJson.Options, Ct))!;
         threads.Items.Single().Title.ShouldBe("Kickoff");
     }

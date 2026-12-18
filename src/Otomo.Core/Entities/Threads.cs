@@ -18,6 +18,30 @@ public class AgentThread : WorkspaceEntity, IArchivable
     public DateTimeOffset? ArchivedAt { get; set; }
 }
 
+/// <summary>
+/// Table <c>thread_guests</c> (spec 23 §4.2): an agent mentioned in a host thread, with its guest thread for that host
+/// thread. Keyed by <c>(ThreadId, AgentId)</c>; the inherited <see cref="WorkspaceEntity.Id"/> is not mapped.
+/// </summary>
+public class ThreadGuest : WorkspaceEntity
+{
+    /// <summary>The host thread.</summary>
+    public Guid ThreadId { get; set; }
+
+    /// <summary>The guest agent.</summary>
+    public Guid AgentId { get; set; }
+
+    /// <summary>The guest's thread for this host thread (<see cref="ThreadOrigin.Mention"/>).</summary>
+    public Guid GuestThreadId { get; set; }
+    public DateTimeOffset FirstMentionedAt { get; set; }
+
+    /// <summary>When the guest's latest turn ended.</summary>
+    public DateTimeOffset? LastTurnAt { get; set; }
+
+    /// <summary>The host thread's last entry seq the guest has seen; the next turn's context starts after it.</summary>
+    public long LastContextSeq { get; set; }
+    public int TurnCount { get; set; }
+}
+
 /// <summary>Table <c>runs</c>.</summary>
 public class Run : WorkspaceEntity
 {

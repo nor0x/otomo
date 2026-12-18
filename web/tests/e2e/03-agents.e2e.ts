@@ -21,6 +21,10 @@ test('create an agent from a template, edit it and restore an old version', asyn
 	await page.getByLabel('Name').fill('Ada’s helper');
 	await page.getByRole('button', { name: 'Create agent' }).click();
 
+	// Create opens the new agent's chat (spec 23 §7.5); its settings are one step away.
+	await expect(page).toHaveURL(/\/agents\/[0-9a-f-]+\/threads\/new$/);
+	await expect(page.getByTestId('agent-greeting')).toContainText("Hi, I'm Ada’s helper.");
+	await page.goto(page.url().replace(/\/threads\/new$/, '/settings'));
 	await expect(page).toHaveURL(/\/agents\/[0-9a-f-]+\/settings$/);
 	await expect(page.getByLabel('Slug')).toHaveValue('ada-s-helper');
 	await expect(page.getByText('Version 1')).toBeVisible();
@@ -41,7 +45,7 @@ test('create an agent from a template, edit it and restore an old version', asyn
 	);
 
 	// Leaving with unsaved changes asks first.
-	await page.getByRole('link', { name: 'Agents', exact: true }).first().click();
+	await page.getByTestId('agent-space-header').locator('[data-tab="chat"]').click();
 	await expect(page.getByRole('dialog', { name: 'Discard unsaved changes?' })).toBeVisible();
 	await page.getByRole('button', { name: 'Keep editing' }).click();
 
@@ -74,8 +78,9 @@ test('create an agent from a template, edit it and restore an old version', asyn
 	await page.getByRole('link', { name: 'Instructions' }).click();
 	await expect(page.getByLabel('Instructions', { exact: true })).toHaveValue(original);
 
-	// The list shows the new agent.
-	await page.getByRole('link', { name: 'Agents', exact: true }).first().click();
+	// The list (behind the Library, spec 23 §7.7) shows the new agent.
+	await page.getByTestId('rail').locator('[data-nav="library"]').click();
+	await page.locator('[data-tile="agents"]').click();
 	await expect(page.getByTestId('agent-card')).toHaveCount(1);
 	await expect(page.getByTestId('agent-card')).toContainText('@ada-s-helper');
 });

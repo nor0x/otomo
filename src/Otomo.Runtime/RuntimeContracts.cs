@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Otomo.Core;
+using Otomo.Core.Entries;
 using Otomo.Durable;
 
 namespace Otomo.Runtime;
@@ -74,7 +75,13 @@ public static class SubmissionTypes
     public const string DelegationPrompt = "delegation.prompt";
     public const string WebhookPrompt = "webhook.prompt";
 
-    public static bool IsKnown(string type) => type is UserMessage or JobPrompt or DelegationPrompt or WebhookPrompt;
+    /// <summary>A guest's prompt from the mention task (spec 23 §6.5): the user's message, queued in the guest thread.</summary>
+    public const string MentionPrompt = "mention.prompt";
+
+    /// <summary>Starts (or queues) a deferred host run after its guests answered (spec 23 §6.5 <c>finish</c>); appends no entry.</summary>
+    public const string HostResume = "host.resume";
+
+    public static bool IsKnown(string type) => type is UserMessage or JobPrompt or DelegationPrompt or WebhookPrompt or MentionPrompt or HostResume;
 
     public static SubmissionSource SourceOf(string type) => type switch
     {
@@ -91,6 +98,7 @@ public static class SubmissionTypes
         JobPrompt => RunOrigin.Job,
         DelegationPrompt => RunOrigin.Delegation,
         WebhookPrompt => RunOrigin.Webhook,
+        MentionPrompt => RunOrigin.Mention,
         _ => RunOrigin.User,
     };
 }
@@ -119,6 +127,21 @@ public sealed record ThreadSubmission
 
     /// <summary>A job's output type override: the run uses it instead of the agent's (spec 16 §6.4).</summary>
     public Guid? OutputTypeId { get; init; }
+
+    /// <summary>
+    /// Parse <c>@slug</c> mentions (spec 23 §6.4.1). Only honored for <see cref="SubmissionTypes.UserMessage"/> submissions
+    /// that the API received with <c>parseMentions: true</c>; never set for retries, jobs, webhooks or delegation.
+    /// </summary>
+    public bool ParseMentions { get; init; }
+
+    /// <summary>A <see cref="SubmissionTypes.MentionPrompt"/>'s excerpt of the host conversation, appended before the message.</summary>
+    public MentionContextPayload? MentionContext { get; init; }
+
+    /// <summary>A <see cref="SubmissionTypes.HostResume"/>'s mention message, whose run (<see cref="RunId"/>) it starts.</summary>
+    public Guid? EntryId { get; init; }
+
+    /// <summary>A <see cref="SubmissionTypes.HostResume"/>'s mention task: a stopped task starts no host run.</summary>
+    public Guid? MentionTaskId { get; init; }
 
     public JsonObject ToJson() => (JsonObject)JsonSerializer.SerializeToNode(this, OtomoJson.Options)!;
 

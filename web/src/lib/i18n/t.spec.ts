@@ -7,7 +7,7 @@ describe('t', () => {
 	});
 
 	it('fills placeholders and keeps unknown ones', () => {
-		expect(t('overview.greeting', { name: 'Ada' })).toBe('Hello, Ada');
+		expect(t('room.greeting.morning', { name: 'Ada' })).toBe('Good morning, Ada');
 		expect(t('overview.server', { version: '1.0' })).toBe('Server 1.0 · {mode} mode');
 	});
 

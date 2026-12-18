@@ -15,6 +15,15 @@ public sealed record ThreadChanged(Guid ThreadId, string? Title = null, bool? Pi
 /// <summary>An entry was appended to the thread (sets <c>LastEntryAt</c>).</summary>
 public sealed record ThreadActivity(Guid ThreadId, DateTimeOffset At);
 
+/// <summary>
+/// A guest joined a host thread (spec 23 §4.2): inserts its <c>thread_guests</c> row unless one exists (the row is read back,
+/// so a racing mention task uses the first guest thread).
+/// </summary>
+public sealed record ThreadGuestAdded(Guid ThreadId, Guid AgentId, Guid GuestThreadId, DateTimeOffset At);
+
+/// <summary>A guest turn ended: its time, one more turn, and the host thread's last seq the guest has seen.</summary>
+public sealed record GuestTurnEnded(Guid ThreadId, Guid AgentId, DateTimeOffset At, long LastContextSeq);
+
 public sealed record RunCreated(Guid RunId, Guid AgentId, Guid AgentVersionId, Guid ThreadId, Guid SubmissionId, RunOrigin Origin, Guid? ParentRunId, Guid? JobRunId = null);
 
 /// <summary>The run task's <c>start</c> phase ran: status <c>Running</c>, one more active run for the agent.</summary>

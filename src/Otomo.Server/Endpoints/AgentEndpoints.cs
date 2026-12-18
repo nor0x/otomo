@@ -30,7 +30,22 @@ public sealed record AgentSummaryDto(
     int PendingInputCount,
     SandboxStatus? SandboxStatus,
     DateTimeOffset? LastActivityAt,
-    string? CurrentActivity = null);
+    string? CurrentActivity = null,
+    string? LastErrorCode = null,
+    AgentUsesDto? Uses = null,
+    bool Mentionable = false);
+
+/// <summary>
+/// What the agent's current configuration uses, for the Library's "used by" faces (spec 23 §6.8, §7.7). IDs only;
+/// <c>sandboxTemplateId</c> is the template the agent's sandbox is built from, null without a sandbox.
+/// Only <c>GET /api/agents</c> fills it.
+/// </summary>
+public sealed record AgentUsesDto(
+    IReadOnlyList<Guid> SkillIds,
+    IReadOnlyList<Guid> KnowledgeBaseIds,
+    IReadOnlyList<Guid> McpServerIds,
+    Guid? OutputTypeId,
+    Guid? SandboxTemplateId);
 
 public sealed record AgentVersionDto(Guid Id, int Number, AgentConfig Config, string? ChangeNote, DateTimeOffset CreatedAt);
 
@@ -53,7 +68,9 @@ public sealed record AgentDto(
     DateTimeOffset CreatedAt,
     AgentVersionDto CurrentVersion,
     AgentRequirements Requirements,
-    IReadOnlyList<AgentConfigIssue> Validation);
+    IReadOnlyList<AgentConfigIssue> Validation,
+    string? CurrentActivity = null,
+    string? LastErrorCode = null);
 
 public sealed record AgentVersionSummaryDto(Guid Id, int Number, string? ChangeNote, DateTimeOffset CreatedAt, Guid? CreatedBy, bool IsCurrent);
 
@@ -100,6 +117,8 @@ internal static class AgentEndpoints
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity).ProducesProblem(StatusCodes.Status428PreconditionRequired);
         agents.MapPost("/validate-config", ValidateConfigAsync).WithName("Agents_ValidateConfig");
         agents.MapPut("/{id:guid}/enabled", SetEnabledAsync).WithName("Agents_SetEnabled").ProducesProblem(StatusCodes.Status404NotFound);
+        agents.MapGet("/{id:guid}/profile", ProfileAsync).WithName("Agents_Profile").ProducesProblem(StatusCodes.Status404NotFound)
+            .WithDescription("The agent's profile (spec 23 §5.2): what it knows, can and makes, its routines, who it works with and its computer.");
         agents.MapGet("/{id:guid}/versions", ListVersionsAsync).WithName("Agents_ListVersions").ProducesProblem(StatusCodes.Status404NotFound);
         agents.MapGet("/{id:guid}/versions/{number:int}", GetVersionAsync).WithName("Agents_GetVersion").ProducesProblem(StatusCodes.Status404NotFound);
         agents.MapPost("/{id:guid}/versions/{number:int}/restore", RestoreVersionAsync).WithName("Agents_RestoreVersion")
@@ -137,8 +156,13 @@ internal static class AgentEndpoints
         var ids = rows.Select(a => a.Id).ToArray();
         var states = await db.AgentRuntimeStates.AsNoTracking().Where(s => ids.Contains(s.AgentId)).ToDictionaryAsync(s => s.AgentId, ct);
         var sandboxes = await db.Sandboxes.AsNoTracking().Where(s => ids.Contains(s.AgentId)).ToDictionaryAsync(s => s.AgentId, s => s.Status, ct);
+        var versionIds = rows.Select(a => a.CurrentVersionId).ToArray();
+        var configs = await db.AgentVersions.AsNoTracking().Where(v => versionIds.Contains(v.Id)).ToDictionaryAsync(v => v.AgentId, v => v.Config, ct);
+        var workspace = await db.Workspaces.AsNoTracking().FirstOrDefaultAsync(w => w.Id == db.Workspace.WorkspaceId, ct);
+        var defaultTemplate = workspace?.Settings.DefaultSandboxTemplateId ?? WellKnownIds.DefaultSandboxTemplate;
         return TypedResults.Ok(page.ToPage(rows, a => Cursor.From(a.CreatedAt, a.Id),
-            a => ToSummary(a, states.GetValueOrDefault(a.Id), sandboxes.TryGetValue(a.Id, out var s) ? s : null)));
+            a => ToSummary(a, states.GetValueOrDefault(a.Id), sandboxes.TryGetValue(a.Id, out var s) ? s : null)
+                with { Uses = configs.TryGetValue(a.Id, out var config) ? UsesOf(config, defaultTemplate) : null }));
     }
 
     private static async Task<IResult> CreateAsync(
@@ -165,6 +189,14 @@ internal static class AgentEndpoints
         return TypedResults.Ok(await ToDtoAsync(db, agents, agent, ct));
     }
 
+    private static async Task<Ok<AgentProfileDto>> ProfileAsync(
+        Guid id, HttpResponse response, OtomoDbContext db, AgentService agents, AgentProfileService profiles, CancellationToken ct)
+    {
+        var agent = await FindAsync(db, id, tracking: false, ct);
+        ETags.Set(response, agent.ConcurrencyStamp);
+        return TypedResults.Ok(await profiles.BuildAsync(await ToDtoAsync(db, agents, agent, ct), ct));
+    }
+
     private static async Task<Ok<AgentDto>> UpdateAsync(
         Guid id, UpdateAgentRequest request, HttpRequest http, HttpResponse response, OtomoDbContext db, AgentService agents, CancellationToken ct)
     {
@@ -173,7 +205,10 @@ internal static class AgentEndpoints
         agent.Name = AgentService.RequireName(request.Name);
         agent.Slug = await agents.RequireFreeSlugAsync(request.Slug.Trim(), agent.Id, ct);
         agent.Description = (request.Description ?? "").Trim();
-        agent.Appearance = AgentService.ValidateAppearance(request.Appearance ?? agent.Appearance);
+        // An older client sends no seed; the stored one stays (spec 23 §8).
+        agent.Appearance = AgentService.ValidateAppearance(request.Appearance is { } appearance
+            ? appearance.AvatarSeed is null ? appearance with { AvatarSeed = agent.Appearance.AvatarSeed } : appearance
+            : agent.Appearance);
         db.Entry(agent).State = EntityState.Modified; // always a new ETag, even when nothing changed
         await db.SaveChangesAsync(ct);
         await agents.PublishUpdatedAsync(agent, ct);
@@ -240,7 +275,7 @@ internal static class AgentEndpoints
         var source = await FindAsync(db, id, tracking: false, ct);
         var config = await db.AgentVersions.AsNoTracking().Where(v => v.Id == source.CurrentVersionId).Select(v => v.Config).SingleAsync(ct);
         var copy = await agents.CreateAsync(new AgentDraft(
-            request.Name, null, source.Description, source.Appearance, config, source.SourceTemplateKey, $"Duplicated from {source.Name}"), ct);
+            request.Name, null, source.Description, source.Appearance.ForAgent(source.Id), config, source.SourceTemplateKey, $"Duplicated from {source.Name}"), ct);
         ETags.Set(response, copy.ConcurrencyStamp);
         return TypedResults.Created($"/api/agents/{copy.Id}", await ToDtoAsync(db, agents, copy, ct));
     }
@@ -343,8 +378,19 @@ internal static class AgentEndpoints
     }
 
     internal static AgentSummaryDto ToSummary(Agent a, AgentRuntimeState? state, SandboxStatus? sandbox) => new(
-        a.Id, a.Name, a.Slug, a.Description, a.Appearance, a.HarnessKind, a.Enabled, a.ArchivedAt, StatusOf(a, state),
-        state?.ActiveRunCount ?? 0, state?.PendingInputCount ?? 0, sandbox, state?.LastActivityAt, a.Enabled ? state?.CurrentActivity : null);
+        a.Id, a.Name, a.Slug, a.Description, a.Appearance.ForAgent(a.Id), a.HarnessKind, a.Enabled, a.ArchivedAt, StatusOf(a, state),
+        state?.ActiveRunCount ?? 0, state?.PendingInputCount ?? 0, sandbox, state?.LastActivityAt, a.Enabled ? state?.CurrentActivity : null,
+        state?.LastErrorCode, Mentionable: IsMentionable(a));
+
+    /// <summary>Enabled, not archived and native: it can be mentioned, and listed as a colleague (spec 23 §5.1).</summary>
+    internal static bool IsMentionable(Agent a) => a.Enabled && a.ArchivedAt is null && a.HarnessKind == HarnessKind.Native;
+
+    private static AgentUsesDto UsesOf(AgentConfig config, Guid defaultTemplate) => new(
+        [.. config.SkillIds.Distinct()],
+        [.. config.Knowledge.KnowledgeBaseIds.Distinct()],
+        [.. config.McpServers.Select(m => m.McpServerId).Distinct()],
+        config.OutputTypeId,
+        config.Sandbox.Enabled ? config.Sandbox.TemplateId ?? defaultTemplate : null);
 
     private static AgentStatus StatusOf(Agent agent, AgentRuntimeState? state) =>
         agent.Enabled ? state?.Status ?? AgentStatus.Idle : AgentStatus.Disabled;
@@ -356,11 +402,13 @@ internal static class AgentEndpoints
         var sandbox = await db.Sandboxes.AsNoTracking().Where(s => s.AgentId == a.Id).Select(s => (SandboxStatus?)s.Status).FirstOrDefaultAsync(ct);
         var validation = await agents.ValidateAsync(version.Config.Normalize(), ct);
         return new AgentDto(
-            a.Id, a.Name, a.Slug, a.Description, a.Appearance, a.HarnessKind, a.Enabled, a.ArchivedAt, StatusOf(a, state),
+            a.Id, a.Name, a.Slug, a.Description, a.Appearance.ForAgent(a.Id), a.HarnessKind, a.Enabled, a.ArchivedAt, StatusOf(a, state),
             state?.ActiveRunCount ?? 0, state?.PendingInputCount ?? 0, sandbox, state?.LastActivityAt, a.SourceTemplateKey, a.CreatedAt,
             new AgentVersionDto(version.Id, version.Number, version.Config, version.ChangeNote, version.CreatedAt),
             validation.Requirements,
             // A stored config can become invalid later (a referenced skill is deleted); show those as warnings too.
-            [.. validation.Errors, .. validation.Warnings]);
+            [.. validation.Errors, .. validation.Warnings],
+            a.Enabled ? state?.CurrentActivity : null,
+            state?.LastErrorCode);
     }
 }

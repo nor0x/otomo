@@ -150,12 +150,12 @@ internal static class RuntimeTestApp
         return (await response.Content.ReadFromJsonAsync<ThreadDto>(OtomoJson.Options, Ct))!;
     }
 
-    public static async Task<SubmissionDto> SubmitAsync(HttpClient client, Guid threadId, string text, string? mode = null, string? requestId = null)
+    public static async Task<SubmittedRun> SubmitAsync(HttpClient client, Guid threadId, string text, string? mode = null, string? requestId = null)
     {
         var response = await client.PostAsJsonAsync($"/api/threads/{threadId}/submissions",
             new { requestId = requestId ?? Guid.NewGuid().ToString("N"), text, mode }, OtomoJson.Options, Ct);
         response.StatusCode.ShouldBe(HttpStatusCode.Accepted, await response.Content.ReadAsStringAsync(Ct));
-        return (await response.Content.ReadFromJsonAsync<SubmissionDto>(OtomoJson.Options, Ct))!;
+        return (await response.Content.ReadFromJsonAsync<SubmittedRun>(OtomoJson.Options, Ct))!;
     }
 
     public static Task<RunDto> WaitForRunAsync(HttpClient client, Guid runId, params RunStatus[] statuses) =>
@@ -206,3 +206,6 @@ internal static class RuntimeTestApp
         }
     }
 }
+
+/// <summary>A submission's response without mentions (<c>parseMentions</c> not sent), so it always names the host's run.</summary>
+internal sealed record SubmittedRun(Guid SubmissionId, Guid RunId, bool AttachedToActiveRun);

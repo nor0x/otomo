@@ -64,6 +64,25 @@ test('main pages: light and dark theme', async ({ page }) => {
 	await expect(approval).toHaveAttribute('data-status', 'pending');
 	const approvalChat = page.url().replace(/^https?:\/\/[^/]+/, '');
 
+	// Spec 23 AF-16: a chat with guests, one that answered and one waiting for an approval in the host thread.
+	const host = await scriptedAgent(page.request, 'Accessible host', 'echo');
+	const helper = await scriptedAgent(page.request, 'Accessible helper', 'echo');
+	const checker = await scriptedAgent(page.request, 'Accessible checker', 'mention-guest', {
+		approvals: true,
+		sandbox: true,
+		builtins: ['shell']
+	});
+	await page.goto(`/agents/${host.id}/threads/new`);
+	await page
+		.getByLabel('Message', { exact: true })
+		.fill(`@${helper.slug} and @${checker.slug} look, then @${host.slug} sum up`);
+	await page.getByLabel('Message', { exact: true }).press('Enter');
+	await expect(page.getByTestId('guest-message')).toHaveAttribute('data-status', 'Completed');
+	await expect(
+		page.getByTestId('guest-turn').locator('[data-testid="input-card"][data-kind="Approval"]')
+	).toHaveAttribute('data-status', 'pending');
+	const guestChat = page.url().replace(/^https?:\/\/[^/]+/, '');
+
 	const runs = (await (
 		await page.request.get(`/api/agents/${writer.id}/runs`, { headers })
 	).json()) as { items: { id: string }[] };
@@ -81,7 +100,7 @@ test('main pages: light and dark theme', async ({ page }) => {
 		await expect(p.getByTestId('assistant-message').first()).toBeVisible();
 	};
 	pages = [
-		{ name: 'overview', path: '/' },
+		{ name: 'room', path: '/' },
 		{ name: 'onboarding', path: '/onboarding' },
 		{ name: 'inbox', path: '/inbox' },
 		{ name: 'agents', path: '/agents' },
@@ -97,6 +116,23 @@ test('main pages: light and dark theme', async ({ page }) => {
 				);
 			}
 		},
+		{
+			name: 'chat with guests',
+			path: guestChat,
+			ready: async (p) => {
+				await expect(p.getByTestId('guest-message')).toBeVisible();
+				await expect(p.getByTestId('guest-turn')).toBeVisible();
+				await expect(p.getByTestId('chat-guests')).toBeVisible();
+			}
+		},
+		{
+			name: 'profile',
+			path: `/agents/${writer.id}/profile`,
+			ready: async (p) => {
+				await expect(p.getByTestId('agent-profile')).toBeVisible();
+			}
+		},
+		{ name: 'library', path: '/library' },
 		{ name: 'agent editor', path: `/agents/${writer.id}/settings` },
 		{ name: 'computer', path: `/agents/${asker.id}/computer` },
 		{ name: 'run trace', path: `/runs/${runs.items[0].id}` },
@@ -123,6 +159,7 @@ test('main pages: light and dark theme', async ({ page }) => {
 			await expect(page.getByTestId('palette-input')).toBeVisible();
 			await expectAccessible(page, `command palette (${theme})`);
 			await page.keyboard.press('Escape');
+			await expect(page.getByRole('dialog', { name: 'Command palette' })).toBeHidden();
 			await page.keyboard.press('Control+/');
 			await expect(page.getByRole('dialog')).toBeVisible();
 			await expectAccessible(page, `shortcuts dialog (${theme})`);
@@ -138,14 +175,14 @@ test('main pages: light and dark theme', async ({ page }) => {
 	}
 });
 
-test('the shell at 390 px: bottom tabs and the navigation sheet', async ({ page }) => {
+test('the shell at 390 px: bottom tabs and the Library', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 800 });
 	await signIn(page, '/');
 	await expect(page.getByTestId('bottom-tabs')).toBeVisible();
 	await expectAccessible(page, 'overview at 390 px');
-	await page.getByTestId('bottom-tabs').getByRole('button', { name: 'More' }).click();
-	await expect(page.getByRole('dialog')).toBeVisible();
-	await expectAccessible(page, 'navigation sheet at 390 px');
+	await page.getByTestId('bottom-tabs').getByRole('link', { name: 'Library' }).click();
+	await expect(page.getByTestId('library')).toBeVisible();
+	await expectAccessible(page, 'Library at 390 px');
 });
 
 test('keyboard: skip to content, then the navigation', async ({ page }) => {
@@ -162,7 +199,7 @@ test('keyboard: skip to content, then the navigation', async ({ page }) => {
 	await page.keyboard.press('Enter');
 	await expect(page.locator('main#main')).toBeFocused();
 
-	// Without skipping, the next stop is the sidebar's first link, with a visible focus ring.
+	// Without skipping, the next stop is the rail's first link, with a visible focus ring.
 	await page.reload();
 	await expect(page.locator('main#main')).toBeVisible();
 	await page.keyboard.press('Tab');

@@ -22,6 +22,7 @@ export function fullAppearance(a: Schemas['AgentAppearance']): AgentAppearance {
 	return {
 		emoji: a.emoji ?? '🤖',
 		color: a.color ?? '#6366f1',
+		avatarSeed: a.avatarSeed ?? null,
 		avatarBlobHash: a.avatarBlobHash ?? null
 	};
 }
@@ -37,6 +38,7 @@ export const queryKeys = {
 	agents: (archived = false) => ['agents', { archived }] as const,
 	agent: (id: string) => ['agent', id] as const,
 	versions: (id: string) => ['agent', id, 'versions'] as const,
+	profile: (id: string) => ['agent', id, 'profile'] as const,
 	version: (id: string, number: number) => ['agent', id, 'versions', number] as const,
 	templates: ['agent-templates'] as const
 };
@@ -290,6 +292,19 @@ export async function getAgent(id: string): Promise<{ agent: Agent; etag: string
 		throw toApiError(result.response.status, result.error, result.response.statusText);
 	}
 	return { agent: result.data as Agent, etag: result.response.headers.get('ETag') ?? '' };
+}
+
+export type AgentProfile = Schemas['AgentProfileDto'];
+
+/** The agent's profile (spec 23 §5.2) with the agent's ETag, for quick changes. */
+export async function getAgentProfile(
+	id: string
+): Promise<{ profile: AgentProfile; etag: string }> {
+	const result = await api.GET('/api/agents/{id}/profile', { params: { path: { id } } });
+	if (!result.response.ok || !result.data) {
+		throw toApiError(result.response.status, result.error, result.response.statusText);
+	}
+	return { profile: result.data, etag: result.response.headers.get('ETag') ?? '' };
 }
 
 async function withEtag(

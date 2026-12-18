@@ -2,31 +2,39 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://otomo.dev/schemas/preferences/layout.json",
   "title": "Layout preference",
-  "description": "The sidebar and the overview dashboard (spec 20 §4.1). Widget sizes: sm = 1/4, md = 1/2, lg = 3/4, full = whole row; on phones every widget is full width.",
+  "description": "The rail, the room and the widget board below it (spec 23 §4.5, version 2). Widget sizes: sm = 1/4, md = 1/2, lg = 3/4, full = whole row; on phones every widget is full width.",
   "type": "object",
   "additionalProperties": false,
   "required": ["version"],
   "properties": {
-    "version": { "const": 1 },
-    "sidebar": {
+    "version": { "const": 2 },
+    "rail": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "items": {
+        "agentIds": {
           "type": "array",
-          "description": "Navigation items in order; items left out are hidden. Settings is always shown.",
+          "description": "Order of the agents in the rail; agents not listed follow, oldest first.",
           "uniqueItems": true,
-          "maxItems": 20,
-          "items": { "enum": ["overview", "inbox", "agents", "artifacts", "jobs", "knowledge", "skills", "usage", "logs"] }
-        },
-        "pinnedAgentIds": {
-          "type": "array",
-          "description": "Agents shown under Agents in the sidebar, in order.",
-          "uniqueItems": true,
-          "maxItems": 50,
+          "maxItems": 200,
           "items": { "$ref": "#/$defs/uuid" }
         },
-        "collapsed": { "type": "boolean" }
+        "expanded": { "type": "boolean", "description": "false: avatars only; true: avatars with name and activity." },
+        "shortcuts": {
+          "type": "array",
+          "description": "Pages below the agents in the rail, in order. Settings always shows.",
+          "uniqueItems": true,
+          "maxItems": 8,
+          "items": { "enum": ["inbox", "library", "artifacts", "jobs", "knowledge", "skills", "usage", "logs"] }
+        }
+      }
+    },
+    "room": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "showResting": { "type": "boolean", "description": "Show disabled agents in the room." },
+        "board": { "type": "boolean", "description": "Show the widget board below the room." }
       }
     },
     "home": {
@@ -35,7 +43,7 @@
       "properties": {
         "widgets": {
           "type": "array",
-          "description": "Widgets of the overview page, in order. Widget ids must be unique.",
+          "description": "Widgets of the board below the room, in order. Widget ids must be unique.",
           "maxItems": 40,
           "items": { "$ref": "#/$defs/widget" }
         }
@@ -51,8 +59,8 @@
       "properties": {
         "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,40}$" },
         "type": {
-          "enum": ["agentGrid", "inbox", "runningNow", "upcomingJobs", "usage", "pinnedArtifacts", "artifact", "markdown", "quickPrompt", "jobStatus"],
-          "description": "agentGrid: agent cards with live status. inbox: pending input requests. runningNow: active runs. upcomingJobs: next scheduled job runs. usage: tokens and cost (options.range). pinnedArtifacts: pinned artifacts. artifact: the latest version of one artifact (options.artifactId). markdown: a note (options.content). quickPrompt: a composer that starts a thread on an agent (options.agentId, options.placeholder). jobStatus: the last runs of one job (options.jobId)."
+          "enum": ["inbox", "runningNow", "upcomingJobs", "usage", "pinnedArtifacts", "artifact", "markdown", "quickPrompt", "jobStatus"],
+          "description": "inbox: pending input requests. runningNow: active runs. upcomingJobs: next scheduled job runs. usage: tokens and cost (options.range). pinnedArtifacts: pinned artifacts. artifact: the latest version of one artifact (options.artifactId). markdown: a note (options.content). quickPrompt: a composer that starts a thread on an agent (options.agentId, options.placeholder). jobStatus: the last runs of one job (options.jobId)."
         },
         "size": { "enum": ["sm", "md", "lg", "full"] },
         "title": { "type": "string", "maxLength": 100, "description": "Optional heading instead of the widget's own." },
@@ -110,7 +118,7 @@
           }
         },
         {
-          "if": { "properties": { "type": { "enum": ["agentGrid", "inbox", "runningNow", "upcomingJobs"] } } },
+          "if": { "properties": { "type": { "enum": ["inbox", "runningNow", "upcomingJobs"] } } },
           "then": { "properties": { "options": { "type": "object", "maxProperties": 0 } } }
         }
       ]

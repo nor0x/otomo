@@ -65,6 +65,8 @@ routes/           (see §5.2)
 | `/usage` · `/logs` | usage · global logs | 18 |
 | `/settings/[[section]]` | settings | 20 |
 
+Spec 23 (agents first) changes this table: `/` is the room (§7.2), each agent has a space at `/agents/[agentId]/…` with the tabs Chat, Profile (`/agents/[agentId]/profile`), Activity and Settings (§7.3, §7.4), and `/library` lists artifacts, knowledge and skills (§7.7).
+
 All routes except `/setup`, `/login`, `/connect` require a session; a root `+layout.ts` loads `/api/meta` and `/api/me` and redirects (`/setup` while the server needs setup, except for a native app on a remote profile, which goes to `/connect`, D58; `/login?next=<path>`; `next` must be a same-app path). The load reads the URL untracked, so it runs on startup and when login, logout or setup navigate with `invalidateAll`, not on every navigation. Pages are grouped as `routes/(auth)/` (setup, login, connect) and `routes/(app)/` (everything inside the app shell).
 
 ### 5.3 API client
@@ -132,6 +134,7 @@ Native apps share a `fileId` as the file itself and report a failed download as 
 - **Mobile (< 640 px)**: bottom tab bar (Overview, Inbox, Agents, More); chat full-screen; panels as full-height sheets; composer sticks above the keyboard (`visualViewport` handling); safe-area insets.
 - **Command palette** (`Ctrl/Cmd+K`): jump to agents, threads (title search), pages, and run actions (new thread, open terminal, toggle theme).
 - Keyboard shortcuts: `Ctrl/Cmd+K` palette, `Ctrl/Cmd+N` new thread, `Esc` stop generating (while focused in chat), `Ctrl/Cmd+/` shortcut help.
+- Spec 23 replaces the sidebar with the agent rail (§7.1: the agents' avatars, then shortcuts) and the overview with the room (§7.2); tablets and phones follow spec 23 §7.1.
 
 ### 6.3 Chat
 - **Header**: agent avatar, name, status, thread title (inline edit), model badge, buttons: Computer (terminal/files/live view), Artifacts, Trace, Agent settings, thread menu (pin, archive, delete, export markdown).
@@ -146,6 +149,7 @@ Native apps share a `fileId` as the file itself and report a failed download as 
 - **Run status line** under the last message: "Thinking…", "Running shell: npm test", "Waiting for your approval", elapsed time; tokens/cost on hover.
 - **Terminal fallback**: "Open terminal" in the header or `/terminal` opens the terminal panel (spec 09) for the agent's sandbox; for external-CLI agents, "Open in terminal" runs the CLI interactively (spec 08).
 - Scroll behavior: stick to bottom while streaming unless the user scrolled up ("Jump to latest" button).
+- Spec 23 §7.6 adds mentions: `@slug` brings other agents into the thread as guests (chips, a recipient line, guest turn cards and guest messages, the header's guest stack and Invite, the Joined list), and the agent's living avatar in the header (§6.2).
 
 ### 6.4 Onboarding
 After setup (or on first embedded launch): a 3-step wizard — (1) add a model provider and test it (spec 04), (2) check the sandbox engine with guidance if missing (spec 09), (3) create the first agent from a template (spec 05) → open its chat. Skippable; reachable later from Settings.

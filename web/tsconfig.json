@@ -8,9 +8,11 @@
 		"src",
 		"vite.config.ts",
 		"vite.bridge-contract.config.ts",
+		"vite.avatar-gallery.config.ts",
 		"prettier.config.js",
 		"eslint.config.js",
 		"playwright.config.ts",
 		"tests"
-	]
+	],
+	"exclude": ["node_modules", "src/lib/vendor/**/*.js"]
 }

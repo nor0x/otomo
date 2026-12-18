@@ -1,14 +1,15 @@
 import type { RealtimeHub } from '#lib/realtime/hub.svelte.ts';
 import { PreferenceDoc, type PreferenceApi } from './preference-doc.svelte.ts';
 
-// The `layout` preference (spec 20 §4.1): which sidebar items show and in which order, which agents are pinned, and the
-// overview dashboard's widgets. The server validates it against layout.schema.json; this module keeps what it does not
-// know (widget types or nav items of a newer server) so a save never drops them, and only shows what it knows (§6.2).
+// The `layout` preference, version 2 (spec 23 §4.5): the rail (order of its agents, expanded or not, shortcuts below
+// the agents), the room's options, and the widgets of the board below the room. The server validates it against
+// layout.schema.json and upgrades version 1 documents; this module keeps what it does not know (widget types or
+// shortcuts of a newer server) so a save never drops them, and only shows what it knows (spec 20 §6.2).
 
-export const navItemIds = [
-	'overview',
+/** Pages the rail can show below the agents, in their default order; Settings always shows. */
+export const shortcutIds = [
 	'inbox',
-	'agents',
+	'library',
 	'artifacts',
 	'jobs',
 	'knowledge',
@@ -16,10 +17,11 @@ export const navItemIds = [
 	'usage',
 	'logs'
 ] as const;
-export type NavItemId = (typeof navItemIds)[number];
+export type ShortcutId = (typeof shortcutIds)[number];
+
+/** Items of the navigation: the overview and the agents always show, then the shortcuts. */
 
 export const widgetTypes = [
-	'agentGrid',
 	'inbox',
 	'runningNow',
 	'upcomingJobs',
@@ -38,7 +40,7 @@ export type WidgetSize = (typeof widgetSizes)[number];
 /** The limits of layout.schema.json, so forms stop before the server says no. */
 export const layoutLimits = {
 	widgets: 40,
-	pinnedAgents: 50,
+	railAgents: 200,
 	title: 100,
 	markdown: 20_000,
 	placeholder: 200,
@@ -69,8 +71,9 @@ export interface Widget {
 }
 
 export interface Layout {
-	version: 1;
-	sidebar: { items: string[]; pinnedAgentIds: string[]; collapsed: boolean };
+	version: 2;
+	rail: { agentIds: string[]; expanded: boolean; shortcuts: string[] };
+	room: { showResting: boolean; board: boolean };
 	home: { widgets: Widget[] };
 }
 
@@ -79,7 +82,6 @@ export const widgetCatalog: Record<
 	WidgetType,
 	{ size: WidgetSize; required: (keyof WidgetOptions)[]; configurable: boolean }
 > = {
-	agentGrid: { size: 'lg', required: [], configurable: false },
 	inbox: { size: 'sm', required: [], configurable: false },
 	runningNow: { size: 'md', required: [], configurable: false },
 	upcomingJobs: { size: 'md', required: [], configurable: false },
@@ -95,21 +97,21 @@ export function isKnownWidget(widget: Widget): widget is Widget & { type: Widget
 	return (widgetTypes as readonly string[]).includes(widget.type);
 }
 
-export function isKnownNavItem(item: string): item is NavItemId {
-	return (navItemIds as readonly string[]).includes(item);
+export function isKnownShortcut(item: string): item is ShortcutId {
+	return (shortcutIds as readonly string[]).includes(item);
 }
 
-/** The server's default (PreferenceSchemas.Default): every nav item, and the overview of spec 17 as widgets. */
+/** The server's default (PreferenceSchemas.Default): inbox and library in the rail, the default board. */
 export function defaultLayout(): Layout {
 	return {
-		version: 1,
-		sidebar: { items: [...navItemIds], pinnedAgentIds: [], collapsed: false },
+		version: 2,
+		rail: { agentIds: [], expanded: false, shortcuts: ['inbox', 'library'] },
+		room: { showResting: false, board: true },
 		home: {
 			widgets: [
-				{ id: 'agents', type: 'agentGrid', size: 'lg' },
-				{ id: 'inbox', type: 'inbox', size: 'sm' },
-				{ id: 'running', type: 'runningNow', size: 'md' },
-				{ id: 'jobs', type: 'upcomingJobs', size: 'md' }
+				{ id: 'jobs', type: 'upcomingJobs', size: 'md' },
+				{ id: 'artifacts', type: 'pinnedArtifacts', size: 'md' },
+				{ id: 'usage', type: 'usage', size: 'sm' }
 			]
 		}
 	};
@@ -124,13 +126,15 @@ function strings(value: unknown): string[] | null {
 }
 
 /**
- * Reads a stored layout leniently. Widgets and nav items of unknown types are kept (they belong to a newer server and
- * the server checks them), but entries that are not even shaped like one are dropped.
+ * Reads a stored layout leniently. Widgets and shortcuts of unknown types are kept (they belong to a newer server and
+ * the server checks them), but entries that are not even shaped like one are dropped. The server upgrades version 1
+ * documents, so anything else is read as version 2.
  */
 export function normalizeLayout(value: unknown): Layout {
 	const d = defaultLayout();
 	if (!isRecord(value)) return d;
-	const sidebar = isRecord(value.sidebar) ? value.sidebar : {};
+	const rail = isRecord(value.rail) ? value.rail : {};
+	const room = isRecord(value.room) ? value.room : {};
 	const home = isRecord(value.home) ? value.home : {};
 	const widgets = Array.isArray(home.widgets)
 		? home.widgets.filter(isRecord).flatMap((w): Widget[] => {
@@ -145,11 +149,15 @@ export function normalizeLayout(value: unknown): Layout {
 			})
 		: d.home.widgets;
 	return {
-		version: 1,
-		sidebar: {
-			items: strings(sidebar.items) ?? d.sidebar.items,
-			pinnedAgentIds: strings(sidebar.pinnedAgentIds) ?? [],
-			collapsed: sidebar.collapsed === true
+		version: 2,
+		rail: {
+			agentIds: strings(rail.agentIds) ?? [],
+			expanded: rail.expanded === true,
+			shortcuts: strings(rail.shortcuts) ?? d.rail.shortcuts
+		},
+		room: {
+			showResting: room.showResting === true,
+			board: room.board !== false
 		},
 		home: { widgets }
 	};
@@ -190,18 +198,8 @@ export function moveBefore(
 	return rest;
 }
 
-/** Moves a sidebar item up or down among the items this client knows. */
-export function moveNavItem(items: readonly string[], id: string, delta: number): string[] {
-	const visible = items.filter(isKnownNavItem);
-	const from = visible.indexOf(id as NavItemId);
-	const to = from + delta;
-	if (from < 0 || to < 0 || to >= visible.length) return [...items];
-	const swap = visible[to];
-	return items.map((item) => (item === id ? swap : item === swap ? id : item));
-}
-
-/** Moves a sidebar item in front of `beforeId` (to the end when null), for drag and drop. */
-export function placeNavItem(
+/** Moves a shortcut in front of `beforeId` (to the end when null), for drag and drop. */
+export function placeShortcut(
 	items: readonly string[],
 	id: string,
 	beforeId: string | null
@@ -213,14 +211,54 @@ export function placeNavItem(
 	return rest;
 }
 
-/** Shows or hides a sidebar item; a shown item goes back where the default order puts it. */
-export function setNavItemShown(items: readonly string[], id: NavItemId, shown: boolean): string[] {
+/** Shows or hides a shortcut; a shown one goes back where the default order puts it. */
+export function setShortcutShown(
+	items: readonly string[],
+	id: ShortcutId,
+	shown: boolean
+): string[] {
 	if (!shown) return items.filter((item) => item !== id);
 	if (items.includes(id)) return [...items];
-	const order = navItemIds.indexOf(id);
+	const order = shortcutIds.indexOf(id);
 	const next = [...items];
-	const at = next.findIndex((item) => isKnownNavItem(item) && navItemIds.indexOf(item) > order);
+	const at = next.findIndex((item) => isKnownShortcut(item) && shortcutIds.indexOf(item) > order);
 	next.splice(at < 0 ? next.length : at, 0, id);
+	return next;
+}
+
+/**
+ * The rail's agents (spec 23 §7.1): every agent that is not archived, those in `rail.agentIds` first in that order,
+ * then the others in the order the API lists them (oldest first).
+ */
+export function railOrder<T extends { id: string }>(
+	agents: readonly T[],
+	agentIds: readonly string[]
+): T[] {
+	return agents
+		.map((agent, i) => {
+			const at = agentIds.indexOf(agent.id);
+			return { agent, i, rank: at < 0 ? agentIds.length + i : at };
+		})
+		.sort((a, b) => a.rank - b.rank || a.i - b.i)
+		.map((entry) => entry.agent);
+}
+
+/**
+ * The `rail.agentIds` to save for a new order of the shown agents: that order, then the IDs it does not have (archived
+ * agents keep their place for when they come back), at most `layoutLimits.railAgents`.
+ */
+export function railAgentIdsFor(shown: readonly string[], stored: readonly string[]): string[] {
+	const ids = [...shown, ...stored.filter((id) => !shown.includes(id))];
+	return ids.slice(0, layoutLimits.railAgents);
+}
+
+/** Moves `id` by `delta` places in `order` (Alt+↑/↓); the same order when it cannot move. */
+export function moveInOrder(order: readonly string[], id: string, delta: number): string[] {
+	const from = order.indexOf(id);
+	const to = from + delta;
+	if (from < 0 || to < 0 || to >= order.length) return [...order];
+	const next = order.filter((item) => item !== id);
+	next.splice(to, 0, id);
 	return next;
 }
 
@@ -235,37 +273,45 @@ class LayoutState {
 		return this.doc.value;
 	}
 
-	/** The sidebar items this client knows, in the user's order. */
-	get navItems(): NavItemId[] {
-		return this.value.sidebar.items.filter(isKnownNavItem);
+	/** The shortcuts this client knows, in the user's order. */
+	get shortcuts(): ShortcutId[] {
+		return this.value.rail.shortcuts.filter(isKnownShortcut);
 	}
 
-	get pinnedAgentIds(): string[] {
-		return this.value.sidebar.pinnedAgentIds;
+	/** The stored order of the rail's agents (`railOrder` applies it). */
+	get railAgentIds(): string[] {
+		return this.value.rail.agentIds;
 	}
 
-	get collapsed(): boolean {
-		return this.value.sidebar.collapsed;
+	get expanded(): boolean {
+		return this.value.rail.expanded;
 	}
 
-	isPinned(agentId: string): boolean {
-		return this.pinnedAgentIds.includes(agentId);
+	get room(): Layout['room'] {
+		return this.value.room;
 	}
 
 	change(mutate: (layout: Layout) => Layout): Promise<void> {
 		return this.doc.change(mutate);
 	}
 
-	changeSidebar(mutate: (sidebar: Layout['sidebar']) => Layout['sidebar']): Promise<void> {
-		return this.doc.change((layout) => ({ ...layout, sidebar: mutate({ ...layout.sidebar }) }));
+	changeRail(mutate: (rail: Layout['rail']) => Layout['rail']): Promise<void> {
+		return this.doc.change((layout) => ({ ...layout, rail: mutate({ ...layout.rail }) }));
 	}
 
-	setPinned(agentId: string, pinned: boolean): Promise<void> {
-		return this.changeSidebar((sidebar) => ({
-			...sidebar,
-			pinnedAgentIds: pinned
-				? [...sidebar.pinnedAgentIds.filter((id) => id !== agentId), agentId]
-				: sidebar.pinnedAgentIds.filter((id) => id !== agentId)
+	changeRoom(mutate: (room: Layout['room']) => Layout['room']): Promise<void> {
+		return this.doc.change((layout) => ({ ...layout, room: mutate({ ...layout.room }) }));
+	}
+
+	setExpanded(expanded: boolean): Promise<void> {
+		return this.changeRail((rail) => ({ ...rail, expanded }));
+	}
+
+	/** Saves the order of the rail's agents (`shown`: every agent the rail shows, in the new order). */
+	setRailOrder(shown: readonly string[]): Promise<void> {
+		return this.changeRail((rail) => ({
+			...rail,
+			agentIds: railAgentIdsFor(shown, rail.agentIds)
 		}));
 	}
 

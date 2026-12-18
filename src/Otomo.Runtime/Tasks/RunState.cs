@@ -15,6 +15,12 @@ public sealed class RunState
     /// <summary>The assistant entry being streamed in this step.</summary>
     public long? StreamingEntrySeq { get; set; }
 
+    /// <summary>
+    /// The thread's newest entry when the run first loaded its context (spec 23 §6.6): user messages for guests and guest
+    /// answers appended after it are not this run's to see.
+    /// </summary>
+    public long? StartSeq { get; set; }
+
     /// <summary>Tool tasks of the current step that have not been started yet, in the model's order.</summary>
     public List<Guid> PendingToolTaskIds { get; set; } = [];
 

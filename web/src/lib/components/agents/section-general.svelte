@@ -6,8 +6,9 @@
 	import FormField from '#lib/components/common/form-field.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Dialog from '#lib/components/ui/dialog.svelte';
-	import Input from '#lib/components/ui/input.svelte';
-	import Label from '#lib/components/ui/label.svelte';
+	import AgentAvatar from '#lib/avatars/agent-avatar.svelte';
+	import AvatarPickerDialog from '#lib/avatars/avatar-picker-dialog.svelte';
+	import { effectiveSeed } from '#lib/avatars/seeds.ts';
 	import {
 		archiveAgent,
 		deleteAgent,
@@ -43,6 +44,7 @@
 	let duplicateOpen = $state(false);
 	let duplicateName = $state('');
 	let deleteOpen = $state(false);
+	let lookOpen = $state(false);
 	let busy = $state(false);
 
 	async function refresh() {
@@ -137,25 +139,26 @@
 		maxlength={500}
 		errors={fieldErrors.description}
 	/>
-	<div class="flex flex-wrap items-end gap-4">
-		<div class="flex w-24 flex-col gap-1.5">
-			<Label for="agent-emoji">{t('agents.general.emoji')}</Label>
-			<Input
-				id="agent-emoji"
-				bind:value={appearance.emoji}
-				maxlength={16}
-				class="text-center text-lg"
-			/>
+	<div class="flex flex-col gap-1.5">
+		<span class="text-sm font-medium">{t('agents.general.look')}</span>
+		<div class="flex items-center gap-3" data-testid="agent-look">
+			<AgentAvatar seed={appearance.avatarSeed} agentId={agent.id} size={56} />
+			<Button
+				variant="outline"
+				size="sm"
+				onclick={() => (lookOpen = true)}
+				data-testid="change-look"
+			>
+				{t('agents.general.changeLook')}
+			</Button>
 		</div>
-		<div class="flex flex-col gap-1.5">
-			<Label for="agent-color">{t('agents.general.color')}</Label>
-			<input
-				id="agent-color"
-				type="color"
-				bind:value={appearance.color}
-				class="h-9 w-16 cursor-pointer rounded-md border border-input bg-surface p-1"
-			/>
-		</div>
+		<AvatarPickerDialog
+			bind:open={lookOpen}
+			seed={effectiveSeed(appearance.avatarSeed, agent.id)}
+			agentId={agent.id}
+			onsave={(look: Pick<AgentAppearance, 'avatarSeed' | 'color'>) =>
+				(appearance = { ...appearance, ...look })}
+		/>
 		{#if fieldErrors.appearance}
 			<p class="text-xs text-destructive">{fieldErrors.appearance.join(' ')}</p>
 		{/if}

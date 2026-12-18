@@ -2482,6 +2482,48 @@
         }
       }
     },
+    "/api/agents/{id}/profile": {
+      "get": {
+        "tags": [
+          "Agents"
+        ],
+        "description": "The agent's profile (spec 23 §5.2): what it knows, can and makes, its routines, who it works with and its computer.",
+        "operationId": "Agents_Profile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentProfileDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/agents/{id}/versions": {
       "get": {
         "tags": [
@@ -3263,6 +3305,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -3714,6 +3763,40 @@
         }
       }
     },
+    "/api/threads/{id}/stop": {
+      "post": {
+        "tags": [
+          "Threads"
+        ],
+        "operationId": "Threads_Stop",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/threads/{id}/submissions": {
       "post": {
         "tags": [
@@ -4013,7 +4096,7 @@
         "tags": [
           "Usage"
         ],
-        "description": "Usage over [from, to) (default: the last 30 days), grouped by day, agent, model or purpose, optionally split by agent, model or purpose.",
+        "description": "Usage over [from, to) (default: the last 30 days), grouped by day, agent, model or purpose, optionally split by agent, model or purpose, optionally of one agent only (agentId).",
         "operationId": "Usage_Get",
         "parameters": [
           {
@@ -4044,6 +4127,14 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "agentId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           }
         ],
@@ -11822,6 +11913,29 @@
         },
         "description": "Versions and build information of this server, and the third-party packages it ships with."
       },
+      "ActiveGuestTurnDto": {
+        "required": [
+          "agentId",
+          "runId",
+          "guestThreadId"
+        ],
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "runId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "guestThreadId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "description": "A guest turn that runs or waits right now (spec 23 §5.1)."
+      },
       "AddKnowledgeTextRequest": {
         "required": [
           "title",
@@ -11856,11 +11970,19 @@
         "type": "object",
         "properties": {
           "emoji": {
-            "type": "string"
+            "type": "string",
+            "description": "No longer shown or edited (spec 23 §4.1, D65); kept so older packages import without loss."
           },
           "color": {
             "type": "string",
-            "description": "Hex color, e.g. `#6366f1`."
+            "description": "Hex color, e.g. `#6366f1`. The SPA saves the avatar's base color with every seed; used where an avatar\ncannot be drawn."
+          },
+          "avatarSeed": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The string avatomo derives the agent's face from, `^[A-Za-z0-9._-]{1,64}$` (spec 23 §4.1, D65). Null means\nthe agent's ID in `N` format, which every DTO fills in."
           },
           "avatarBlobHash": {
             "type": [
@@ -11935,6 +12057,10 @@
           },
           "workspaceControl": {
             "$ref": "#/components/schemas/WorkspaceControlSettings"
+          },
+          "colleagues": {
+            "description": "The colleagues section of the system prompt (spec 23 §6.7, D67); not a permission.",
+            "$ref": "#/components/schemas/ColleaguesConfig"
           }
         }
       },
@@ -12059,9 +12185,79 @@
             "items": {
               "$ref": "#/components/schemas/AgentConfigIssue"
             }
+          },
+          "currentActivity": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lastErrorCode": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         },
         "description": "An agent with its current configuration; `validation` holds the config's warnings (spec 05 §5.1)."
+      },
+      "AgentProfileDto": {
+        "required": [
+          "agent",
+          "model",
+          "harness",
+          "knows",
+          "can",
+          "makes",
+          "routines",
+          "worksWith",
+          "computer",
+          "stats"
+        ],
+        "type": "object",
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/AgentDto"
+          },
+          "model": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProfileModelDto"
+              }
+            ]
+          },
+          "harness": {
+            "$ref": "#/components/schemas/HarnessKind"
+          },
+          "knows": {
+            "$ref": "#/components/schemas/ProfileKnowsDto"
+          },
+          "can": {
+            "$ref": "#/components/schemas/ProfileCanDto"
+          },
+          "makes": {
+            "$ref": "#/components/schemas/ProfileMakesDto"
+          },
+          "routines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileRoutineDto"
+            }
+          },
+          "worksWith": {
+            "$ref": "#/components/schemas/ProfileWorksWithDto"
+          },
+          "computer": {
+            "$ref": "#/components/schemas/ProfileComputerDto"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/ProfileStatsDto"
+          }
+        },
+        "description": "An agent's profile (spec 23 §5.2): who it is, what it knows, can and makes, its routines, who it works with and its\ncomputer. Names, descriptions and counts only: no secret values or names, no MCP server URLs."
       },
       "AgentRequirements": {
         "required": [
@@ -12179,6 +12375,26 @@
               "null",
               "string"
             ]
+          },
+          "lastErrorCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "uses": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AgentUsesDto"
+              }
+            ]
+          },
+          "mentionable": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -12208,6 +12424,54 @@
             "$ref": "#/components/schemas/AgentRequirements"
           }
         }
+      },
+      "AgentUsesDto": {
+        "required": [
+          "skillIds",
+          "knowledgeBaseIds",
+          "mcpServerIds",
+          "outputTypeId",
+          "sandboxTemplateId"
+        ],
+        "type": "object",
+        "properties": {
+          "skillIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "knowledgeBaseIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "mcpServerIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "outputTypeId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "sandboxTemplateId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        },
+        "description": "What the agent's current configuration uses, for the Library's \"used by\" faces (spec 23 §6.8, §7.7). IDs only;\n`sandboxTemplateId` is the template the agent's sandbox is built from, null without a sandbox.\nOnly `GET /api/agents` fills it."
       },
       "AgentValidationResult": {
         "required": [
@@ -13318,6 +13582,15 @@
         },
         "description": "The install process that was started (or is already running)."
       },
+      "ColleaguesConfig": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "description": "Spec 23 §6.7: whether the agent's system prompt lists its colleagues (other mentionable agents)."
+      },
       "ConfirmRequest": {
         "required": [
           "password"
@@ -13587,6 +13860,12 @@
             "type": [
               "null",
               "string"
+            ]
+          },
+          "parseMentions": {
+            "type": [
+              "null",
+              "boolean"
             ]
           }
         },
@@ -14672,6 +14951,12 @@
           },
           "delegation": {
             "type": "string"
+          },
+          "mentions": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         },
         "description": "Each value is `available`, `disabled` or `unavailable` (see `ServerFeatures`)."
@@ -14745,6 +15030,27 @@
           }
         },
         "description": "Spec 11 §4."
+      },
+      "GuestTurnRef": {
+        "required": [
+          "agentId",
+          "guestThreadId"
+        ],
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "guestThreadId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        },
+        "description": "A guest turn the message started; Guid? GuestTurnRef.GuestThreadId is null until the guest's first turn creates it."
       },
       "HarnessConfig": {
         "type": "object",
@@ -14824,6 +15130,21 @@
         "type": "array",
         "items": {
           "$ref": "#/components/schemas/IFormFile"
+        }
+      },
+      "IgnoredMention": {
+        "required": [
+          "slug",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
         }
       },
       "ImportAgentResultDto": {
@@ -14955,9 +15276,40 @@
               "null",
               "string"
             ]
+          },
+          "hostThread": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/InputRequestHostThreadDto"
+              }
+            ]
           }
         },
         "description": "A question or approval (spec 15 §4); `payload` is a `QuestionPayload` or `ApprovalPayload`."
+      },
+      "InputRequestHostThreadDto": {
+        "required": [
+          "threadId",
+          "title",
+          "agentName"
+        ],
+        "type": "object",
+        "properties": {
+          "threadId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "agentName": {
+            "type": "string"
+          }
+        },
+        "description": "The host conversation of a guest's request (spec 23 §6.5): the inbox says \"in Ada's conversation\"."
       },
       "InputRequestKind": {
         "enum": [
@@ -16754,6 +17106,33 @@
           }
         }
       },
+      "MentionRef": {
+        "required": [
+          "agentId",
+          "slug",
+          "start",
+          "length"
+        ],
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "start": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "length": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "description": "A mention of an agent in a message's text (spec 23 §4.3): Start and Length are in UTF-16\ncode units and cover `@` and the slug as typed."
+      },
       "MetaDto": {
         "required": [
           "serverVersion",
@@ -17102,10 +17481,47 @@
             "format": "uuid"
           },
           "runId": {
-            "type": "string",
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "uuid"
+          },
+          "mentions": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/MentionRef"
+            }
+          },
+          "ignoredMentions": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/IgnoredMention"
+            }
+          },
+          "guestTurns": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/GuestTurnRef"
+            }
+          },
+          "hostAddressed": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
-        }
+        },
+        "description": "`runId` is the host's run (also a deferred one), null only when a message with mentions does not address the host.\nThe mention fields are set only for requests with `parseMentions` (spec 23 §5.1)."
       },
       "NotificationChannelDto": {
         "required": [
@@ -17261,7 +17677,8 @@
           "RunCompleted",
           "JobFailed",
           "SandboxFailed",
-          "System"
+          "System",
+          "GuestReplied"
         ]
       },
       "NotificationPageDto": {
@@ -17810,6 +18227,392 @@
           }
         }
       },
+      "ProfileCanDto": {
+        "required": [
+          "skills",
+          "toolGroups",
+          "mcpServers"
+        ],
+        "type": "object",
+        "properties": {
+          "skills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileSkillDto"
+            }
+          },
+          "toolGroups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileToolGroupDto"
+            }
+          },
+          "mcpServers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileMcpServerDto"
+            }
+          }
+        }
+      },
+      "ProfileColleagueDto": {
+        "required": [
+          "agentId",
+          "name",
+          "slug",
+          "avatarSeed",
+          "mentions",
+          "delegations"
+        ],
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "avatarSeed": {
+            "type": "string"
+          },
+          "mentions": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "delegations": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ProfileComputerDto": {
+        "required": [
+          "sandbox",
+          "browserMode"
+        ],
+        "type": "object",
+        "properties": {
+          "sandbox": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProfileSandboxDto"
+              }
+            ]
+          },
+          "browserMode": {
+            "$ref": "#/components/schemas/BrowserMode"
+          }
+        }
+      },
+      "ProfileDelegationDto": {
+        "required": [
+          "enabled",
+          "allowedAgentIds"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "allowedAgentIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "ProfileKnowledgeBaseDto": {
+        "required": [
+          "id",
+          "name",
+          "documentCount",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "documentCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "$ref": "#/components/schemas/KnowledgeBaseStatus"
+          }
+        }
+      },
+      "ProfileKnowsDto": {
+        "required": [
+          "knowledgeBases",
+          "autoRetrieve",
+          "allowWrite"
+        ],
+        "type": "object",
+        "properties": {
+          "knowledgeBases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileKnowledgeBaseDto"
+            }
+          },
+          "autoRetrieve": {
+            "type": "boolean"
+          },
+          "allowWrite": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ProfileMakesDto": {
+        "required": [
+          "outputType",
+          "recentArtifacts",
+          "artifactCount"
+        ],
+        "type": "object",
+        "properties": {
+          "outputType": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProfileOutputTypeDto"
+              }
+            ]
+          },
+          "recentArtifacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtifactDto"
+            }
+          },
+          "artifactCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ProfileMcpServerDto": {
+        "required": [
+          "id",
+          "name",
+          "toolCount"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "toolCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ProfileModelDto": {
+        "required": [
+          "connectionName",
+          "modelId",
+          "displayName"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionName": {
+            "type": "string"
+          },
+          "modelId": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          }
+        }
+      },
+      "ProfileOutputTypeDto": {
+        "required": [
+          "id",
+          "name",
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/OutputKind"
+          }
+        }
+      },
+      "ProfileRoutineDto": {
+        "required": [
+          "id",
+          "name",
+          "enabled",
+          "nextFireAt",
+          "lastRunStatus"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "nextFireAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastRunStatus": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JobRunStatus"
+              }
+            ]
+          }
+        }
+      },
+      "ProfileSandboxDto": {
+        "required": [
+          "status",
+          "templateName"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SandboxStatus"
+              }
+            ]
+          },
+          "templateName": {
+            "type": "string"
+          }
+        },
+        "description": "The agent's sandbox; `status` is null until the sandbox is first created."
+      },
+      "ProfileSkillDto": {
+        "required": [
+          "id",
+          "name",
+          "description"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      },
+      "ProfileStatsDto": {
+        "required": [
+          "threads",
+          "runs7d",
+          "cost7d"
+        ],
+        "type": "object",
+        "properties": {
+          "threads": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "runs7d": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cost7d": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        },
+        "description": "`cost7d` is null when the agent used no model in the last 7 days."
+      },
+      "ProfileToolGroupDto": {
+        "required": [
+          "group",
+          "enabled"
+        ],
+        "type": "object",
+        "properties": {
+          "group": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "description": "A tool group: `files`, `shell`, `web`, `browser`, `knowledge`, `output` or `agents`."
+      },
+      "ProfileWorksWithDto": {
+        "required": [
+          "colleaguesEnabled",
+          "delegation",
+          "recent"
+        ],
+        "type": "object",
+        "properties": {
+          "colleaguesEnabled": {
+            "type": "boolean"
+          },
+          "delegation": {
+            "$ref": "#/components/schemas/ProfileDelegationDto"
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileColleagueDto"
+            }
+          }
+        }
+      },
       "ProviderConnectionDto": {
         "required": [
           "id",
@@ -18318,7 +19121,8 @@
           "User",
           "Job",
           "Delegation",
-          "Webhook"
+          "Webhook",
+          "Mention"
         ]
       },
       "RunStatus": {
@@ -19604,13 +20408,50 @@
             "format": "uuid"
           },
           "runId": {
-            "type": "string",
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "uuid"
           },
           "attachedToActiveRun": {
             "type": "boolean"
+          },
+          "mentions": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/MentionRef"
+            }
+          },
+          "ignoredMentions": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/IgnoredMention"
+            }
+          },
+          "guestTurns": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/GuestTurnRef"
+            }
+          },
+          "hostAddressed": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
-        }
+        },
+        "description": "As NewThreadSubmissionDto, for a message to an existing thread."
       },
       "SubmissionMode": {
         "enum": [
@@ -19820,7 +20661,7 @@
             "type": "boolean"
           }
         },
-        "description": "A third-party package otomo ships with (spec 20 ST-10); `Ecosystem` is `nuget` or `npm`."
+        "description": "A third-party package otomo ships with (spec 20 ST-10); `Ecosystem` is `nuget`, `npm` or\n    `vendored` (a file copied into the web UI, spec 23 §5.3)."
       },
       "ThreadDetailDto": {
         "required": [
@@ -19912,6 +20753,24 @@
                 "$ref": "#/components/schemas/ThreadParentDto"
               }
             ]
+          },
+          "guests": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ThreadGuestDto"
+            }
+          },
+          "activeGuestTurns": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ActiveGuestTurnDto"
+            }
           }
         },
         "description": "A thread with its active run and plan (spec 06 §5.1)."
@@ -19974,15 +20833,66 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "parentAgentId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
+      },
+      "ThreadGuestDto": {
+        "required": [
+          "agentId",
+          "name",
+          "slug",
+          "avatarSeed",
+          "guestThreadId",
+          "turnCount",
+          "lastTurnAt"
+        ],
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "avatarSeed": {
+            "type": "string"
+          },
+          "guestThreadId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "turnCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastTurnAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        },
+        "description": "A guest of a host thread (spec 23 §5.1)."
       },
       "ThreadOrigin": {
         "enum": [
           "User",
           "Job",
           "Delegation",
-          "Webhook"
+          "Webhook",
+          "Mention"
         ]
       },
       "ThreadParentDto": {
@@ -20011,9 +20921,19 @@
           },
           "agentSlug": {
             "type": "string"
+          },
+          "origin": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ThreadOrigin"
+              }
+            ]
           }
         },
-        "description": "The thread a delegation came from (spec 17 §7: the child thread's breadcrumb)."
+        "description": "The thread a delegation or a mention came from (spec 17 §7, spec 23 §5.1: the child thread's breadcrumb); `origin` is\nthe child thread's (`Delegation` or `Mention`)."
       },
       "ThreadSubmissionRequest": {
         "required": [
@@ -20053,9 +20973,15 @@
                 "$ref": "#/components/schemas/SubmissionMode"
               }
             ]
+          },
+          "parseMentions": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         },
-        "description": "A message for a thread: `steer` reaches the active run before its next model call, `queue` waits for it to end."
+        "description": "A message for a thread: `steer` reaches the active run before its next model call, `queue` waits for it to end.\n`parseMentions`: `@slug` mentions address other agents (spec 23 §6.4); only the user's composers send it."
       },
       "TokenRequest": {
         "required": [
@@ -20771,6 +21697,13 @@
             "items": {
               "$ref": "#/components/schemas/UsageRowDto"
             }
+          },
+          "agentId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         },
         "description": "A usage report over `[from, to)`; day keys use `TimeZone`."

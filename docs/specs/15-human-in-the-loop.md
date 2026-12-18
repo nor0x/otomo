@@ -156,6 +156,8 @@ SignalR client method `SetPresence(threadId | null)`: the hub remembers which th
    - **Native app**: the MAUI app shows local notifications for `notification.created` events while connected (spec 21); remote native push (APNs/FCM) is later work.
 Default rules: `InputRequested` and `RunFailed`/`JobFailed` always; `RunCompleted` only for runs longer than 1 minute or started by jobs.
 
+Spec 23 §6.8 adds the kind `GuestReplied` (a guest answered a mention) and leaves guest runs out of `RunCompleted`; a guest run's input requests carry `hostThread` so the inbox names the conversation they belong to, and the host thread shows them inline (§7.6).
+
 Implementation notes (HL-07): the runtime creates the `Notification` rows in its commits (`NotificationCommits`, projection `NotificationRequested`); `NotificationDispatcher` then claims each new row (`Notification.DispatchedAt`, so a crash never sends twice) and sends it to Web Push and the webhook channels. The per-event toggles in the settings control the external channels; the in-app notification list always gets the row. Notifications older than `Otomo:Notifications:MaxAgeMinutes` (default 60) when the dispatcher sees them are not sent externally. Settings are the user preference `notifications`; their ETag is a hash of the stored settings. Web Push uses VAPID (RFC 8292) and `aes128gcm` (RFC 8291) implemented on the platform's crypto; subscriptions answered with 404/410 are removed.
 
 ## 7. UI

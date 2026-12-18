@@ -1,0 +1,39 @@
+{
+	"description": "AF-03: thinks for a while, waits on a slow helper, asks a question, then answers; the avatar's mood follows each phase.",
+	"turns": [
+		{
+			"toolCalls": [
+				{
+					"name": "delegate_to_agent",
+					"arguments": {
+						"agent": "moods-helper",
+						"task": "Take your time with this.",
+						"mode": "wait"
+					}
+				}
+			],
+			"delayMs": 2500,
+			"usage": { "inputTokens": 100, "outputTokens": 20 }
+		},
+		{
+			"toolCalls": [
+				{
+					"name": "ask_user",
+					"arguments": {
+						"question": "Shall I wrap up?",
+						"allowFreeText": false,
+						"options": [
+							{ "id": "yes", "label": "Yes" },
+							{ "id": "no", "label": "No" }
+						]
+					}
+				}
+			],
+			"usage": { "inputTokens": 150, "outputTokens": 20 }
+		},
+		{
+			"text": ["All wrapped up."],
+			"usage": { "inputTokens": 200, "outputTokens": 10 }
+		}
+	]
+}

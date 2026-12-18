@@ -158,6 +158,59 @@ public sealed class AgentEndpointTests
     }
 
     [Fact]
+    public async Task Avatar_seed_defaults_to_the_agent_id_and_is_validated()
+    {
+        await using var app = new OtomoAppFactory();
+        using var client = await app.AuthenticatedClientAsync();
+
+        // No seed stored: every DTO carries the agent's ID in N format (spec 23 §4.1, D65).
+        var (created, agent) = await CreateAsync(client, new { name = "Ada" });
+        agent.Appearance.AvatarSeed.ShouldBe(agent.Id.ToString("N"));
+        await using (var db = app.CreateDbContext())
+        {
+            (await db.Agents.SingleAsync(a => a.Id == agent.Id, Ct)).Appearance.AvatarSeed.ShouldBeNull();
+        }
+        var list = await client.GetFromJsonAsync<CursorPage<AgentSummaryDto>>("/api/agents", OtomoJson.Options, Ct);
+        list!.Items.Single(a => a.Id == agent.Id).Appearance.AvatarSeed.ShouldBe(agent.Id.ToString("N"));
+        var read = await client.GetFromJsonAsync<AgentDto>($"/api/agents/{agent.Id}", OtomoJson.Options, Ct);
+        read!.Appearance.AvatarSeed.ShouldBe(agent.Id.ToString("N"));
+
+        // A chosen seed and color are stored as given.
+        var (_, seeded) = await CreateAsync(client, new { name = "Bea", appearance = new { avatarSeed = "k3x9q2m7pz", color = "#d973e1" } });
+        (seeded.Appearance.AvatarSeed, seeded.Appearance.Color).ShouldBe(("k3x9q2m7pz", "#d973e1"));
+
+        // Invalid seeds are refused on create and update.
+        foreach (var bad in new[] { "", "with space", "<svg>", new string('x', 65), "ümlaut" })
+        {
+            await (await client.PostAsJsonAsync("/api/agents", new { name = "Bad", appearance = new { avatarSeed = bad } }, Ct))
+                .ShouldBeProblemAsync(HttpStatusCode.UnprocessableEntity, "invalid_avatar_seed");
+        }
+        using (var request = new HttpRequestMessage(HttpMethod.Put, $"/api/agents/{agent.Id}")
+        {
+            Content = JsonContent.Create(new { name = "Ada", slug = agent.Slug, appearance = new { avatarSeed = "no/slash" } }),
+        })
+        {
+            request.Headers.IfMatch.Add(created.Headers.ETag!);
+            await (await client.SendAsync(request, Ct)).ShouldBeProblemAsync(HttpStatusCode.UnprocessableEntity, "invalid_avatar_seed");
+        }
+
+        // Renaming keeps the face; an update without a seed (an older client) keeps the stored one.
+        var etag = created.Headers.ETag!;
+        foreach (var body in new object[]
+        {
+            new { name = "Ada", slug = agent.Slug, appearance = new { avatarSeed = "ada.1", color = "#e3508e" } },
+            new { name = "Ada Lovelace", slug = "ada-lovelace", appearance = new { emoji = "🦄", color = "#e3508e" } },
+        })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Put, $"/api/agents/{agent.Id}") { Content = JsonContent.Create(body) };
+            request.Headers.IfMatch.Add(etag);
+            var response = await client.SendAsync(request, Ct);
+            (await ReadAgentAsync(response)).Appearance.AvatarSeed.ShouldBe("ada.1");
+            etag = response.Headers.ETag!;
+        }
+    }
+
+    [Fact]
     public async Task Versions_can_be_listed_read_and_restored()
     {
         await using var app = new OtomoAppFactory();

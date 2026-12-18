@@ -31,7 +31,11 @@ public sealed record InputRequestDto(
     DateTimeOffset CreatedAt,
     DateTimeOffset? ExpiresAt,
     DateTimeOffset? AnsweredAt,
-    string? DelegatedByAgentName = null);
+    string? DelegatedByAgentName = null,
+    InputRequestHostThreadDto? HostThread = null);
+
+/// <summary>The host conversation of a guest's request (spec 23 §6.5): the inbox says "in Ada's conversation".</summary>
+public sealed record InputRequestHostThreadDto(Guid ThreadId, string Title, string AgentName);
 
 /// <summary><c>response</c> is a <c>QuestionResponse</c> or <c>ApprovalResponse</c> (spec 15 §4).</summary>
 public sealed record AnswerInputRequest(JsonElement Response);
@@ -115,7 +119,8 @@ internal static class InputRequestEndpoints
     }
 
     /// <summary><c>DelegatedBy</c>: run ID → the name of the agent whose run started it (spec 17 §6.2 step 9).</summary>
-    private sealed record Names(Dictionary<Guid, string> Agents, Dictionary<Guid, string> Threads, Dictionary<Guid, string> DelegatedBy);
+    private sealed record Names(
+        Dictionary<Guid, string> Agents, Dictionary<Guid, string> Threads, Dictionary<Guid, string> DelegatedBy, Dictionary<Guid, InputRequestHostThreadDto> Hosts);
 
     private static async Task<Names> NamesAsync(OtomoDbContext db, IReadOnlyList<InputRequest> rows, CancellationToken ct)
     {
@@ -124,17 +129,24 @@ internal static class InputRequestEndpoints
         var agents = await db.Agents.AsNoTracking().Where(a => agentIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.Name, ct);
         var threads = await db.Threads.AsNoTracking().Where(t => threadIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Title, ct);
         var runIds = rows.Select(r => r.RunId).Distinct().ToList();
+        // Guest threads (spec 23 §4.2) name their host thread.
+        var hosts = await (
+            from guest in db.Threads.AsNoTracking()
+            where threadIds.Contains(guest.Id) && guest.Origin == ThreadOrigin.Mention && guest.ParentThreadId != null
+            join host in db.Threads.AsNoTracking() on guest.ParentThreadId equals host.Id
+            join agent in db.Agents.AsNoTracking() on host.AgentId equals agent.Id
+            select new { guest.Id, Host = new InputRequestHostThreadDto(host.Id, host.Title, agent.Name) }).ToDictionaryAsync(x => x.Id, x => x.Host, ct);
         var delegatedBy = await (
             from child in db.Runs.AsNoTracking()
             where runIds.Contains(child.Id) && child.ParentRunId != null
             join parent in db.Runs.AsNoTracking() on child.ParentRunId equals parent.Id
             join agent in db.Agents.AsNoTracking() on parent.AgentId equals agent.Id
             select new { child.Id, agent.Name }).ToDictionaryAsync(x => x.Id, x => x.Name, ct);
-        return new Names(agents, threads, delegatedBy);
+        return new Names(agents, threads, delegatedBy, hosts);
     }
 
     private static InputRequestDto ToDto(InputRequest r, Names names) => new(
         r.Id, r.AgentId, names.Agents.GetValueOrDefault(r.AgentId, ""), r.ThreadId, names.Threads.GetValueOrDefault(r.ThreadId, ""), r.RunId,
         r.ToolCallId, r.Kind, r.Status, r.Payload, r.Response, r.AnsweredByUserId, r.CreatedAt, r.ExpiresAt, r.AnsweredAt,
-        names.DelegatedBy.GetValueOrDefault(r.RunId));
+        names.DelegatedBy.GetValueOrDefault(r.RunId), names.Hosts.GetValueOrDefault(r.ThreadId));
 }

@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures.ts';
 import { mockProviderPort } from '../../playwright.config.ts';
-import { scriptedAgent, signIn } from './helpers.ts';
+import { changeLayout, scriptedAgent, signIn } from './helpers.ts';
 
 // Spec 15 HL-09: the inbox with its nav badge, the notification center and Settings → Notifications.
 
@@ -11,6 +11,11 @@ test('inbox: answer a question, open its notification, configure notifications',
 	await signIn(page, '/inbox');
 	// Earlier files leave their own notifications unread; start from none so the bell's dot means this file's.
 	await page.request.post('/api/notifications/read-all', { headers: { 'X-Otomo-Client': 'e2e' } });
+	// The badge with its count shows in the expanded rail.
+	await changeLayout(page.request, (layout) => ({
+		...layout,
+		rail: { ...layout.rail, expanded: true }
+	}));
 	await page.reload();
 	const inbox = page.getByTestId('inbox');
 	await expect(inbox.getByText('Nothing waiting for you')).toBeVisible();
@@ -23,11 +28,14 @@ test('inbox: answer a question, open its notification, configure notifications',
 	await composer.fill('Deploy it.');
 	await composer.press('Enter');
 	await expect(page.locator('[data-testid="input-card"][data-status="pending"]')).toBeVisible();
-	const badge = page.getByTestId('sidebar').getByTestId('inbox-badge');
+	const badge = page.getByTestId('rail').getByTestId('inbox-badge');
 	await expect(badge).toHaveText('1');
+	// The agent's avatar in the rail counts its request too (spec 23 §7.1).
+	const railAgent = page.locator(`[data-testid="rail-agent"][data-agent="${agent.id}"]`);
+	await expect(railAgent.getByTestId('rail-badge')).toHaveText('1');
 
 	// Answer it from the inbox: one click on a single-choice option.
-	await page.getByTestId('sidebar').getByRole('link', { name: /Inbox/ }).click();
+	await page.getByTestId('rail').locator('[data-nav="inbox"]').click();
 	const item = inbox.getByTestId('inbox-item');
 	await expect(item).toHaveCount(1);
 	await expect(item).toContainText('Inbox helper');
@@ -37,14 +45,15 @@ test('inbox: answer a question, open its notification, configure notifications',
 	// The resolved event refreshes the list: the answered request leaves the pending view.
 	await expect(inbox.getByText('Nothing waiting for you')).toBeVisible();
 	await expect(badge).toBeHidden();
+	await expect(railAgent.getByTestId('rail-badge')).toHaveCount(0);
 
 	// The notification center lists the request; clicking opens the thread.
-	const bell = page.getByTestId('sidebar').getByTestId('notification-bell');
+	const bell = page.getByTestId('rail').getByTestId('notification-bell');
 	await expect(bell.getByTestId('notification-dot')).toBeVisible();
 	await bell.click();
 	const center = page.getByTestId('notification-center');
 	const notification = center.getByTestId('notification').first();
-	await expect(notification).toContainText('Inbox helper has a question');
+	await expect(notification).toContainText('Inbox helper asks a question');
 	await expect(notification).toHaveAttribute('data-read', 'false');
 	await page.screenshot({ path: info.outputPath('notification-center.png') });
 	await notification.click();

@@ -12,6 +12,8 @@
 	} from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
+	import AvatarStack from '#lib/components/library/avatar-stack.svelte';
+	import { usersOf } from '#lib/components/library/uses.ts';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import {
@@ -226,6 +228,7 @@
 									agents: server.usedBy.join(', ')
 								})}{/if}
 						</p>
+						<AvatarStack agents={usersOf(agents.data, 'mcpServer', server.id)} />
 						{#if server.lastError}
 							<p class="text-xs text-destructive">{server.lastError}</p>
 						{/if}

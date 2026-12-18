@@ -242,7 +242,7 @@ Shipped as agent packages under `src/Otomo.Server/AgentTemplates/<key>/` (embedd
 
 **Agent editor** (`/agents/{id}/settings`, also used for "New agent"): a two-column page — section nav on the left, form on the right, sticky "Save" with change note, "unsaved changes" guard, validation messages inline. Sections:
 
-1. **General** — name, slug, description, emoji, color, enabled.
+1. **General** — name, slug, description, emoji, color, enabled. Spec 23 replaces emoji and color with the avatomo avatar (§4.1, §7.5: the avatar picker) and adds the Profile tab beside the editor (§7.4); the Delegation section gains "Knows its colleagues" (§4.4, §6.7).
 2. **Instructions** — markdown editor with preview, variable chips (`{{date}}`, `{{agent.name}}`, user variables), variables table.
 3. **Model** — model picker (spec 04), fallbacks list, reasoning effort, temperature, max output tokens.
 4. **Harness** — Native / External CLI; for external: CLI picker, terms-of-service notice (spec 08 §8), sign-in status.

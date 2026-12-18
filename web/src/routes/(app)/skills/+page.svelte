@@ -11,9 +11,20 @@
 	import NewSkillDialog from '#lib/components/skills/new-skill-dialog.svelte';
 	import SourceBadge from '#lib/components/skills/source-badge.svelte';
 	import { listSkills, skillQueryKeys, type SkillWithEtag } from '#lib/api/skills.ts';
+	import { listAgents, queryKeys as agentQueryKeys } from '#lib/api/agents.ts';
+	import AvatarStack from '#lib/components/library/avatar-stack.svelte';
+	import { giveToAgent } from '#lib/components/library/give-to-agent.svelte.ts';
+	import { usersOf } from '#lib/components/library/uses.ts';
+	import { toast } from 'svelte-sonner';
 	import { t } from '#lib/i18n/t.ts';
 
-	// The skill library (spec 12 §7): search, source badge, used-by count; import and new skill.
+	// The skill library (spec 12 §7): search, source badge, used-by count; import and new skill. A Library page
+	// (spec 23 §7.7): the faces of the agents using each skill, and a new skill can be given to an agent right away.
+
+	const agents = createQuery(() => ({
+		queryKey: agentQueryKeys.agents(false),
+		queryFn: () => listAgents()
+	}));
 
 	const queryClient = useQueryClient();
 	const skills = createQuery(() => ({ queryKey: skillQueryKeys.all, queryFn: listSkills }));
@@ -33,10 +44,14 @@
 	async function opened(result: SkillWithEtag) {
 		await queryClient.invalidateQueries({ queryKey: skillQueryKeys.all });
 		await goto(`/skills/${result.skill.id}`);
+		const gift = { kind: 'skill' as const, id: result.skill.id, name: result.skill.name };
+		toast.success(t('library.give.created', { name: result.skill.name }), {
+			action: { label: t('library.give.action'), onClick: () => giveToAgent.offer(gift) }
+		});
 	}
 </script>
 
-<PageHeader title={t('nav.skills')}>
+<PageHeader title={t('nav.skills')} library>
 	{#snippet actions()}
 		<div class="flex items-center gap-2">
 			<Button variant="outline" onclick={() => (importOpen = true)}>
@@ -81,6 +96,7 @@
 							>
 								<span>{t('skills.version', { version: String(skill.version) })}</span>
 								<span>{t('skills.usedByCount', { count: skill.usedByAgents })}</span>
+								<AvatarStack agents={usersOf(agents.data, 'skill', skill.id)} />
 								{#if !skill.enabled}<span class="font-medium">{t('skills.disabled')}</span>{/if}
 							</div>
 						</Card>

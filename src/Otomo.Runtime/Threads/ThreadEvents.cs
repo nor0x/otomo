@@ -64,5 +64,7 @@ public static class ThreadEvents
     {
         ArgumentNullException.ThrowIfNull(tx);
         tx.Emit(RuntimeTopics.Thread(threadId), RuntimeEvents.ToolCallStatus, data);
+        // The guest turn card of a host thread follows a guest run on its run topic (spec 23 §7.6).
+        tx.Emit(RuntimeTopics.Run(data.RunId), RuntimeEvents.ToolCallStatus, data);
     }
 }

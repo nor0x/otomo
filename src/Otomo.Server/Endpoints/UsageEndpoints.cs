@@ -14,17 +14,17 @@ internal static class UsageEndpoints
     {
         var usage = app.MapGroup("/api/usage").WithTags("Usage");
         usage.MapGet("", GetAsync).WithName("Usage_Get")
-            .WithDescription("Usage over [from, to) (default: the last 30 days), grouped by day, agent, model or purpose, optionally split by agent, model or purpose.")
+            .WithDescription("Usage over [from, to) (default: the last 30 days), grouped by day, agent, model or purpose, optionally split by agent, model or purpose, optionally of one agent only (agentId).")
             .ProducesProblem(StatusCodes.Status400BadRequest);
         usage.MapGet("/summary", SummaryAsync).WithName("Usage_Summary");
     }
 
     private static async Task<Ok<UsageReportDto>> GetAsync(
-        DateTimeOffset? from, DateTimeOffset? to, string? groupBy, string? splitBy, UsageReportService usage, CancellationToken ct)
+        DateTimeOffset? from, DateTimeOffset? to, string? groupBy, string? splitBy, Guid? agentId, UsageReportService usage, CancellationToken ct)
     {
         var by = Parse(groupBy, "groupBy") ?? UsageGroupBy.Day;
         var split = Parse(splitBy, "splitBy");
-        return TypedResults.Ok(await usage.ReportAsync(from, to, by, split, ct));
+        return TypedResults.Ok(await usage.ReportAsync(from, to, by, split, agentId, ct));
     }
 
     private static async Task<Ok<UsageSummaryDto>> SummaryAsync(UsageReportService usage, CancellationToken ct) =>

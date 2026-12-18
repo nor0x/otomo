@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Otomo.Core;
 using Otomo.Core.Entities;
 using Otomo.Mcp;
 using Otomo.Persistence;
@@ -14,6 +15,27 @@ internal sealed class EfRuntimeStore(OtomoDbContext db, TimeProvider time, IMcpC
 
     public Task<AgentVersion?> GetAgentVersionAsync(Guid versionId, CancellationToken ct) =>
         db.AgentVersions.AsNoTracking().FirstOrDefaultAsync(v => v.Id == versionId, ct);
+
+    public async Task<IReadOnlyList<Agent>> GetAgentsBySlugsAsync(IReadOnlyCollection<string> slugs, CancellationToken ct) =>
+        slugs.Count == 0 ? [] : await db.Agents.AsNoTracking().Where(a => slugs.Contains(a.Slug)).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<Agent>> GetAgentsAsync(IReadOnlyCollection<Guid> agentIds, CancellationToken ct) =>
+        agentIds.Count == 0 ? [] : await db.Agents.AsNoTracking().Where(a => agentIds.Contains(a.Id)).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<Agent>> GetColleaguesAsync(Guid exceptAgentId, int limit, CancellationToken ct)
+    {
+        // Ordered in memory: database collations disagree on the order of slugs.
+        var agents = await db.Agents.AsNoTracking()
+            .Where(a => a.Id != exceptAgentId && a.Enabled && a.ArchivedAt == null && a.HarnessKind == HarnessKind.Native)
+            .ToListAsync(ct);
+        return [.. agents.OrderBy(a => a.Slug, StringComparer.Ordinal).Take(limit)];
+    }
+
+    public Task<Run?> GetRunAsync(Guid runId, CancellationToken ct) =>
+        db.Runs.AsNoTracking().FirstOrDefaultAsync(r => r.Id == runId, ct);
+
+    public async Task<IReadOnlyList<ThreadGuest>> GetThreadGuestsAsync(Guid threadId, CancellationToken ct) =>
+        await db.ThreadGuests.AsNoTracking().Where(g => g.ThreadId == threadId).ToListAsync(ct);
 
     public Task<AgentThread?> GetThreadAsync(Guid threadId, CancellationToken ct) =>
         db.Threads.AsNoTracking().FirstOrDefaultAsync(t => t.Id == threadId, ct);

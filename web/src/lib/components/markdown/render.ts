@@ -66,9 +66,31 @@ function hostOf(href: string): string | null {
 	}
 }
 
+/**
+ * `@slug` (spec 23 §7.6): marked here, turned into a chip with the agent's avatar by enhance.ts when the agent exists.
+ * Code spans are their own tokens, so mentions in code stay text.
+ */
+const mention: TokenizerAndRendererExtension = {
+	name: 'mention',
+	level: 'inline',
+	start(src) {
+		const match = /(^|[\s([{"'])@[A-Za-z0-9-]{2,64}/.exec(src);
+		return match ? match.index + match[1].length : undefined;
+	},
+	tokenizer(src) {
+		const match = /^@([A-Za-z0-9-]{2,64})(?![A-Za-z0-9_-])/.exec(src);
+		if (match) return { type: 'mention', raw: match[0], text: match[1].toLowerCase() };
+		return undefined;
+	},
+	renderer: (token) => {
+		const slug = escapeHtml(String(token.text));
+		return `<span class="md-mention" data-mention="${slug}">@${slug}</span>`;
+	}
+};
+
 const marked = new Marked({ gfm: true, breaks: false });
 marked.use({
-	extensions: [blockMath, inlineMath],
+	extensions: [blockMath, inlineMath, mention],
 	renderer: {
 		code({ text, lang }: Tokens.Code) {
 			const language = (lang ?? '').trim().split(/\s+/)[0].toLowerCase();

@@ -31,6 +31,7 @@ public sealed class OtomoDbContext(DbContextOptions<OtomoDbContext> options, IWo
     public DbSet<AgentRuntimeState> AgentRuntimeStates => Set<AgentRuntimeState>();
     public DbSet<AgentThread> Threads => Set<AgentThread>();
     public DbSet<Run> Runs => Set<Run>();
+    public DbSet<ThreadGuest> ThreadGuests => Set<ThreadGuest>();
     public DbSet<RunStep> RunSteps => Set<RunStep>();
     public DbSet<ToolCall> ToolCalls => Set<ToolCall>();
     public DbSet<InputRequest> InputRequests => Set<InputRequest>();

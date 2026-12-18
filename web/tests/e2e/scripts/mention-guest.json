@@ -1,0 +1,14 @@
+{
+	"description": "AF-15: a guest that asks before a shell call, then answers the host thread.",
+	"turns": [
+		{
+			"text": ["Let me check the data first."],
+			"toolCalls": [{ "name": "shell", "arguments": { "command": "ls data" } }],
+			"usage": { "inputTokens": 100, "outputTokens": 20 }
+		},
+		{
+			"text": ["Found **three** sources in the data folder."],
+			"usage": { "inputTokens": 150, "outputTokens": 20 }
+		}
+	]
+}

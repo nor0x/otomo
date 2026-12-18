@@ -132,4 +132,4 @@ Clarifications made while implementing spec 17. None changes the behavior above 
 ## 11. Open questions / later
 
 - Declarative workflows (DAGs of agents) built on durable tasks.
-- Agent teams in a shared group chat with @mentions (Rakazo-style), building on `send_message`.
+- Agent teams in a shared group chat with @mentions (Rakazo-style), building on `send_message`. Spec 23 (§6.4, §6.5) delivers the first part: the user's `@mentions` bring agents into a thread as guests with their own guest threads; hostless group threads remain later work (spec 23 §11).

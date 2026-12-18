@@ -23,7 +23,7 @@ public sealed class AgentTemplates(AgentPackageService packages)
         {
             var m = Packages.Value[key].Manifest;
             return new AgentTemplateDto(key, m.Name, m.Description ?? "",
-                new AgentAppearance { Emoji = m.Appearance?.Emoji ?? new AgentAppearance().Emoji, Color = m.Appearance?.Color ?? new AgentAppearance().Color },
+                AgentPackageService.PackageAppearance(m),
                 AgentRequirements.Compute(RequirementsConfig(m), new AgentReferenceFacts()));
         }),
     ];

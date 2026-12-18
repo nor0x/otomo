@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { CornerLeftUp, MessageSquare, Upload } from '@lucide/svelte';
+	import { CornerLeftUp, MessageSquare, Upload, Users } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { goto } from '$app/navigation';
@@ -8,15 +8,17 @@
 	import type { Schemas } from '#lib/api/client.ts';
 	import { ApiError } from '#lib/api/errors.ts';
 	import {
-		cancelRun,
+		stopThread,
 		submitNewThread,
 		submitToThread,
 		updateThread,
 		type InputRequestPayload,
 		type SubmissionMode
 	} from '#lib/api/threads.ts';
-	import AgentAvatar from '#lib/components/agents/agent-avatar.svelte';
 	import EmptyState from '#lib/components/common/empty-state.svelte';
+	import { agentLife } from '#lib/avatars/agent-life.svelte.ts';
+	import { rememberLastAgent } from '#lib/state/last-agent.ts';
+	import { setMentionDirectory } from '#lib/mentions/directory.svelte.ts';
 	import { useHub } from '#lib/realtime/hub.svelte.ts';
 	import { listArtifacts } from '#lib/api/artifacts.ts';
 	import {
@@ -32,6 +34,7 @@
 	import { AttachmentQueue } from './attachments.svelte.ts';
 	import { buildItems } from './chat-items.ts';
 	import type { SlashCommand } from './composer-menu.ts';
+	import AgentGreeting from './agent-greeting.svelte';
 	import ChatHeader from './chat-header.svelte';
 	import Composer from './composer.svelte';
 	import MessageList from './message-list.svelte';
@@ -93,7 +96,29 @@
 	const userCommands = $derived((commandsQuery.data ?? []).filter((c) => c.enabled));
 
 	const items = $derived(store ? buildItems(store.entries, store.toolCalls) : []);
+	// The agent's face (spec 23 §6.2): its listed state, the live agent.status over it, talking while text streams.
+	const summary = $derived(agentsQuery.data?.find((a) => a.id === agentId));
+	const expression = $derived(
+		agentLife.expressionOf(
+			summary ?? { id: agentId, status: liveStatus ?? agent?.status ?? 'Idle' },
+			{ streaming: store?.streaming ?? false }
+		)
+	);
 	const running = $derived(!!store?.activeRun);
+
+	// Mentions (spec 23 §7.6): chips resolve slugs from the agent list; guests with a turn still open are busy.
+	$effect(() => {
+		if (agentsQuery.data) setMentionDirectory(agentsQuery.data);
+	});
+	const openTurns = $derived(items.flatMap((i) => (i.kind === 'guest-turn' ? [i.payload] : [])));
+	const busyGuests = $derived(new Set(openTurns.map((turn) => turn.guestAgentId)));
+	const replyTo = $derived.by(() => {
+		const last = items.findLast((i) => i.kind === 'user' || i.kind === 'guest-message');
+		if (last?.kind !== 'guest-message' || last.payload.status !== 'Completed') return null;
+		const guest = agentsQuery.data?.find((a) => a.id === last.payload.guestAgentId);
+		return guest ? { slug: guest.slug, name: guest.name } : null;
+	});
+	let composer = $state<{ insertMention: (slug?: string) => Promise<void> }>();
 
 	onMount(() => {
 		void store?.start();
@@ -177,18 +202,22 @@
 					requestId: newRequestId(),
 					text,
 					attachments: fileIds,
-					mode: running ? mode : undefined
+					mode: running ? mode : undefined,
+					parseMentions: true
 				});
+				agentLife.messageSent(agentId);
 				stick = true;
 			} else {
 				const created = await submitNewThread(agentId, {
 					requestId: newRequestId(),
 					text,
-					attachments: fileIds
+					attachments: fileIds,
+					parseMentions: true
 				});
 				void queryClient.invalidateQueries({ queryKey: ['threads', agentId] });
 				await goto(`/agents/${agentId}/threads/${created.threadId}`, { replaceState: true });
 			}
+			rememberLastAgent(agentId);
 			return true;
 		} catch (error) {
 			toast.error(error instanceof ApiError ? error.title : t('chat.composer.sendFailed'));
@@ -202,7 +231,7 @@
 				void goto(`/agents/${agentId}/threads/new`);
 				break;
 			case 'stop':
-				if (store?.activeRun) void stop();
+				if (store?.activeRun || openTurns.length) void stop();
 				else toast.info(t('chat.command.nothingToStop'));
 				break;
 			case 'plan':
@@ -242,11 +271,11 @@
 
 	const hasFiles = (event: DragEvent) => event.dataTransfer?.types.includes('Files') ?? false;
 
+	/** Stops the host's run and the thread's guest turns (spec 23 §6.5). */
 	async function stop() {
-		const run = store?.activeRun;
-		if (!run) return;
+		if (!store || (!store.activeRun && !openTurns.length)) return;
 		try {
-			await cancelRun(run.id);
+			await stopThread(store.threadId);
 		} catch (error) {
 			toast.error(error instanceof ApiError ? error.title : t('chat.composer.stopFailed'));
 		}
@@ -285,9 +314,15 @@
 	{/if}
 	<ChatHeader
 		{agent}
+		{expression}
+		reaction={agentLife.reactions.get(agentId) ?? null}
 		status={liveStatus ?? agent?.status ?? null}
 		title={store?.thread?.title ?? (store ? '' : t('chat.newThread'))}
 		titleSlot={store?.thread ? titleSlot : undefined}
+		guests={store?.thread?.guests ?? []}
+		oninvite={agent?.harnessKind === 'ExternalCli'
+			? undefined
+			: () => void composer?.insertMention()}
 		{actions}
 	/>
 	{#if store?.thread?.parent}
@@ -297,8 +332,13 @@
 			class="flex min-w-0 items-center gap-1.5 border-b bg-muted/30 px-3 py-1.5 text-xs text-muted-foreground sm:px-4"
 			data-testid="thread-breadcrumb"
 		>
-			<CornerLeftUp class="size-3.5 shrink-0" />
-			<span class="shrink-0">{t('chat.breadcrumb.from')}</span>
+			{#if parent.origin === 'Mention'}
+				<Users class="size-3.5 shrink-0" />
+				<span class="shrink-0">{t('chat.breadcrumb.with')}</span>
+			{:else}
+				<CornerLeftUp class="size-3.5 shrink-0" />
+				<span class="shrink-0">{t('chat.breadcrumb.from')}</span>
+			{/if}
 			<a
 				href="/agents/{parent.agentId}/threads/{parent.threadId}"
 				class="min-w-0 truncate font-medium text-foreground hover:underline"
@@ -347,18 +387,27 @@
 			{/snippet}
 		</MessageList>
 	{:else}
-		<div class="flex min-h-0 flex-1 flex-col justify-center overflow-y-auto">
-			<EmptyState
-				title={t('chat.empty.title', { agent: agent?.name ?? '' })}
-				body={t('chat.empty.body')}
-			>
-				{#if agent}<AgentAvatar appearance={agent.appearance} size="lg" />{/if}
-			</EmptyState>
+		<div class="flex min-h-0 flex-1 flex-col justify-center overflow-y-auto py-6">
+			{#if agent}
+				<AgentGreeting
+					agentId={agent.id}
+					seed={agent.appearance.avatarSeed}
+					name={agent.name}
+					description={summary?.description}
+					{expression}
+					reaction={agentLife.reactions.get(agentId) ?? null}
+				/>
+			{/if}
 		</div>
 	{/if}
 
 	<Composer
+		bind:this={composer}
 		{running}
+		stoppable={running || openTurns.length > 0}
+		host={summary ?? null}
+		busy={busyGuests}
+		{replyTo}
 		{attachments}
 		agents={agentsQuery.data ?? []}
 		commands={userCommands}

@@ -1,6 +1,5 @@
 <script lang="ts">
 	import {
-		Bot,
 		CalendarClock,
 		ChartColumn,
 		FileText,
@@ -16,13 +15,13 @@
 	import { widgetTypes, type WidgetType } from '#lib/state/layout.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
 
-	// The widget picker of the layout editor (spec 20 §6.2): every v1 widget type with a line on what it shows.
+	// The widget picker of the layout editor (spec 20 §6.2): every widget type of the board with a line on what it shows
+	// (the agent grid is retired: the room shows the agents, spec 23 §4.5).
 
 	let { open = $bindable(false), onpick }: { open?: boolean; onpick: (type: WidgetType) => void } =
 		$props();
 
 	const icons: Record<WidgetType, Component> = {
-		agentGrid: Bot,
 		inbox: Inbox,
 		runningNow: Play,
 		upcomingJobs: CalendarClock,

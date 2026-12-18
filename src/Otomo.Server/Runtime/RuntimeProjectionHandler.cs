@@ -44,6 +44,19 @@ internal sealed class RuntimeProjectionHandler(TimeProvider time, AgentStatusCha
                 });
                 break;
 
+            case ThreadGuestAdded c:
+                if (await db.ThreadGuests.FindAsync([c.ThreadId, c.AgentId], ct) is null)
+                {
+                    db.ThreadGuests.Add(new ThreadGuest { ThreadId = c.ThreadId, AgentId = c.AgentId, GuestThreadId = c.GuestThreadId, FirstMentionedAt = c.At });
+                }
+                break;
+
+            case GuestTurnEnded c when await db.ThreadGuests.FindAsync([c.ThreadId, c.AgentId], ct) is { } guest:
+                guest.LastTurnAt = c.At;
+                guest.TurnCount++;
+                guest.LastContextSeq = Math.Max(guest.LastContextSeq, c.LastContextSeq);
+                break;
+
             case ThreadChanged c when await db.Threads.FindAsync([c.ThreadId], ct) is { } thread:
                 thread.Title = c.Title ?? thread.Title;
                 thread.Pinned = c.Pinned ?? thread.Pinned;
@@ -78,6 +91,7 @@ internal sealed class RuntimeProjectionHandler(TimeProvider time, AgentStatusCha
                     Status = RunStatus.Queued,
                     DurableTaskId = c.RunId,
                 });
+                await MarkParentAgentAsync(db, c.ParentRunId, ct);
                 break;
 
             case RunStarted c when await db.Runs.FindAsync([c.RunId], ct) is { } run:
@@ -131,6 +145,7 @@ internal sealed class RuntimeProjectionHandler(TimeProvider time, AgentStatusCha
                     agentState.LastErrorMessage = null;
                 }
                 await RecomputeAsync(db, agentState, ct);
+                await MarkParentAgentAsync(db, run.ParentRunId, ct);
                 break;
 
             case RunStepStarted c:
@@ -289,6 +304,15 @@ internal sealed class RuntimeProjectionHandler(TimeProvider time, AgentStatusCha
     }
 
     private static bool IsActive(RunStatus status) => status is RunStatus.Running or RunStatus.WaitingForInput;
+
+    /// <summary>A child run started or ended: the delegating agent's <c>delegatingToAgentIds</c> changed (spec 23 §5.1).</summary>
+    private async Task MarkParentAgentAsync(OtomoDbContext db, Guid? parentRunId, CancellationToken ct)
+    {
+        if (parentRunId is { } id && await db.Runs.FindAsync([id], ct) is { } parent)
+        {
+            statusChanges.Mark(parent.AgentId);
+        }
+    }
 
     /// <summary>
     /// Sets the current activity of the run's agent (spec 17 §6.1) while the run is active; <paramref name="activity"/> null

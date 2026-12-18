@@ -3,7 +3,7 @@
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { listAgents, queryKeys } from '#lib/api/agents.ts';
 	import { threadApi, type DelegationPayload } from '#lib/api/threads.ts';
-	import AgentAvatar from '#lib/components/agents/agent-avatar.svelte';
+	import AgentAvatar from '#lib/avatars/agent-avatar.svelte';
 	import { useHub } from '#lib/realtime/hub.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
 
@@ -42,7 +42,7 @@
 	data-status={run.data?.status ?? ''}
 >
 	{#if child}
-		<AgentAvatar appearance={child.appearance} size="sm" />
+		<AgentAvatar seed={child.appearance.avatarSeed} agentId={child.id} size={28} />
 	{:else}
 		<Network class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
 	{/if}

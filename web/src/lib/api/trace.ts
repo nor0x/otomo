@@ -30,6 +30,19 @@ export async function listThreadRuns(agentId: string, threadId: string): Promise
 	return page.items;
 }
 
+/** A page of the agent's runs, newest first (its Activity tab, spec 23 §7.3). */
+export function listAgentRuns(
+	agentId: string,
+	cursor?: string,
+	limit = 50
+): Promise<Schemas['CursorPageOfRunDto']> {
+	return unwrap(
+		api.GET('/api/agents/{agentId}/runs', {
+			params: { path: { agentId }, query: { cursor, limit } }
+		})
+	);
+}
+
 const terminal: RunStatus[] = ['Completed', 'Failed', 'Cancelled', 'Interrupted'];
 export function isRunOpen(status: RunStatus): boolean {
 	return !terminal.includes(status);
