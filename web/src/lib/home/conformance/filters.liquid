@@ -1,0 +1,11 @@
+<table>
+{%- for agent in agents %}
+<tr><td>{{ agent.name | escape }}</td><td>{{ agent.status | status_label }}</td><td>{{ agent.stats.tokensToday | number_short }}</td><td>{{ agent.stats.costToday | money }}</td></tr>
+{%- endfor %}
+</table>
+<p>{{ usage.week.cost | money: usage.week.currency }} {{ usage.today.tokens | number_short }}</p>
+<p>{{ 59 | duration }} {{ 754 | duration }} {{ 3725 | duration }}</p>
+{%- assign mo = "@mo" | agent %}
+{%- assign ada = "01900000-0000-7000-8000-00000000000a" | agent %}
+<p>{{ mo.name }} {{ ada.slug }} {{ "nobody" | agent | default: "none" }}</p>
+<p>{{ now | relative_time }}</p>

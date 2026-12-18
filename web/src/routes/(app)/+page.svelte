@@ -4,9 +4,18 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
-	import { homeQueryKeys, resolveDesign, type ResolvedDesign } from '#lib/api/home.ts';
+	import {
+		getHomeCatalog,
+		homeQueryKeys,
+		resolveDesign,
+		type ResolvedDesign
+	} from '#lib/api/home.ts';
+	import type { InputRequest } from '#lib/api/inputs.ts';
 	import ConnectionIndicator from '#lib/components/common/connection-indicator.svelte';
+	import ApprovalDialog from '#lib/components/home-surface/approval-dialog.svelte';
+	import ExternalLinkDialog from '#lib/components/home-surface/external-link-dialog.svelte';
 	import HomeGrid from '#lib/components/home-surface/home-grid.svelte';
+	import HomeTemplate from '#lib/components/home-surface/home-template.svelte';
 	import HomeSurface from '#lib/components/home-surface/home-surface.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import {
@@ -17,7 +26,9 @@
 		roomLayout,
 		type GridLayout
 	} from '#lib/home/design.ts';
+	import { setApprovalGuard } from '#lib/home/guard.ts';
 	import { homePreference } from '#lib/home/preference.svelte.ts';
+	import type { TemplateAllowList } from '#lib/home/sanitize.ts';
 	import { setDesignContext } from '#lib/home/block-context.ts';
 	import { HomeDataClient, setHomeData } from '#lib/home/data.svelte.ts';
 	import { RoomData, setRoomData } from '#lib/home/room-data.svelte.ts';
@@ -38,8 +49,19 @@
 	const homeData = setHomeData(new HomeDataClient(hub));
 	setDesignContext({
 		get assets() {
-			return view.kind === 'grid' ? view.design.assets : {};
+			return view.kind === 'grid' || view.kind === 'template' ? view.design.assets : {};
 		}
+	});
+
+	// Approvals inside a themed or templated surface go through a dialog outside it (spec 26 §6.6); external links
+	// ask first.
+	let approval = $state<{ request: InputRequest; agentName: string } | null>(null);
+	let externalUrl = $state<string | null>(null);
+	setApprovalGuard({
+		get guarded() {
+			return view.kind === 'template' || (view.kind === 'grid' && view.design.css.trim() !== '');
+		},
+		open: (request, agentName) => (approval = { request, agentName })
 	});
 
 	const phone = new MediaQuery('max-width: 639.98px');
@@ -61,6 +83,14 @@
 		retry: 1
 	}));
 
+	// The allow-list for template output; templates wait for it.
+	const catalog = createQuery(() => ({
+		queryKey: homeQueryKeys.catalog,
+		queryFn: getHomeCatalog,
+		enabled: !builtInRoom && (design.data?.layout as { kind?: string } | null)?.kind === 'template',
+		staleTime: Infinity
+	}));
+
 	let renderError = $state<string | null>(null);
 	$effect(() => {
 		void choice.ref;
@@ -70,6 +100,7 @@
 	type View =
 		| { kind: 'room'; failure: string | null }
 		| { kind: 'grid'; design: ResolvedDesign; layout: GridLayout }
+		| { kind: 'template'; design: ResolvedDesign; source: string; allowList: TemplateAllowList }
 		| { kind: 'loading' };
 
 	const view = $derived.by((): View => {
@@ -80,7 +111,15 @@
 		const resolved = design.data;
 		const layoutKind = (resolved.layout as { kind?: string } | null)?.kind;
 		if (layoutKind === 'template') {
-			return { kind: 'room', failure: t('home.fallback.templateUnsupported') };
+			if (catalog.isError) return { kind: 'room', failure: catalog.error.message };
+			if (!catalog.data) return { kind: 'loading' };
+			if (!resolved.template) return { kind: 'room', failure: t('home.fallback.noTemplate') };
+			return {
+				kind: 'template',
+				design: resolved,
+				source: resolved.template,
+				allowList: catalog.data.allowList as TemplateAllowList
+			};
 		}
 		try {
 			const layout = parseGridLayout(resolved.layout);
@@ -174,6 +213,23 @@
 			</div>
 		</svelte:boundary>
 	</HomeSurface>
+{:else if view.kind === 'template'}
+	<HomeSurface theme={view.design.theme} css={view.design.css}>
+		<svelte:boundary
+			onerror={(error) => (renderError = error instanceof Error ? error.message : String(error))}
+		>
+			<div class="p-4 sm:p-6">
+				<HomeTemplate
+					source={view.source}
+					options={(view.design.options ?? {}) as Record<string, unknown>}
+					allowList={view.allowList}
+					assets={view.design.assets}
+					onerror={(reason: string) => (renderError = reason)}
+					onexternal={(url: string) => (externalUrl = url)}
+				/>
+			</div>
+		</svelte:boundary>
+	</HomeSurface>
 {:else if view.kind === 'room'}
 	<HomeSurface theme={null}>
 		<div class="p-4 sm:p-6">
@@ -202,3 +258,11 @@
 	</span>
 	<ConnectionIndicator status={hub.status} />
 </div>
+
+<ApprovalDialog
+	bind:request={
+		() => approval?.request ?? null, (value) => (!value ? (approval = null) : undefined)
+	}
+	agentName={approval?.agentName ?? ''}
+/>
+<ExternalLinkDialog bind:url={externalUrl} />

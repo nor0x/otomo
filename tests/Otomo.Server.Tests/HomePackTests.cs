@@ -114,7 +114,7 @@ public sealed class HomePackTests
                 { "id": "room", "type": "room", "x": 0, "y": 0, "w": 8, "h": 5 },
                 { "id": "radar", "type": "script:radar", "x": 8, "y": 0, "w": 4, "h": 5 } ] } }
             """,
-        ["designs/party.json"] = """{ "title": "Party", "theme": "otomo/otomo#default", "layout": { "kind": "template", "template": "designs/party.liquid", "css": "designs/party.css" } }""",
+        ["designs/party.json"] = """{ "title": "Party", "theme": "otomo/otomo#default", "options": { "title": "Raid night" }, "layout": { "kind": "template", "template": "designs/party.liquid", "css": "designs/party.css" } }""",
         ["designs/party.liquid"] = """<otomo-block type="script:radar"></otomo-block><img src="asset:assets/grid.svg">""",
         ["designs/party.css"] = ".slot { color: red; }",
     };
@@ -487,6 +487,8 @@ public sealed class HomePackTests
         var party = (await client.GetFromJsonAsync<HomeResolvedDesignDto>("/api/home/designs/resolve?ref=nor0x/synthwave%23party", OtomoJson.Options, Ct))!;
         party.Template.ShouldBe("""<otomo-block type="script:radar"></otomo-block><img src="asset:assets/grid.svg">""");
         party.Css.ShouldContain("[data-home-surface] .slot");
+        party.Options!.Value.GetProperty("title").GetString().ShouldBe("Raid night");
+        room.Options.ShouldBeNull();
         party.Theme!.Ref.ShouldBe("otomo/otomo#default");
 
         await (await client.GetAsync("/api/home/designs/resolve?ref=nor0x/synthwave%23nope", Ct)).ShouldBeProblemAsync(HttpStatusCode.NotFound, "item_not_found");

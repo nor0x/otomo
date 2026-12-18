@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using System.Globalization;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using AngleSharp.Dom;
@@ -77,10 +78,7 @@ public static partial class HomeTemplate
         {
             try
             {
-                var model = ToModel(data) as Dictionary<string, object?> ?? new Dictionary<string, object?>(StringComparer.Ordinal);
-                model["options"] = options is { } o ? ToModel(o) : new Dictionary<string, object?>(StringComparer.Ordinal);
-                var context = new TemplateContext(model, RenderOptions.Value) { MaxSteps = 1_000_000, MaxOutputSize = 4 * 1024 * 1024, CancellationToken = ct };
-                await template.RenderAsync(context);
+                await template.RenderAsync(Context(data, options, ct));
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -90,6 +88,27 @@ public static partial class HomeTemplate
 
         CheckMarkup(file, Masked(source, segments), files, errors, warnings, removed, blocks);
         return new HomeTemplateResult(errors, warnings, removed, blocks);
+    }
+
+    /// <summary>
+    /// Renders a template with home data and design options, escaping output as the SPA does. The SPA renders templates
+    /// for the user; this is how the server checks that Fluid and liquidjs agree (the conformance fixtures of HD-07).
+    /// <c>relative_time</c> and <c>status_label</c> give the validator's stand-ins.
+    /// </summary>
+    public static async Task<string> RenderAsync(string source, JsonElement data, JsonElement? options, CancellationToken ct)
+    {
+        if (!Parser.TryParse(source, out var template, out var error))
+        {
+            throw new InvalidOperationException(error);
+        }
+        return await template.RenderAsync(Context(data, options, ct), HtmlEncoder.Default);
+    }
+
+    private static TemplateContext Context(JsonElement data, JsonElement? options, CancellationToken ct)
+    {
+        var model = ToModel(data) as Dictionary<string, object?> ?? new Dictionary<string, object?>(StringComparer.Ordinal);
+        model["options"] = options is { } o ? ToModel(o) : new Dictionary<string, object?>(StringComparer.Ordinal);
+        return new TemplateContext(model, RenderOptions.Value) { MaxSteps = 1_000_000, MaxOutputSize = 4 * 1024 * 1024, CancellationToken = ct };
     }
 
     // ---- Liquid ----
@@ -193,7 +212,13 @@ public static partial class HomeTemplate
         builder.AddFilter("agent", async (input, _, context) =>
         {
             var wanted = input.ToStringValue(context);
-            await foreach (var agent in context.GetValue("agents").EnumerateAsync(context))
+            // The home data is the model, not a local variable.
+            var agents = context.GetValue("agents");
+            if (agents.IsNil() && context.Model is { } model)
+            {
+                agents = await model.GetValueAsync("agents", context);
+            }
+            await foreach (var agent in agents.EnumerateAsync(context))
             {
                 var id = (await agent.GetValueAsync("id", context)).ToStringValue(context);
                 var slug = (await agent.GetValueAsync("slug", context)).ToStringValue(context);

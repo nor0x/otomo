@@ -4362,7 +4362,7 @@ export interface components {
          * @description A design ready for the home surface (spec 26 §6.1): the design document, its theme's tokens per color scheme with
          *     `asset:` fonts turned into font families, the background, and the theme's and design's CSS as the server
          *     sanitized and scoped them (§8.1). The client applies only this CSS, never a pack's CSS file. `assets` maps the
-         *     design pack's `assets/` files to their URLs, for the `image` block and template `asset:` sources.
+         *     design pack's `assets/` files to their URLs, for the `image` block and template `asset:` sources; `options` are the values the user set for a template's options.
          */
         HomeResolvedDesignDto: {
             ref: string;
@@ -4376,6 +4376,7 @@ export interface components {
             description: null | string;
             layout: components["schemas"]["JsonElement"];
             template: null | string;
+            options: null | components["schemas"]["JsonElement"];
             theme: null | components["schemas"]["HomeResolvedThemeDto"];
             css: string;
             assets: {

@@ -1,0 +1,13 @@
+{%- assign busy = agents | where: "group", "working" -%}
+{%- capture heading %}{{ busy.size }} working of {{ agents.size }}{% endcapture -%}
+<h2>{{ heading }}</h2>
+{%- for agent in agents reversed offset: 1 %}
+<p>{% case agent.group %}{% when "needsYou" %}needs you{% when "around" %}around{% else %}other{% endcase %}
+{%- unless agent.hasComputer %} · no computer{% endunless %}{% if forloop.last %} (last){% endif %}</p>
+{%- endfor %}
+{%- for agent in agents %}{% if agent.slug == "kai" %}{% continue %}{% endif %}{% if agent.slug == "mo" %}{% break %}{% endif %}<i>{{ agent.slug }}</i>{% endfor %}
+{%- assign slugs = agents | map: "slug" -%}
+<ul>{% for name in slugs %}<li>{{ name | capitalize }}</li>{% endfor %}</ul>
+{% raw %}<code>{{ not rendered }}</code>{% endraw %}
+<p>{{ "a,b,,c" | split: "," | compact | join: "+" }} {{ " x " | strip | append: "!" | prepend: "¡" }} {{ "Hello world" | replace: "world", "there" | remove: "H" }}</p>
+<p>{{ options.title | default: "No title" }} {{ options.count | minus: 1 }}</p>

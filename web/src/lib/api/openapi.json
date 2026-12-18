@@ -17026,6 +17026,7 @@
           "description",
           "layout",
           "template",
+          "options",
           "theme",
           "css",
           "assets",
@@ -17068,6 +17069,16 @@
               "string"
             ]
           },
+          "options": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          },
           "theme": {
             "oneOf": [
               {
@@ -17094,7 +17105,7 @@
             }
           }
         },
-        "description": "A design ready for the home surface (spec 26 §6.1): the design document, its theme's tokens per color scheme with\n`asset:` fonts turned into font families, the background, and the theme's and design's CSS as the server\nsanitized and scoped them (§8.1). The client applies only this CSS, never a pack's CSS file. `assets` maps the\ndesign pack's `assets/` files to their URLs, for the `image` block and template `asset:` sources."
+        "description": "A design ready for the home surface (spec 26 §6.1): the design document, its theme's tokens per color scheme with\n`asset:` fonts turned into font families, the background, and the theme's and design's CSS as the server\nsanitized and scoped them (§8.1). The client applies only this CSS, never a pack's CSS file. `assets` maps the\ndesign pack's `assets/` files to their URLs, for the `image` block and template `asset:` sources; `options` are the values the user set for a template's options."
       },
       "HomeResolvedFontDto": {
         "required": [
