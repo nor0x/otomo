@@ -93,7 +93,7 @@
 		>
 			{#each segments as part, i (i)}{#if part.slug}<MentionChip
 						slug={part.slug}
-						class="bg-primary-foreground/15 text-primary-foreground hover:bg-primary-foreground/25"
+						class="bg-transparent text-primary-foreground ring-1 ring-primary-foreground/50 hover:bg-transparent hover:underline"
 					/>{:else}{part.text}{/if}{/each}
 		</div>
 	{/if}
