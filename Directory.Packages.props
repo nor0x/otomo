@@ -7,7 +7,7 @@
     <PackageVersion Include="Microsoft.Extensions.AI" Version="11.1.0" />
     <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="11.1.0" />
     <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="11.1.0" />
-    <PackageVersion Include="Anthropic" Version="13.20.0" />
+    <PackageVersion Include="Anthropic" Version="13.22.0" />
     <PackageVersion Include="Microsoft.Extensions.Http" Version="11.0.1" />
   </ItemGroup>
   <ItemGroup Label="Data">
@@ -22,12 +22,12 @@
   <ItemGroup Label="Web">
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.ApiDescription.Server" Version="11.0.1" />
-    <PackageVersion Include="Scalar.AspNetCore" Version="3.5.0" />
+    <PackageVersion Include="Scalar.AspNetCore" Version="3.5.2" />
     <PackageVersion Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="11.0.1" />
     <PackageVersion Include="Microsoft.AspNetCore.DataProtection" Version="11.0.1" />
   </ItemGroup>
   <ItemGroup Label="Knowledge">
-    <PackageVersion Include="LiteGraph" Version="10.3.3" />
+    <PackageVersion Include="LiteGraph" Version="10.4.0" />
     <PackageVersion Include="XbergIo.Xberg" Version="1.5.4" />
     <PackageVersion Include="XbergIo.Xberg.runtime.linux-x64" Version="1.5.4" />
     <PackageVersion Include="XbergIo.Xberg.runtime.linux-arm64" Version="1.5.4" />
@@ -37,8 +37,8 @@
     <PackageVersion Include="XbergIo.Xberg.runtime.win-arm64" Version="1.5.4" />
   </ItemGroup>
   <ItemGroup Label="MCP">
-    <PackageVersion Include="ModelContextProtocol" Version="2.4.1" />
-    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
+    <PackageVersion Include="ModelContextProtocol" Version="2.5.0" />
+    <PackageVersion Include="ModelContextProtocol.AspNetCore" Version="2.5.0" />
   </ItemGroup>
   <ItemGroup Label="Sandbox">
     <PackageVersion Include="Docker.DotNet" Version="3.125.15" />
@@ -48,21 +48,21 @@
     <PackageVersion Include="YamlDotNet" Version="18.1.1" />
   </ItemGroup>
   <ItemGroup Label="Runtime">
-    <PackageVersion Include="JsonSchema.Net" Version="9.7.1" />
+    <PackageVersion Include="JsonSchema.Net" Version="9.7.3" />
     <PackageVersion Include="Microsoft.ML.Tokenizers" Version="3.0.0" />
     <PackageVersion Include="Microsoft.ML.Tokenizers.Data.O200kBase" Version="3.0.0" />
   </ItemGroup>
   <ItemGroup Label="Observability">
     <PackageVersion Include="Serilog.AspNetCore" Version="11.0.1" />
-    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
-    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
-    <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
-    <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.21.0" />
-    <PackageVersion Include="OpenTelemetry.Exporter.InMemory" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.22.0" />
+    <PackageVersion Include="OpenTelemetry.Exporter.InMemory" Version="1.22.0" />
   </ItemGroup>
   <ItemGroup Label="Native apps">
     <!-- Spec 21. The maui-labs backends are the versions D37 tested; their Microsoft.Maui.Controls dependency is 11.0.10. -->
-    <PackageVersion Include="Microsoft.Maui.Controls" Version="11.0.10" />
+    <PackageVersion Include="Microsoft.Maui.Controls" Version="11.0.20" />
     <PackageVersion Include="Microsoft.Maui.Platforms.Linux.Gtk4" Version="0.1.0-preview.17.26612.1" />
     <PackageVersion Include="Microsoft.Maui.Platforms.MacOS" Version="0.1.0-preview.17.26612.1" />
     <!-- MAUI Essentials (Preferences, SecureStorage, Launcher, Share, FilePicker) on the AppKit backend (D61). -->
