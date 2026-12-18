@@ -23,7 +23,7 @@
 
 {#if shown && state}
 	<div
-		class="flex flex-wrap items-center gap-3 border-b bg-primary/10 px-4 py-2 text-sm"
+		class="flex flex-wrap items-center gap-3 border-b bg-primary/10 px-4 py-2 text-sm lg:pr-14"
 		role="status"
 		data-testid="app-update-banner"
 	>

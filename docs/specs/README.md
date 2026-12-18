@@ -37,6 +37,7 @@ Read first, in this order:
 | 22 | [Deployment, CI/CD & security](22-deployment-security.md) | M0 (CI), M9 | 01, 03, 09, 21 | `DP` | In progress (DP-01, DP-03, DP-08, DP-09, DP-10 done; DP-02, DP-04, DP-05, DP-06, DP-07 built; DP-02 and DP-07 rehearsed in local Debian 13 VMs on 2026-12-17 (compose checklist, bare metal with a sandbox, an existing PostgreSQL with a knowledge base, a restore on another VM), which found and fixed two server faults; `scripts/test-guides.sh` indexes and finds a knowledge document (Fake provider, test-only override) in its compose, backup, postgres and systemd phases; first run of every `ci.yml` job on PR #5 (spec 22 §9.1), which found and fixed the causes of the Windows, macOS and Linux test failures; awaiting the merge for "green on main", a real VPS, registry push, staging run, `v0.1.0` tag run and the remaining guides followed on clean machines) |
 | 23 | [Agents first: living avatars, the room and mentions](23-agents-first.md) | M10 | 05, 06, 07, 14–17, 19, 20 | `AF` | Done |
 | 24 | [Desktop app updates (Velopack)](24-app-updates.md) | M9 | 19, 21, 22 | `AU` | In progress (AU-01 to AU-03, AU-05 and AU-06 done: the updater, bridge, Updates card and banner, and the Linux AppImage with its feed, whose headless test updates A to B with one click; AU-04's Windows and macOS heads and AU-07's Windows and macOS packaging written but not built yet (CI); the release workflow uploads the Linux feed) |
+| 25 | [Server updates and version compatibility](25-server-updates.md) | M9 | 03, 19, 20, 22, 24 | `SU` | Done |
 
 Status values: `Not started` → `In progress` → `Done`. Update the row as work lands, and mark finished tasks in the spec's task table by prefixing their ID with ✅.
 
@@ -55,7 +56,7 @@ Each milestone ends with something usable.
 | **M6 Browser** ✅ | 10 | Headless/headful browser tools, live view with takeover |
 | **M7 Automation & orchestration** ✅ | 16; 17; 20; 18 (rest) | Jobs, delegation, workspace control, dashboard customization, backups, usage and traces |
 | **M8 Subscriptions** ✅ | 08 | Claude Code / Codex agents running in sandboxes |
-| **M9 Native & release** | 21; 22 (`DP-01`, `DP-02`, `DP-04`–`DP-09`); 24 | Desktop and mobile apps that update themselves, Docker deployment, staging and release pipelines |
+| **M9 Native & release** | 21; 22 (`DP-01`, `DP-02`, `DP-04`–`DP-09`); 24; 25 | Desktop and mobile apps that update themselves, Docker deployment, staging and release pipelines |
 | **M10 Agents first** ✅ | 23 (`AF-01`–`AF-11`, then `AF-12`–`AF-16`) | The rail and the room, living avatars, agent profiles, the Library; colleagues and @mentions that bring other agents into a conversation |
 
 Within a milestone, implement specs in the order listed, and tasks within a spec in ID order unless a task says otherwise.
@@ -107,6 +108,8 @@ flowchart LR
   S17 --> S23[23 Agents first]
   S21 --> S24[24 App updates]
   S22 --> S24
+  S24 --> S25[25 Server updates]
+  S20 --> S25
   S20 --> S23
 ```
 

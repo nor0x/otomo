@@ -29,6 +29,8 @@ services:
       # Image of the built-in sandbox template. Empty keeps the image's default: otomo-sandbox-full with the same tag as
       # the server (spec 22 §5.4). Set it only for a mirror or a custom image.
       OTOMO__SANDBOX__BASEIMAGE: ${OTOMO_SANDBOX_IMAGE:-}
+      # Look for new otomo releases (spec 25): a notice in Settings → About; the server never updates itself.
+      OTOMO__UPDATES__CHECK: ${OTOMO_UPDATES_CHECK:-true}
     depends_on:
       postgres:
         condition: service_healthy

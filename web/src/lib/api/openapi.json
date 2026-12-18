@@ -5194,6 +5194,56 @@
         }
       }
     },
+    "/api/server-update": {
+      "get": {
+        "tags": [
+          "Server updates"
+        ],
+        "operationId": "ServerUpdate_Get",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerUpdateDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/server-update/check": {
+      "post": {
+        "tags": [
+          "Server updates"
+        ],
+        "operationId": "ServerUpdate_Check",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerUpdateDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/input-requests": {
       "get": {
         "tags": [
@@ -20044,6 +20094,56 @@
         },
         "description": "Where a secret is used: `kind` is providerConnection, mcpServer, sandboxTemplate, notificationChannel or agent."
       },
+      "ServerUpdateDto": {
+        "required": [
+          "status",
+          "currentVersion",
+          "latestVersion",
+          "releaseUrl",
+          "publishedAt",
+          "checkedAt",
+          "deployment"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "currentVersion": {
+            "type": "string"
+          },
+          "latestVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "releaseUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "publishedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "checkedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "deployment": {
+            "type": "string"
+          }
+        },
+        "description": "What the owner sees about newer otomo releases (spec 25 §5.2). `Status`: `disabled`, `managedByApp`,\n`notChecked`, `upToDate`, `available` or `failed`; `Deployment`: `container`,\n`binary` or `embedded`."
+      },
       "SetAgentEnabledRequest": {
         "required": [
           "enabled"
@@ -22167,6 +22267,9 @@
     },
     {
       "name": "Secrets"
+    },
+    {
+      "name": "Server updates"
     },
     {
       "name": "Skills"

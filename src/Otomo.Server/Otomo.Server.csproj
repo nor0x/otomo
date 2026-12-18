@@ -31,6 +31,10 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The server update notice (spec 25 §5.1, D69): OtomoUpdateRepository comes from Directory.Build.props. -->
+    <AssemblyMetadata Include="OtomoUpdateRepository" Value="$(OtomoUpdateRepository)" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Otomo.Server.Tests" />
     <InternalsVisibleTo Include="otomo-server" />
   </ItemGroup>

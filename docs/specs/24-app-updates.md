@@ -99,7 +99,7 @@ interface AppUpdateState {
 
 ### 5.3 Build configuration
 
-- MSBuild `OtomoUpdateRepository` (default `https://github.com/nor0x/otomo`) becomes assembly metadata of `Otomo.App.Shared`. Any value that is not a `https://github.com/<owner>/<repo>` URL, such as `none`, means `Disabled`, for forks and private builds.
+- MSBuild `OtomoUpdateRepository` (default `https://github.com/nor0x/otomo`, set in `Directory.Build.props` and shared with the server update notice of spec 25) becomes assembly metadata of `Otomo.App.Shared`. Any value that is not a `https://github.com/<owner>/<repo>` URL, such as `none`, means `Disabled`, for forks and private builds.
 - The environment variable `OTOMO_UPDATE_URL` replaces the source with a feed at a URL or in a folder. It exists for the update test (AU-06) and for mirrors.
 
 ## 6. Behavior

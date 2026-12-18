@@ -71,6 +71,17 @@ External CLI agents (Claude Code, Codex) think inside the sandbox, so some of ot
 - **Bridge.** Processes in the sandbox reach otomo's MCP server only through the host bridge with the agent's identity;
   `BridgeDispatcher` allows only `/mcp` and `/bridge/v1/*` routes, and agent identities never get user tools.
 
+### Update checks (spec 25, D69)
+
+- **The one outgoing request nobody configured.** In server mode the server asks `api.github.com` for otomo's releases
+  a minute after start and every 6 hours, anonymously: no token, cookie or workspace data, only
+  `User-Agent: otomo-server/<version>`. `Otomo:Updates:Check=false` turns it off; the desktop app's embedded server
+  never asks (the app checks its own update feed, spec 24).
+- **Untrusted answer.** Only tag names, the draft and prerelease flags and the publication time are read, the body is
+  capped at 1 MB, and the links shown are built from the configured repository, never taken from the response.
+- **No self-update.** The server shows the owner a notice and the commands for their deployment; it never downloads or
+  runs anything. Clients compare API versions with `/api/meta` and stop at `/incompatible` instead of misbehaving.
+
 ## 5. HTTP security headers (DP-09)
 
 Every response the server sends carries (unless the endpoint sets the header itself):

@@ -57,6 +57,29 @@ describe('guardRedirect', () => {
 		expect(guardRedirect('/setup', '', setUp, me)).toBe('/');
 		expect(guardRedirect('/agents', '', setUp, me)).toBeNull();
 	});
+
+	it('sends every route to /incompatible while the app and the server do not fit (spec 25 §6.4)', () => {
+		const needsSetup = { needsSetup: true };
+		expect(guardRedirect('/agents', '', setUp, null, false, false, 'appTooOld')).toBe(
+			'/incompatible'
+		);
+		expect(guardRedirect('/setup', '', needsSetup, null, false, false, 'serverTooOld')).toBe(
+			'/incompatible'
+		);
+		expect(guardRedirect('/login', '', setUp, null, false, false, 'appTooOld')).toBe(
+			'/incompatible'
+		);
+		expect(guardRedirect('/incompatible', '', setUp, null, false, false, 'appTooOld')).toBeNull();
+		// Only a native app can switch servers.
+		expect(guardRedirect('/connect', '', setUp, null, true, true, 'serverTooOld')).toBeNull();
+		expect(guardRedirect('/connect', '', setUp, null, false, false, 'serverTooOld')).toBe(
+			'/incompatible'
+		);
+	});
+
+	it('leaves /incompatible once they fit again', () => {
+		expect(guardRedirect('/incompatible', '', setUp, me)).toBe('/');
+	});
 });
 
 describe('safeNext', () => {

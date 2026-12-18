@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { scrollable } from '#lib/components/ui/scrollable.ts';
 	import { ExternalLink } from '@lucide/svelte';
-	import { createQuery } from '@tanstack/svelte-query';
+	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import {
 		aboutQueryKeys,
 		filterPackages,
@@ -11,6 +11,14 @@
 		type ThirdPartyPackage
 	} from '#lib/api/about.ts';
 	import { ApiError } from '#lib/api/errors.ts';
+	import {
+		checkServerUpdate,
+		getServerUpdate,
+		serverUpdateQueryKey,
+		type ServerUpdate
+	} from '#lib/api/server-update.ts';
+	import ServerUpdateCard from '#lib/components/settings/server-update-card.svelte';
+	import { getBridge } from '#lib/native/index.ts';
 	import Badge from '#lib/components/ui/badge.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Card from '#lib/components/ui/card.svelte';
@@ -22,6 +30,29 @@
 	// is loaded when its package is opened.
 
 	const about = createQuery(() => ({ queryKey: aboutQueryKeys.about, queryFn: getAbout }));
+
+	// Server updates (spec 25 §6.2): newer releases than this server runs, and how to update it.
+	const queryClient = useQueryClient();
+	const serverUpdate = createQuery(() => ({
+		queryKey: serverUpdateQueryKey,
+		queryFn: getServerUpdate
+	}));
+	let checking = $state(false);
+	let checkError = $state<string | null>(null);
+
+	async function checkNow() {
+		checking = true;
+		checkError = null;
+		try {
+			queryClient.setQueryData<ServerUpdate>(serverUpdateQueryKey, await checkServerUpdate());
+		} catch (e) {
+			checkError = t('serverUpdate.error.check', {
+				detail: e instanceof ApiError ? (e.detail ?? e.title) : String(e)
+			});
+		} finally {
+			checking = false;
+		}
+	}
 
 	let search = $state('');
 	let opened = $state<Record<string, LicenseText | 'loading' | { error: string }>>({});
@@ -66,6 +97,13 @@
 </script>
 
 <div class="flex flex-col gap-6" data-testid="about-settings">
+	<ServerUpdateCard
+		state={serverUpdate.data}
+		{checking}
+		error={checkError}
+		oncheck={() => void checkNow()}
+		openExternal={(url: string) => void getBridge().openExternal(url)}
+	/>
 	<Card class="flex flex-col gap-4 p-5">
 		<div class="flex flex-col gap-1">
 			<h2 class="text-base font-semibold">{t('about.title')}</h2>

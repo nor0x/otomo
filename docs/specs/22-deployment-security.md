@@ -224,3 +224,4 @@ Covered in §5 and §6. Default bind is loopback; the Docker image binds `0.0.0.
 - Helm chart / Kubernetes deployment (requires a remote sandbox provider or Docker-in-Kubernetes alternative).
 - Hosted "otomo cloud" offering.
 - gVisor as the default sandbox runtime on Linux servers.
+- Updating servers: they do not update themselves; the owner gets a notice of new releases, and clients check API compatibility (spec 25, D69). Desktop apps update themselves (spec 24, D68).

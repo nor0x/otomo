@@ -27,6 +27,7 @@ public sealed class OtomoServerOptions
     public ApiOptions Api { get; set; } = new();
     public ProxyOptions Proxy { get; set; } = new();
     public SandboxFeatureOptions Sandbox { get; set; } = new();
+    public UpdateOptions Updates { get; set; } = new();
 
     public sealed class AuthOptions
     {
@@ -66,6 +67,19 @@ public sealed class OtomoServerOptions
     {
         /// <summary><c>Docker</c> or <c>None</c> (spec 09).</summary>
         public string Provider { get; set; } = "Docker";
+    }
+
+    /// <summary>The server update notice (spec 25 §5.1, D69).</summary>
+    public sealed class UpdateOptions
+    {
+        /// <summary>Whether the server looks for newer releases; <c>false</c>: it never contacts GitHub for this.</summary>
+        public bool Check { get; set; } = true;
+
+        /// <summary>The repository whose releases count; null: the build's <c>OtomoUpdateRepository</c>.</summary>
+        public string? Repository { get; set; }
+
+        /// <summary>Replaces GitHub's releases API with a URL that answers the same way (tests, mirrors).</summary>
+        public string? ReleasesUrl { get; set; }
     }
 
     /// <summary>The folder name of the SPA in a server archive (D53).</summary>

@@ -1353,6 +1353,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/server-update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ServerUpdate_Get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/server-update/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ServerUpdate_Check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/input-requests": {
         parameters: {
             query?: never;
@@ -5140,6 +5172,22 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+        };
+        /**
+         * @description What the owner sees about newer otomo releases (spec 25 §5.2). `Status`: `disabled`, `managedByApp`,
+         *     `notChecked`, `upToDate`, `available` or `failed`; `Deployment`: `container`,
+         *     `binary` or `embedded`.
+         */
+        ServerUpdateDto: {
+            status: string;
+            currentVersion: string;
+            latestVersion: null | string;
+            releaseUrl: null | string;
+            /** Format: date-time */
+            publishedAt: null | string;
+            /** Format: date-time */
+            checkedAt: null | string;
+            deployment: string;
         };
         SetAgentEnabledRequest: {
             enabled: boolean;
@@ -9648,6 +9696,55 @@ export interface operations {
             };
             /** @description Precondition Required */
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ServerUpdate_Get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerUpdateDto"];
+                };
+            };
+        };
+    };
+    ServerUpdate_Check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerUpdateDto"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

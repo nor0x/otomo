@@ -14,6 +14,14 @@
     <Authors>otomo contributors</Authors>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
+  <!--
+    The GitHub repository whose releases count as updates: the desktop apps' update feeds (spec 24 §5.3, D68) and the
+    server's update notice (spec 25 §5.1, D69). Anything other than a https://github.com/<owner>/<repo> URL, such as
+    -p:OtomoUpdateRepository=none, disables both (forks, private builds).
+  -->
+  <PropertyGroup>
+    <OtomoUpdateRepository Condition="'$(OtomoUpdateRepository)' == ''">https://github.com/nor0x/otomo</OtomoUpdateRepository>
+  </PropertyGroup>
   <PropertyGroup Condition="$(MSBuildProjectName.EndsWith('Tests')) Or '$(MSBuildProjectName)' == 'Otomo.TestKit'">
     <IsPackable>false</IsPackable>
     <!-- Test code: async suffix, sealed types and similar rules add noise without value -->

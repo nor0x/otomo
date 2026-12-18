@@ -297,7 +297,7 @@ cmd_smoke_test() {
   data="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/otomo-smoke.XXXXXX")"
   log="$data.log"
   # Server mode on loopback, no sandbox engine (runners for macOS and Windows have none), a throwaway data folder.
-  (cd "$folder" && exec env OTOMO__DATADIR="$data" OTOMO__URLS="http://127.0.0.1:$port" OTOMO__SANDBOX__PROVIDER=None \
+  (cd "$folder" && exec env OTOMO__DATADIR="$data" OTOMO__URLS="http://127.0.0.1:$port" OTOMO__SANDBOX__PROVIDER=None OTOMO__UPDATES__CHECK=false \
     "$exe" >"$log" 2>&1) &
   pid=$!
   for _ in $(seq 1 90); do

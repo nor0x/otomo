@@ -914,3 +914,16 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 
 **Consequences.** Every desktop `Main` calls `VelopackApp.Build().Run()` first. The AppImage layout changes (`usr/bin` instead of `usr/lib/otomo`) and its runtime comes with `vpk`, not from D45's pins. The Windows zip has Velopack's portable layout (`Update.exe`, a starter `Otomo.App.exe` and the app in `current\`) inside its one top folder (D62), and a Setup.exe ships beside it. The updater on Linux runs `mv` from `PATH` (then `pkexec`), which every desktop has. The ad-hoc macOS zip stays without updates until ad-hoc signing through `vpk` is shown to work. Each update downloads the full package (about the size of the download). The GitHub API allows 60 anonymous requests an hour per address, plenty for a check every 6 hours.
 
+---
+
+## D69 — Servers do not update themselves: the owner gets a notice; clients check API compatibility
+*Status: accepted, 2026-12-18 (spec 25)*
+
+**Context.** Desktop apps update themselves (D68), but a server in server mode is updated by hand: `docker compose pull && docker compose up -d`, or replacing the program folder of the server archive. Nobody learns that a release exists. Migrations only go forward, so an update without a backup cannot be undone. A container that could pull and restart itself would need the Docker socket for that, and would update at a time nobody chose. `GET /api/meta` has carried `apiVersion` and `minClientApiVersion` since spec 03, but no client compares them, and the native apps now change version independently of the servers they pair with. A browser tab that was open during an update keeps the old SPA until a navigation fails.
+
+**Decision.**
+- **No self-update for servers.** The server looks for newer releases (anonymously on GitHub, a minute after start and every 6 hours; `Otomo:Updates:Check=false` turns it off) and tells the owner in Settings → About and a banner. The notice says how to update this deployment (container or archive) and to make a backup first. Embedded servers are left to the desktop app.
+- **API compatibility in the client.** The SPA carries `CLIENT_API_VERSION` (equal to the server's `ApiVersion` of the same commit) and `MIN_SERVER_API_VERSION`. When the server's `minClientApiVersion` is higher than the first, or its `apiVersion` is lower than the second, every route leads to `/incompatible`, which says which side to update.
+- **New builds in open tabs.** The SPA polls SvelteKit's `_app/version.json` every 15 minutes besides its checks on focus, shows "Reload" when the build changed, and makes the next navigation a full page load.
+
+**Consequences.** The server makes one outgoing request nobody configured, documented in `docs/security.md`. Releases must keep their `v<SemVer>` tags (D51). Raising `ApiVersion` raises `CLIENT_API_VERSION` in the same commit (a test checks it); raising `MinClientApiVersion` locks out older apps and pages, so it is reserved for changes that would break them.

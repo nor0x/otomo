@@ -246,6 +246,8 @@ prepare_compose() {
   guide_run deploy-compose.md "$1" unused 'sed -i "s/^DOCKER_GID=.*/DOCKER_GID=$(stat -c %g /var/run/docker.sock)/" .env'
   set_env "$1/.env" OTOMO_IMAGE "$IMAGE"
   set_env "$1/.env" OTOMO_PORT "$2"
+  # No release check against GitHub from a test server (spec 25).
+  set_env "$1/.env" OTOMO_UPDATES_CHECK false
   # The test's own override (not the guide's): the Fake provider for the knowledge checks. `docker compose` reads it
   # next to docker-compose.yml.
   printf 'services:\n  otomo:\n    environment:\n      %s: "true"\n' "$FAKE_PROVIDER_ENV" > "$1/docker-compose.override.yml"

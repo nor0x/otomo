@@ -16,7 +16,9 @@ export default defineConfig({
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
 			// SPA: every unknown path serves index.html; the server does the same in production.
-			adapter: adapter({ fallback: 'index.html' })
+			adapter: adapter({ fallback: 'index.html' }),
+			// An open tab notices a new server build within 15 minutes, besides on focus (spec 25 §6.3).
+			version: { pollInterval: 15 * 60_000 }
 		})
 	],
 	server: {

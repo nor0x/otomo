@@ -12,20 +12,13 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);Resources/Raw/wwwroot/**</DefaultItemExcludes>
   </PropertyGroup>
 
-  <!--
-    App updates (spec 24 §5.3, D68): the GitHub repository whose releases carry the update feeds. Anything other than a
-    https://github.com/<owner>/<repo> URL, such as -p:OtomoUpdateRepository=none, disables updates (forks, private builds).
-  -->
-  <PropertyGroup>
-    <OtomoUpdateRepository Condition="'$(OtomoUpdateRepository)' == ''">https://github.com/nor0x/otomo</OtomoUpdateRepository>
-  </PropertyGroup>
-
   <ItemGroup>
     <PackageReference Include="Microsoft.Maui.Controls" />
     <PackageReference Include="Velopack" />
   </ItemGroup>
 
   <ItemGroup>
+    <!-- App updates (spec 24 §5.3, D68): OtomoUpdateRepository comes from Directory.Build.props. -->
     <AssemblyMetadata Include="OtomoUpdateRepository" Value="$(OtomoUpdateRepository)" />
   </ItemGroup>
 
