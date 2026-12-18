@@ -174,7 +174,7 @@
 		{
 			"ecosystem": "npm",
 			"name": "@lucide/svelte",
-			"version": "1.89.0",
+			"version": "1.94.0",
 			"license": "ISC",
 			"url": "https://lucide.dev",
 			"licenseUrl": null,
@@ -324,7 +324,7 @@
 		{
 			"ecosystem": "npm",
 			"name": "@sveltejs/kit",
-			"version": "3.5.2",
+			"version": "3.5.3",
 			"license": "MIT",
 			"url": "https://svelte.dev",
 			"licenseUrl": null,
@@ -824,7 +824,7 @@
 		{
 			"ecosystem": "npm",
 			"name": "bits-ui",
-			"version": "2.24.0",
+			"version": "2.24.1",
 			"license": "MIT",
 			"url": "github:huntabyte/bits-ui",
 			"licenseUrl": null,
@@ -1774,7 +1774,7 @@
 		{
 			"ecosystem": "npm",
 			"name": "marked",
-			"version": "18.4.1",
+			"version": "18.4.2",
 			"license": "MIT",
 			"url": "https://marked.js.org",
 			"licenseUrl": null,
@@ -2234,7 +2234,7 @@
 		{
 			"ecosystem": "npm",
 			"name": "svelte",
-			"version": "5.60.2",
+			"version": "5.61.1",
 			"license": "MIT",
 			"url": "https://svelte.dev",
 			"licenseUrl": null,
@@ -2944,7 +2944,7 @@
 		{
 			"ecosystem": "nuget",
 			"name": "Anthropic",
-			"version": "13.20.0",
+			"version": "13.22.0",
 			"license": "Apache-2.0",
 			"url": "https://docs.anthropic.com/claude/reference/",
 			"licenseUrl": "https://licenses.nuget.org/Apache-2.0",
@@ -3024,7 +3024,7 @@
 		{
 			"ecosystem": "nuget",
 			"name": "Json.More.Net",
-			"version": "3.1.0",
+			"version": "3.1.1",
 			"license": "See license text",
 			"url": "https://github.com/json-everything/json-everything",
 			"licenseUrl": "https://aka.ms/deprecateLicenseUrl",
@@ -3034,7 +3034,7 @@
 		{
 			"ecosystem": "nuget",
 			"name": "JsonPointer.Net",
-			"version": "7.1.0",
+			"version": "7.1.1",
 			"license": "See license text",
 			"url": "https://github.com/json-everything/json-everything",
 			"licenseUrl": "https://aka.ms/deprecateLicenseUrl",
@@ -3044,7 +3044,7 @@
 		{
 			"ecosystem": "nuget",
 			"name": "JsonSchema.Net",
-			"version": "9.7.1",
+			"version": "9.7.3",
 			"license": "See license text",
 			"url": "https://github.com/json-everything/json-everything",
 			"licenseUrl": "https://aka.ms/deprecateLicenseUrl",
@@ -3054,7 +3054,7 @@
 		{
 			"ecosystem": "nuget",
 			"name": "LiteGraph",
-			"version": "10.3.3",
+			"version": "10.4.0",
 			"license": "See license text",
 			"url": "https://github.com/jchristn/LiteGraph",
 			"licenseUrl": "https://aka.ms/deprecateLicenseUrl",
@@ -3264,7 +3264,7 @@
 		{
 			"ecosystem": "nuget",
 			"name": "ModelContextProtocol",
-			"version": "2.4.1",
+			"version": "2.5.0",
 			"license": "Apache-2.0",
 			"url": "https://csharp.sdk.modelcontextprotocol.io/",
 			"licenseUrl": "https://licenses.nuget.org/Apache-2.0",
@@ -3274,7 +3274,7 @@
 		{
 			"ecosystem": "nuget",
 			"name": "ModelContextProtocol.AspNetCore",
-			"version": "2.4.1",
+			"version": "2.5.0",
 			"license": "Apache-2.0",
 			"url": "https://csharp.sdk.modelcontextprotocol.io/",
 			"licenseUrl": "https://licenses.nuget.org/Apache-2.0",
@@ -3284,7 +3284,7 @@
 		{
 			"ecosystem": "nuget",
 			"name": "ModelContextProtocol.Core",
-			"version": "2.4.1",
+			"version": "2.5.0",
 			"license": "Apache-2.0",
 			"url": "https://csharp.sdk.modelcontextprotocol.io/",
 			"licenseUrl": "https://licenses.nuget.org/Apache-2.0",
@@ -3334,7 +3334,7 @@
 		{
 			"ecosystem": "nuget",
 			"name": "OpenTelemetry",
-			"version": "1.21.0",
+			"version": "1.22.0",
 			"license": "Apache-2.0",
 			"url": "https://opentelemetry.io/",
 			"licenseUrl": "https://licenses.nuget.org/Apache-2.0",
@@ -3344,7 +3344,7 @@
 		{
 			"ecosystem": "nuget",
 			"name": "OpenTelemetry.Api",
-			"version": "1.21.0",
+			"version": "1.22.0",
 			"license": "Apache-2.0",
 			"url": "https://opentelemetry.io/",
 			"licenseUrl": "https://licenses.nuget.org/Apache-2.0",
@@ -3354,7 +3354,7 @@
 		{
 			"ecosystem": "nuget",
 			"name": "OpenTelemetry.Api.ProviderBuilderExtensions",
-			"version": "1.21.0",
+			"version": "1.22.0",
 			"license": "Apache-2.0",
 			"url": "https://opentelemetry.io/",
 			"licenseUrl": "https://licenses.nuget.org/Apache-2.0",
@@ -3364,7 +3364,7 @@
 		{
 			"ecosystem": "nuget",
 			"name": "OpenTelemetry.Exporter.OpenTelemetryProtocol",
-			"version": "1.21.0",
+			"version": "1.22.0",
 			"license": "Apache-2.0",
 			"url": "https://opentelemetry.io/",
 			"licenseUrl": "https://licenses.nuget.org/Apache-2.0",
@@ -3374,7 +3374,7 @@
 		{
 			"ecosystem": "nuget",
 			"name": "OpenTelemetry.Extensions.Hosting",
-			"version": "1.21.0",
+			"version": "1.22.0",
 			"license": "Apache-2.0",
 			"url": "https://opentelemetry.io/",
 			"licenseUrl": "https://licenses.nuget.org/Apache-2.0",
@@ -3384,7 +3384,7 @@
 		{
 			"ecosystem": "nuget",
 			"name": "OpenTelemetry.Instrumentation.AspNetCore",
-			"version": "1.21.0",
+			"version": "1.22.0",
 			"license": "Apache-2.0",
 			"url": "https://opentelemetry.io/",
 			"licenseUrl": "https://licenses.nuget.org/Apache-2.0",
@@ -3394,7 +3394,7 @@
 		{
 			"ecosystem": "nuget",
 			"name": "OpenTelemetry.Instrumentation.Http",
-			"version": "1.21.0",
+			"version": "1.22.0",
 			"license": "Apache-2.0",
 			"url": "https://opentelemetry.io/",
 			"licenseUrl": "https://licenses.nuget.org/Apache-2.0",
@@ -3444,7 +3444,7 @@
 		{
 			"ecosystem": "nuget",
 			"name": "Scalar.AspNetCore",
-			"version": "3.5.0",
+			"version": "3.5.2",
 			"license": "MIT",
 			"url": "https://scalar.com/",
 			"licenseUrl": "https://licenses.nuget.org/MIT",
