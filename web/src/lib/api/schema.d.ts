@@ -166,6 +166,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agents/{id}/computer/snapshot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Agents_ComputerSnapshot"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/about": {
         parameters: {
             query?: never;
@@ -1363,6 +1379,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["Home_RestorePackVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Home_Catalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Home_Data"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3991,6 +4039,168 @@ export interface components {
         };
         /** @enum {unknown} */
         HarnessKind: "Native" | "ExternalCli";
+        /** @description An agent in rail order; `group` is the room's (spec 23): `needsYou`, `working`, `around` or `resting`. */
+        HomeAgentDto: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            description: string;
+            status: components["schemas"]["AgentStatus"];
+            group: string;
+            activity: null | string;
+            /** Format: date-time */
+            activitySince: null | string;
+            /** Format: date-time */
+            lastActiveAt: null | string;
+            avatarSeed: string;
+            /** Format: int32 */
+            pending: number;
+            delegatingTo: string[];
+            hasComputer: boolean;
+            screen: string;
+            stats: components["schemas"]["HomeAgentStatsDto"];
+        };
+        /** @description Today is the workspace's local day. */
+        HomeAgentStatsDto: {
+            /** Format: int32 */
+            threads: number;
+            /** Format: int32 */
+            runsToday: number;
+            /** Format: int64 */
+            tokensToday: number;
+            /** Format: double */
+            costToday: number;
+        };
+        HomeAgentUsageDto: {
+            /** Format: uuid */
+            agentId: string;
+            /** Format: int64 */
+            tokens: number;
+            /** Format: double */
+            cost: number;
+        };
+        HomeArtifactDto: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            kind: components["schemas"]["OutputKind"];
+            /** Format: uuid */
+            agentId: string;
+            /** Format: date-time */
+            updatedAt: string;
+            thumbnailUrl: null | string;
+        };
+        HomeArtifactsDto: {
+            pinned: components["schemas"]["HomeArtifactDto"][];
+            recent: components["schemas"]["HomeArtifactDto"][];
+        };
+        /** @description A built-in block (spec 26 §5.4): name, title, what it shows, the data scopes it reads and its option schema. */
+        HomeCatalogBlockDto: {
+            name: string;
+            title: string;
+            description: string;
+            data: string[];
+            options: components["schemas"]["JsonElement"];
+        };
+        /**
+         * @description What designs can use (spec 26 §5.1): `homeApi`, the built-in blocks, theme tokens and font names, the Liquid
+         *     tags and filters, the home data scopes and their JSON Schema, and the template allow-list (§8.2).
+         */
+        HomeCatalogDto: {
+            /** Format: int32 */
+            homeApi: number;
+            blocks: components["schemas"]["HomeCatalogBlockDto"][];
+            tokens: components["schemas"]["HomeTokenDto"][];
+            fonts: string[];
+            tags: string[];
+            filters: string[];
+            scopes: string[];
+            dataSchema: components["schemas"]["JsonElement"];
+            allowList: components["schemas"]["JsonElement"];
+        };
+        /**
+         * @description The home data of `homeApi` 1 (spec 26 §5.3): one model for templates, script blocks and the validator. Each
+         *     property is a scope; a scope the caller did not ask for is null. Values that otomo does not record are null too
+         *     (spec 26 §9.1 lists them).
+         */
+        HomeDataDto: {
+            user: null | components["schemas"]["HomeUserDto"];
+            workspace: null | components["schemas"]["HomeWorkspaceDto"];
+            /** Format: date-time */
+            now: null | string;
+            agents: null | components["schemas"]["HomeAgentDto"][];
+            inbox: null | components["schemas"]["HomeInboxDto"];
+            threads: null | components["schemas"]["HomeThreadsDto"];
+            delegations: null | components["schemas"]["HomeDelegationDto"][];
+            jobs: null | components["schemas"]["HomeJobsDto"];
+            artifacts: null | components["schemas"]["HomeArtifactsDto"];
+            knowledge: null | components["schemas"]["HomeKnowledgeDto"];
+            prompts: null | components["schemas"]["HomePromptDto"][];
+            usage: null | components["schemas"]["HomeUsageDto"];
+        };
+        /**
+         * @description A delegation is the child run another agent's `delegate_to_agent` started: `id` is that run. `mode`
+         *     is `wait` or `async`; `state` is `queued`, `running`, `waiting`, `succeeded`,
+         *     `failed` or `cancelled`.
+         */
+        HomeDelegationDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            fromAgentId: string;
+            /** Format: uuid */
+            toAgentId: string;
+            mode: string;
+            state: string;
+            task: string;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            endedAt: null | string;
+        };
+        HomeInboxDto: {
+            /** Format: int32 */
+            count: number;
+            items: components["schemas"]["HomeInboxItemDto"][];
+        };
+        /** @description `kind` is `approval` or `question`. */
+        HomeInboxItemDto: {
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            /** Format: uuid */
+            agentId: string;
+            summary: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        HomeJobRunDto: {
+            /** Format: uuid */
+            jobId: string;
+            state: components["schemas"]["JobRunStatus"];
+            /** Format: date-time */
+            endedAt: null | string;
+        };
+        HomeJobsDto: {
+            upcoming: components["schemas"]["HomeUpcomingJobDto"][];
+            recent: components["schemas"]["HomeJobRunDto"][];
+        };
+        HomeKnowledgeBaseDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int32 */
+            documents: number;
+            /** Format: int64 */
+            entities: null | number;
+            /** Format: date-time */
+            updatedAt: string;
+            agentIds: string[];
+        };
+        HomeKnowledgeDto: {
+            bases: components["schemas"]["HomeKnowledgeBaseDto"][];
+        };
         /** @description A pack with its manifest, items and files; the ETag is its concurrency stamp. */
         HomePackDto: {
             /** Format: uuid */
@@ -4099,6 +4309,68 @@ export interface components {
             version: number;
             warnings: components["schemas"]["HomePackIssue"][];
             removed: components["schemas"]["HomePackIssue"][];
+        };
+        HomePromptDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description: string;
+            /** Format: uuid */
+            agentId: null | string;
+        };
+        /** @description `state` is `running`, `waiting`, `idle` or `failed`. */
+        HomeThreadDto: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            /** Format: uuid */
+            agentId: string;
+            guestIds: string[];
+            state: string;
+            /** Format: date-time */
+            updatedAt: string;
+            lastMessagePreview: null | string;
+        };
+        HomeThreadsDto: {
+            recent: components["schemas"]["HomeThreadDto"][];
+        };
+        /** @description A theme token (spec 26 §4.3); `kind` is `color`, `length`, `font` or `shadow`. */
+        HomeTokenDto: {
+            name: string;
+            kind: string;
+        };
+        HomeUpcomingJobDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            agentId: string;
+            /** Format: date-time */
+            nextRunAt: string;
+        };
+        HomeUsageDto: {
+            today: components["schemas"]["HomeUsageTotalsDto"];
+            week: components["schemas"]["HomeUsageTotalsDto"];
+            byAgent: components["schemas"]["HomeAgentUsageDto"][];
+        };
+        /** @description Tokens are input plus output; cost is in `currency` (otomo records USD). */
+        HomeUsageTotalsDto: {
+            /** Format: int64 */
+            tokens: number;
+            /** Format: double */
+            cost: number;
+            currency: string;
+        };
+        /** @description `partOfDay` is `morning`, `afternoon`, `evening` or `night` in `timeZone`. */
+        HomeUserDto: {
+            name: string;
+            partOfDay: string;
+            greeting: string;
+            locale: string;
+            timeZone: string;
+        };
+        HomeWorkspaceDto: {
+            name: string;
         };
         HttpValidationProblemDetails: {
             type?: null | string;
@@ -6377,6 +6649,35 @@ export interface operations {
             };
             /** @description Unsupported Media Type */
             415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Agents_ComputerSnapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9861,6 +10162,57 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_Catalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeCatalogDto"];
+                };
+            };
+        };
+    };
+    Home_Data: {
+        parameters: {
+            query?: {
+                scopes?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeDataDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

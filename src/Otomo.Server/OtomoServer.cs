@@ -163,6 +163,7 @@ public static class OtomoServer
         services.AddScoped<Preferences.PreferenceService>();
         services.AddScoped<SlashCommands.SlashCommandService>();
         services.AddScoped<Home.HomePackService>();
+        services.AddScoped<Home.HomeDataService>();
         services.AddScoped<Workspaces.WorkspacePackageService>();
         services.AddSingleton<About.AboutService>();
         services.AddScoped<RunTraceService>();

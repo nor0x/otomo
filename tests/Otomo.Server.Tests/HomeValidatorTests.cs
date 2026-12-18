@@ -379,6 +379,33 @@ public sealed class HomeValidatorTests
         error.Path.ShouldBe("themes/t.json#/tokens/radius");
     }
 
+    [Theory]
+    [InlineData("radius", "12px", null)]
+    [InlineData("radius", "0.5rem", null)]
+    [InlineData("radius", "huge", "invalid_token")]
+    [InlineData("font-body", "inter", null)]
+    [InlineData("font-body", "Comic Sans", "invalid_token")]
+    [InlineData("font-body", "asset:assets/a.png", "invalid_token")]
+    [InlineData("primary", "asset:assets/a.png", "invalid_token")]
+    [InlineData("sparkle", "#fff", "unknown_token")]
+    public async Task Tokens_are_known_and_have_values_of_their_kind(string token, string value, string? code)
+    {
+        var result = await ValidateAsync(new()
+        {
+            ["themes/t.json"] = $$"""{ "scheme": "dark", "tokens": { "{{token}}": "{{value}}" } }""",
+            ["assets/a.png"] = "png",
+        });
+        var issues = result.Errors.Concat(result.Warnings).Where(i => !i.Code.StartsWith("contrast", StringComparison.Ordinal)).ToList();
+        if (code is null)
+        {
+            issues.ShouldBeEmpty();
+        }
+        else
+        {
+            issues.ShouldHaveSingleItem().ShouldSatisfyAllConditions(i => i.Code.ShouldBe(code), i => i.Path.ShouldBe($"themes/t.json#/tokens/{token}"));
+        }
+    }
+
     [Fact]
     public async Task Low_contrast_is_a_warning_and_an_error_for_app_wide_themes()
     {

@@ -70,3 +70,24 @@ public sealed record CloneHomeDesignResultDto(string Ref, int Version);
 
 /// <summary>Who saved a version: the signed-in user or an agent (spec 26 §6.10).</summary>
 public readonly record struct HomeActor(Guid? UserId, Guid? AgentId);
+
+/// <summary>A built-in block (spec 26 §5.4): name, title, what it shows, the data scopes it reads and its option schema.</summary>
+public sealed record HomeCatalogBlockDto(string Name, string Title, string Description, IReadOnlyList<string> Data, JsonElement Options);
+
+/// <summary>A theme token (spec 26 §4.3); <c>kind</c> is <c>color</c>, <c>length</c>, <c>font</c> or <c>shadow</c>.</summary>
+public sealed record HomeTokenDto(string Name, string Kind);
+
+/// <summary>
+/// What designs can use (spec 26 §5.1): <c>homeApi</c>, the built-in blocks, theme tokens and font names, the Liquid
+/// tags and filters, the home data scopes and their JSON Schema, and the template allow-list (§8.2).
+/// </summary>
+public sealed record HomeCatalogDto(
+    int HomeApi,
+    IReadOnlyList<HomeCatalogBlockDto> Blocks,
+    IReadOnlyList<HomeTokenDto> Tokens,
+    IReadOnlyList<string> Fonts,
+    IReadOnlyList<string> Tags,
+    IReadOnlyList<string> Filters,
+    IReadOnlyList<string> Scopes,
+    JsonElement DataSchema,
+    JsonElement AllowList);

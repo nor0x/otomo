@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Json.Schema;
 using Otomo.Core;
 
@@ -62,7 +63,7 @@ public delegate Task<HomePackItems?> HomePackResolver(string packKey, Cancellati
 /// unique IDs, block options against their schemas), templates (<see cref="HomeTemplate"/>), CSS (<see cref="HomeCss"/>),
 /// token values and contrast (<see cref="HomeContrast"/>).
 /// </summary>
-public static class HomePackValidator
+public static partial class HomePackValidator
 {
     /// <summary>The <c>homeApi</c> this server implements.</summary>
     public const int HomeApi = 1;
@@ -294,10 +295,15 @@ public static class HomePackValidator
                 if (value.StartsWith("asset:", StringComparison.Ordinal))
                 {
                     RequireAsset(context, $"{file}#{pointer}", value);
+                    var name = pointer[(pointer.LastIndexOf('/') + 1)..];
+                    if (HomeCatalog.Tokens.GetValueOrDefault(name) != "font" || !value.EndsWith(".woff2", StringComparison.Ordinal))
+                    {
+                        context.Errors.Add(new HomePackIssue($"{file}#{pointer}", "invalid_token", "Only font tokens take an asset, a woff2 file."));
+                    }
                 }
-                else
+                else if (CheckTokenValue(context, $"{file}#{pointer}", value))
                 {
-                    CheckTokenValue(context, $"{file}#{pointer}", value);
+                    CheckTokenKind(context, $"{file}#{pointer}", pointer[(pointer.LastIndexOf('/') + 1)..], value);
                 }
             }
         }
@@ -312,17 +318,41 @@ public static class HomePackValidator
     /// A token becomes a CSS variable on the surface and, for app-wide themes, on the whole app: it must be one value that
     /// the CSS sanitizer keeps as it is.
     /// </summary>
-    private static void CheckTokenValue(Context context, string at, string value)
+    private static bool CheckTokenValue(Context context, string at, string value)
     {
         if (value.AsSpan().IndexOfAny(";{}<>") >= 0)
         {
             context.Errors.Add(new HomePackIssue(at, "invalid_token", "A token value cannot contain ';', '{', '}', '<' or '>'."));
-            return;
+            return false;
         }
         var sanitized = HomeCss.SanitizeDeclarations($"--token: {value}", at);
         if (sanitized.Removed.Count > 0)
         {
             context.Errors.Add(new HomePackIssue(at, "invalid_token", $"The token value is not allowed: {sanitized.Removed[0].Message}"));
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Token names come from the catalog (an unknown one is a warning, it would set nothing); lengths are <c>px</c>,
+    /// <c>rem</c> or <c>em</c>, and fonts are <c>asset:</c> paths of <c>woff2</c> files or a built-in name.
+    /// </summary>
+    private static void CheckTokenKind(Context context, string at, string name, string value)
+    {
+        if (!HomeCatalog.Tokens.TryGetValue(name, out var kind))
+        {
+            context.Warnings.Add(new HomePackIssue(at, "unknown_token", $"'{name}' is not a theme token; it has no effect."));
+            return;
+        }
+        var trimmed = value.Trim();
+        if (kind == "length" && !Length().IsMatch(trimmed))
+        {
+            context.Errors.Add(new HomePackIssue(at, "invalid_token", $"{name} is a length in px, rem or em."));
+        }
+        else if (kind == "font" && !HomeCatalog.Fonts.Contains(trimmed))
+        {
+            context.Errors.Add(new HomePackIssue(at, "invalid_token", $"{name} is an asset: path of a woff2 file or one of {string.Join(", ", HomeCatalog.Fonts)}."));
         }
     }
 
@@ -624,4 +654,7 @@ public static class HomePackValidator
             return null;
         }
     }
+
+    [GeneratedRegex(@"^(0|-?(\d+(\.\d+)?|\.\d+)(px|rem|em))$")]
+    private static partial Regex Length();
 }

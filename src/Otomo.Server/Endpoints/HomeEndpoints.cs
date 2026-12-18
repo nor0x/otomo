@@ -3,14 +3,18 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Net.Http.Headers;
+using Otomo.Core;
+using Otomo.Persistence;
 using Otomo.Server.Api;
 using Otomo.Server.Auth;
 using Otomo.Server.Home;
+using Otomo.Server.Sandboxes;
 
 namespace Otomo.Server.Endpoints;
 
-/// <summary>Home packs (spec 26 §5.1, HD-02, HD-03): list, read, write the local pack, validate, versions, restore, clone and delete.</summary>
+/// <summary>Home designs (spec 26 §5.1): packs (list, read, write the local pack, validate, versions, restore, clone, delete), the catalog, home data and computer snapshots.</summary>
 internal static class HomeEndpoints
 {
     public static void MapHomeEndpoints(this IEndpointRouteBuilder app)
@@ -33,6 +37,13 @@ internal static class HomeEndpoints
             .ProducesProblem(StatusCodes.Status412PreconditionFailed).ProducesProblem(StatusCodes.Status422UnprocessableEntity);
         packs.MapDelete("/{id:guid}", DeleteAsync).WithName("Home_DeletePack")
             .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
+
+        var home = app.MapGroup("/api/home").WithTags("Home");
+        home.MapGet("/catalog", () => TypedResults.Ok(HomeCatalog.Catalog)).WithName("Home_Catalog");
+        home.MapGet("/data", DataAsync).WithName("Home_Data").ProducesProblem(StatusCodes.Status400BadRequest);
+
+        app.MapGet("/api/agents/{id:guid}/computer/snapshot", ScreenSnapshotAsync).WithTags("Agents").WithName("Agents_ComputerSnapshot")
+            .Produces(StatusCodes.Status200OK, contentType: "image/jpeg").ProducesProblem(StatusCodes.Status404NotFound);
 
         var designs = app.MapGroup("/api/home/designs").WithTags("Home");
         designs.MapPost("/clone", CloneAsync).WithName("Home_CloneDesign")
@@ -98,6 +109,41 @@ internal static class HomeEndpoints
         var result = await service.CloneAsync(request, Actor(user), ct);
         return TypedResults.Created($"/api/home/designs/{Uri.EscapeDataString(result.Ref)}", result);
     }
+
+    /// <summary>The home data for the signed-in user (spec 26 §5.3); <c>?scopes=agents,inbox</c> limits it.</summary>
+    private static async Task<Ok<HomeDataDto>> DataAsync(string? scopes, ClaimsPrincipal user, HomeDataService service, CancellationToken ct)
+    {
+        var userId = user.GetUserId() ?? throw OtomoException.Forbidden("user_required", "Home data is for a signed-in user.");
+        return TypedResults.Ok(await service.GetAsync(userId, HomeDataService.ParseScopes(scopes), ct));
+    }
+
+    /// <summary>
+    /// A JPEG of the agent computer's screen, at most 640 px wide (spec 26 §6.8). Only a sandbox that is already running
+    /// with a display answers: this never starts or wakes one, and the sandbox does not count it as activity.
+    /// </summary>
+    private static async Task<IResult> ScreenSnapshotAsync(Guid id, HttpContext http, OtomoDbContext db, SandboxManager manager, CancellationToken ct)
+    {
+        var sandboxId = await db.Agents.Where(a => a.Id == id).Select(a => new { a.SandboxId }).FirstOrDefaultAsync(ct)
+            ?? throw OtomoException.NotFound("agent_not_found", "There is no such agent.");
+        var session = sandboxId.SandboxId is { } sid ? manager.TryGetLiveSession(sid) : null;
+        if (session is null)
+        {
+            throw NoScreen();
+        }
+        try
+        {
+            var jpeg = await session.Browser.ScreenSnapshotAsync(640, ct);
+            http.Response.Headers.CacheControl = "no-store";
+            return TypedResults.File(jpeg, "image/jpeg");
+        }
+        catch (OtomoException ex) when (ex.ErrorCode is "display_unavailable" or "display_not_running" or "sandbox_unavailable" or "capture_failed" or "capture_timeout")
+        {
+            throw NoScreen();
+        }
+    }
+
+    private static OtomoException NoScreen() =>
+        OtomoException.NotFound("no_screen", "The agent's computer is not running or has no screen.");
 
     private static async Task<NoContent> DeleteAsync(Guid id, HomePackService service, CancellationToken ct)
     {

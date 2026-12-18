@@ -164,6 +164,13 @@ public interface ISandboxBrowser
     /// text frames with <see cref="ScreenInput"/> to it. The caller relays and disposes it.
     /// </summary>
     Task<WebSocket> ConnectScreenAsync(CancellationToken ct);
+
+    /// <summary>
+    /// One JPEG of the display, at most <paramref name="maxWidth"/> (≤ 640) px wide (<c>GET /v1/screen/snapshot</c>,
+    /// spec 26 §6.8). Never starts the display (<c>display_unavailable</c>, <c>display_not_running</c>) and does not
+    /// count as activity.
+    /// </summary>
+    Task<byte[]> ScreenSnapshotAsync(int maxWidth, CancellationToken ct);
 }
 
 /// <summary>A process for <see cref="ISandboxSession.ConnectStdioAsync"/>; <c>Env</c> may hold decrypted secrets and is passed only to this process.</summary>

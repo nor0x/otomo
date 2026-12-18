@@ -539,6 +539,40 @@
         }
       }
     },
+    "/api/agents/{id}/computer/snapshot": {
+      "get": {
+        "tags": [
+          "Agents"
+        ],
+        "operationId": "Agents_ComputerSnapshot",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/about": {
       "get": {
         "tags": [
@@ -5102,6 +5136,65 @@
           },
           "422": {
             "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/home/catalog": {
+      "get": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_Catalog",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeCatalogDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/home/data": {
+      "get": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_Data",
+        "parameters": [
+          {
+            "name": "scopes",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeDataDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -15752,6 +15845,626 @@
           "ExternalCli"
         ]
       },
+      "HomeAgentDto": {
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "description",
+          "status",
+          "group",
+          "activity",
+          "activitySince",
+          "lastActiveAt",
+          "avatarSeed",
+          "pending",
+          "delegatingTo",
+          "hasComputer",
+          "screen",
+          "stats"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AgentStatus"
+          },
+          "group": {
+            "type": "string"
+          },
+          "activity": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "activitySince": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastActiveAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "avatarSeed": {
+            "type": "string"
+          },
+          "pending": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "delegatingTo": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "hasComputer": {
+            "type": "boolean"
+          },
+          "screen": {
+            "type": "string"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/HomeAgentStatsDto"
+          }
+        },
+        "description": "An agent in rail order; `group` is the room's (spec 23): `needsYou`, `working`, `around` or `resting`."
+      },
+      "HomeAgentStatsDto": {
+        "required": [
+          "threads",
+          "runsToday",
+          "tokensToday",
+          "costToday"
+        ],
+        "type": "object",
+        "properties": {
+          "threads": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "runsToday": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "tokensToday": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "costToday": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "description": "Today is the workspace's local day."
+      },
+      "HomeAgentUsageDto": {
+        "required": [
+          "agentId",
+          "tokens",
+          "cost"
+        ],
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cost": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "HomeArtifactDto": {
+        "required": [
+          "id",
+          "title",
+          "kind",
+          "agentId",
+          "updatedAt",
+          "thumbnailUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/OutputKind"
+          },
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "thumbnailUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "HomeArtifactsDto": {
+        "required": [
+          "pinned",
+          "recent"
+        ],
+        "type": "object",
+        "properties": {
+          "pinned": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeArtifactDto"
+            }
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeArtifactDto"
+            }
+          }
+        }
+      },
+      "HomeCatalogBlockDto": {
+        "required": [
+          "name",
+          "title",
+          "description",
+          "data",
+          "options"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "options": {
+            "$ref": "#/components/schemas/JsonElement"
+          }
+        },
+        "description": "A built-in block (spec 26 §5.4): name, title, what it shows, the data scopes it reads and its option schema."
+      },
+      "HomeCatalogDto": {
+        "required": [
+          "homeApi",
+          "blocks",
+          "tokens",
+          "fonts",
+          "tags",
+          "filters",
+          "scopes",
+          "dataSchema",
+          "allowList"
+        ],
+        "type": "object",
+        "properties": {
+          "homeApi": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "blocks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeCatalogBlockDto"
+            }
+          },
+          "tokens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeTokenDto"
+            }
+          },
+          "fonts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "filters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dataSchema": {
+            "$ref": "#/components/schemas/JsonElement"
+          },
+          "allowList": {
+            "$ref": "#/components/schemas/JsonElement"
+          }
+        },
+        "description": "What designs can use (spec 26 §5.1): `homeApi`, the built-in blocks, theme tokens and font names, the Liquid\ntags and filters, the home data scopes and their JSON Schema, and the template allow-list (§8.2)."
+      },
+      "HomeDataDto": {
+        "required": [
+          "user",
+          "workspace",
+          "now",
+          "agents",
+          "inbox",
+          "threads",
+          "delegations",
+          "jobs",
+          "artifacts",
+          "knowledge",
+          "prompts",
+          "usage"
+        ],
+        "type": "object",
+        "properties": {
+          "user": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HomeUserDto"
+              }
+            ]
+          },
+          "workspace": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HomeWorkspaceDto"
+              }
+            ]
+          },
+          "now": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "agents": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/HomeAgentDto"
+            }
+          },
+          "inbox": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HomeInboxDto"
+              }
+            ]
+          },
+          "threads": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HomeThreadsDto"
+              }
+            ]
+          },
+          "delegations": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/HomeDelegationDto"
+            }
+          },
+          "jobs": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HomeJobsDto"
+              }
+            ]
+          },
+          "artifacts": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HomeArtifactsDto"
+              }
+            ]
+          },
+          "knowledge": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HomeKnowledgeDto"
+              }
+            ]
+          },
+          "prompts": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/HomePromptDto"
+            }
+          },
+          "usage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HomeUsageDto"
+              }
+            ]
+          }
+        },
+        "description": "The home data of `homeApi` 1 (spec 26 §5.3): one model for templates, script blocks and the validator. Each\nproperty is a scope; a scope the caller did not ask for is null. Values that otomo does not record are null too\n(spec 26 §9.1 lists them)."
+      },
+      "HomeDelegationDto": {
+        "required": [
+          "id",
+          "fromAgentId",
+          "toAgentId",
+          "mode",
+          "state",
+          "task",
+          "startedAt",
+          "endedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromAgentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "toAgentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "task": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        },
+        "description": "A delegation is the child run another agent's `delegate_to_agent` started: `id` is that run. `mode`\nis `wait` or `async`; `state` is `queued`, `running`, `waiting`, `succeeded`,\n`failed` or `cancelled`."
+      },
+      "HomeInboxDto": {
+        "required": [
+          "count",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeInboxItemDto"
+            }
+          }
+        }
+      },
+      "HomeInboxItemDto": {
+        "required": [
+          "id",
+          "kind",
+          "agentId",
+          "summary",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "description": "`kind` is `approval` or `question`."
+      },
+      "HomeJobRunDto": {
+        "required": [
+          "jobId",
+          "state",
+          "endedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "$ref": "#/components/schemas/JobRunStatus"
+          },
+          "endedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "HomeJobsDto": {
+        "required": [
+          "upcoming",
+          "recent"
+        ],
+        "type": "object",
+        "properties": {
+          "upcoming": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeUpcomingJobDto"
+            }
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeJobRunDto"
+            }
+          }
+        }
+      },
+      "HomeKnowledgeBaseDto": {
+        "required": [
+          "id",
+          "name",
+          "documents",
+          "entities",
+          "updatedAt",
+          "agentIds"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "documents": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "entities": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "agentIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "HomeKnowledgeDto": {
+        "required": [
+          "bases"
+        ],
+        "type": "object",
+        "properties": {
+          "bases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeKnowledgeBaseDto"
+            }
+          }
+        }
+      },
       "HomePackDto": {
         "required": [
           "id",
@@ -16141,6 +16854,219 @@
           }
         },
         "description": "The version a write saved, the warnings found and what the sanitizers remove from templates and CSS."
+      },
+      "HomePromptDto": {
+        "required": [
+          "id",
+          "name",
+          "description",
+          "agentId"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "agentId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "HomeThreadDto": {
+        "required": [
+          "id",
+          "title",
+          "agentId",
+          "guestIds",
+          "state",
+          "updatedAt",
+          "lastMessagePreview"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "guestIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "state": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastMessagePreview": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "`state` is `running`, `waiting`, `idle` or `failed`."
+      },
+      "HomeThreadsDto": {
+        "required": [
+          "recent"
+        ],
+        "type": "object",
+        "properties": {
+          "recent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeThreadDto"
+            }
+          }
+        }
+      },
+      "HomeTokenDto": {
+        "required": [
+          "name",
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          }
+        },
+        "description": "A theme token (spec 26 §4.3); `kind` is `color`, `length`, `font` or `shadow`."
+      },
+      "HomeUpcomingJobDto": {
+        "required": [
+          "id",
+          "name",
+          "agentId",
+          "nextRunAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nextRunAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "HomeUsageDto": {
+        "required": [
+          "today",
+          "week",
+          "byAgent"
+        ],
+        "type": "object",
+        "properties": {
+          "today": {
+            "$ref": "#/components/schemas/HomeUsageTotalsDto"
+          },
+          "week": {
+            "$ref": "#/components/schemas/HomeUsageTotalsDto"
+          },
+          "byAgent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeAgentUsageDto"
+            }
+          }
+        }
+      },
+      "HomeUsageTotalsDto": {
+        "required": [
+          "tokens",
+          "cost",
+          "currency"
+        ],
+        "type": "object",
+        "properties": {
+          "tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cost": {
+            "type": "number",
+            "format": "double"
+          },
+          "currency": {
+            "type": "string"
+          }
+        },
+        "description": "Tokens are input plus output; cost is in `currency` (otomo records USD)."
+      },
+      "HomeUserDto": {
+        "required": [
+          "name",
+          "partOfDay",
+          "greeting",
+          "locale",
+          "timeZone"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "partOfDay": {
+            "type": "string"
+          },
+          "greeting": {
+            "type": "string"
+          },
+          "locale": {
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string"
+          }
+        },
+        "description": "`partOfDay` is `morning`, `afternoon`, `evening` or `night` in `timeZone`."
+      },
+      "HomeWorkspaceDto": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
       },
       "HttpValidationProblemDetails": {
         "type": "object",

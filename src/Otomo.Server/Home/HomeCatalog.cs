@@ -2,6 +2,7 @@ using System.Collections.Frozen;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Json.Schema;
+using Otomo.Core;
 
 namespace Otomo.Server.Home;
 
@@ -47,16 +48,49 @@ public static class HomeCatalog
         ["user", "workspace", "now", "agents", "inbox", "threads", "delegations", "jobs", "artifacts", "knowledge", "prompts", "usage"];
 
     private static readonly Lazy<FrozenDictionary<string, HomeBlockInfo>> BlockList = new(LoadBlocks);
+    private static readonly Lazy<JsonElement> TokenValue = new(() => JsonElement.Parse(Read("tokens")));
+    private static readonly Lazy<FrozenDictionary<string, string>> TokenKinds = new(() => TokenValue.Value.GetProperty("tokens").EnumerateArray()
+        .ToFrozenDictionary(t => t.GetProperty("name").GetString()!, t => t.GetProperty("kind").GetString()!, StringComparer.Ordinal));
+    private static readonly Lazy<FrozenSet<string>> FontNames = new(() => TokenValue.Value.GetProperty("fonts").EnumerateArray()
+        .Select(f => f.GetString()!).ToFrozenSet(StringComparer.Ordinal));
     private static readonly Lazy<JsonElement> AllowListValue = new(() => JsonElement.Parse(Read("template-allowlist")));
     private static readonly Lazy<JsonElement> SampleValue = new(() => JsonElement.Parse(Read("sample-data")));
 
     public static IReadOnlyDictionary<string, HomeBlockInfo> Blocks => BlockList.Value;
+
+    /// <summary>The tokens a theme may set by name, with their kind: <c>color</c>, <c>length</c>, <c>font</c> or <c>shadow</c>.</summary>
+    public static IReadOnlyDictionary<string, string> Tokens => TokenKinds.Value;
+
+    /// <summary>The built-in font names a font token may use instead of an <c>asset:</c> path.</summary>
+    public static IReadOnlySet<string> Fonts => FontNames.Value;
 
     /// <summary>The template allow-list (<c>template-allowlist.json</c>), shared with the SPA.</summary>
     public static JsonElement AllowList => AllowListValue.Value;
 
     /// <summary>Sample home data for checks and previews without live data.</summary>
     public static JsonElement SampleData => SampleValue.Value;
+
+    private static readonly Lazy<HomeCatalogDto> Dto = new(() => new HomeCatalogDto(
+        HomePackValidator.HomeApi,
+        [.. Blocks.Values.Select(b => new HomeCatalogBlockDto(b.Name, b.Title, b.Description, b.Data, b.Options))],
+        [.. TokenValue.Value.GetProperty("tokens").EnumerateArray().Select(t => new HomeTokenDto(t.GetProperty("name").GetString()!, t.GetProperty("kind").GetString()!))],
+        [.. Fonts.Order(StringComparer.Ordinal)],
+        [.. Tags.Order(StringComparer.Ordinal)],
+        [.. Filters.Order(StringComparer.Ordinal)],
+        Scopes,
+        DataSchema(),
+        AllowList));
+
+    /// <summary>The catalog as the API returns it.</summary>
+    public static HomeCatalogDto Catalog => Dto.Value;
+
+    /// <summary>The JSON Schema of <see cref="HomeDataDto"/> as the API serializes it.</summary>
+    private static JsonElement DataSchema()
+    {
+        var options = new JsonSerializerOptions(OtomoJson.Options) { TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver() };
+        var node = System.Text.Json.Schema.JsonSchemaExporter.GetJsonSchemaAsNode(options, typeof(HomeDataDto));
+        return JsonSerializer.SerializeToElement(node);
+    }
 
     private static FrozenDictionary<string, HomeBlockInfo> LoadBlocks()
     {
