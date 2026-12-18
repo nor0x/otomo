@@ -444,7 +444,11 @@ public sealed class MentionTaskDefinition(ILogger<MentionTaskDefinition> log) : 
                 // Cancelled meanwhile: not started. Otherwise started now, or queued behind a run that is active by then.
                 var payload = new ThreadSubmission
                 {
-                    RunId = hostRunId, EntryId = s.MentionEntryId, MentionTaskId = ctx.TaskId, UserId = s.UserId, Mode = SubmissionMode.Queue,
+                    RunId = hostRunId,
+                    EntryId = s.MentionEntryId,
+                    MentionTaskId = ctx.TaskId,
+                    UserId = s.UserId,
+                    Mode = SubmissionMode.Queue,
                 }.ToJson();
                 var result = await SubmitAsync(ctx, s.HostThreadId, new SubmissionRequest(HostRequestId(ctx.TaskId), SubmissionTypes.HostResume, payload), ct);
                 if (result.Status == SubmissionStatus.Rejected)
