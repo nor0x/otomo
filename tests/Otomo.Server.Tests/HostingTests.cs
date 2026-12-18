@@ -24,6 +24,21 @@ public sealed class HostingTests
             .ShouldBeProblemAsync(HttpStatusCode.BadRequest, "csrf_header_missing");
     }
 
+    [Fact]
+    public async Task Cors_exposes_the_etag_and_content_disposition_to_the_native_apps()
+    {
+        await using var app = new OtomoAppFactory();
+        using var client = await app.AuthenticatedClientAsync();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/preferences/appearance");
+        request.Headers.Add("Origin", "app://0.0.0.1");
+        var response = await client.SendAsync(request, Ct);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        response.Headers.ETag.ShouldNotBeNull();
+        var exposed = string.Join(",", response.Headers.GetValues("Access-Control-Expose-Headers"));
+        exposed.ShouldContain("ETag", Case.Insensitive);
+        exposed.ShouldContain("Content-Disposition", Case.Insensitive);
+    }
+
     [Theory]
     [InlineData("https://0.0.0.1", true)]
     [InlineData("https://configured.example", true)]

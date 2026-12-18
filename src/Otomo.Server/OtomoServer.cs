@@ -198,7 +198,9 @@ public static class OtomoServer
         services.AddCors(o => o.AddDefaultPolicy(policy => policy
             .SetIsOriginAllowed(origin => IsAllowedOrigin(origin, builder.Configuration.GetSection("Otomo:Cors:AllowedOrigins").Get<string[]>()))
             .AllowAnyHeader()
-            .AllowAnyMethod()));
+            .AllowAnyMethod()
+            // The native apps' pages are another origin: they read ETags for If-Match and file names of downloads.
+            .WithExposedHeaders(Microsoft.Net.Http.Headers.HeaderNames.ETag, Microsoft.Net.Http.Headers.HeaderNames.ContentDisposition)));
         services.Configure<ForwardedHeadersOptions>(o =>
         {
             o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
