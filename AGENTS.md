@@ -4,7 +4,7 @@ Instructions for AI coding agents (and humans) implementing otomo. Read this fil
 
 ## What otomo is
 
-A self-hosted workspace for many AI agents, each with its own sandbox, knowledge, skills, MCP servers, output type, browser, jobs and threads. Backend: ASP.NET Core on .NET 10. UI: SvelteKit SPA. Native apps: .NET MAUI hosting the SPA. Full overview: [`readme.md`](readme.md) and [`docs/specs/00-architecture.md`](docs/specs/00-architecture.md).
+A self-hosted workspace for many AI agents, each with its own sandbox, knowledge, skills, MCP servers, output type, browser, jobs and threads. Backend: ASP.NET Core on .NET 11. UI: SvelteKit SPA. Native apps: .NET MAUI hosting the SPA. Full overview: [`readme.md`](readme.md) and [`docs/specs/00-architecture.md`](docs/specs/00-architecture.md).
 
 ## Where the truth is
 
