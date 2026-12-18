@@ -101,7 +101,7 @@ into a temporary folder and restore into the app-data folder (Linux, default loc
 cd "$(mktemp -d)" && ~/Downloads/otomo-0.1.0-x86_64.AppImage --appimage-extract >/dev/null
 ```
 ```bash
-printf '%s\n' "$P" | squashfs-root/usr/lib/otomo/server/linux-x64/otomo-server restore ~/.local/share/otomo/backups/<backup file> --passphrase-file /dev/stdin --data-dir ~/.local/share/otomo --force
+printf '%s\n' "$P" | squashfs-root/usr/bin/server/linux-x64/otomo-server restore ~/.local/share/otomo/backups/<backup file> --passphrase-file /dev/stdin --data-dir ~/.local/share/otomo --force
 ```
 
 Then start the app. (The server archive of the same version, `otomo-server-<version>-linux-x64.tar.gz`, works as well.)

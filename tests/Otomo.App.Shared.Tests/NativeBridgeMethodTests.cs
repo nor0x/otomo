@@ -36,7 +36,7 @@ public sealed class NativeBridgeMethodTests : IDisposable
         [
             "getConnection", "listProfiles", "addProfileByPairing", "switchProfile", "removeProfile", "scanQrCode",
             "notify", "setBadgeCount", "pickAndUploadFiles", "share", "openExternal", "getAppLock", "setAppLock",
-            "getDesktopSettings", "setDesktopSettings",
+            "getDesktopSettings", "setDesktopSettings", "getAppUpdate", "checkForAppUpdate", "setAppUpdateAutomatic", "applyAppUpdate",
         ], ignoreOrder: true);
     }
 
@@ -56,6 +56,10 @@ public sealed class NativeBridgeMethodTests : IDisposable
     [InlineData("setAppLock")]
     [InlineData("getDesktopSettings")]
     [InlineData("setDesktopSettings")]
+    [InlineData("getAppUpdate")]
+    [InlineData("checkForAppUpdate")]
+    [InlineData("setAppUpdateAutomatic")]
+    [InlineData("applyAppUpdate")]
     public async Task Every_method_answers_with_a_result_or_a_known_error_code(string method)
     {
         var reply = JsonElement.Parse(await Call($$$"""{"method":"{{{method}}}","args":{}}"""));
@@ -543,6 +547,31 @@ public sealed class NativeBridgeMethodTests : IDisposable
     {
         ErrorCode(await Call($$"""{"method":"setDesktopSettings","args":{{args}}}""")).ShouldBe(NativeBridgeErrorCodes.InvalidArgument);
         _fakes.DesktopSettings.Set.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task GetAppUpdate_returns_the_typescript_shape_and_mobile_has_none()
+    {
+        var reply = await Call("""{"method":"getAppUpdate"}""");
+
+        reply.ShouldStartWith("""{"result":{"support":"unavailable","currentVersion":""");
+        reply.ShouldEndWith(""","automatic":false,"status":"idle","availableVersion":null,"progress":null,"checkedAt":null,"releaseUrl":null}}""");
+        ErrorCode(await Call("""{"method":"checkForAppUpdate"}""")).ShouldBe(NativeBridgeErrorCodes.Unsupported);
+        ErrorCode(await Call("""{"method":"applyAppUpdate"}""")).ShouldBe(NativeBridgeErrorCodes.Unsupported);
+        ErrorCode(await Call("""{"method":"setAppUpdateAutomatic","args":{"enabled":true}}""")).ShouldBe(NativeBridgeErrorCodes.Unsupported);
+    }
+
+    [Theory]
+    [InlineData("""{}""")]
+    [InlineData("""{"enabled":"yes"}""")]
+    public async Task SetAppUpdateAutomatic_refuses_bad_arguments(string args) =>
+        ErrorCode(await Call($$"""{"method":"setAppUpdateAutomatic","args":{{args}}}""")).ShouldBe(NativeBridgeErrorCodes.InvalidArgument);
+
+    [Fact]
+    public void Installing_an_update_is_refused_while_locked_and_reading_its_state_is_not()
+    {
+        NativeBridgeDispatcher.RefusedWhileLocked.ShouldContain("applyAppUpdate");
+        NativeBridgeDispatcher.RefusedWhileLocked.ShouldNotContain("getAppUpdate");
     }
 
     [Fact]

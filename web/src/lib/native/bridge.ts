@@ -91,6 +91,23 @@ export interface NativeBridge {
 	 */
 	setDesktopSettings(settings: DesktopSettings): Promise<DesktopSettingsState>;
 	/**
+	 * The desktop app's own update (spec 24 §5.2, D68): whether this copy can update itself, the version found, the
+	 * download's progress and whether it is ready. `support` is `unavailable` in the browser and the mobile apps.
+	 */
+	getAppUpdate(): Promise<AppUpdateState>;
+	/**
+	 * Starts a check and, when it finds a newer version, its download; resolves at once with the new state. Rejects with
+	 * `unsupported` where this copy cannot update itself.
+	 */
+	checkForAppUpdate(): Promise<AppUpdateState>;
+	/** "Check for and download updates automatically" on this computer; rejects with `unsupported` outside the desktop apps. */
+	setAppUpdateAutomatic(enabled: boolean): Promise<AppUpdateState>;
+	/**
+	 * Installs the ready update: the app stops its server, quits and starts the new version. Resolves just before the app
+	 * quits; rejects with `unsupported` when no update is ready and `locked` while the app is locked.
+	 */
+	applyAppUpdate(): Promise<void>;
+	/**
 	 * Whether this browser can sign in with a passkey for this server (spec 03 API-11, D57): a secure context with
 	 * WebAuthn's JSON methods, on a host name (WebAuthn takes no IP address). Never in the native apps.
 	 */
@@ -135,6 +152,30 @@ export interface DesktopSettingsState extends DesktopSettings {
 	available: boolean;
 	sharing: SharingState;
 	addresses: NetworkAddress[];
+}
+
+/** Whether this copy of the app can update itself (spec 24 §6.1). */
+export type AppUpdateSupport =
+	'supported' | 'notInstalled' | 'managedElsewhere' | 'disabled' | 'unavailable';
+
+/** Where an app update is (spec 24 §5.2). */
+export type AppUpdateStatus =
+	'idle' | 'checking' | 'upToDate' | 'downloading' | 'ready' | 'applying' | 'failed';
+
+/** What `getAppUpdate` returns. */
+export interface AppUpdateState {
+	support: AppUpdateSupport;
+	currentVersion: string;
+	automatic: boolean;
+	status: AppUpdateStatus;
+	/** The newer version found, being downloaded or ready. */
+	availableVersion: string | null;
+	/** 0–100 while downloading. */
+	progress: number | null;
+	/** ISO 8601 UTC of the last finished check. */
+	checkedAt: string | null;
+	/** The release page of `availableVersion`, or the releases page; null without a repository. */
+	releaseUrl: string | null;
 }
 
 /** The app lock setting (`NativeBridge.getAppLock()`). */

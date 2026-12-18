@@ -4,11 +4,12 @@
 	import { t, type MessageKey } from '#lib/i18n/t.ts';
 	import { getBridge } from '#lib/native/index.ts';
 	import { NativeBridgeError, type AppLockSetting, type NativeBridge } from '#lib/native/bridge.ts';
+	import AppUpdateSettings from './app-update-settings.svelte';
 	import DesktopServerSettings from './desktop-server-settings.svelte';
 
 	/**
 	 * Settings → This device (native apps only, spec 21 NA-09, NA-11): the app lock, kept on the device (D43), and in the
-	 * desktop apps the settings of this computer's server (D48, D49).
+	 * desktop apps their updates (spec 24) and the settings of this computer's server (D48, D49).
 	 */
 	let {
 		bridge = getBridge()
@@ -82,5 +83,6 @@
 			</div>
 		{/if}
 	</Card>
+	<AppUpdateSettings />
 	<DesktopServerSettings {bridge} />
 </div>

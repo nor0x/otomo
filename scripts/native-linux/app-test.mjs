@@ -4,8 +4,11 @@
 // With --published (NA-06) also OTOMO_TEST_PUBLISHED (the self-contained publish folder) and OTOMO_TEST_DOTNET_ROOTS
 // (.NET installations no process may load from); the test then runs without DOTNET_ROOT and without dotnet on PATH.
 // With --appimage (NA-10) OTOMO_TEST_APP is the AppImage, OTOMO_TEST_APPIMAGE names it too, and OTOMO_TEST_PUBLISHED is
-// usr/lib/otomo in a mount the shell script keeps for the whole run; every launch mounts the AppImage again under
-// TMPDIR, and the app is the launched process or the descendant that runs usr/lib/otomo/Otomo.App.Linux.
+// usr/bin in a mount the shell script keeps for the whole run; every launch mounts the AppImage again under
+// TMPDIR, and the app is the launched process or the descendant that runs usr/bin/Otomo.App.Linux.
+// AU-06's update scenario (scripts/test-app-update.sh, with --appimage) also needs OTOMO_TEST_UPDATE_FEED (the folder of
+// a newer version's Velopack feed, which the app is given as OTOMO_UPDATE_URL), OTOMO_TEST_UPDATE_FROM and _TO (both
+// versions) and OTOMO_TEST_UPDATE_IMAGE (the newer AppImage, which the updater must put in place of OTOMO_TEST_APP).
 // NA-07's pairing scenario also needs OTOMO_TEST_REMOTE_SERVER (an otomo-server to run as a second, remote server in
 // server mode) and starts gnome-keyring-daemon on the session's private bus as the Secret Service.
 // NA-08's integrations scenario also needs OTOMO_TEST_NOTIFICATION_SERVER (the notification stand-in, run on the
@@ -31,7 +34,7 @@ import {
 	statSync,
 	writeFileSync
 } from 'node:fs';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { Inspector, mask, sleep } from './inspector.mjs';
@@ -49,7 +52,7 @@ const BUNDLED_SERVER = PUBLISHED && join(PUBLISHED, 'server', 'linux-x64', 'otom
 const DOTNET_ROOTS = (process.env.OTOMO_TEST_DOTNET_ROOTS ?? '').split(':').filter(Boolean);
 // NA-10: the AppImage under test, or null; its launches mount it under TMPDIR.
 const APPIMAGE = process.env.OTOMO_TEST_APPIMAGE || null;
-const APP_EXECUTABLE = '/usr/lib/otomo/Otomo.App.Linux';
+const APP_EXECUTABLE = '/usr/bin/Otomo.App.Linux';
 // NA-07: the server binary the pairing scenario runs as a remote server, its data folder, and the app's preferences.
 const REMOTE_SERVER = process.env.OTOMO_TEST_REMOTE_SERVER || null;
 const REMOTE_DATA = join(WORK, 'remote-server');
@@ -58,6 +61,12 @@ const PREFERENCES_FILE = join(DATA, 'preferences.json');
 const NOTIFICATION_SERVER = process.env.OTOMO_TEST_NOTIFICATION_SERVER || null;
 const NOTIFICATIONS_FILE = join(ARTIFACTS, 'notifications.jsonl');
 const OPENED_FILE = join(ARTIFACTS, 'opened.txt');
+// AU-06 (scripts/test-app-update.sh): the feed folder of version B, both versions, and B's AppImage.
+const UPDATE_FEED = process.env.OTOMO_TEST_UPDATE_FEED || null;
+const UPDATE_FROM = process.env.OTOMO_TEST_UPDATE_FROM || null;
+const UPDATE_TO = process.env.OTOMO_TEST_UPDATE_TO || null;
+const UPDATE_IMAGE = process.env.OTOMO_TEST_UPDATE_IMAGE || null;
+const VELOPACK_DIR = '/var/tmp/velopack/io.otomo.app';
 const PAIR_LINK = `otomo://pair?url=${Buffer.from('https://otomo.example.com').toString('base64url')}&code=K7QP-M3XD`;
 
 const results = [];
@@ -128,7 +137,7 @@ function environ(pid) {
 }
 
 /**
- * NA-10: the app process of an AppImage launch: <root> itself or the descendant that runs usr/lib/otomo/Otomo.App.Linux
+ * NA-10: the app process of an AppImage launch: <root> itself or the descendant that runs usr/bin/Otomo.App.Linux
  * from a mount (a plain type 2 runtime and AppImageLauncher's bypass keep different parents), or null while it starts.
  */
 function appimageApp(root) {
@@ -148,9 +157,9 @@ function appimageMounts() {
 	return readFileSync('/proc/self/mounts', 'utf8').split('\n').map((l) => l.split(' ')[1]).filter((m) => m?.startsWith(base + '.mount_'));
 }
 
-/** The folder the app runs from: the publish folder, or usr/lib/otomo in its own AppImage mount (NA-10). */
+/** The folder the app runs from: the publish folder, or usr/bin in its own AppImage mount (NA-10). */
 function appFolder(pid) {
-	return APPIMAGE ? environ(pid).APPDIR + '/usr/lib/otomo' : PUBLISHED;
+	return APPIMAGE ? environ(pid).APPDIR + '/usr/bin' : PUBLISHED;
 }
 
 function cmdline(pid) {
@@ -193,13 +202,13 @@ function mapped(pid, name) {
 }
 
 class App {
-	static async launch(name, launcher = APP, args = []) {
+	static async launch(name, launcher = APP, args = [], env = {}) {
 		const inspectorPort = await freePort();
 		const log = join(ARTIFACTS, `app-${name}.log`);
 		appLogs.push(log);
 		const fd = openSync(log, 'w');
 		const child = spawn(launcher, args, {
-			env: { ...process.env, WEBKIT_INSPECTOR_HTTP_SERVER: `127.0.0.1:${inspectorPort}` },
+			env: { ...process.env, ...env, WEBKIT_INSPECTOR_HTTP_SERVER: `127.0.0.1:${inspectorPort}` },
 			stdio: ['ignore', fd, fd]
 		});
 		closeSync(fd);
@@ -369,7 +378,7 @@ async function scenarioStartKillQuit() {
 			check('the app runs from its own read-only mount of the AppImage (APPIMAGE, APPDIR under TMPDIR)',
 				realpathSync(env.APPIMAGE) === realpathSync(APPIMAGE) && appimageMounts().includes(env.APPDIR), env.APPDIR);
 		}
-		const where = APPIMAGE ? "the AppImage's usr/lib/otomo" : 'its publish folder';
+		const where = APPIMAGE ? "the AppImage's usr/bin" : 'its publish folder';
 		check(`the app started the bundled otomo-server from server/linux-x64/ in ${where}`, realpathSync(`/proc/${server}/exe`) === realpathSync(join(folder, 'server', 'linux-x64', 'otomo-server')), realpathSync(`/proc/${server}/exe`));
 		const coreclr = mapped(app.pid, 'libcoreclr.so');
 		check(`the app runs on the runtime in ${where}`, coreclr && realpathSync(coreclr).startsWith(realpathSync(folder) + '/'), coreclr ?? 'libcoreclr.so not mapped');
@@ -1590,6 +1599,100 @@ async function scenarioSharing() {
 	check('the server stopped with the app; embedded.json and the token file are gone', !existsSync(INFO_FILE) && !existsSync(TOKEN_FILE));
 }
 
+// --- AU-06: the update from version A to version B ------------------------------------------------------------------
+
+/** The app processes launched from the AppImage file <file> (by its runtime, which sets APPIMAGE), except <except>. */
+function launchesOf(file, except) {
+	return readdirSync('/proc').filter((e) => /^\d+$/.test(e)).map(Number).filter((pid) => {
+		if (pid === except || !alive(pid) || !exePath(pid)?.endsWith(APP_EXECUTABLE)) return false;
+		try {
+			return environ(pid).APPIMAGE === file;
+		} catch {
+			return false;
+		}
+	});
+}
+
+async function updateState(page) {
+	const result = await bridgeCall(page, 'getAppUpdate');
+	return result.ok ? result.value : { support: `error ${result.code}` };
+}
+
+function sha256(file) {
+	return createHash('sha256').update(readFileSync(file)).digest('hex');
+}
+
+const UPDATE_STATUS = `document.querySelector('[data-testid="app-update-status"]')?.textContent?.trim() ?? ''`;
+
+async function scenarioUpdate() {
+	console.log(`\n# 11. App update (spec 24 AU-06): ${UPDATE_FROM} → ${UPDATE_TO} from a local feed, one button and a restart`);
+	// Velopack keeps the downloaded package in /var/tmp/velopack/<id>; the folder is removed afterwards if this test
+	// made it.
+	const velopackKept = existsSync(VELOPACK_DIR);
+	const file = realpathSync(APPIMAGE);
+	const app = await App.launch('update', APP, [], { OTOMO_UPDATE_URL: UPDATE_FEED });
+	const server = await app.server();
+	await app.ready();
+	const token = readToken();
+	const port = listeningPort(server);
+	const page = await app.inspector();
+	await overviewConnected(page);
+
+	const before = await updateState(page);
+	check(`version A reports updates as supported, from its AppImage (${UPDATE_FROM})`,
+		before.support === 'supported' && before.currentVersion === UPDATE_FROM, `${before.support} ${before.currentVersion}`);
+	const agentName = `Made before the update ${randomBytes(4).toString('hex')}`;
+	const created = await call(`http://127.0.0.1:${port}/api/agents`, { method: 'POST', token, body: { name: agentName } });
+	check('version A keeps an agent in its data', created.status === 201 || created.status === 200, `HTTP ${created.status}`);
+
+	// The user's side: Settings → This device → Check for updates; the download ends in "Restart to update".
+	await openDesktopSettings(page);
+	await click(page, '[data-testid="app-update-check"]');
+	await page.waitFor(`!!document.querySelector('[data-testid="app-update-restart"]')`, { timeoutMs: 180_000, what: 'Restart to update' });
+	const ready = await updateState(page);
+	check(`the check finds and downloads ${UPDATE_TO}, and the card offers "Restart to update"`,
+		ready.status === 'ready' && ready.availableVersion === UPDATE_TO, `${ready.status} ${ready.availableVersion}: "${await page.evaluate(UPDATE_STATUS)}"`);
+	await page.waitFor(`!!document.querySelector('[data-testid="app-update-banner"]')`, { timeoutMs: 10_000, what: 'the update banner' })
+		.then(() => check('the banner offers the restart too', true))
+		.catch(() => check('the banner offers the restart too', false));
+	app.screenshot('ready');
+
+	const clickedAt = Date.now();
+	await click(page, '[data-testid="app-update-restart"]');
+	await until(() => !alive(server), 60_000, 'version A to stop its server');
+	const exit = await app.exited(60_000);
+	check('"Restart to update" stops the server and ends version A', true, `app exit ${exit.code ?? exit.signal}`);
+
+	const next = await until(() => launchesOf(file, app.pid)[0], 120_000, 'the restarted app from the AppImage');
+	started.add(next);
+	const restartedIn = (Date.now() - clickedAt) / 1000;
+	check('the updater replaced the AppImage file with version B', sha256(file) === sha256(UPDATE_IMAGE), file);
+	check('it started the app again from the same AppImage file', environ(next).APPIMAGE === file, `pid ${next} after ${restartedIn.toFixed(1)} s`);
+	const nextServer = await until(() => serverChildren(next)[0], 90_000, 'version B: otomo-server child');
+	started.add(nextServer);
+	// The restarted app inherits A's environment, so its inspector listens on the same port.
+	const restarted = new App('update-b', { pid: next, on() {} }, app.inspectorPort, app.logFile);
+	const nextPage = await until(() => Inspector.connect(app.inspectorPort).catch(() => null), 90_000, 'version B: the inspector');
+	restarted.inspected = nextPage;
+	await overviewConnected(nextPage, 90_000);
+	const after = await updateState(nextPage);
+	check(`version B runs (${UPDATE_TO}) and has nothing more to install`,
+		after.currentVersion === UPDATE_TO && after.status !== 'ready' && after.support === 'supported', `${after.currentVersion} ${after.status}`);
+	const nextToken = readToken();
+	const nextPort = listeningPort(nextServer);
+	const agents = await call(`http://127.0.0.1:${nextPort}/api/agents`, { token: nextToken });
+	check("version B's embedded server is running with version A's data (the agent is there)",
+		agents.status === 200 && (agents.json?.items ?? []).some((a) => a.name === agentName), `HTTP ${agents.status}`);
+	restarted.screenshot('updated');
+
+	restarted.closeWindow();
+	await until(() => !alive(nextServer), 30_000, 'version B: the server to stop after the window closed');
+	await until(() => !alive(next), 35_000, 'version B: app exit');
+	nextPage.close();
+	await until(() => appimageMounts().length === 0, 10_000, 'the AppImage mounts to go').catch(() => null);
+	if (!velopackKept) rmSync(VELOPACK_DIR, { recursive: true, force: true });
+}
+
 function filesUnder(folder) {
 	if (!existsSync(folder)) return [];
 	return readdirSync(folder, { recursive: true, withFileTypes: true })
@@ -1622,8 +1725,9 @@ function scanForTokens() {
 
 /** Every scenario but NA-11's, in the test's own network namespace. */
 async function mainPhase(token) {
-	// OTOMO_TEST_ONLY=start,sigterm,crashes,keep,missing,pairing,integrations,links,resume,sharing runs some of the
-	// scenarios; sharing runs as a second phase of the shell script (OTOMO_TEST_PHASE=sharing).
+	// OTOMO_TEST_ONLY=start,sigterm,crashes,keep,missing,pairing,integrations,links,resume,update,sharing runs some of
+	// the scenarios; sharing runs as a second phase of the shell script (OTOMO_TEST_PHASE=sharing), and update only with
+	// an AppImage and the feed of a newer version (scripts/test-app-update.sh, spec 24 AU-06).
 	const only = process.env.OTOMO_TEST_ONLY?.split(',');
 	const run = (name) => !only || only.includes(name);
 	let notifications = null;
@@ -1642,6 +1746,7 @@ async function mainPhase(token) {
 		if (run('integrations')) await scenarioIntegrations(notifications);
 		if (run('links')) await scenarioLaunchLinks();
 		if (run('resume')) await scenarioResume();
+		if (APPIMAGE && UPDATE_FEED && run('update')) await scenarioUpdate();
 		await notifications.stop();
 		keyboard.kill('SIGTERM');
 		if (APPIMAGE) check('no AppImage mount of the app is left', appimageMounts().length === 0, appimageMounts().join(', '));

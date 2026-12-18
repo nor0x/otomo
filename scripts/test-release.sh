@@ -333,7 +333,8 @@ check "without images, the notes say so" contains "$first_notes" "No images (a d
 digest="sha256:$(printf '%064d' 7)"
 printf 'ghcr.io/example/otomo-server:0.2.0 %s\nghcr.io/example/otomo-sandbox-full:0.2.0 %s\n' "$digest" "$digest" > "$WORK/images.txt"
 mkdir -p "$WORK/notes-assets"
-for f in otomo-0.2.0-android-debugkey.apk otomo-0.2.0-x86_64.AppImage otomo-server-0.2.0-win-x64.zip SHA256SUMS; do
+for f in otomo-0.2.0-android-debugkey.apk otomo-0.2.0-x86_64.AppImage otomo-server-0.2.0-win-x64.zip \
+  releases.linux-x64.json io.otomo.app-0.2.0-linux-x64-full.nupkg SHA256SUMS; do
   printf x > "$WORK/notes-assets/$f"
 done
 full_notes="$("$NOTES" notes v0.2.0 --images "$WORK/images.txt" --assets "$WORK/notes-assets")"
@@ -341,6 +342,8 @@ check "images are listed with their digests" contains "$full_notes" "| \`ghcr.io
 check "every file is listed, the debug-key APK as such" bash -c '
   [[ "$1" == *"otomo-0.2.0-android-debugkey.apk\`: the Android app, signed with a build machine'"'"'s debug key"* &&
      "$1" == *"otomo-server-0.2.0-win-x64.zip\`: the server for Windows x64"* && "$1" == *"\`SHA256SUMS\`: SHA-256"* ]]' _ "$full_notes"
+check "the update feed and its package are described" bash -c '
+  [[ "$1" == *"releases.linux-x64.json\`: the update feed"* && "$1" == *"io.otomo.app-0.2.0-linux-x64-full.nupkg\`: the desktop app as its update"* ]]' _ "$full_notes"
 check "and the packages not built yet are named" contains "$full_notes" "Windows, macOS and iOS app packages are not part of this release yet."
 printf 'ghcr.io/example/otomo-server:0.2.0 latest\n' > "$WORK/images-bad.txt"
 check "an image without a digest is refused" fails "$NOTES" notes v0.2.0 --images "$WORK/images-bad.txt" --out "$WORK/bad.md"

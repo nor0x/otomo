@@ -71,6 +71,9 @@ public sealed record SetAppLockArgs(bool? Enabled);
 /// </summary>
 public sealed record SetDesktopSettingsArgs(bool? KeepServerRunning, bool? AllowOtherDevices, int? Port, string? PublicBaseUrl);
 
+/// <summary>Arguments of <c>setAppUpdateAutomatic(enabled)</c>: <c>{ enabled }</c> (spec 24 §5.2).</summary>
+public sealed record SetAppUpdateAutomaticArgs(bool? Enabled);
+
 /// <summary>
 /// The <c>code</c> of a <see cref="NativeBridgeError"/>; <c>maui-bridge.ts</c> has the same list
 /// (<c>NativeBridgeErrorCode</c>). A new code belongs in both.
@@ -156,6 +159,8 @@ public sealed class NativeBridgeException(string code, string message) : Excepti
 [JsonSerializable(typeof(Lifecycle.AppLockSetting))]
 [JsonSerializable(typeof(SetDesktopSettingsArgs))]
 [JsonSerializable(typeof(EmbeddedServer.DesktopSettingsState))]
+[JsonSerializable(typeof(SetAppUpdateAutomaticArgs))]
+[JsonSerializable(typeof(Updates.AppUpdateState))]
 [JsonSerializable(typeof(NativeServerProfile))]
 [JsonSerializable(typeof(IReadOnlyList<NativeServerProfile>))]
 [JsonSerializable(typeof(NativeFileDto))]

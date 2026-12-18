@@ -189,6 +189,21 @@ export function createWebBridge(env: WebEnvironment): NativeBridge {
 				addresses: []
 			}),
 		setDesktopSettings: () => Promise.reject(new UnsupportedError('Desktop settings')),
+		// The browser always loads the server's own SPA; the server is updated by whoever runs it (spec 24 §6.1).
+		getAppUpdate: () =>
+			Promise.resolve({
+				support: 'unavailable',
+				currentVersion: '',
+				automatic: false,
+				status: 'idle',
+				availableVersion: null,
+				progress: null,
+				checkedAt: null,
+				releaseUrl: null
+			}),
+		checkForAppUpdate: () => Promise.reject(new UnsupportedError('App updates')),
+		setAppUpdateAutomatic: () => Promise.reject(new UnsupportedError('App updates')),
+		applyAppUpdate: () => Promise.reject(new UnsupportedError('App updates')),
 
 		// The SPA's resume handling listens to visibilitychange itself (spec 21 §6.4).
 		onResume: () => () => {},

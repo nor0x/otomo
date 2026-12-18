@@ -186,7 +186,7 @@ jobs:
       - run: scripts/release.sh set-version "$VERSION"
       - name: Packaging tools
         run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends librsvg2-bin desktop-file-utils
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends librsvg2-bin desktop-file-utils squashfs-tools
           scripts/package-linux.sh --fetch-tools linux-x64
           scripts/release.sh --fetch-tools syft
       # The app bundles the released server from its archive, which keeps the file modes (D40).
@@ -196,7 +196,9 @@ jobs:
           tar -xzf "$RUNNER_TEMP/server-archive/otomo-server-$VERSION-linux-x64.tar.gz" -C "$SERVER"
           scripts/publish-desktop.sh linux-x64 "-p:Version=$VERSION" "-p:SourceRevisionId=$GITHUB_SHA" \
             "-p:OtomoSpaPrebuiltDir=$SPA" "-p:OtomoServerPrebuiltDir=$SERVER/otomo-server-$VERSION-linux-x64"
-      - name: AppImage and SBOM
+      # The AppImage and its update feed (releases.linux-x64.json and the full package, spec 24): release assets, which
+      # GithubSource reads from the release.
+      - name: AppImage, update feed and SBOM
         run: |
           scripts/package-linux.sh linux-x64 --out "$ASSETS"
           scripts/release.sh sbom artifacts/desktop/linux-x64 "$ASSETS/otomo-$VERSION-x86_64.AppImage.spdx.json"

@@ -107,8 +107,9 @@ if [[ -n "$PUBLISHED" || -n "$APPIMAGE" ]]; then
     # Only real installations (a shim such as mise's resolves to its own binary's folder).
     if [[ -d "$root/shared/Microsoft.NETCore.App" && " ${DOTNET_ROOTS[*]} " != *" $root "* ]]; then DOTNET_ROOTS+=("$root"); fi
   done
-  # Resolved now, before PATH is replaced by a folder with only these tools (see below).
-  for tool in node swaymsg grim ss gnome-keyring-daemon secret-tool busctl gio wtype python3 "${FUSERMOUNT[@]}"; do
+  # Resolved now, before PATH is replaced by a folder with only these tools (see below). mv is for the app: Velopack's
+  # updater swaps the AppImage with `mv -f` (spec 24 AU-06), as on every desktop.
+  for tool in node swaymsg grim ss gnome-keyring-daemon secret-tool busctl gio wtype python3 mv "${FUSERMOUNT[@]}"; do
     TOOL_PATHS[$tool]="$(command -v "$tool")"
   done
   # The sharing phase's checks (NA-11); zbarimg is optional.
@@ -147,8 +148,8 @@ if [[ -n "$APPIMAGE" ]]; then
   trap 'kill "$FIXTURE_PID" 2>/dev/null || true' EXIT
   for _ in $(seq 1 100); do [[ -s "$WORK/appimage/mount.out" ]] && break; sleep 0.1; done
   FIXTURE="$(head -n 1 "$WORK/appimage/mount.out" 2>/dev/null || true)"
-  [[ -n "$FIXTURE" && -x "$FIXTURE/usr/lib/otomo/Otomo.App.Linux" ]] || { echo "the AppImage did not mount: $APPIMAGE" >&2; exit 1; }
-  PUBLISHED="$FIXTURE/usr/lib/otomo"
+  [[ -n "$FIXTURE" && -x "$FIXTURE/usr/bin/Otomo.App.Linux" ]] || { echo "the AppImage did not mount: $APPIMAGE" >&2; exit 1; }
+  PUBLISHED="$FIXTURE/usr/bin"
   REMOTE_SERVER="$PUBLISHED/server/linux-x64/otomo-server"
   # Desktop integration as AppImage integration tools do it: the image's own entry with Exec pointing at the file,
   # and its icons in the (private) hicolor theme.

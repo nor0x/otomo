@@ -68,6 +68,8 @@
     <!-- MAUI Essentials (Preferences, SecureStorage, Launcher, Share, FilePicker) on the AppKit backend (D61). -->
     <PackageVersion Include="Microsoft.Maui.Platforms.MacOS.Essentials" Version="0.1.0-preview.17.26612.1" />
     <!-- The camera QR scanner on Android and iOS (spec 21 NA-07); built for net10.0-android36.0 and -ios26.0. -->
+    <!-- App updates of the desktop apps (spec 24, D68); vpk in .config/dotnet-tools.json has the same version. -->
+    <PackageVersion Include="Velopack" Version="1.2.161" />
     <PackageVersion Include="ZXing.Net.Maui" Version="0.10.4" />
     <PackageVersion Include="ZXing.Net.Maui.Controls" Version="0.10.4" />
   </ItemGroup>

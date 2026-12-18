@@ -6,6 +6,7 @@ using Otomo.App.Shared.Files;
 using Otomo.App.Shared.Lifecycle;
 using Otomo.App.Shared.Platform;
 using Otomo.App.Shared.Profiles;
+using Otomo.App.Shared.Updates;
 using Otomo.App.Shared.WebHost;
 
 namespace Otomo.App.Shared;
@@ -39,6 +40,8 @@ public static class OtomoAppBuilderExtensions
         builder.Services.TryAddSingleton<IDeviceAuthenticator, NoDeviceAuthenticator>();
         builder.Services.TryAddSingleton(TimeProvider.System);
         builder.Services.TryAddSingleton<IDesktopSettings, NoDesktopSettings>();
+        // App updates (spec 24): only desktop heads that call AddOtomoAppUpdates replace this.
+        builder.Services.TryAddSingleton<IAppUpdates, NoAppUpdates>();
         builder.Services.TryAddSingleton<ILocalPreferences>(_ => new EssentialsPreferences(Preferences.Default));
         builder.Services.TryAddSingleton<ISecureTokenStore>(_ => new EssentialsSecureStorage(SecureStorage.Default));
         builder.Services.TryAddSingleton<IServerPairingClient>(sp => new ServerPairingClient(
@@ -92,6 +95,29 @@ public static class OtomoAppBuilderExtensions
         return builder;
     }
 
+    /// <summary>
+    /// Desktop heads only (spec 24, D68): app updates with Velopack. Needs <see cref="AddOtomoEmbeddedServer{TAppData}"/>
+    /// (the server is stopped before an update) and <see cref="AppUpdateStartup.Run"/> first in the head's <c>Main</c>.
+    /// <typeparamref name="TQuitter"/> ends the app the way closing its window does. The schedule starts with the app.
+    /// </summary>
+    public static MauiAppBuilder AddOtomoAppUpdates<TQuitter>(this MauiAppBuilder builder, AppUpdateOptions? options = null)
+        where TQuitter : class, IAppQuitter
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        if (OperatingSystem.IsIOS() || OperatingSystem.IsAndroid())
+        {
+            throw new PlatformNotSupportedException("Mobile apps are updated by their stores (spec 24 §6.1).");
+        }
+        builder.Services.AddSingleton(options ?? AppUpdateOptions.FromBuild());
+        builder.Services.AddSingleton<IAppQuitter, TQuitter>();
+        builder.Services.TryAddSingleton<IAppUpdateEngine>(sp => new VelopackUpdateEngine(sp.GetRequiredService<AppUpdateOptions>()));
+        builder.Services.AddSingleton<IServerStopForUpdate>(sp => sp.GetRequiredService<EmbeddedServerManager>());
+        builder.Services.AddSingleton<AppUpdater>();
+        builder.Services.AddSingleton<IAppUpdates>(sp => sp.GetRequiredService<AppUpdater>());
+        builder.Services.AddSingleton<IMauiInitializeService, AppUpdateSchedule>();
+        return builder;
+    }
+
     /// <summary>Registers the web host D37 assigns to the head's platform (spec 21 §5.2); <see cref="MainPage"/> shows it.</summary>
     public static MauiAppBuilder AddOtomoWebHost<THost>(this MauiAppBuilder builder)
         where THost : class, IOtomoWebHost
@@ -100,4 +126,10 @@ public static class OtomoAppBuilderExtensions
         builder.Services.AddSingleton<IOtomoWebHost, THost>();
         return builder;
     }
+}
+
+/// <summary>Starts <see cref="AppUpdater"/>'s schedule once the app's services exist (spec 24 §6.2).</summary>
+internal sealed class AppUpdateSchedule : IMauiInitializeService
+{
+    public void Initialize(IServiceProvider services) => services.GetRequiredService<AppUpdater>().Start();
 }

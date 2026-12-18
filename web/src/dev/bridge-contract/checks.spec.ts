@@ -22,6 +22,16 @@ function contractHost(connected = false, platform: NativeHost['platform'] = 'lin
 		sharing: mobile ? 'stopped' : desktopSharing ? 'on' : 'off',
 		addresses: mobile ? [] : [{ kind: 'lan', address: '192.168.1.10', interfaceName: 'wlan0' }]
 	};
+	const updateState = {
+		support: mobile ? 'unavailable' : 'notInstalled',
+		currentVersion: '0.1.0',
+		automatic: !mobile,
+		status: 'idle',
+		availableVersion: null,
+		progress: null,
+		checkedAt: null,
+		releaseUrl: mobile ? null : 'https://github.com/nor0x/otomo/releases'
+	};
 	const invoke = (method: string, args?: object) => {
 		const a = (args ?? {}) as Record<string, unknown>;
 		const text = (value: unknown) => (typeof value === 'string' ? value : '');
@@ -102,6 +112,16 @@ function contractHost(connected = false, platform: NativeHost['platform'] = 'lin
 				if (mobile) refuse('unsupported');
 				return { ...desktopState, ...a };
 			}
+			case 'getAppUpdate':
+				return updateState;
+			case 'checkForAppUpdate':
+				return refuse('unsupported');
+			case 'setAppUpdateAutomatic':
+				if (typeof a.enabled !== 'boolean') refuse('invalid_argument');
+				if (mobile) refuse('unsupported');
+				return { ...updateState, automatic: a.enabled };
+			case 'applyAppUpdate':
+				return refuse('unsupported');
 			default:
 				return refuse('unknown_method');
 		}
@@ -144,6 +164,10 @@ describe('bridge contract checks', () => {
 			'onResume',
 			'getDesktopSettings',
 			'setDesktopSettings',
+			'getAppUpdate',
+			'checkForAppUpdate',
+			'setAppUpdateAutomatic',
+			'applyAppUpdate',
 			'passkeysSupported',
 			'createPasskey',
 			'getPasskey'

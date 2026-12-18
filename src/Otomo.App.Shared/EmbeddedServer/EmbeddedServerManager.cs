@@ -37,7 +37,7 @@ namespace Otomo.App.Shared.EmbeddedServer;
 /// user keeps running for the next start (spec 21 §9.1, D41). The token appears in no log, exception,
 /// <see cref="RecentOutput"/> or <c>embedded.json</c>.
 /// </remarks>
-public sealed partial class EmbeddedServerManager : ILocalServerControl, IDisposable
+public sealed partial class EmbeddedServerManager : ILocalServerControl, Updates.IServerStopForUpdate, IDisposable
 {
     public const string LocalProfileId = "local";
     public const string TokenFileName = "embedded.token";
@@ -254,6 +254,48 @@ public sealed partial class EmbeddedServerManager : ILocalServerControl, IDispos
             await StopAsync(ct).ConfigureAwait(false);
         }
     }
+
+    /// <summary>
+    /// The app is about to be updated (spec 24 §6.3): stops the server this run supervises and also a server an earlier
+    /// run kept running (it may run from the files the update replaces), whatever "Keep the server running" says. True
+    /// when this run's server was running, so <see cref="ResumeAfterFailedUpdateAsync"/> knows to start it again.
+    /// </summary>
+    public async Task<bool> StopForUpdateAsync(CancellationToken ct)
+    {
+        bool wasRunning;
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            wasRunning = _process is not null;
+            if (!wasRunning && await FindKeptServerAsync(ct).ConfigureAwait(false) is { } kept)
+            {
+                Note($"Stopping the otomo-server that kept running (process {kept.Process.Id}) for an app update.");
+                var token = _token;
+                _token = kept.Token;
+                try
+                {
+                    await ShutDownAsync(kept.Process, kept.Url, ct).ConfigureAwait(false);
+                }
+                finally
+                {
+                    _token = token;
+                }
+                await DeleteRunFilesAsync(ct).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+        if (wasRunning)
+        {
+            await StopAsync(ct).ConfigureAwait(false);
+        }
+        return wasRunning;
+    }
+
+    /// <summary>The updater could not be started after <see cref="StopForUpdateAsync"/>: the app keeps running, so does its server.</summary>
+    public Task ResumeAfterFailedUpdateAsync(CancellationToken ct) => StartAsync(ct);
 
     /// <summary>
     /// A remote profile becomes active (spec 21 §9.1, D41): a server this app run started or reconnected to is
@@ -616,13 +658,17 @@ public sealed partial class EmbeddedServerManager : ILocalServerControl, IDispos
         }
     }
 
-    /// <summary>Reconnects to a server an earlier app run kept running (<c>embedded.json</c>). Holds the gate.</summary>
-    private async Task<bool> TryReconnectAsync(CancellationToken ct)
+    /// <summary>
+    /// A server an earlier app run kept running (<c>embedded.json</c>) that provably belongs to this app: its process lives,
+    /// answers <c>/health/ready</c> and accepts the token file's token. Anything else is forgotten (the file deleted), never
+    /// killed. Holds the gate.
+    /// </summary>
+    private async Task<KeptServer?> FindKeptServerAsync(CancellationToken ct)
     {
         var json = await _files.ReadTextAsync(InfoPath, ct).ConfigureAwait(false);
         if (json is null)
         {
-            return false;
+            return null;
         }
         EmbeddedServerInfo? info;
         try
@@ -638,7 +684,7 @@ public sealed partial class EmbeddedServerManager : ILocalServerControl, IDispos
         {
             LogInfoIgnored(_logger);
             await _files.DeleteAsync(InfoPath, ct).ConfigureAwait(false);
-            return false;
+            return null;
         }
         var token = (await _files.ReadTextAsync(TokenPath, ct).ConfigureAwait(false))?.Trim();
         var process = _launcher.Attach(info.Pid);
@@ -647,7 +693,7 @@ public sealed partial class EmbeddedServerManager : ILocalServerControl, IDispos
             process?.Dispose();
             LogKeptServerGone(_logger, info.Pid);
             await _files.DeleteAsync(InfoPath, ct).ConfigureAwait(false);
-            return false;
+            return null;
         }
         var url = new Uri($"http://127.0.0.1:{info.Port.ToString(CultureInfo.InvariantCulture)}/");
         if (!await _client.IsReadyAsync(url, ct).ConfigureAwait(false) || !await _client.AcceptsTokenAsync(url, token, ct).ConfigureAwait(false))
@@ -656,6 +702,18 @@ public sealed partial class EmbeddedServerManager : ILocalServerControl, IDispos
             process.Dispose();
             LogKeptServerNotAnswering(_logger, info.Pid, info.Port);
             await _files.DeleteAsync(InfoPath, ct).ConfigureAwait(false);
+            return null;
+        }
+        return new KeptServer(info, process, url, token);
+    }
+
+    private sealed record KeptServer(EmbeddedServerInfo Info, IServerProcess Process, Uri Url, string Token);
+
+    /// <summary>Reconnects to a server an earlier app run kept running (<c>embedded.json</c>). Holds the gate.</summary>
+    private async Task<bool> TryReconnectAsync(CancellationToken ct)
+    {
+        if (await FindKeptServerAsync(ct).ConfigureAwait(false) is not var (info, process, url, token))
+        {
             return false;
         }
         var settings = await ReadSettingsAsync(ct).ConfigureAwait(false);

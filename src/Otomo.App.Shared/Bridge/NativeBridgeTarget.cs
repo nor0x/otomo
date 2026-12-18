@@ -3,6 +3,7 @@ using Otomo.App.Shared.Files;
 using Otomo.App.Shared.Lifecycle;
 using Otomo.App.Shared.Platform;
 using Otomo.App.Shared.Profiles;
+using Otomo.App.Shared.Updates;
 using Otomo.App.Shared.WebHost;
 using static Otomo.App.Shared.Bridge.NativeBridgeArguments;
 
@@ -30,8 +31,11 @@ public sealed class NativeBridgeTarget(
     IQrCodeScanner qrCodeScanner,
     ServerFileDownloader downloader,
     AppLock appLock,
-    IDesktopSettings desktopSettings)
+    IDesktopSettings desktopSettings,
+    IAppUpdates? appUpdates = null)
 {
+    private readonly IAppUpdates _appUpdates = appUpdates ?? new NoAppUpdates();
+
     public const int MaxNotificationTitleLength = 200;
     public const int MaxNotificationBodyLength = 2000;
     public const int MaxProfileNameLength = 100;
@@ -203,6 +207,30 @@ public sealed class NativeBridgeTarget(
 
     /// <summary>The desktop settings, the sharing state and this computer's addresses (NA-11, D49); <c>available: false</c> on mobile.</summary>
     public Task<DesktopSettingsState> GetDesktopSettingsAsync(CancellationToken ct) => desktopSettings.GetAsync(ct);
+
+    /// <summary>The app update's state (spec 24 §5.2); <c>unavailable</c> on mobile.</summary>
+    public Task<AppUpdateState> GetAppUpdateAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult(_appUpdates.State);
+    }
+
+    /// <summary>Starts a check and the download it leads to; <c>unsupported</c> where this copy cannot update itself.</summary>
+    public Task<AppUpdateState> CheckForAppUpdateAsync(CancellationToken ct) => _appUpdates.CheckNowAsync(ct);
+
+    /// <summary>"Check for and download updates automatically": <c>enabled</c> true or false.</summary>
+    public Task<AppUpdateState> SetAppUpdateAutomaticAsync(SetAppUpdateAutomaticArgs args, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        if (args.Enabled is not { } enabled)
+        {
+            throw Invalid("setAppUpdateAutomatic needs enabled (true or false).");
+        }
+        return _appUpdates.SetAutomaticAsync(enabled, ct);
+    }
+
+    /// <summary>Installs the ready update: the app quits and restarts (spec 24 §6.3); <c>unsupported</c> when none is ready.</summary>
+    public Task ApplyAppUpdateAsync(CancellationToken ct) => _appUpdates.ApplyAsync(ct);
 
     /// <summary>
     /// Replaces the desktop settings (NA-11, D48, D49): <c>keepServerRunning</c> and <c>allowOtherDevices</c> booleans,

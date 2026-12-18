@@ -11,6 +11,8 @@ public static class Program
     /// </summary>
     public static void Main(string[] args)
     {
+        // Velopack's hooks first (spec 24 §3).
+        Otomo.App.Shared.Updates.AppUpdateStartup.Run();
         NSApplication.Init();
         var app = NSApplication.SharedApplication;
         app.Delegate = new OtomoMacOSApplication();

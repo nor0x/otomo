@@ -13,6 +13,10 @@ public static class Program
     [STAThread]
     public static int Main()
     {
+#if !OTOMO_MSIX
+        // Velopack's installer and uninstaller hooks end the process here (spec 24 §6.4); the MSIX is updated by Windows.
+        Otomo.App.Shared.Updates.AppUpdateStartup.Run(WindowsProtocolRegistrar.UnregisterIfOurs);
+#endif
         WinRT.ComWrappersSupport.InitializeComWrappers();
         if (WindowsActivation.HandOverToRunningInstance())
         {

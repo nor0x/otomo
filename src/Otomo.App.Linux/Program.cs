@@ -37,6 +37,8 @@ public sealed class Program : GtkMauiApplication
     /// </summary>
     public static void Main(string[] args)
     {
+        // Velopack's hooks first (spec 24 §3); a downloaded update waits for "Restart to update".
+        Otomo.App.Shared.Updates.AppUpdateStartup.Run();
         // GirCore finds the native GLib and GIO libraries once their modules are initialised; the backend does it later.
         Gio.Module.Initialize();
         s_startupLink = LinuxDeepLinks.TakeLink(ref args, out var hadLink);

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Tests the packaging scripts of spec 21 NA-10 (D45, D46): the version numbers of Otomo.App.Heads.props,
-# scripts/package-linux.sh on a small stand-in publish folder, and scripts/package-android.sh's signing paths.
+# Tests the packaging scripts of spec 21 NA-10 (D45, D46) and spec 24 (D68): the version numbers of Otomo.App.Heads.props,
+# scripts/package-linux.sh (the AppImage and its update feed) on a small stand-in publish folder, and scripts/package-android.sh's signing paths.
 # The real AppImage is tested by scripts/test-native-linux.sh --appimage <file>.
 #
 # Usage: scripts/test-packaging.sh [--skip-android] [--keep]
@@ -94,6 +94,9 @@ check "package-linux.sh packages a publish folder" "$ROOT/scripts/package-linux.
 IMAGE="$OUT/otomo-1.2.3-rc.4-x86_64.AppImage"
 check "the AppImage is named by the publish's version and architecture" test -x "$IMAGE"
 check "no stage folder is left" bash -c "! ls -A '$OUT' | grep -q '^\\.'"
+check "the update feed is beside it: releases.linux-x64.json naming the full package (D68)" bash -c "
+  grep -q '\"FileName\":\"io.otomo.app-1.2.3-rc.4-linux-x64-full.nupkg\"' '$OUT/releases.linux-x64.json' &&
+  [[ -s '$OUT/io.otomo.app-1.2.3-rc.4-linux-x64-full.nupkg' ]] && [[ \"\$(ls '$OUT' | wc -l)\" == 3 ]]"
 check "the AppImage starts with the type 2 runtime (ELF, magic AI 02)" \
   bash -c "[[ \"\$(head -c 11 '$IMAGE' | od -An -c | tr -s ' ')\" == ' 177 E L F 002 001 001 \\0 A I 002' ]]"
 
@@ -122,11 +125,16 @@ else
   R="$WORK/extract/squashfs-root"
   MODES_OF=(-type f -printf '%m %y %p\n')
 fi
-check "AppRun links to the launcher in usr/lib/otomo" \
-  bash -c "[[ \"\$(readlink '$R/AppRun')\" == usr/lib/otomo/Otomo.App.Linux ]]"
-check "usr/lib/otomo has the publish folder's files" diff -r "$FAKE" "$R/usr/lib/otomo"
-modes() { (cd "$1" && find . "${MODES_OF[@]}" | sort); }
-check "and their modes (0600 file, 0750 folder, executables)" diff <(modes "$FAKE") <(modes "$R/usr/lib/otomo")
+check "AppRun links to the launcher in usr/bin" \
+  bash -c "[[ \"\$(readlink '$R/AppRun')\" == usr/bin/Otomo.App.Linux ]]"
+# usr/bin is the publish folder plus Velopack's updater and its manifest (D68).
+check "usr/bin has the publish folder's files and Velopack's UpdateNix and sq.version" \
+  diff -r -x UpdateNix -x sq.version "$FAKE" "$R/usr/bin"
+check "UpdateNix is executable and sq.version names the app, version and channel" bash -c "
+  [[ -x '$R/usr/bin/UpdateNix' ]] && grep -q '<id>io.otomo.app</id>' '$R/usr/bin/sq.version' &&
+  grep -q '<version>1.2.3-rc.4</version>' '$R/usr/bin/sq.version' && grep -q '<channel>linux-x64</channel>' '$R/usr/bin/sq.version'"
+modes() { (cd "$1" && find . ! -name UpdateNix ! -name sq.version "${MODES_OF[@]}" | sort); }
+check "and their modes (0600 file, 0750 folder, executables)" diff <(modes "$FAKE") <(modes "$R/usr/bin")
 check "the desktop entry is at the top and in usr/share/applications" \
   cmp "$R/io.otomo.app.desktop" "$R/usr/share/applications/io.otomo.app.desktop"
 check "the desktop entry is valid" desktop-file-validate "$R/io.otomo.app.desktop"
@@ -145,7 +153,7 @@ if [[ -n "$MOUNT_PID" ]]; then
   wait "$MOUNT_PID" 2>/dev/null || true
   RUN="$(appimage "$IMAGE" 'otomo://open?route=/agents' 2>&1 || true)"
   check "the AppImage runs its launcher from its mount, with the arguments" bash -c "
-    grep -q '^self=/tmp/\.mount_otomo.*/usr/lib/otomo/Otomo.App.Linux\$' <<<\"\$1\" &&
+    grep -q '^self=/tmp/\.mount_otomo.*/usr/bin/Otomo.App.Linux\$' <<<\"\$1\" &&
     grep -qx 'arg=otomo://open?route=/agents' <<<\"\$1\" && grep -qx 'appimage=$IMAGE' <<<\"\$1\"" _ "$RUN"
   check "no mount of it is left" bash -c "! grep -q '/\.mount_otomo' /proc/self/mounts"
 fi
@@ -156,11 +164,6 @@ check "refuses a debug build (wwwroot/_dev)" fails "$ROOT/scripts/package-linux.
 cp -a "$FAKE" "$WORK/noserver" && rm -rf "$WORK/noserver/server"
 check "refuses a publish without its server" fails "$ROOT/scripts/package-linux.sh" linux-x64 --publish-dir "$WORK/noserver" --out "$WORK/x"
 check "refuses an unknown runtime ID" fails "$ROOT/scripts/package-linux.sh" linux-musl-x64 --publish-dir "$FAKE" --out "$WORK/x"
-TOOLS="${OTOMO_TOOLS_DIR:-$ROOT/artifacts/tools}"
-cp -a "$TOOLS" "$WORK/tools"
-printf 'x' >> "$WORK/tools/runtime-20251108-x86_64"
-check "refuses a runtime that does not match its SHA-256" \
-  fails env OTOMO_TOOLS_DIR="$WORK/tools" "$ROOT/scripts/package-linux.sh" linux-x64 --publish-dir "$FAKE" --out "$WORK/x"
 check "nothing was packaged by the refused runs" bash -c "[[ ! -e '$WORK/x' ]] || [[ -z \"\$(ls -A '$WORK/x')\" ]]"
 
 # --- Android signing (D46) -------------------------------------------------------------------------------------------

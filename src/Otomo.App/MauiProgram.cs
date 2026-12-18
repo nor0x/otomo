@@ -25,6 +25,12 @@ public static class MauiProgram
 #if WINDOWS
         // The embedded server (spec 21 §5.4) in %LOCALAPPDATA%\otomo; Program quits it after the last window (D62).
         builder.AddOtomoEmbeddedServer<WindowsAppDataFolder>();
+        // App updates (spec 24, D68): the installer and portable zip update themselves; the MSIX is Windows' to update.
+#if OTOMO_MSIX
+        builder.AddOtomoAppUpdates<Otomo.App.WinUI.WindowsAppQuitter>(Otomo.App.Shared.Updates.AppUpdateOptions.FromBuild(managedElsewhere: true));
+#else
+        builder.AddOtomoAppUpdates<Otomo.App.WinUI.WindowsAppQuitter>();
+#endif
 #endif
 #if ANDROID || IOS
         // The camera QR scanner for pairing (spec 21 NA-07); the desktop heads keep NoQrCodeScanner.
