@@ -1,4 +1,5 @@
 import type { Schemas } from '#lib/api/client.ts';
+import { incompatibleRoute, type Compatibility } from '#lib/api/compat.ts';
 
 export const publicRoutes = ['/setup', '/login', '/connect'];
 
@@ -22,6 +23,8 @@ export function isRemoteProfile(profileId: string | null): boolean {
  * app's token: there is no login with a password there, so it goes to `/connect` instead of `/login`.
  * A remote server that needs setup was reset: setting it up from the app would not give the app a session, so a
  * native app on a remote profile (`remoteProfile`) treats it like a refused token (D58).
+ * While the SPA and the server do not fit (`compat`, spec 25 §6.4), every route leads to `/incompatible`; a native app
+ * may still open `/connect` to switch servers.
  */
 export function guardRedirect(
 	pathname: string,
@@ -29,8 +32,14 @@ export function guardRedirect(
 	meta: Pick<Schemas['MetaDto'], 'needsSetup'>,
 	me: object | null,
 	native = false,
-	remoteProfile = false
+	remoteProfile = false,
+	compat: Compatibility = 'ok'
 ): string | null {
+	if (compat !== 'ok')
+		return pathname === incompatibleRoute || (native && pathname === '/connect')
+			? null
+			: incompatibleRoute;
+	if (pathname === incompatibleRoute) return '/';
 	if (meta.needsSetup && native && remoteProfile)
 		return pathname === '/connect' ? null : unauthorizedNativeRoute;
 	if (meta.needsSetup) return pathname === '/setup' ? null : '/setup';

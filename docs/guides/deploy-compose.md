@@ -44,6 +44,8 @@ Edit `.env` (every setting is explained in it):
 - `OTOMO_PUBLIC_BASE_URL`: the `https://` address people use, once you have one ([Tailscale](deploy-tailscale.md) or
   [Caddy](deploy-caddy.md)). Webhook URLs, pairing links and notification links use it.
 - `OTOMO_PROXY_TRUSTED=true` only behind Caddy on this machine; keep `false` with `tailscale serve`.
+- `OTOMO_UPDATES_CHECK=false` stops the server from looking for new releases (an anonymous request to `api.github.com`
+  every 6 hours, [spec 25](../specs/25-server-updates.md)).
 
 `.env` holds secrets (the setup token, a database password): keep it `0600` and never commit it.
 
@@ -90,7 +92,8 @@ published on the host.
 ## 5. Every day
 
 - **Logs:** `docker compose logs -f otomo`; the server also keeps log events in **Settings → Diagnostics**.
-- **Updates:** change `OTOMO_IMAGE` if you pinned a full version, then
+- **Updates:** otomo tells you when a new release is out: a banner, and **Settings → About → Server updates** with the
+  commands for this server. It never updates itself. To update, change `OTOMO_IMAGE` if you pinned a full version, then
   ```bash
   docker compose pull && docker compose up -d
   ```

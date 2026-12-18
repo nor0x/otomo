@@ -297,7 +297,7 @@ cmd_smoke_test() {
   data="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/otomo-smoke.XXXXXX")"
   log="$data.log"
   # Server mode on loopback, no sandbox engine (runners for macOS and Windows have none), a throwaway data folder.
-  (cd "$folder" && exec env OTOMO__DATADIR="$data" OTOMO__URLS="http://127.0.0.1:$port" OTOMO__SANDBOX__PROVIDER=None \
+  (cd "$folder" && exec env OTOMO__DATADIR="$data" OTOMO__URLS="http://127.0.0.1:$port" OTOMO__SANDBOX__PROVIDER=None OTOMO__UPDATES__CHECK=false \
     "$exe" >"$log" 2>&1) &
   pid=$!
   for _ in $(seq 1 90); do
@@ -419,6 +419,8 @@ asset_line() {
     *-android-debugkey.apk) echo "- \`$f\`: the Android app, signed with a build machine's debug key (no release keystore)" ;;
     *-android.apk) echo "- \`$f\`: the Android app, signed with the release key" ;;
     *-android.aab) echo "- \`$f\`: the Android app bundle for Google Play (does not install directly)" ;;
+    releases.*.json) echo "- \`$f\`: the update feed the desktop app of this runtime reads (Velopack, spec 24)" ;;
+    io.otomo.app-*-full.nupkg) echo "- \`$f\`: the desktop app as its update downloads it (Velopack full package)" ;;
     *.spdx.json) echo "- \`$f\`: SBOM (SPDX JSON)" ;;
     SHA256SUMS) echo "- \`$f\`: SHA-256 of every file above" ;;
     *) echo "- \`$f\`" ;;
@@ -477,7 +479,8 @@ cmd_notes() {
     echo "- **Server on bare metal:** the \`otomo-server-$v-<runtime>\` archive for your system; unpack it and run" \
       "\`otomo-server\` (\`.exe\` on Windows), which needs no .NET installation."
     echo "- **Apps:** the Linux AppImage and the Android APK; $(link 'Installing the otomo apps' docs/guides/installing-apps.md)" \
-      "says what to install and what an unsigned or debug-key package shows."
+      "says what to install and what an unsigned or debug-key package shows. An AppImage from an earlier release" \
+      "offers this one itself (Settings → This device → Updates)."
     echo "- **Check a download:** put \`SHA256SUMS\` next to it and run \`sha256sum -c SHA256SUMS --ignore-missing\`."
     echo
     echo "## Images"

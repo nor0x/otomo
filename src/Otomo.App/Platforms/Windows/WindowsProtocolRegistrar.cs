@@ -41,6 +41,30 @@ internal static partial class WindowsProtocolRegistrar
         }
     }
 
+    /// <summary>
+    /// The uninstaller's hook (spec 24 §6.4): removes the <c>otomo://</c> key when its command starts this executable, so
+    /// another copy that registered itself later keeps its links.
+    /// </summary>
+    public static void UnregisterIfOurs()
+    {
+        if (Environment.ProcessPath is not { Length: > 0 } executable)
+        {
+            return;
+        }
+        try
+        {
+            using var command = Registry.CurrentUser.OpenSubKey($@"{WindowsProtocolRegistration.KeyPath}\shell\open\command");
+            if (command?.GetValue("") is string value && value.StartsWith($"\"{executable}\"", StringComparison.OrdinalIgnoreCase))
+            {
+                Registry.CurrentUser.DeleteSubKeyTree(WindowsProtocolRegistration.KeyPath, throwOnMissingSubKey: false);
+            }
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or SecurityException or ArgumentException)
+        {
+            // Uninstalling goes on; the key then points at a file that is gone, which Windows reports when a link is opened.
+        }
+    }
+
     [LoggerMessage(Level = LogLevel.Warning, Message = "Could not register this app for otomo:// links")]
     private static partial void LogRegistrationFailed(ILogger logger, Exception exception);
 }

@@ -174,6 +174,10 @@ public static class OtomoServer
         services.AddHostedService<Backups.BackupWorker>();
         services.AddSingleton<Backups.BackupScheduler>();
         services.AddHostedService(sp => sp.GetRequiredService<Backups.BackupScheduler>());
+        // The server update notice (spec 25 §6.1, D69): GitHub's releases, anonymously; never an update itself.
+        services.AddHttpClient(Updates.ServerUpdateChecker.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(15));
+        services.AddSingleton<Updates.ServerUpdateChecker>();
+        services.AddHostedService(sp => sp.GetRequiredService<Updates.ServerUpdateChecker>());
         services.AddSingleton<Auth.Reauthentication>();
         services.AddScoped<Otomo.Runtime.Jobs.IJobStore, Jobs.EfJobStore>();
         services.AddOptions<Otomo.Runtime.Jobs.JobOptions>().Bind(builder.Configuration.GetSection(Otomo.Runtime.Jobs.JobOptions.Section));
@@ -386,6 +390,7 @@ public static class OtomoServer
         app.MapSecretEndpoints();
         app.MapBackupEndpoints();
         app.MapAboutEndpoints();
+        app.MapServerUpdateEndpoints();
         app.MapInputRequestEndpoints();
         app.MapApprovalTestEndpoints();
         app.MapSkillEndpoints();

@@ -1,6 +1,7 @@
 import {
 	NativeBridgeError,
 	type AppLockSetting,
+	type AppUpdateState,
 	type DesktopSettingsState,
 	nativeBridgeErrorCodes,
 	type Connection,
@@ -27,7 +28,11 @@ export type NativeMethod =
 	| 'getAppLock'
 	| 'setAppLock'
 	| 'getDesktopSettings'
-	| 'setDesktopSettings';
+	| 'setDesktopSettings'
+	| 'getAppUpdate'
+	| 'checkForAppUpdate'
+	| 'setAppUpdateAutomatic'
+	| 'applyAppUpdate';
 
 /** What the native host injects as `window.__OTOMO_NATIVE__` before the SPA starts (spec 21 §9.1). */
 export interface NativeHost {
@@ -116,6 +121,12 @@ export function createMauiBridge(host: NativeHost): NativeBridge {
 				port,
 				publicBaseUrl: publicBaseUrl ?? null
 			}),
+		getAppUpdate: () => call<AppUpdateState>('getAppUpdate'),
+		checkForAppUpdate: () => call<AppUpdateState>('checkForAppUpdate'),
+		setAppUpdateAutomatic: (enabled) => call<AppUpdateState>('setAppUpdateAutomatic', { enabled }),
+		applyAppUpdate: async () => {
+			await call<null>('applyAppUpdate');
+		},
 		// Passkeys are for the browser (D57): an app signs in with its device token.
 		passkeysSupported: () => Promise.resolve(false),
 		createPasskey: () => Promise.reject(passkeysUnsupported()),

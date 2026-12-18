@@ -898,3 +898,32 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 **Decision.** `AgentConfig.Colleagues.Enabled` (default true) adds a "Colleagues" section to the system prompt after the skills index: up to 30 other agents that can be mentioned (enabled, not archived, native), ordered by slug, as `@slug — name: description` (description cut at 200 characters), and one sentence saying whether the agent may delegate to them or should suggest that the user mention them. It is left out when there are no other agents. It holds no configuration. It is not a permission setting, so an agent may change it on itself.
 
 **Consequences.** The system prompt's stable prefix changes when agents are added, renamed or described differently, which costs a prompt-cache miss once per change. The section gives no ability to contact anyone; delegation still needs its own settings.
+
+---
+
+## D68 — Desktop apps update themselves with Velopack from GitHub Releases, one feed per runtime ID, and one button
+*Status: accepted, 2026-12-18 (spec 24)*
+
+**Context.** Spec 21 §11 left auto-update for desktop apps open, naming Velopack. Each desktop package (D45, D61, D62) is a plain file the user replaces by hand, and the embedded server inside it migrates the data forward only. Velopack ships a library (`UpdateManager`) and a packer (`vpk`): on Linux it builds the AppImage itself and swaps the file in place, on Windows it installs to `%LOCALAPPDATA%` with a portable zip of the same layout, and on macOS it packs and signs the `.app` and runs only on a Mac. Velopack documents macOS only with a Developer ID. The MSIX is updated by Windows, and the mobile apps by their stores.
+
+**Decision.**
+- **Velopack 1.2.161** for the Linux AppImage, the Windows installer and portable zip, and the Developer-ID-signed macOS zip. The MSIX, the ad-hoc macOS zip, the mobile apps and development builds do not update themselves; the app says so and links the releases page (spec 24 §6.1).
+- **Feeds.** One Velopack channel per runtime ID (`linux-x64`, `linux-arm64`, `win-x64`, `osx-arm64`), uploaded as `releases.<rid>.json` and `io.otomo.app-<version>-<rid>-full.nupkg` to the same GitHub Release as the packages. Updates are read anonymously with `GithubSource` from `OtomoUpdateRepository` (default `https://github.com/nor0x/otomo`; `none` disables). Prerelease builds see prereleases; releases see releases. `OTOMO_UPDATE_URL` replaces the source with a URL or folder, for the update test and mirrors. No deltas yet.
+- **One button.** With "Check for and download updates automatically" on (the default), the app checks a minute after start and then every 6 hours, and downloads what it finds. "Restart to update" (Settings → This device, and a banner in the shell) stops the embedded server, a kept one included, hands the package to Velopack's updater and quits through the head's normal path; the updater swaps the files and starts the new version. With the setting off the app contacts nothing until the user checks.
+- **Packaging.** `vpk` is a local dotnet tool (`.config/dotnet-tools.json`). Linux: `scripts/package-linux.sh` builds its AppDir as before but with the app in `usr/bin` (Velopack's locator needs it), then `vpk pack` makes the AppImage with its own pinned runtime and the system `mksquashfs`, replacing appimagetool (D45's tool pins). Windows: `vpk pack` on the Windows runner, signed through `--signTemplate` with `signtool` when the certificate exists. macOS: `vpk pack --signDisableDeep` after D61's inside-out signing, notarized through a notarytool keychain profile made from the API key.
+
+**Consequences.** Every desktop `Main` calls `VelopackApp.Build().Run()` first. The AppImage layout changes (`usr/bin` instead of `usr/lib/otomo`) and its runtime comes with `vpk`, not from D45's pins. The Windows zip has Velopack's portable layout (`Update.exe`, a starter `Otomo.App.exe` and the app in `current\`) inside its one top folder (D62), and a Setup.exe ships beside it. The updater on Linux runs `mv` from `PATH` (then `pkexec`), which every desktop has. The ad-hoc macOS zip stays without updates until ad-hoc signing through `vpk` is shown to work. Each update downloads the full package (about the size of the download). The GitHub API allows 60 anonymous requests an hour per address, plenty for a check every 6 hours.
+
+---
+
+## D69 — Servers do not update themselves: the owner gets a notice; clients check API compatibility
+*Status: accepted, 2026-12-18 (spec 25)*
+
+**Context.** Desktop apps update themselves (D68), but a server in server mode is updated by hand: `docker compose pull && docker compose up -d`, or replacing the program folder of the server archive. Nobody learns that a release exists. Migrations only go forward, so an update without a backup cannot be undone. A container that could pull and restart itself would need the Docker socket for that, and would update at a time nobody chose. `GET /api/meta` has carried `apiVersion` and `minClientApiVersion` since spec 03, but no client compares them, and the native apps now change version independently of the servers they pair with. A browser tab that was open during an update keeps the old SPA until a navigation fails.
+
+**Decision.**
+- **No self-update for servers.** The server looks for newer releases (anonymously on GitHub, a minute after start and every 6 hours; `Otomo:Updates:Check=false` turns it off) and tells the owner in Settings → About and a banner. The notice says how to update this deployment (container or archive) and to make a backup first. Embedded servers are left to the desktop app.
+- **API compatibility in the client.** The SPA carries `CLIENT_API_VERSION` (equal to the server's `ApiVersion` of the same commit) and `MIN_SERVER_API_VERSION`. When the server's `minClientApiVersion` is higher than the first, or its `apiVersion` is lower than the second, every route leads to `/incompatible`, which says which side to update.
+- **New builds in open tabs.** The SPA polls SvelteKit's `_app/version.json` every 15 minutes besides its checks on focus, shows "Reload" when the build changed, and makes the next navigation a full page load.
+
+**Consequences.** The server makes one outgoing request nobody configured, documented in `docs/security.md`. Releases must keep their `v<SemVer>` tags (D51). Raising `ApiVersion` raises `CLIENT_API_VERSION` in the same commit (a test checks it); raising `MinClientApiVersion` locks out older apps and pages, so it is reserved for changes that would break them.

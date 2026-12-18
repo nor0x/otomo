@@ -59,7 +59,7 @@ In embedded mode only, `POST /api/internal/shutdown` (embedded token required) s
 - **Errors**: Problem Details (`application/problem+json`) with `errorCode` and, for validation, `errors: { field: [messages] }`. Status codes: 400 validation, 401 unauthenticated, 403 forbidden, 404 not found, 409 conflict (`in_use`, `already_exists`), 412 concurrency, 422 domain rule violated, 429 rate limited, 503 dependency unavailable (`sandbox_unavailable`, `provider_unavailable`).
 - **Commands** that start work return `202 Accepted` with the created resource ID (`runId`, `taskId`), never wait for an agent.
 - **Idempotency**: create-style commands that clients may retry accept a client-generated `requestId` (UUID) in the body. The same `requestId` returns the original result.
-- **Versioning**: no version in the path. `GET /api/meta` returns `apiVersion` (integer, bumped on breaking changes) and `minClientApiVersion`. Clients compare and show "update required" if incompatible.
+- **Versioning**: no version in the path. `GET /api/meta` returns `apiVersion` (integer, bumped on breaking changes) and `minClientApiVersion`. Clients compare and show "update required" if incompatible. The SPA does this since spec 25 (§6.4, D69).
 
 ### 5.3 Route map
 
@@ -228,6 +228,7 @@ Raw byte streams that do not fit SignalR. Authenticated the same way (cookie, or
 | `Otomo:Files:MaxUploadMb` | `100` | Upload limit |
 | `Otomo:Api:ExposeDocs` | `false` | Serve Scalar outside Development |
 | `Otomo:Proxy:Trusted` | `false` | Honor `X-Forwarded-*` |
+| `Otomo:Updates:Check` / `Repository` / `ReleasesUrl` | `true` / the build's / (unset) | The server update notice (spec 25 §5.1) |
 
 Threats handled here: credential stuffing (rate limits, Identity lockout after 10 failures for 5 minutes), token theft (hashed storage, revocation, tokens shown once), CSRF (§5.5), unauthenticated fresh installs (setup token), embedded token leakage (passed by file, accepted only from loopback clients also when the server listens on other interfaces (D47), rejected in server mode).
 

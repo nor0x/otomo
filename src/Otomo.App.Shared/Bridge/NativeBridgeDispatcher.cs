@@ -103,6 +103,15 @@ public sealed partial class NativeBridgeDispatcher(NativeBridgeTarget target, IL
                     return Result(await target.GetDesktopSettingsAsync(ct), Json.DesktopSettingsState);
                 case "setDesktopSettings":
                     return Result(await target.SetDesktopSettingsAsync(Args(parsed.Args, Json.SetDesktopSettingsArgs), ct), Json.DesktopSettingsState);
+                case "getAppUpdate":
+                    return Result(await target.GetAppUpdateAsync(ct), Json.AppUpdateState);
+                case "checkForAppUpdate":
+                    return Result(await target.CheckForAppUpdateAsync(ct), Json.AppUpdateState);
+                case "setAppUpdateAutomatic":
+                    return Result(await target.SetAppUpdateAutomaticAsync(Args(parsed.Args, Json.SetAppUpdateAutomaticArgs), ct), Json.AppUpdateState);
+                case "applyAppUpdate":
+                    await target.ApplyAppUpdateAsync(ct);
+                    return Void();
                 default:
                     return Error(NativeBridgeErrorCodes.UnknownMethod, "The app does not know this method.");
             }
@@ -129,13 +138,14 @@ public sealed partial class NativeBridgeDispatcher(NativeBridgeTarget target, IL
     [
         "getConnection", "listProfiles", "addProfileByPairing", "switchProfile", "removeProfile", "scanQrCode",
         "notify", "setBadgeCount", "pickAndUploadFiles", "share", "openExternal", "getAppLock", "setAppLock",
-        "getDesktopSettings", "setDesktopSettings",
+        "getDesktopSettings", "setDesktopSettings", "getAppUpdate", "checkForAppUpdate", "setAppUpdateAutomatic", "applyAppUpdate",
     ];
 
     /// <summary>The methods that answer <c>locked</c> while the app is not unlocked (D43).</summary>
     public static IReadOnlySet<string> RefusedWhileLocked { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
         "addProfileByPairing", "switchProfile", "removeProfile", "scanQrCode", "pickAndUploadFiles", "share", "openExternal", "setAppLock", "setDesktopSettings",
+        "checkForAppUpdate", "setAppUpdateAutomatic", "applyAppUpdate",
     };
 
     private static NativeBridgeJsonContext Json => NativeBridgeJsonContext.Default;

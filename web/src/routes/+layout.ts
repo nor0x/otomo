@@ -2,6 +2,7 @@ import { error, redirect } from '@sveltejs/kit';
 import { goto } from '$app/navigation';
 import { ApiError } from '#lib/api/errors.ts';
 import { api, configureApi, unwrap } from '#lib/api/client.ts';
+import { compatibility } from '#lib/api/compat.ts';
 import { getBridge } from '#lib/native/index.ts';
 import { guardRedirect, isRemoteProfile, unauthorizedNativeRoute } from '#lib/session-guard.ts';
 import { session } from '#lib/state/session.svelte.ts';
@@ -40,7 +41,8 @@ async function configure(): Promise<boolean> {
 }
 
 /**
- * Loads `/api/meta` and `/api/me` and applies the session guard (spec 19 §5.2).
+ * Loads `/api/meta` and `/api/me` and applies the session guard (spec 19 §5.2), and the API compatibility check
+ * (spec 25 §6.4).
  * The path is read untracked: navigation does not reload the session; login, logout
  * and setup navigate with `invalidateAll`.
  */
@@ -61,8 +63,10 @@ export const load: LayoutLoad = async ({ url, untrack }) => {
 		error(503, e instanceof ApiError ? e.message : 'The server cannot be reached.');
 	}
 
+	// Spec 25 §6.4: a client and a server that do not fit stop here, before any other request.
+	const compat = compatibility(meta);
 	let me = null;
-	if (!meta.needsSetup) {
+	if (!meta.needsSetup && compat === 'ok') {
 		const { data, response } = await api.GET('/api/me');
 		if (response.ok && data) me = data;
 		else if (response.status !== 401 && response.status !== 403)
@@ -79,7 +83,8 @@ export const load: LayoutLoad = async ({ url, untrack }) => {
 		meta,
 		me,
 		native,
-		native && isRemoteProfile(profileId)
+		native && isRemoteProfile(profileId),
+		compat
 	);
 	if (target && target !== pathname + search) redirect(307, target);
 	return { meta, me };

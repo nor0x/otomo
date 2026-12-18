@@ -1,5 +1,6 @@
 import {
 	NativeBridgeError,
+	type AppUpdateState,
 	type DesktopSettingsState,
 	type NativeBridge,
 	type NativeBridgeErrorCode
@@ -583,6 +584,85 @@ export const checks: Check[] = [
 						fail(`resolved with ${describe(value)}, not the saved settings`);
 				}
 			);
+		}
+	},
+	{
+		method: 'getAppUpdate',
+		name: 'returns the update state; unavailable only on mobile (spec 24 §5.2)',
+		run: ({ host, bridge }) =>
+			resolves(
+				() => bridge.getAppUpdate(),
+				(value) => {
+					const v = value as Partial<AppUpdateState> | null;
+					if (
+						!isString(v?.support) ||
+						!isString(v.currentVersion) ||
+						typeof v.automatic !== 'boolean' ||
+						!isNullableString(v.availableVersion) ||
+						!isNullableString(v.checkedAt) ||
+						!isNullableString(v.releaseUrl) ||
+						(v.progress !== null && !Number.isInteger(v.progress))
+					)
+						fail(`resolved with ${describe(value)}`);
+					const supports = ['supported', 'notInstalled', 'managedElsewhere', 'disabled'];
+					if (
+						desktop.has(host.platform) ? !supports.includes(v.support) : v.support !== 'unavailable'
+					)
+						fail(`support is ${v.support} on ${host.platform}`);
+					const statuses = [
+						'idle',
+						'checking',
+						'upToDate',
+						'downloading',
+						'ready',
+						'applying',
+						'failed'
+					];
+					if (!statuses.includes(v.status as string)) fail(`status is ${describe(v.status)}`);
+				}
+			)
+	},
+	{
+		method: 'checkForAppUpdate',
+		name: 'answers unsupported where this copy cannot update itself; else starts a check',
+		async run({ bridge, sideEffects }) {
+			const state = await bridge.getAppUpdate();
+			if (state.support !== 'supported')
+				return rejects(() => bridge.checkForAppUpdate(), 'unsupported');
+			if (!sideEffects) return new Skip('contacts the update source (side effects)');
+			return resolves(
+				() => bridge.checkForAppUpdate(),
+				(value) => {
+					if (value.support !== 'supported') fail(`resolved with ${describe(value)}`);
+				}
+			);
+		}
+	},
+	{
+		method: 'setAppUpdateAutomatic',
+		name: 'a missing enabled answers invalid_argument; mobile: unsupported; desktop: saving the setting resolves with it',
+		async run(ctx) {
+			await rejects(raw(ctx, 'setAppUpdateAutomatic', {}), 'invalid_argument');
+			const { host, bridge } = ctx;
+			if (!desktop.has(host.platform))
+				return rejects(() => bridge.setAppUpdateAutomatic(false), 'unsupported');
+			const { automatic } = await bridge.getAppUpdate();
+			return resolves(
+				() => bridge.setAppUpdateAutomatic(automatic),
+				(value) => {
+					if (value.automatic !== automatic) fail(`resolved with ${describe(value)}`);
+				}
+			);
+		}
+	},
+	{
+		method: 'applyAppUpdate',
+		name: 'answers unsupported while no update is ready',
+		async run({ bridge }) {
+			const state = await bridge.getAppUpdate();
+			if (state.status === 'ready' || state.status === 'applying')
+				return new Skip('an update is ready: installing it would quit the app');
+			return rejects(() => bridge.applyAppUpdate(), 'unsupported');
 		}
 	},
 	{

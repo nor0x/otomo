@@ -2,8 +2,10 @@
 # Checks the Windows app packages from scripts/package-windows.sh (spec 21 NA-06, NA-08, NA-10, D62) under Git Bash on
 # Windows, as the CI's Windows native job does:
 #   - package-windows.sh stops when only one of the two certificate secrets is set;
-#   - the zip holds one folder with Otomo.App.exe, the SPA in wwwroot\ (no _dev pages) and otomo-server.exe in
-#     server\<rid>\;
+#   - the zip holds one folder in Velopack's portable layout (spec 24, D68): Update.exe, and current\ with
+#     Otomo.App.exe, sq.version, the SPA in wwwroot\ (no _dev pages) and otomo-server.exe in server\<rid>\; the
+#     installer otomo-<version>-windows-<arch>-setup.exe and the update feed (releases.<rid>.json and its full package)
+#     lie beside it;
 #   - started with a throwaway %LOCALAPPDATA% and no sandbox engine, the app registers otomo:// for the user (pointing
 #     at itself), starts its bundled server, which answers /health/ready; a second start with a link hands over to it
 #     and exits; closing the window quits the app, which stops the server first;
@@ -98,8 +100,12 @@ ok "one certificate secret alone stops the packaging"
 # --- the zip ----------------------------------------------------------------------------------------------------------
 mkdir -p "$WORK/app"
 "$TAR" -x -f "$(cygpath -w "$ZIP")" -C "$(cygpath -w "$WORK/app")"
-APP="$WORK/app/$NAME"
+ROOTDIR="$WORK/app/$NAME"
 [[ "$(ls "$WORK/app")" == "$NAME" ]] || fail "the zip does not hold exactly the folder $NAME: $(ls "$WORK/app")"
+[[ -f "$ROOTDIR/Update.exe" ]] || fail "no Update.exe (Velopack's portable layout)"
+APP="$ROOTDIR/current"
+[[ -f "$APP/sq.version" ]] || fail "no current/sq.version (Velopack's portable layout)"
+grep -q "<channel>$RID</channel>" "$APP/sq.version" || fail "current/sq.version does not name the channel $RID"
 EXE="$APP/Otomo.App.exe"
 [[ -f "$EXE" ]] || fail "no Otomo.App.exe"
 [[ -f "$APP/wwwroot/index.html" ]] || fail "no wwwroot/index.html"
@@ -107,7 +113,14 @@ EXE="$APP/Otomo.App.exe"
 SERVER="$APP/server/$RID/otomo-server.exe"
 [[ -f "$SERVER" ]] || fail "no server/$RID/otomo-server.exe"
 [[ ! -e "$APP/server/$RID/wwwroot" ]] || fail "the bundled server has its own wwwroot (D53)"
-ok "the zip holds $NAME with Otomo.App.exe, wwwroot and server/$RID"
+ok "the zip holds $NAME with Update.exe and current/ with Otomo.App.exe, wwwroot and server/$RID"
+PACKAGES="$(dirname "$ZIP")"
+VERSION="${NAME#otomo-}"; VERSION="${VERSION%-windows-*}"
+for f in "$NAME-setup.exe" "releases.$RID.json" "io.otomo.app-$VERSION-$RID-full.nupkg"; do
+  [[ -s "$PACKAGES/$f" ]] || fail "no $f beside the zip"
+done
+grep -q "\"io.otomo.app-$VERSION-$RID-full.nupkg\"" "$PACKAGES/releases.$RID.json" || fail "releases.$RID.json does not name the full package"
+ok "the installer and the update feed (releases.$RID.json, its full package) are beside the zip"
 
 # Start with a throwaway %LOCALAPPDATA% (the data folder is %LOCALAPPDATA%\otomo) and no sandbox engine.
 export LOCALAPPDATA="$(cygpath -w "$WORK/local")"

@@ -440,7 +440,7 @@ Native UI is limited to the splash screen, the embedded-server error screen (log
   - NA-10 stays open. Its criterion is a tagged release run of DP-06 that produces installable packages, and only Linux and Android have packaging so far.
 - **Decisions (NA-10, D45, D46, the owner's choices).**
   - The application ID is `io.otomo.app`. The icon is a placeholder ring on `#3665E4`.
-  - Linux ships an AppImage of the publish folder, without system libraries, made by a pinned `appimagetool` 1.9.1 and type 2 runtime 20251108. No AppStream, zsync or GPG signature; Flatpak later.
+  - Linux ships an AppImage of the publish folder, without system libraries, made by a pinned `appimagetool` 1.9.1 and type 2 runtime 20251108. No AppStream, zsync or GPG signature; Flatpak later. Since spec 24 (D68) `vpk` makes the AppImage, with the app in `usr/bin` and its own runtime.
   - Android ships an APK always and an AAB only with the release keystore, for arm64 and x64. Without the keystore the APK is debug-key signed.
   - Version codes are `((M×100+m)×100+p)×100+s`.
   - Secrets come from a `release` GitHub environment, under the names D46 lists.
@@ -693,5 +693,5 @@ Native UI is limited to the splash screen, the embedded-server error screen (log
 
 - Tray/menu-bar presence and global hotkey on desktop (depends on backend support).
 - Remote push notifications through a relay (APNs/FCM).
-- Auto-update for desktop apps (e.g. Velopack).
+- Auto-update for desktop apps: spec 24 (Velopack, D68).
 - The bundled SPA's Content-Security-Policy: decided in D38 (NA-03), checked on WebKitGTK and on Android's WebView; still to check on WebView2 and WKWebView when their hosts run. Images, media and frames from the server: settled by D60 (`blob:` URLs with the token, no change to the policy).

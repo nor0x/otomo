@@ -5,6 +5,9 @@
 	import { api, getConnection } from '#lib/api/client.ts';
 	import { agentLife } from '#lib/avatars/agent-life.svelte.ts';
 	import AppShell from '#lib/components/shell/app-shell.svelte';
+	import AppUpdateBanner from '#lib/components/shell/app-update-banner.svelte';
+	import NewBuildBanner from '#lib/components/shell/new-build-banner.svelte';
+	import ServerUpdateNotice from '#lib/components/shell/server-update-notice.svelte';
 	import { getBridge } from '#lib/native/index.ts';
 	import { notifyWhenUnfocused, type NotificationEventData } from '#lib/native/native-events.ts';
 	import { createSignalRConnection, useHub } from '#lib/realtime/hub.svelte.ts';
@@ -77,5 +80,8 @@
 </script>
 
 <AppShell status={hub.status} onsignout={signOut}>
+	<AppUpdateBanner />
+	<NewBuildBanner />
+	<ServerUpdateNotice />
 	{@render children()}
 </AppShell>

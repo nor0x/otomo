@@ -41,6 +41,8 @@ export OTOMO__TESTING__ENABLEFAKEPROVIDER=true
 export OTOMO__TESTING__FAKESCRIPTSDIR="$ROOT/web/tests/e2e/scripts"
 # Every e2e file signs in; the production limit (a few per minute) would lock the later ones out.
 export OTOMO__AUTH__RATELIMITPERMINUTE=100
+# The server update notice (spec 25 SU-05) reads the mock's releases list, never GitHub.
+export OTOMO__UPDATES__RELEASESURL="http://127.0.0.1:$MOCK_PORT/github/releases"
 dotnet run --project src/Otomo.Server.Host --no-build --no-launch-profile &
 PIDS+=($!)
 wait "${PIDS[-1]}"

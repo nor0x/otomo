@@ -48,6 +48,15 @@ public sealed class MockOpenAIServer : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(state);
+        // A GitHub releases list for the server update notice (spec 25 SU-05): only a draft and a prerelease are newer
+        // than any dev build, so a server that reads it is up to date and no banner shows in other e2e tests.
+        app.MapGet("/github/releases", () => Results.Content("""
+            [
+              { "tag_name": "v99.0.0", "draft": true, "prerelease": false },
+              { "tag_name": "v99.0.0-rc.1", "draft": false, "prerelease": true },
+              { "tag_name": "v0.0.1", "draft": false, "prerelease": false, "published_at": "2026-01-01T00:00:00Z" }
+            ]
+            """, "application/json"));
         var v1 = app.MapGroup("/v1");
         v1.AddEndpointFilter(async (context, next) =>
         {

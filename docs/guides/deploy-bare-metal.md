@@ -167,7 +167,10 @@ The data folder is `/var/lib/otomo` (database, files, keys, logs, backups), owne
 ## 5. Every day
 
 - **Logs:** `journalctl -u otomo -f`; log events also in **Settings → Diagnostics**.
-- **Updates:** make a backup ([backup-restore.md](backup-restore.md)), download and check the new archive as in step 2,
+- **Updates:** otomo tells you when a new release is out (a banner, and **Settings → About → Server updates**); it never
+  updates itself. `OTOMO__UPDATES__CHECK=false` in `/etc/otomo/otomo.env` turns the check off (an anonymous request to
+  `api.github.com` every 6 hours). To update, make a backup ([backup-restore.md](backup-restore.md)), download and check
+  the new archive as in step 2,
   then replace the program folder and restart:
   ```bash
   sudo systemctl stop otomo && sudo rm -rf /opt/otomo && sudo mkdir -p /opt/otomo && sudo tar -xzf "otomo-server-$VERSION-$RID.tar.gz" -C /opt/otomo --strip-components=1 --no-same-owner && sudo systemctl start otomo

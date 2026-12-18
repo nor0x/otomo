@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Builds the macOS app package (spec 21 §6.7, NA-10, D61) into artifacts/packages/:
+# Builds the macOS app package (spec 21 §6.7, NA-10, D61; spec 24, D68) into artifacts/packages/:
 #   with the Apple secrets: otomo-<version>-macos-<arch>.zip, signed with the Developer ID certificate (hardened
-#                           runtime), notarized and stapled
-#   without them:           otomo-<version>-macos-<arch>-adhoc.zip, ad-hoc signed
-# The zip holds otomo.app, made with ditto (signatures and modes kept). The app is the Release publish of
-# src/Otomo.App.MacOS (scripts/publish-desktop.sh) with otomo-server in Contents/MonoBundle/server/<rid>/ (D61).
+#                           runtime), with Velopack's updater (Contents/MacOS/UpdateMac, sq.version), notarized and
+#                           stapled; and the update feed of the release (Velopack channel <rid>):
+#                           releases.<rid>.json and io.otomo.app-<version>-<rid>-full.nupkg
+#   without them:           otomo-<version>-macos-<arch>-adhoc.zip, ad-hoc signed, without the updater (spec 24 §6.6)
+# The zip holds otomo.app (signatures and modes kept). The app is the Release publish of src/Otomo.App.MacOS
+# (scripts/publish-desktop.sh) with otomo-server in Contents/MonoBundle/server/<rid>/ (D61).
 #
 # Usage: scripts/package-macos.sh [--rid <rid>] [--version <V>] [--out <folder>] [--app <otomo.app>]
 #                                 [-- <extra dotnet publish arguments>]
@@ -23,8 +25,11 @@
 #   APPLE_NOTARY_ISSUER          its issuer ID
 # All six set: the certificate goes into a temporary keychain and the key into a private temporary folder (0700), both
 # deleted on exit. None set: ad-hoc signing. Some set: the script stops.
-# Needs macOS with Xcode (codesign, ditto, PlistBuddy; notarytool and stapler for notarization) and, unless --app is
-# given, the .NET SDK with the macos and maui workloads.
+# Signed, the script signs the bundle inside out (D61), then vpk (the dotnet tool of .config/dotnet-tools.json) adds its
+# updater, signs only what it added and the bundle again (--signDisableDeep) with the same identity and entitlements,
+# notarizes with a notarytool profile in the temporary keychain, staples and zips.
+# Needs macOS with Xcode (codesign, ditto, PlistBuddy; notarytool and stapler for notarization), the .NET SDK (vpk, when
+# signed) and, unless --app is given, the macos and maui workloads.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -35,7 +40,7 @@ VERSION=""
 APP_IN=""
 EXTRA=()
 
-usage() { sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 while (( $# > 0 )); do
   case "$1" in
@@ -132,6 +137,9 @@ if (( SIGNED )); then
   identity="$(security find-identity -v -p codesigning "$KEYCHAIN" \
     | awk -v team="($APPLE_TEAM_ID)" 'index($0, "Developer ID Application") && index($0, team) { print $2; exit }')"
   [[ -n "$identity" ]] || { echo "no Developer ID Application identity of team $APPLE_TEAM_ID in APPLE_CERT_P12_BASE64" >&2; exit 1; }
+  # Its name, for vpk (the certificate's subject, "Developer ID Application: <name> (<team>)").
+  identity_name="$(security find-identity -v -p codesigning "$KEYCHAIN" \
+    | awk -v id="$identity" '$2 == id { sub(/^[^"]*"/, ""); sub(/"[^"]*$/, ""); print; exit }')"
   # .NET runs with a JIT and loads its own native libraries: the hardened runtime needs these exceptions.
   cat > "$KEYDIR/entitlements.plist" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -172,24 +180,37 @@ codesign --verify --strict "$server"
 
 NAME="otomo-$NAME_VERSION-macos-$ARCH"
 if (( SIGNED )); then
-  ditto -c -k --keepParent "$APP" "$STAGE/notarize.zip"
-  echo "Notarizing (this waits for Apple)"
-  xcrun notarytool submit "$STAGE/notarize.zip" --key "$KEYDIR/notary.p8" --key-id "$APPLE_NOTARY_KEY_ID" \
-    --issuer "$APPLE_NOTARY_ISSUER" --wait --output-format plist > "$STAGE/notary.plist"
-  status="$(/usr/libexec/PlistBuddy -c 'Print :status' "$STAGE/notary.plist")"
-  if [[ "$status" != Accepted ]]; then
-    id="$(/usr/libexec/PlistBuddy -c 'Print :id' "$STAGE/notary.plist" 2>/dev/null || true)"
-    echo "notarization: $status" >&2
-    [[ -z "$id" ]] || xcrun notarytool log "$id" --key "$KEYDIR/notary.p8" --key-id "$APPLE_NOTARY_KEY_ID" --issuer "$APPLE_NOTARY_ISSUER" >&2 || true
-    exit 1
-  fi
-  xcrun stapler staple "$APP"
-  spctl --assess --type execute --verbose=2 "$APP"
-  rm -f "$OUT/$NAME-adhoc.zip"
+  # Velopack (D68): vpk adds the updater, signs it and the bundle, notarizes, staples and zips. notarytool reads the
+  # API key from a profile in the temporary keychain.
+  xcrun notarytool store-credentials otomo-notary --key "$KEYDIR/notary.p8" --key-id "$APPLE_NOTARY_KEY_ID" \
+    --issuer "$APPLE_NOTARY_ISSUER" --keychain "$KEYCHAIN" >/dev/null
+  echo "Adding the updater, notarizing (this waits for Apple)"
+  (cd "$ROOT" && dotnet tool run vpk -- pack --packId io.otomo.app --packVersion "$NAME_VERSION" --packTitle otomo \
+    --packAuthors otomo --channel "$RID" --runtime "$RID" --packDir "$APP" --mainExe "$(basename "$main")" \
+    --delta None --noInst --signDisableDeep --signAppIdentity "$identity_name" \
+    --signEntitlements "$KEYDIR/entitlements.plist" --keychain "$KEYCHAIN" --notaryProfile otomo-notary \
+    --outputDir "$STAGE/vpk" --yes)
+  portable=("$STAGE"/vpk/*-Portable.zip)
+  [[ -f "${portable[0]}" ]] || { echo "vpk made no Portable.zip:" >&2; ls "$STAGE/vpk" >&2; exit 1; }
+  for f in "releases.$RID.json" "io.otomo.app-$NAME_VERSION-$RID-full.nupkg"; do
+    [[ -f "$STAGE/vpk/$f" ]] || { echo "vpk made no $f:" >&2; ls "$STAGE/vpk" >&2; exit 1; }
+  done
+  # The zip as users get it: the stapled app, accepted by Gatekeeper, with the updater beside its executable.
+  mkdir -p "$STAGE/check"
+  ditto -x -k "${portable[0]}" "$STAGE/check"
+  checked=("$STAGE"/check/*.app)
+  [[ -d "${checked[0]}" && -x "${checked[0]}/Contents/MacOS/UpdateMac" ]] || { echo "the zip has no app with UpdateMac" >&2; exit 1; }
+  codesign --verify --deep --strict --verbose=2 "${checked[0]}"
+  xcrun stapler validate "${checked[0]}"
+  spctl --assess --type execute --verbose=2 "${checked[0]}"
+  rm -f "$OUT/$NAME-adhoc.zip" "$OUT/$NAME.zip"
+  cp "${portable[0]}" "$OUT/$NAME.zip"
+  cp "$STAGE/vpk/releases.$RID.json" "$STAGE/vpk/io.otomo.app-$NAME_VERSION-$RID-full.nupkg" "$OUT/"
+  du -h "$OUT/$NAME.zip"
+  echo "update feed: $OUT/releases.$RID.json"
 else
   NAME="$NAME-adhoc"
-  rm -f "$OUT/otomo-$NAME_VERSION-macos-$ARCH.zip"
+  rm -f "$OUT/otomo-$NAME_VERSION-macos-$ARCH.zip" "$OUT/$NAME.zip"
+  ditto -c -k --keepParent "$APP" "$OUT/$NAME.zip"
+  du -h "$OUT/$NAME.zip"
 fi
-rm -f "$OUT/$NAME.zip"
-ditto -c -k --keepParent "$APP" "$OUT/$NAME.zip"
-du -h "$OUT/$NAME.zip"

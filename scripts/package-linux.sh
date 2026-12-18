@@ -1,43 +1,33 @@
 #!/usr/bin/env bash
-# Packages a published Linux desktop app as an AppImage (spec 21 §6.7, NA-10, D45):
-# artifacts/packages/otomo-<version>-<arch>.AppImage from the self-contained publish folder of
-# scripts/publish-desktop.sh (NA-06, D40), whose files and modes it keeps as they are.
+# Packages a published Linux desktop app as an AppImage that updates itself (spec 21 §6.7, NA-10, D45; spec 24, D68):
+#   otomo-<version>-<arch>.AppImage                 the app, from the self-contained publish folder of
+#                                                   scripts/publish-desktop.sh (NA-06, D40), files and modes kept
+#   releases.<rid>.json, io.otomo.app-<version>-<rid>-full.nupkg
+#                                                   the update feed of the release (Velopack channel <rid>)
 #
 # Usage: scripts/package-linux.sh <rid> [--publish-dir <folder>] [--out <folder>]
 #        scripts/package-linux.sh --fetch-tools [<rid>]
 #   <rid>            linux-x64 or linux-arm64
 #   --publish-dir    the publish folder (default: artifacts/desktop/<rid>)
-#   --out            where the AppImage goes (default: artifacts/packages)
-#   --fetch-tools    download the pinned appimagetool (for this machine) and AppImage runtime (for <rid>, default
-#                    linux-x64) into the tools folder and check their SHA-256; nothing else ever downloads anything
+#   --out            where the AppImage and the feed go (default: artifacts/packages)
+#   --fetch-tools    restore vpk, the pinned dotnet tool of .config/dotnet-tools.json; nothing else downloads anything
 # The version in the file name is the one the publish was built with (its deps.json), so -p:Version=… of the publish
-# decides it. The tools folder is artifacts/tools, or $OTOMO_TOOLS_DIR. Every run checks the tools' SHA-256 again.
+# decides it, and so does the version Velopack's updater compares.
 #
-# The AppImage holds the publish folder in usr/lib/otomo (AppRun links to its launcher), the desktop entry
-# io.otomo.app.desktop (src/Otomo.App.Linux/Packaging, D42) and the icon io.otomo.app (SVG, and a 256 px PNG made with
-# rsvg-convert), at the top and under usr/share for AppImage integration tools. It bundles no system library: GTK 4.12+,
-# WebKitGTK 6.0, libsecret, ICU, OpenSSL and FUSE come from the system (spec 21 §6.7). Not signed (D46); the release
-# workflow publishes SHA-256 sums (spec 22 §9.1).
-# Needs: rsvg-convert (librsvg2-bin), desktop-file-validate (desktop-file-utils), sha256sum, curl (for --fetch-tools).
+# The AppImage holds the publish folder in usr/bin (Velopack's updater finds itself only there, beside its UpdateNix and
+# sq.version), AppRun links to its launcher, the desktop entry io.otomo.app.desktop (src/Otomo.App.Linux/Packaging,
+# D42) and the icon io.otomo.app (SVG, and a 256 px PNG made with rsvg-convert), at the top and under usr/share for
+# AppImage integration tools. vpk makes the image with the AppImage runtime of its own version and the system's
+# mksquashfs. It bundles no system library: GTK 4.12+, WebKitGTK 6.0, libsecret, ICU, OpenSSL and FUSE come from the
+# system (spec 21 §6.7). Not signed (D46); the release workflow publishes SHA-256 sums (spec 22 §9.1).
+# Needs: the .NET SDK (vpk), mksquashfs with gzip (squashfs-tools), rsvg-convert (librsvg2-bin), desktop-file-validate
+# (desktop-file-utils).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-TOOLS="${OTOMO_TOOLS_DIR:-$ROOT/artifacts/tools}"
 APP_ID=io.otomo.app
 
-# Pinned tools (D45). appimagetool runs on the build machine; the runtime is the AppImage's start code for the target.
-APPIMAGETOOL_VERSION=1.9.1
-declare -A APPIMAGETOOL_SHA256=(
-  [x86_64]=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
-  [aarch64]=f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158
-)
-RUNTIME_VERSION=20251108
-declare -A RUNTIME_SHA256=(
-  [x86_64]=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
-  [aarch64]=00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444
-)
-
-usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 arch_of_rid() {
   case "$1" in
@@ -47,48 +37,15 @@ arch_of_rid() {
   esac
 }
 
-host_arch() {
-  case "$(uname -m)" in
-    x86_64) echo x86_64 ;;
-    aarch64|arm64) echo aarch64 ;;
-    *) echo "no appimagetool for this machine ($(uname -m))" >&2; exit 2 ;;
-  esac
-}
-
-appimagetool_path() { echo "$TOOLS/appimagetool-$APPIMAGETOOL_VERSION-$1.AppImage"; }
-runtime_path() { echo "$TOOLS/runtime-$RUNTIME_VERSION-$1"; }
-
-# Checks a file against its pinned SHA-256; with a third argument, first downloads it from that URL.
-pinned() {
-  local file="$1" sha="$2" url="${3:-}"
-  if [[ -n "$url" && ! -f "$file" ]]; then
-    mkdir -p "$(dirname "$file")"
-    echo "Downloading $url"
-    curl -fsSL --retry 3 -o "$file.part" "$url"
-    mv "$file.part" "$file"
-  fi
-  [[ -f "$file" ]] || { echo "missing: $file (run: scripts/package-linux.sh --fetch-tools)" >&2; exit 1; }
-  echo "$sha  $file" | sha256sum -c --quiet - >/dev/null 2>&1 \
-    || { echo "SHA-256 mismatch: $file (expected $sha); delete it and fetch again" >&2; exit 1; }
-}
-
-fetch_tools() {
-  local arch host
-  arch="$(arch_of_rid "${1:-linux-x64}")"
-  host="$(host_arch)"
-  pinned "$(appimagetool_path "$host")" "${APPIMAGETOOL_SHA256[$host]}" \
-    "https://github.com/AppImage/appimagetool/releases/download/$APPIMAGETOOL_VERSION/appimagetool-$host.AppImage"
-  pinned "$(runtime_path "$arch")" "${RUNTIME_SHA256[$arch]}" \
-    "https://github.com/AppImage/type2-runtime/releases/download/$RUNTIME_VERSION/runtime-$arch"
-  chmod +x "$(appimagetool_path "$host")"
-  echo "Tools ready in $TOOLS"
-}
+# vpk, the version .config/dotnet-tools.json pins (D68); it runs from the repository, where the manifest is.
+vpk() { (cd "$ROOT" && dotnet tool run vpk -- "$@"); }
 
 (( $# >= 1 )) || usage
 if [[ "$1" == --fetch-tools ]]; then
   shift
   (( $# <= 1 )) || usage
-  fetch_tools "${1:-}"
+  [[ -z "${1:-}" ]] || arch_of_rid "$1" >/dev/null
+  (cd "$ROOT" && dotnet tool restore)
   exit 0
 fi
 
@@ -106,14 +63,10 @@ while (( $# > 0 )); do
   shift
 done
 
-for tool in rsvg-convert desktop-file-validate sha256sum; do
+for tool in rsvg-convert desktop-file-validate mksquashfs dotnet; do
   command -v "$tool" >/dev/null || { echo "missing: $tool" >&2; exit 2; }
 done
-HOST="$(host_arch)"
-APPIMAGETOOL="$(appimagetool_path "$HOST")"
-RUNTIME="$(runtime_path "$ARCH")"
-pinned "$APPIMAGETOOL" "${APPIMAGETOOL_SHA256[$HOST]}"
-pinned "$RUNTIME" "${RUNTIME_SHA256[$ARCH]}"
+mksquashfs -help 2>&1 | grep -qw gzip || { echo "mksquashfs cannot write gzip (vpk needs it): install squashfs-tools" >&2; exit 2; }
 
 # The publish folder must be a Release publish of the Linux head for this runtime ID, with its bundled server.
 [[ -d "$PUBLISH" ]] || { echo "no publish folder: $PUBLISH (run: scripts/publish-desktop.sh $RID)" >&2; exit 1; }
@@ -131,13 +84,14 @@ OUT="$(cd "$OUT" && pwd)"
 TARGET="$OUT/otomo-$VERSION-$ARCH.AppImage"
 STAGE="$(mktemp -d "$OUT/.appdir.XXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
+# vpk takes a folder named *.AppDir as the image's content and only adds its updater files to usr/bin.
 APPDIR="$STAGE/otomo.AppDir"
-mkdir -p "$APPDIR/usr/lib" "$APPDIR/usr/share/applications" \
+mkdir -p "$APPDIR/usr/share/applications" \
   "$APPDIR/usr/share/icons/hicolor/scalable/apps" "$APPDIR/usr/share/icons/hicolor/256x256/apps"
 
 # The app, with its modes (a reflink copy where the file system can, so 400 MB cost nothing on btrfs or XFS).
-cp -a --reflink=auto "$PUBLISH" "$APPDIR/usr/lib/otomo"
-ln -s usr/lib/otomo/Otomo.App.Linux "$APPDIR/AppRun"
+cp -a --reflink=auto "$PUBLISH" "$APPDIR/usr/bin"
+ln -s usr/bin/Otomo.App.Linux "$APPDIR/AppRun"
 
 # The desktop entry as the source has it (Exec=otomo: AppImage integration tools point it at the AppImage), plus the
 # AppImage's version.
@@ -159,14 +113,26 @@ if [[ -z "${SOURCE_DATE_EPOCH:-}" ]] && git -C "$ROOT" rev-parse --git-dir >/dev
   export SOURCE_DATE_EPOCH
 fi
 
-# appimagetool runs extracted into the stage folder (no FUSE mount while building, nothing left behind), takes the
-# pinned runtime instead of downloading one, and leaves out AppStream metadata and update information (D45).
+# vpk: the AppImage (with Velopack's UpdateNix and sq.version in usr/bin), the full package that carries it, and the
+# feed of channel <rid> (D68). No deltas yet (spec 24 §11). --runtime: the architecture is the runtime ID's, not read
+# from the launcher.
 rm -f "$TARGET"
 echo "Packaging $PUBLISH as $TARGET"
-# APPIMAGELAUNCHER_DISABLE: where AppImageLauncher is the binfmt handler for AppImages, run appimagetool as it is.
-(cd "$STAGE" && APPIMAGELAUNCHER_DISABLE=1 "$APPIMAGETOOL" --appimage-extract >/dev/null 2>&1)
-ARCH="$ARCH" "$STAGE/squashfs-root/AppRun" --no-appstream --runtime-file "$RUNTIME" \
-  "$APPDIR" "$TARGET" >"$STAGE/appimagetool.log" 2>&1 \
-  || { cat "$STAGE/appimagetool.log" >&2; echo "appimagetool failed" >&2; exit 1; }
-[[ -x "$TARGET" ]] || { cat "$STAGE/appimagetool.log" >&2; echo "appimagetool made no AppImage" >&2; exit 1; }
-du -h "$TARGET"
+vpk pack --packId "$APP_ID" --packVersion "$VERSION" --packTitle otomo --packAuthors otomo \
+  --channel "$RID" --runtime "$RID" --packDir "$APPDIR" --mainExe Otomo.App.Linux --delta None \
+  --outputDir "$STAGE/releases" --skip-updates --yes --legacyConsole >"$STAGE/vpk.log" 2>&1 \
+  || { cat "$STAGE/vpk.log" >&2; echo "vpk pack failed" >&2; exit 1; }
+made="$STAGE/releases/$APP_ID-$RID.AppImage"
+[[ -x "$made" ]] || { cat "$STAGE/vpk.log" >&2; ls -la "$STAGE/releases" >&2; echo "vpk made no AppImage" >&2; exit 1; }
+mv "$made" "$TARGET"
+# The feed keeps Velopack's names: the feed names its packages, and the app asks for them by these names.
+for f in "$STAGE/releases"/*; do
+  case "$(basename "$f")" in
+    "releases.$RID.json"|"$APP_ID-$VERSION-$RID-full.nupkg") mv -f "$f" "$OUT/" ;;
+    RELEASES-*|"assets.$RID.json") ;; # the legacy Squirrel feed and vpk upload's list: nothing reads them
+    *) echo "unexpected vpk output: $f" >&2; exit 1 ;;
+  esac
+done
+[[ -f "$OUT/releases.$RID.json" && -f "$OUT/$APP_ID-$VERSION-$RID-full.nupkg" ]] \
+  || { cat "$STAGE/vpk.log" >&2; echo "vpk made no feed" >&2; exit 1; }
+du -h "$TARGET" "$OUT/$APP_ID-$VERSION-$RID-full.nupkg"

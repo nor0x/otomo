@@ -399,7 +399,7 @@ real desktop. The same setup suits automated tests on Linux (NA-05) and CI runne
       a mount (`--appimage-mount`). `--skip-android` leaves out the two Android builds.
     - `scripts/test-native-linux.sh --appimage <file>` runs the `--published` scenarios against the AppImage. Each
       launch mounts it under the test's `TMPDIR`; where AppImageLauncher's bypass runs it, the app is a child of the
-      launched process, so the test takes the descendant whose executable is `…/usr/lib/otomo/Otomo.App.Linux` (a plain
+      launched process, so the test takes the descendant whose executable is `…/usr/bin/Otomo.App.Linux` (a plain
       type 2 runtime may start it differently). The app's `APPDIR` names its mount. One more mount, kept for the whole
       run, gives the contents for the static checks and the remote server of the pairing scenario; the AppImage's desktop
       entry and icons are installed into the private XDG folders with `Exec=<file> %u`, as integration tools do. The
@@ -428,3 +428,17 @@ real desktop. The same setup suits automated tests on Linux (NA-05) and CI runne
       report their state as `unknown`. The app counts Unknown as up, as it must for many real links, so the dummies
       are listed.
     - `OTOMO_TEST_ONLY=sharing` runs only this phase.
+16. App updates (spec 24 AU-06, scenario 11 of `app-test.mjs`). `scripts/test-app-update.sh` publishes the Linux head
+    twice with the versions `0.1.0-update.1` (A) and `0.1.0-update.2` (B; it reuses A's server and SPA) and packages
+    both with `scripts/package-linux.sh`. Then it copies A's AppImage into a folder of its own and runs
+    `scripts/test-native-linux.sh --appimage` on that copy with only the `update` scenario:
+    - A starts with `OTOMO_UPDATE_URL=<B's package folder>`, a Velopack feed in a folder, so nothing goes to GitHub.
+    - The test makes an agent in A. It clicks "Check for updates" in Settings → This device, waits for
+      "Restart to update" and the banner, and clicks it.
+    - A and its server must end. Velopack's updater then replaces the AppImage file with B's (same SHA-256) and starts it
+      again. The restarted app inherits A's environment, so its inspector listens on the same port.
+    - B must report its version and no pending update, and its server must list A's agent.
+    - The updater swaps the file with `mv` from `PATH`, so the test's private `PATH` holds `mv`. Velopack keeps the
+      download in `/var/tmp/velopack/io.otomo.app`; the test removes that folder afterwards unless it was there before.
+    - `--packages <folder>` keeps the two packages there and reuses them on the next run; `--keep` keeps the work
+      folders. Like `scripts/package-linux.sh`, it needs `mksquashfs` with gzip (`squashfs-tools`).

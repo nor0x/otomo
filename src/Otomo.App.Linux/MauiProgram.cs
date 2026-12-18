@@ -14,7 +14,9 @@ public static class MauiProgram
             .UseMauiAppLinuxGtk4<Shared.App>()
             .AddOtomoApp<LinuxPlatform>()
             .AddOtomoWebHost<WebViewBridgeHost>()
-            .AddOtomoEmbeddedServer<LinuxAppDataFolder>();
+            .AddOtomoEmbeddedServer<LinuxAppDataFolder>()
+            // App updates (spec 24, D68): the AppImage replaces itself; a publish folder or debug run is notInstalled.
+            .AddOtomoAppUpdates<GtkAppQuitter>();
         // The embedded server (spec 21 §5.4) uses the shared process launcher, which is plain .NET on every desktop; the
         // head gives the XDG data folder and quits the server when the app quits (Program.Main).
         // Linux has no standard badge API (D37) and no QR scanner (desktop): both do nothing, for good.
