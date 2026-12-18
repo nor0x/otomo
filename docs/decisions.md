@@ -947,7 +947,7 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 ---
 
 ## D71 — Agents write home drafts without approval; anything the user will see or install asks
-*Status: proposed, 2026-12-18 (spec 26)*
+*Status: accepted, 2026-12-18 (spec 26)*
 
 **Context.** Spec 17 gates every workspace-control call by an agent with an approval (D16). Designing a home page takes many write–validate–fix rounds; an approval for each would make the feature unusable, while the result is only content that the sanitizing of D70 already constrains.
 
