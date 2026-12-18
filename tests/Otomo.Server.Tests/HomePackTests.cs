@@ -405,4 +405,91 @@ public sealed class HomePackTests
         await using var db = app.CreateDbContext();
         (await db.Files.CountAsync(f => f.Origin == FileOrigin.HomePack, Ct)).ShouldBe(HomePackService.KeepVersions + 1);
     }
+
+    // ---- Resolving designs for the surface (HD-05) ----
+
+    [Fact]
+    public async Task Resolving_a_design_gives_tokens_fonts_background_and_sanitized_scoped_css()
+    {
+        await using var app = new OtomoAppFactory();
+        var client = await app.AuthenticatedClientAsync();
+        var local = await LocalAsync(client);
+        await WriteOkAsync(client, local.Id, new Dictionary<string, object>
+        {
+            ["themes/neon.json"] = """
+                { "title": "Neon", "scheme": "both",
+                  "tokens": { "radius": "2px", "font-body": "asset:assets/neon.woff2", "font-mono": "jetbrains-mono",
+                              "light": { "background": "#ffffff" }, "dark": { "background": "#120428" } },
+                  "background": { "image": "asset:assets/grid.svg", "size": "cover", "position": "bottom", "overlay": "#12042899" },
+                  "css": "themes/neon.css", "appWide": true }
+                """,
+            ["themes/neon.css"] = "@import url(https://evil.example/x.css); body { background: url(asset:assets/grid.svg); } .hud { position: fixed; }",
+            ["assets/neon.woff2"] = new { base64 = Convert.ToBase64String([0x77, 0x4f, 0x46, 0x32]) },
+            ["assets/grid.svg"] = """<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>""",
+            ["designs/wall.json"] = GridDesign(),
+        });
+
+        var design = (await client.GetFromJsonAsync<HomeResolvedDesignDto>("/api/home/designs/resolve?ref=local/local%23wall", OtomoJson.Options, Ct))!;
+        design.Ref.ShouldBe("local/local#wall");
+        design.Title.ShouldBe("Wall");
+        design.Version.ShouldBe(2);
+        design.Layout.GetProperty("blocks").GetArrayLength().ShouldBe(2);
+        design.Template.ShouldBeNull();
+        var theme = design.Theme.ShouldNotBeNull();
+        theme.Ref.ShouldBe("local/local#neon");
+        theme.Scheme.ShouldBe("both");
+        theme.AppWide.ShouldBeTrue();
+        theme.Light!["background"].ShouldBe("#ffffff");
+        theme.Dark!["background"].ShouldBe("#120428");
+        theme.Dark["radius"].ShouldBe("2px");
+        theme.Dark["font-mono"].ShouldBe("jetbrains-mono");
+        var font = theme.Fonts.ShouldHaveSingleItem();
+        theme.Dark["font-body"].ShouldBe(font.Family);
+        font.Url.ShouldStartWith("/api/home/assets/");
+        theme.Background!.Image.ShouldStartWith("/api/home/assets/");
+        theme.Background.Position.ShouldBe("bottom");
+        theme.Background.Overlay.ShouldBe("#12042899");
+
+        // The CSS is the server's: scoped, the import gone, assets rewritten.
+        design.Css.ShouldNotContain("@import");
+        design.Css.ShouldNotContain("evil.example");
+        design.Css.ShouldContain("[data-home-surface]");
+        design.Css.ShouldContain(theme.Background.Image!);
+        design.Css.ShouldNotContain("asset:");
+        design.Removed.ShouldContain(r => r.Code == "css_removed");
+
+        // Assets by hash: the font and the SVG (passive content); unknown hashes are not served.
+        var fontResponse = await client.GetAsync(font.Url, Ct);
+        fontResponse.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await fontResponse.Content.ReadAsByteArrayAsync(Ct)).ShouldBe([0x77, 0x4f, 0x46, 0x32]);
+        fontResponse.Headers.CacheControl!.ToString().ShouldContain("immutable");
+        var svg = await client.GetAsync(theme.Background.Image, Ct);
+        svg.Content.Headers.ContentType!.MediaType.ShouldBe("image/svg+xml");
+        svg.Headers.GetValues("Content-Security-Policy").Single().ShouldBe(ArtifactEndpoints.PassiveContentCsp);
+        await (await client.GetAsync($"/api/home/assets/{new string('a', 64)}", Ct)).ShouldBeProblemAsync(HttpStatusCode.NotFound, "asset_not_found");
+        (await client.GetAsync("/api/home/assets/not-a-hash", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
+    public async Task Resolving_the_built_in_room_template_designs_and_missing_items()
+    {
+        await using var app = new OtomoAppFactory();
+        var client = await app.AuthenticatedClientAsync();
+        var room = (await client.GetFromJsonAsync<HomeResolvedDesignDto>("/api/home/designs/resolve?ref=otomo/otomo%23room", OtomoJson.Options, Ct))!;
+        room.PackKind.ShouldBe(HomePackKind.BuiltIn);
+        room.Theme!.Ref.ShouldBe("otomo/otomo#default");
+        room.Theme.Light.ShouldBeEmpty();
+        room.Css.ShouldBeEmpty();
+
+        await InstallAsync(app, SynthwavePack());
+        var party = (await client.GetFromJsonAsync<HomeResolvedDesignDto>("/api/home/designs/resolve?ref=nor0x/synthwave%23party", OtomoJson.Options, Ct))!;
+        party.Template.ShouldBe("""<otomo-block type="script:radar"></otomo-block><img src="asset:assets/grid.svg">""");
+        party.Css.ShouldContain("[data-home-surface] .slot");
+        party.Theme!.Ref.ShouldBe("otomo/otomo#default");
+
+        await (await client.GetAsync("/api/home/designs/resolve?ref=nor0x/synthwave%23nope", Ct)).ShouldBeProblemAsync(HttpStatusCode.NotFound, "item_not_found");
+        await (await client.GetAsync("/api/home/designs/resolve?ref=someone/missing%23x", Ct)).ShouldBeProblemAsync(HttpStatusCode.NotFound, "pack_not_found");
+        await (await client.GetAsync("/api/home/designs/resolve?ref=bad", Ct)).ShouldBeProblemAsync(HttpStatusCode.BadRequest, "invalid_ref");
+        await (await client.GetAsync("/api/home/designs/resolve?ref=otomo/otomo%23room&version=7", Ct)).ShouldBeProblemAsync(HttpStatusCode.NotFound, "version_not_found");
+    }
 }

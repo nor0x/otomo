@@ -12,7 +12,14 @@
 	--radius: 0.625rem;
 	--density: 1;
 	--chat-width: 48rem;
+}
 
+/*
+ * Light and dark colors. A home design's theme with one scheme (spec 26 §6.1) sets `data-home-scheme` on the home
+ * surface, so the tokens it leaves out take that scheme's defaults whatever the app's mode.
+ */
+:root,
+[data-home-scheme='light'] {
 	--background: oklch(0.99 0 0);
 	--foreground: oklch(0.2 0.01 var(--accent-hue));
 	--muted: oklch(0.96 0.005 var(--accent-hue));
@@ -64,7 +71,8 @@
 	--chart-grid: var(--border);
 }
 
-.dark {
+.dark,
+[data-home-scheme='dark'] {
 	--background: oklch(0.17 0.008 var(--accent-hue));
 	--foreground: oklch(0.95 0.005 var(--accent-hue));
 	--muted: oklch(0.23 0.01 var(--accent-hue));
@@ -153,4 +161,41 @@
 			transition-duration: 0.01ms !important;
 		}
 	}
+}
+
+/*
+ * The home surface (spec 26 §6.1, D70). Nothing a design draws leaves it: `contain: paint` clips it and makes it the
+ * containing block of `position: fixed`; `isolation` keeps its z-indexes to itself. Its tokens are set on it.
+ */
+[data-home-surface] {
+	position: relative;
+	contain: layout paint style;
+	isolation: isolate;
+	overflow: auto;
+	min-height: 100%;
+	background-color: var(--background);
+	color: var(--foreground);
+}
+[data-home-surface][data-home-font-body] {
+	font-family: var(--home-font-body);
+}
+[data-home-surface][data-home-font-heading] :is(h1, h2, h3, h4, h5, h6) {
+	font-family: var(--home-font-heading);
+}
+[data-home-surface][data-home-font-mono] :is(code, pre, kbd, samp, .font-mono) {
+	font-family: var(--home-font-mono);
+}
+@media (prefers-reduced-motion: reduce) {
+	[data-home-surface] *,
+	[data-home-surface] *::before,
+	[data-home-surface] *::after {
+		animation: none !important;
+		transition: none !important;
+	}
+}
+[data-home-surface][data-home-still] *,
+[data-home-surface][data-home-still] *::before,
+[data-home-surface][data-home-still] *::after {
+	animation: none !important;
+	transition: none !important;
 }

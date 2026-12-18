@@ -5206,6 +5206,98 @@
         }
       }
     },
+    "/api/home/assets/{sha256}": {
+      "get": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_GetAsset",
+        "parameters": [
+          {
+            "name": "sha256",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/home/designs/resolve": {
+      "get": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_ResolveDesign",
+        "parameters": [
+          {
+            "name": "ref",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeResolvedDesignDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/home/designs/clone": {
       "post": {
         "tags": [
@@ -16882,6 +16974,198 @@
             "format": "uuid"
           }
         }
+      },
+      "HomeResolvedBackgroundDto": {
+        "required": [
+          "image",
+          "size",
+          "position",
+          "repeat",
+          "overlay"
+        ],
+        "type": "object",
+        "properties": {
+          "image": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "size": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "position": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "repeat": {
+            "type": "boolean"
+          },
+          "overlay": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "The theme's background; `image` is an asset URL."
+      },
+      "HomeResolvedDesignDto": {
+        "required": [
+          "ref",
+          "packId",
+          "packKey",
+          "packKind",
+          "version",
+          "title",
+          "description",
+          "layout",
+          "template",
+          "theme",
+          "css",
+          "removed"
+        ],
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string"
+          },
+          "packId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "packKey": {
+            "type": "string"
+          },
+          "packKind": {
+            "$ref": "#/components/schemas/HomePackKind"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "layout": {
+            "$ref": "#/components/schemas/JsonElement"
+          },
+          "template": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "theme": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HomeResolvedThemeDto"
+              }
+            ]
+          },
+          "css": {
+            "type": "string"
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomePackIssue"
+            }
+          }
+        },
+        "description": "A design ready for the home surface (spec 26 §6.1): the design document, its theme's tokens per color scheme with\n`asset:` fonts turned into font families, the background, and the theme's and design's CSS as the server\nsanitized and scoped them (§8.1). The client applies only this CSS, never a pack's CSS file."
+      },
+      "HomeResolvedFontDto": {
+        "required": [
+          "family",
+          "url"
+        ],
+        "type": "object",
+        "properties": {
+          "family": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "description": "A font of the pack: the family name the tokens use and the URL of its `woff2` file."
+      },
+      "HomeResolvedThemeDto": {
+        "required": [
+          "ref",
+          "title",
+          "scheme",
+          "light",
+          "dark",
+          "background",
+          "fonts",
+          "appWide"
+        ],
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "scheme": {
+            "type": "string"
+          },
+          "light": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "dark": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "background": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HomeResolvedBackgroundDto"
+              }
+            ]
+          },
+          "fonts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeResolvedFontDto"
+            }
+          },
+          "appWide": {
+            "type": "boolean"
+          }
+        },
+        "description": "A theme as the surface applies it. `scheme` is `light`, `dark` or `both`; `light` and\n`dark` hold the tokens for each (a single-scheme theme fills the one it has). Font tokens are a built-in font\nname or the family of an entry of `fonts`."
       },
       "HomeThreadDto": {
         "required": [

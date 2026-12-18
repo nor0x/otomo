@@ -6,7 +6,7 @@
     "kind": "grid",
     "columns": 12,
     "rowHeight": 72,
-    "gap": 16,
+    "gap": 32,
     "phone": "stack",
     "blocks": [
       { "id": "room", "type": "room", "x": 0, "y": 0, "w": 12, "h": "auto", "frame": "none" },

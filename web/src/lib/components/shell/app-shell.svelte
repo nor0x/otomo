@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import type { Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { PanelRight, Search } from '@lucide/svelte';
@@ -19,6 +20,7 @@
 	import RightPanelContent from './right-panel-content.svelte';
 	import ShortcutsDialog from './shortcuts-dialog.svelte';
 	import { handleShortcut } from './shortcuts.ts';
+	import { safeMode } from '#lib/home/safe-mode.svelte.ts';
 
 	let {
 		status,
@@ -45,7 +47,11 @@
 	function onkeydown(event: KeyboardEvent) {
 		handleShortcut(event, {
 			palette: () => (shell.paletteOpen = !shell.paletteOpen),
-			help: () => (shell.shortcutsOpen = true)
+			help: () => (shell.shortcutsOpen = true),
+			safeMode: () => {
+				safeMode.toggle();
+				if (safeMode.on) void goto('/');
+			}
 		});
 	}
 </script>

@@ -30,8 +30,16 @@
 		agents,
 		runs,
 		requests,
-		loading
-	}: { agents: LiveAgent[]; runs: Run[]; requests: InputRequest[]; loading: boolean } = $props();
+		loading,
+		composer = true
+	}: {
+		agents: LiveAgent[];
+		runs: Run[];
+		requests: InputRequest[];
+		loading: boolean;
+		/** The crew composer below the groups (the `room` block's `composer` option, spec 26 §5.4). */
+		composer?: boolean;
+	} = $props();
 
 	const pending = $derived(pendingByAgent(requests));
 	const groups = $derived(
@@ -329,7 +337,7 @@
 		</details>
 	{/if}
 
-	{#if composerAgents.length}
+	{#if composer && composerAgents.length}
 		<CrewComposer agents={composerAgents} />
 	{/if}
 </div>

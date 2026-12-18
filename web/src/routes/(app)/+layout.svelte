@@ -14,6 +14,7 @@
 	import { followResume } from '#lib/realtime/resume.ts';
 	import { inbox } from '#lib/state/inbox.svelte.ts';
 	import { layout } from '#lib/state/layout.svelte.ts';
+	import { homePreference } from '#lib/home/preference.svelte.ts';
 	import { preferences } from '#lib/state/preferences.svelte.ts';
 	import type { LayoutProps } from './$types';
 
@@ -43,6 +44,7 @@
 		// Appearance, chat and layout preferences live on the server and follow other clients' changes (spec 20).
 		const stopPreferences = preferences.start(hub);
 		const stopLayout = layout.start(hub);
+		const stopHome = homePreference.start(hub);
 		// Native apps show a local notification while their window is in the background (spec 21 §6.4).
 		const stopNotify = hub.on<NotificationEventData>('notification.created', (event) => {
 			void notifyWhenUnfocused(getBridge(), document, event.data);
@@ -54,6 +56,7 @@
 			stopLife();
 			stopPreferences();
 			stopLayout();
+			stopHome();
 			stopNotify();
 			// Outside the app's pages (/connect) nothing is pending for this server.
 			getBridge()

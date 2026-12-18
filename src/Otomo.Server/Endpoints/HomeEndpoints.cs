@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Net.Http.Headers;
@@ -41,11 +42,15 @@ internal static class HomeEndpoints
         var home = app.MapGroup("/api/home").WithTags("Home");
         home.MapGet("/catalog", () => TypedResults.Ok(HomeCatalog.Catalog)).WithName("Home_Catalog");
         home.MapGet("/data", DataAsync).WithName("Home_Data").ProducesProblem(StatusCodes.Status400BadRequest);
+        home.MapGet("/assets/{sha256:regex(^[0-9a-f]{{64}}$)}", AssetAsync).WithName("Home_GetAsset")
+            .Produces(StatusCodes.Status200OK, contentType: "application/octet-stream").ProducesProblem(StatusCodes.Status404NotFound);
 
         app.MapGet("/api/agents/{id:guid}/computer/snapshot", ScreenSnapshotAsync).WithTags("Agents").WithName("Agents_ComputerSnapshot")
             .Produces(StatusCodes.Status200OK, contentType: "image/jpeg").ProducesProblem(StatusCodes.Status404NotFound);
 
         var designs = app.MapGroup("/api/home/designs").WithTags("Home");
+        designs.MapGet("/resolve", ResolveAsync).WithName("Home_ResolveDesign")
+            .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound);
         designs.MapPost("/clone", CloneAsync).WithName("Home_CloneDesign")
             .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status412PreconditionFailed)
@@ -80,6 +85,23 @@ internal static class HomeEndpoints
         http.Response.Headers[HeaderNames.CacheControl] = version == "current" ? "no-cache" : "private, max-age=31536000, immutable";
         return TypedResults.Stream(content, mediaType);
     }
+
+    /// <summary>An asset of a pack by hash (§5.1): immutable, <c>nosniff</c>, SVG only as passive content.</summary>
+    private static async Task<IResult> AssetAsync(string sha256, HttpContext http, HomePackService service, CancellationToken ct)
+    {
+        var (content, mediaType) = await service.OpenAssetAsync(sha256, ct);
+        http.Response.Headers[HeaderNames.XContentTypeOptions] = "nosniff";
+        http.Response.Headers[HeaderNames.ContentSecurityPolicy] = ArtifactEndpoints.PassiveContentCsp;
+        http.Response.Headers[HeaderNames.CacheControl] = "private, max-age=31536000, immutable";
+        return TypedResults.Stream(content, mediaType);
+    }
+
+    /// <summary>
+    /// A design ready for the home surface (§6.1): the design, its theme's tokens, background and fonts, and the
+    /// sanitized, scoped CSS. <c>version</c> picks a version of the design's pack.
+    /// </summary>
+    private static async Task<Ok<HomeResolvedDesignDto>> ResolveAsync([FromQuery(Name = "ref")] string reference, int? version, HomePackService service, CancellationToken ct) =>
+        TypedResults.Ok(await service.ResolveDesignAsync(reference, version, ct));
 
     /// <summary>Writes files of the local pack as a new version; <c>If-Match</c> is required.</summary>
     private static async Task<Ok<HomePackWriteResultDto>> WriteAsync(

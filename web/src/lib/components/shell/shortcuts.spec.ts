@@ -36,4 +36,14 @@ describe('handleShortcut', () => {
 		expect(handlers.help).toHaveBeenCalledOnce();
 		expect(handlers.palette).not.toHaveBeenCalled();
 	});
+
+	it('toggles the home safe mode with Ctrl+Shift+H and Cmd+Shift+H', () => {
+		const handlers = { palette: vi.fn(), help: vi.fn(), safeMode: vi.fn() };
+		expect(handleShortcut(key({ key: 'H', ctrlKey: true, shiftKey: true }), handlers)).toBe(true);
+		expect(handleShortcut(key({ key: 'h', metaKey: true, shiftKey: true }), handlers)).toBe(true);
+		expect(handleShortcut(key({ key: 'k', ctrlKey: true, shiftKey: true }), handlers)).toBe(false);
+		expect(handleShortcut(key({ key: 'h', ctrlKey: true }), handlers)).toBe(false);
+		expect(handlers.safeMode).toHaveBeenCalledTimes(2);
+		expect(handlers.palette).not.toHaveBeenCalled();
+	});
 });

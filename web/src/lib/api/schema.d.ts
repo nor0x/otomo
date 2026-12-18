@@ -1417,6 +1417,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/home/assets/{sha256}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Home_GetAsset"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/designs/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Home_ResolveDesign"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/home/designs/clone": {
         parameters: {
             query?: never;
@@ -4317,6 +4349,59 @@ export interface components {
             description: string;
             /** Format: uuid */
             agentId: null | string;
+        };
+        /** @description The theme's background; `image` is an asset URL. */
+        HomeResolvedBackgroundDto: {
+            image: null | string;
+            size: null | string;
+            position: null | string;
+            repeat: boolean;
+            overlay: null | string;
+        };
+        /**
+         * @description A design ready for the home surface (spec 26 §6.1): the design document, its theme's tokens per color scheme with
+         *     `asset:` fonts turned into font families, the background, and the theme's and design's CSS as the server
+         *     sanitized and scoped them (§8.1). The client applies only this CSS, never a pack's CSS file.
+         */
+        HomeResolvedDesignDto: {
+            ref: string;
+            /** Format: uuid */
+            packId: string;
+            packKey: string;
+            packKind: components["schemas"]["HomePackKind"];
+            /** Format: int32 */
+            version: number;
+            title: string;
+            description: null | string;
+            layout: components["schemas"]["JsonElement"];
+            template: null | string;
+            theme: null | components["schemas"]["HomeResolvedThemeDto"];
+            css: string;
+            removed: components["schemas"]["HomePackIssue"][];
+        };
+        /** @description A font of the pack: the family name the tokens use and the URL of its `woff2` file. */
+        HomeResolvedFontDto: {
+            family: string;
+            url: string;
+        };
+        /**
+         * @description A theme as the surface applies it. `scheme` is `light`, `dark` or `both`; `light` and
+         *     `dark` hold the tokens for each (a single-scheme theme fills the one it has). Font tokens are a built-in font
+         *     name or the family of an entry of `fonts`.
+         */
+        HomeResolvedThemeDto: {
+            ref: string;
+            title: string;
+            scheme: string;
+            light: null | {
+                [key: string]: string;
+            };
+            dark: null | {
+                [key: string]: string;
+            };
+            background: null | components["schemas"]["HomeResolvedBackgroundDto"];
+            fonts: components["schemas"]["HomeResolvedFontDto"][];
+            appWide: boolean;
         };
         /** @description `state` is `running`, `waiting`, `idle` or `failed`. */
         HomeThreadDto: {
@@ -10213,6 +10298,76 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_GetAsset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sha256: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_ResolveDesign: {
+        parameters: {
+            query: {
+                ref: string;
+                version?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeResolvedDesignDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -4,7 +4,7 @@ import { toApiError } from './errors.ts';
 // User preferences (spec 20 §4.1, §5): one JSON document per key, validated on the server against its schema. The
 // ETag is the document's stamp; "0" while the user still sees the defaults.
 
-export type PreferenceKey = 'appearance' | 'chat' | 'layout';
+export type PreferenceKey = 'appearance' | 'chat' | 'home' | 'layout';
 export type Preference = Schemas['PreferenceDto'];
 
 export interface PreferenceWithEtag<T> {
