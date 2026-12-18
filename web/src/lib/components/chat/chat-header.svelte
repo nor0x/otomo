@@ -59,7 +59,7 @@
 	{/if}
 	{#if guests.length}
 		<ul
-			class="-ml-4 flex -space-x-1.5"
+			class="flex items-center gap-0.5"
 			aria-label={t('chat.guests.label')}
 			data-testid="chat-guests"
 		>
@@ -75,9 +75,9 @@
 						<AgentAvatar
 							seed={guest.avatarSeed}
 							agentId={guest.agentId}
-							size={20}
+							size={24}
 							mode="static"
-							class="rounded-full ring-2 ring-background"
+							class="rounded-full"
 						/>
 						<span class="sr-only">
 							{t('chat.guests.turns', { name: guest.name, count: guest.turnCount })}
