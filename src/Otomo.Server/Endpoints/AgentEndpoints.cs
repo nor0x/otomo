@@ -162,7 +162,8 @@ internal static class AgentEndpoints
         var defaultTemplate = workspace?.Settings.DefaultSandboxTemplateId ?? WellKnownIds.DefaultSandboxTemplate;
         return TypedResults.Ok(page.ToPage(rows, a => Cursor.From(a.CreatedAt, a.Id),
             a => ToSummary(a, states.GetValueOrDefault(a.Id), sandboxes.TryGetValue(a.Id, out var s) ? s : null)
-                with { Uses = configs.TryGetValue(a.Id, out var config) ? UsesOf(config, defaultTemplate) : null }));
+                with
+            { Uses = configs.TryGetValue(a.Id, out var config) ? UsesOf(config, defaultTemplate) : null }));
     }
 
     private static async Task<IResult> CreateAsync(

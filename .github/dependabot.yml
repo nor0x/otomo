@@ -18,6 +18,12 @@ updates:
     groups:
       web-minor:
         update-types: [minor, patch]
+    ignore:
+      # TypeScript 7 has no classic JS API, and typescript-eslint (our type-checked lint rules)
+      # does not support it yet: typescript-eslint/typescript-eslint#10940. Remove this ignore
+      # once a typescript-eslint release accepts TypeScript 7.
+      - dependency-name: typescript
+        versions: ['>=7']
     commit-message:
       prefix: 'chore(deps)'
 

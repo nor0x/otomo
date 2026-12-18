@@ -2,8 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using Otomo.Core;
 using Otomo.Core.Agents;
 using Otomo.Persistence;
-using Otomo.Server.Artifacts;
 using Otomo.Server.Api;
+using Otomo.Server.Artifacts;
 using Otomo.Server.Endpoints;
 
 namespace Otomo.Server.Agents;
