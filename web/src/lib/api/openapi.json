@@ -3305,6 +3305,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -11906,6 +11913,29 @@
         },
         "description": "Versions and build information of this server, and the third-party packages it ships with."
       },
+      "ActiveGuestTurnDto": {
+        "required": [
+          "agentId",
+          "runId",
+          "guestThreadId"
+        ],
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "runId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "guestThreadId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "description": "A guest turn that runs or waits right now (spec 23 §5.1)."
+      },
       "AddKnowledgeTextRequest": {
         "required": [
           "title",
@@ -12027,6 +12057,10 @@
           },
           "workspaceControl": {
             "$ref": "#/components/schemas/WorkspaceControlSettings"
+          },
+          "colleagues": {
+            "description": "The colleagues section of the system prompt (spec 23 §6.7, D67); not a permission.",
+            "$ref": "#/components/schemas/ColleaguesConfig"
           }
         }
       },
@@ -13547,6 +13581,15 @@
           }
         },
         "description": "The install process that was started (or is already running)."
+      },
+      "ColleaguesConfig": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "description": "Spec 23 §6.7: whether the agent's system prompt lists its colleagues (other mentionable agents)."
       },
       "ConfirmRequest": {
         "required": [
@@ -20710,6 +20753,24 @@
                 "$ref": "#/components/schemas/ThreadParentDto"
               }
             ]
+          },
+          "guests": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ThreadGuestDto"
+            }
+          },
+          "activeGuestTurns": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ActiveGuestTurnDto"
+            }
           }
         },
         "description": "A thread with its active run and plan (spec 06 §5.1)."
@@ -20772,8 +20833,58 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "parentAgentId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
+      },
+      "ThreadGuestDto": {
+        "required": [
+          "agentId",
+          "name",
+          "slug",
+          "avatarSeed",
+          "guestThreadId",
+          "turnCount",
+          "lastTurnAt"
+        ],
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "avatarSeed": {
+            "type": "string"
+          },
+          "guestThreadId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "turnCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastTurnAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        },
+        "description": "A guest of a host thread (spec 23 §5.1)."
       },
       "ThreadOrigin": {
         "enum": [
@@ -20810,9 +20921,19 @@
           },
           "agentSlug": {
             "type": "string"
+          },
+          "origin": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ThreadOrigin"
+              }
+            ]
           }
         },
-        "description": "The thread a delegation came from (spec 17 §7: the child thread's breadcrumb)."
+        "description": "The thread a delegation or a mention came from (spec 17 §7, spec 23 §5.1: the child thread's breadcrumb); `origin` is\nthe child thread's (`Delegation` or `Mention`)."
       },
       "ThreadSubmissionRequest": {
         "required": [

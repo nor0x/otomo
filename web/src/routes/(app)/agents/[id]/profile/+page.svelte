@@ -165,6 +165,18 @@
 		void teach({ id: result.base.id, name: result.base.name });
 	}
 
+	// Knows its colleagues (spec 23 §6.7).
+	async function setColleagues(enabled: boolean) {
+		const from = snapshot();
+		if (!from) return;
+		await change(
+			from.etag,
+			from.config,
+			(c) => ({ ...c, colleagues: { enabled } }),
+			t(enabled ? 'profile.note.colleaguesOn' : 'profile.note.colleaguesOff')
+		);
+	}
+
 	// Change look.
 	let lookOpen = $state(false);
 	let lookEtag = '';
@@ -422,6 +434,17 @@
 					? t('profile.worksWith.delegates')
 					: t('profile.worksWith.noDelegation')}
 			</p>
+			<label class="flex w-fit items-center gap-2">
+				<input
+					type="checkbox"
+					class="accent-primary"
+					checked={profile!.worksWith.colleaguesEnabled}
+					disabled={busy}
+					onchange={(e) => setColleagues(e.currentTarget.checked)}
+					data-testid="profile-colleagues"
+				/>
+				{t('profile.worksWith.colleagues')}
+			</label>
 		{/snippet}
 		{#snippet worksAction()}
 			<Button variant="ghost" size="sm" href={settings('delegation')}>{t('profile.edit')}</Button>

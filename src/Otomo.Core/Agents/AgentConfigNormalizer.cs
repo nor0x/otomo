@@ -36,6 +36,7 @@ public static class AgentConfigNormalizer
             Limits = config.Limits ?? new RunLimits(),
             Delegation = delegation with { AllowedAgentIds = delegation.AllowedAgentIds ?? [] },
             WorkspaceControl = config.WorkspaceControl ?? new WorkspaceControlSettings(),
+            Colleagues = config.Colleagues ?? new ColleaguesConfig(),
         };
     }
 }

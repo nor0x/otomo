@@ -891,7 +891,7 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 ---
 
 ## D67 — Agents know their colleagues by name and description
-*Status: proposed, 2026-12-17 (spec 23; accepted when AF-14 starts)*
+*Status: accepted, 2026-12-18*
 
 **Context.** For mentions and delegation to work well, an agent should know which other agents exist and what they do, so it can suggest the right colleague or delegate to it. Today only the delegation tools' descriptions list agents, and only when delegation is on.
 

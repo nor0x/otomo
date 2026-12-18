@@ -47,8 +47,17 @@ public sealed class RunContextLoader(
             Skills = skillIds.Length == 0 ? [] : await store.GetSkillsAsync(skillIds, ct),
             OutputType = output,
             SandboxAvailable = config.Sandbox.Enabled && environment.SandboxAvailable,
+            StartSeq = run.StartSeq ?? long.MaxValue,
+            Guests = (await store.GetAgentsAsync(GuestIds(entries), ct)).ToDictionary(a => a.Id),
+            Colleagues = config.Colleagues.Enabled ? await store.GetColleaguesAsync(agent.Id, ContextBuilder.MaxColleagues, ct) : [],
         };
     }
+
+    private static List<Guid> GuestIds(List<EntryRecord> entries) => [.. entries
+        .Where(e => e.Type == EntryTypes.GuestMessage)
+        .Select(e => EntryJson.Read<GuestMessagePayload>(e.Payload)?.GuestAgentId)
+        .OfType<Guid>()
+        .Distinct()];
 
     /// <summary>The sealed entries after the latest compaction, and that compaction.</summary>
     public async Task<(List<EntryRecord> Entries, CompactionPayload? Compaction)> ReadHistoryAsync(Guid threadId, CancellationToken ct)

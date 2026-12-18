@@ -2965,6 +2965,8 @@ export interface components {
             limits?: components["schemas"]["RunLimits"];
             delegation?: components["schemas"]["DelegationSettings"];
             workspaceControl?: components["schemas"]["WorkspaceControlSettings"];
+            /** @description The colleagues section of the system prompt (spec 23 §6.7, D67); not a permission. */
+            colleagues?: components["schemas"]["ColleaguesConfig"];
         };
         /** @description One validation finding; Field is a camelCase path such as `model.fallbacks[0]`. */
         AgentConfigIssue: {
@@ -3414,6 +3416,10 @@ export interface components {
         /** @description The install process that was started (or is already running). */
         CliProcessStartedDto: {
             processId: string;
+        };
+        /** @description Spec 23 §6.7: whether the agent's system prompt lists its colleagues (other mentionable agents). */
+        ColleaguesConfig: {
+            enabled?: boolean;
         };
         /** @description Fresh authentication (D35): the signed-in user's password. */
         ConfirmRequest: {
