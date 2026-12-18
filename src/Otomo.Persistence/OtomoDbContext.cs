@@ -52,6 +52,8 @@ public sealed class OtomoDbContext(DbContextOptions<OtomoDbContext> options, IWo
     public DbSet<JobTrigger> JobTriggers => Set<JobTrigger>();
     public DbSet<JobRun> JobRuns => Set<JobRun>();
     public DbSet<SlashCommand> SlashCommands => Set<SlashCommand>();
+    public DbSet<HomePack> HomePacks => Set<HomePack>();
+    public DbSet<HomePackVersion> HomePackVersions => Set<HomePackVersion>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
     public DbSet<UsageRecord> UsageRecords => Set<UsageRecord>();

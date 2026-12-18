@@ -24,7 +24,10 @@ public enum InputRequestKind { Question, Approval }
 
 public enum InputRequestStatus { Pending, Answered, Expired, Cancelled }
 
-public enum FileOrigin { ChatUpload, ToolOutput, Artifact, Knowledge, Skill, Avatar, OutputTemplate }
+public enum FileOrigin { ChatUpload, ToolOutput, Artifact, Knowledge, Skill, Avatar, OutputTemplate, HomePack }
+
+/// <summary>Where a home pack comes from (spec 26 §3): shipped with the server, the workspace's own, or imported.</summary>
+public enum HomePackKind { BuiltIn, Local, Installed }
 
 public enum OutputKind { Markdown, Code, Chart, Html, Pdf, Docx, Xlsx, Pptx, Json, Custom }
 

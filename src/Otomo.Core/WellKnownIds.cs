@@ -9,6 +9,9 @@ public static class WellKnownIds
     /// <summary>The default workspace; in v1 the only one (D1).</summary>
     public static readonly Guid DefaultWorkspace = new("01900000-0000-7000-8000-000000000001");
 
+    /// <summary>The built-in home pack <c>otomo/otomo</c> (spec 26 §6.2); served from the assembly, never stored.</summary>
+    public static readonly Guid BuiltInHomePack = new("01900000-0000-7000-8000-000000000401");
+
     /// <summary>Built-in sandbox template <c>default</c> (spec 09).</summary>
     public static readonly Guid DefaultSandboxTemplate = new("01900000-0000-7000-8000-000000000101");
 

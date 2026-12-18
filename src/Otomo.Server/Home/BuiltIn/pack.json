@@ -1,0 +1,12 @@
+{
+  "schema": "otomo.pack/v1",
+  "name": "otomo",
+  "title": "otomo",
+  "version": "1.0.0",
+  "description": "The designs and the default theme that come with otomo.",
+  "author": { "id": "otomo", "name": "otomo" },
+  "license": "MIT",
+  "homeApi": 1,
+  "themes": [{ "name": "default", "title": "Default", "file": "themes/default.json" }],
+  "designs": [{ "name": "room", "title": "Room", "file": "designs/room.json" }]
+}

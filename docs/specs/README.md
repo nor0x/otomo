@@ -38,7 +38,7 @@ Read first, in this order:
 | 23 | [Agents first: living avatars, the room and mentions](23-agents-first.md) | M10 | 05, 06, 07, 14–17, 19, 20 | `AF` | Done |
 | 24 | [Desktop app updates (Velopack)](24-app-updates.md) | M9 | 19, 21, 22 | `AU` | In progress (AU-01 to AU-03, AU-05 and AU-06 done: the updater, bridge, Updates card and banner, and the Linux AppImage with its feed, whose headless test updates A to B with one click; AU-04's Windows and macOS heads and AU-07's Windows and macOS packaging written but not built yet (CI); the release workflow uploads the Linux feed) |
 | 25 | [Server updates and version compatibility](25-server-updates.md) | M9 | 03, 19, 20, 22, 24 | `SU` | Done |
-| 26 | [Home designs: themes, templates, blocks and packs](26-home-designs.md) | M11 | 10–12, 14–17, 19, 20, 23 | `HD` | In progress (HD-01 done: the spec, D70–D72 accepted) |
+| 26 | [Home designs: themes, templates, blocks and packs](26-home-designs.md) | M11 | 10–12, 14–17, 19, 20, 23 | `HD` | In progress (HD-01 and HD-02 done: the spec with D70–D72, pack storage with versions, clone and the `home` preference) |
 
 Status values: `Not started` → `In progress` → `Done`. Update the row as work lands, and mark finished tasks in the spec's task table by prefixing their ID with ✅.
 

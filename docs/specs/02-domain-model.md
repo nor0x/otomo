@@ -208,7 +208,7 @@ Index: `(WorkspaceId, Status, CreatedAt)` for the inbox.
 | FileName | string(255) | |
 | MimeType | string(127) | |
 | SizeBytes | long | |
-| Origin | enum `FileOrigin` | `ChatUpload`, `ToolOutput`, `Artifact`, `Knowledge`, `Skill`, `Avatar` |
+| Origin | enum `FileOrigin` | `ChatUpload`, `ToolOutput`, `Artifact`, `Knowledge`, `Skill`, `Avatar`, `OutputTemplate`, `HomePack` (spec 26) |
 
 **Artifact** (`artifacts`)
 
@@ -408,6 +408,10 @@ Unique `(KnowledgeBaseId, ContentHash)`.
 **SlashCommand** (`slash_commands`): `Name` string(32) (unique per workspace, `[a-z0-9-]+`), `Description`, `PromptTemplate` text, `AgentId?` (null = all agents), `Enabled`.
 
 **Notification** (`notifications`): `UserId`, `Kind` (enum `NotificationKind`: `InputRequested`, `RunFailed`, `RunCompleted`, `JobFailed`, `SandboxFailed`, `System`), `Title`, `Body`, `Route` (SPA route, e.g. `/agents/{id}/threads/{id}`), `ReadAt?`.
+
+**HomePack** (`home_packs`, spec 26 §4.2): `Key` string(81) (`<author>/<name>`, unique per workspace), `Kind` (enum `HomePackKind`: `BuiltIn` (never stored), `Local`, `Installed`), `Title`, `Author`, `Version` (SemVer of the current manifest), `CurrentVersionNumber`, `Source?` (JSON `{ kind, url?, indexUrl?, sha256 }`), `ConcurrencyStamp`.
+
+**HomePackVersion** (`home_pack_versions`): `PackId` (cascade), `Number` (unique per pack), `Manifest` JSON, `Files` JSON (`{ path, fileId, mediaType, sizeBytes, sha256 }[]`), `ChangeNote?`, `CreatedByUserId?`, `CreatedByAgentId?`, `CreatedAt`. Not workspace-scoped itself: reached through its pack.
 
 **PushSubscription** (`push_subscriptions`): `UserId`, `DeviceId?`, `Kind` (`WebPush`, `Native`), `Endpoint`, `P256dh?`, `Auth?`, `NativeToken?`, `LastUsedAt?`.
 

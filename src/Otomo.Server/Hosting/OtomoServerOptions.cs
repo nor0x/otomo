@@ -28,6 +28,7 @@ public sealed class OtomoServerOptions
     public ProxyOptions Proxy { get; set; } = new();
     public SandboxFeatureOptions Sandbox { get; set; } = new();
     public UpdateOptions Updates { get; set; } = new();
+    public HomeOptions Home { get; set; } = new();
 
     public sealed class AuthOptions
     {
@@ -67,6 +68,19 @@ public sealed class OtomoServerOptions
     {
         /// <summary><c>Docker</c> or <c>None</c> (spec 09).</summary>
         public string Provider { get; set; } = "Docker";
+    }
+
+    /// <summary>Home designs and packs (spec 26 §5.2).</summary>
+    public sealed class HomeOptions
+    {
+        /// <summary>URLs of gallery indexes (spec 26 §6.9); empty: no gallery.</summary>
+        public string[] GalleryIndexes { get; set; } = [];
+
+        /// <summary>Whether packs may be imported from URLs, by the user or an agent.</summary>
+        public bool AllowUrlImport { get; set; } = true;
+
+        /// <summary>The largest pack, unpacked size counted (25 MB).</summary>
+        public long MaxPackBytes { get; set; } = 25L * 1024 * 1024;
     }
 
     /// <summary>The server update notice (spec 25 §5.1, D69).</summary>

@@ -162,6 +162,7 @@ public static class OtomoServer
         services.AddScoped<Workspaces.WorkspaceSettingsService>();
         services.AddScoped<Preferences.PreferenceService>();
         services.AddScoped<SlashCommands.SlashCommandService>();
+        services.AddScoped<Home.HomePackService>();
         services.AddScoped<Workspaces.WorkspacePackageService>();
         services.AddSingleton<About.AboutService>();
         services.AddScoped<RunTraceService>();
@@ -387,6 +388,7 @@ public static class OtomoServer
         app.MapWorkspaceEndpoints();
         app.MapPreferenceEndpoints();
         app.MapSlashCommandEndpoints();
+        app.MapHomeEndpoints();
         app.MapSecretEndpoints();
         app.MapBackupEndpoints();
         app.MapAboutEndpoints();

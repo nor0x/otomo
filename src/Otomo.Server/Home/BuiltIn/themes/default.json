@@ -1,0 +1,7 @@
+{
+  "title": "Default",
+  "description": "otomo's own light and dark look; follows the accent color and theme mode of Settings → Appearance.",
+  "scheme": "both",
+  "tokens": {},
+  "appWide": true
+}

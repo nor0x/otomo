@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://otomo.dev/schemas/home/design.json",
+  "title": "Home design",
+  "description": "What the home page shows (spec 26 §4.4): a theme and a layout of kind 'grid' (blocks on a 12-column grid) or 'template' (Liquid and HTML).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["layout"],
+  "properties": {
+    "title": { "type": "string", "maxLength": 100 },
+    "description": { "type": "string", "maxLength": 500 },
+    "theme": { "$ref": "#/$defs/ref", "description": "'<author>/<pack>#<name>', a bare name in this pack, or omitted for the user's app theme." },
+    "options": { "type": "object", "description": "Options the user sets in the editor, read by templates as 'options'." },
+    "layout": {
+      "oneOf": [
+        { "$ref": "#/$defs/gridLayout" },
+        { "$ref": "#/$defs/templateLayout" }
+      ]
+    }
+  },
+  "$defs": {
+    "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,39}$" },
+    "ref": { "type": "string", "maxLength": 125, "pattern": "^([a-z0-9][a-z0-9-]{0,39}/[a-z0-9][a-z0-9-]{0,39}#)?[a-z0-9][a-z0-9-]{0,39}$" },
+    "gridLayout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "blocks"],
+      "properties": {
+        "kind": { "const": "grid" },
+        "columns": { "const": 12 },
+        "rowHeight": { "type": "integer", "minimum": 24, "maximum": 240 },
+        "gap": { "type": "integer", "minimum": 0, "maximum": 48 },
+        "phone": { "enum": ["stack", "fallback"] },
+        "blocks": { "type": "array", "maxItems": 60, "items": { "$ref": "#/$defs/block" } }
+      }
+    },
+    "templateLayout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "template"],
+      "properties": {
+        "kind": { "const": "template" },
+        "template": { "type": "string", "maxLength": 200, "pattern": "\\.liquid$" },
+        "css": { "type": "string", "maxLength": 200, "pattern": "\\.css$" },
+        "phone": { "enum": ["own", "fallback"] }
+      }
+    },
+    "block": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "x", "y", "w", "h"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,40}$" },
+        "type": {
+          "type": "string",
+          "maxLength": 140,
+          "pattern": "^([a-z][a-z0-9-]{0,39}|script:([a-z0-9][a-z0-9-]{0,39}/[a-z0-9][a-z0-9-]{0,39}#)?[a-z0-9][a-z0-9-]{0,39})$",
+          "description": "A built-in block (spec 26 §5.4) or 'script:<name>' / 'script:<author>/<pack>#<name>'."
+        },
+        "x": { "type": "integer", "minimum": 0, "maximum": 11 },
+        "y": { "type": "integer", "minimum": 0, "maximum": 999 },
+        "w": { "type": "integer", "minimum": 1, "maximum": 12 },
+        "h": { "oneOf": [{ "type": "integer", "minimum": 1, "maximum": 24 }, { "const": "auto" }] },
+        "title": { "type": "string", "maxLength": 100 },
+        "frame": { "enum": ["card", "bare", "none"] },
+        "class": { "type": "string", "pattern": "^[a-z0-9_ -]{0,80}$" },
+        "options": { "type": "object" }
+      }
+    }
+  }
+}
