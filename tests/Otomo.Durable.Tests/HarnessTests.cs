@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using Otomo.TestKit;
 using Shouldly;
 
@@ -132,6 +133,44 @@ public sealed class HarnessTests
         await second.StartAsync();
         await second.WaitForAsync(id, DurableTaskStatus.Completed);
         reruns.OrderBy(r => r).ShouldBe([false, true]);
+    }
+
+    [Fact]
+    public async Task A_second_stop_waits_until_the_running_phases_have_ended()
+    {
+        // The host stops its services twice under WebApplicationFactory (its own StopAsync and the app's RunAsync); a
+        // second stop that returned at once let the host dispose the storage while a phase still gave its task back.
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var def = Task("slow-stop", new Phases
+        {
+            ["wait"] = async (ctx, ct) =>
+            {
+                started.TrySetResult();
+                try
+                {
+                    await System.Threading.Tasks.Task.Delay(Timeout.Infinite, ct);
+                }
+                catch (OperationCanceledException)
+                {
+                    await release.Task;
+                    throw;
+                }
+                return PhaseOutcome<Counter>.Complete(ctx.State);
+            },
+        });
+        await using var h = new TestHarness(new TaskRegistry().Register(def));
+        await h.Harness.StartTaskAsync(def, new Counter(), null, Ct);
+        await h.StartAsync();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+
+        var first = h.Harness.StopAsync(Ct);
+        var second = h.Harness.StopAsync(Ct);
+        await System.Threading.Tasks.Task.Delay(200, Ct);
+        (first.IsCompleted, second.IsCompleted).ShouldBe((false, false));
+
+        release.SetResult();
+        await System.Threading.Tasks.Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(10), Ct);
     }
 
     // ---------- DH-05 commits, intents, memos ----------
@@ -334,10 +373,17 @@ public sealed class HarnessTests
     [Fact]
     public async Task Signals_wake_a_sleeping_task_and_report_their_outcome()
     {
+        // The woken phase waits until the duplicate has been sent: a task that completed first answers Closed, which
+        // spec 07 §6.3 checks before Duplicate.
+        var duplicateSent = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var def = Task("ask", new Phases
         {
             ["ask"] = (ctx, _) => System.Threading.Tasks.Task.FromResult(PhaseOutcome<Counter>.Sleep("answered", ctx.State, null, Answer.Wait("q1"))),
-            ["answered"] = (ctx, _) => System.Threading.Tasks.Task.FromResult(PhaseOutcome<Counter>.Complete(ctx.State with { Note = ctx.ReadSignal(Answer, "q1") })),
+            ["answered"] = async (ctx, ct) =>
+            {
+                await duplicateSent.Task.WaitAsync(ct);
+                return PhaseOutcome<Counter>.Complete(ctx.State with { Note = ctx.ReadSignal(Answer, "q1") });
+            },
         });
         await using var h = new TestHarness(new TaskRegistry().Register(def));
         var id = await h.Harness.StartTaskAsync(def, new Counter(), null, Ct);
@@ -348,6 +394,7 @@ public sealed class HarnessTests
         (await h.Harness.SignalAsync(id, Answer, "q1", "", Ct)).ShouldBe(SignalResult.Invalid);
         (await h.Harness.SignalAsync(id, Answer, "q1", "blue", Ct)).ShouldBe(SignalResult.Delivered);
         (await h.Harness.SignalAsync(id, Answer, "q1", "red", Ct)).ShouldBe(SignalResult.Duplicate);
+        duplicateSent.SetResult();
 
         (await h.WaitForAsync(id, DurableTaskStatus.Completed)).State["note"]!.GetValue<string>().ShouldBe("blue");
         (await h.Harness.SignalAsync(id, Answer, "q2", "late", Ct)).ShouldBe(SignalResult.Closed);
@@ -375,6 +422,48 @@ public sealed class HarnessTests
 
         clock.Advance(TimeSpan.FromMinutes(1));
         (await h.WaitForAsync(id, DurableTaskStatus.Completed)).State["note"]!.GetValue<string>().ShouldBe(TestClock.Start.AddMinutes(10).ToString("O"));
+    }
+
+    [Fact]
+    public async Task A_clock_that_moves_while_the_scheduler_sets_up_its_sleep_still_wakes_the_task()
+    {
+        // The clock jumps past the wake time after the scheduler has worked out how long to sleep but before its timer
+        // exists, as a test clock advanced from another thread can; that timer then waits for a time already gone.
+        var clock = new JumpingClock(TestClock.Start);
+        var def = Task("jump", new Phases
+        {
+            ["sleep"] = (ctx, _) => System.Threading.Tasks.Task.FromResult(PhaseOutcome<Counter>.Sleep("wake", ctx.State, ctx.Time.GetUtcNow().AddMinutes(10))),
+            ["wake"] = (ctx, _) => System.Threading.Tasks.Task.FromResult(PhaseOutcome<Counter>.Complete(ctx.State)),
+        });
+        await using var h = new TestHarness(new TaskRegistry().Register(def), time: clock);
+        var id = await h.Harness.StartTaskAsync(def, new Counter(), null, Ct);
+        await h.StartAsync();
+        await h.WaitForAsync(id, DurableTaskStatus.Sleeping);
+
+        clock.JumpBeforeNextTimer = TimeSpan.FromMinutes(10);
+        clock.Advance(TimeSpan.FromSeconds(1)); // the scheduler's poll: it goes round and sets up its next sleep
+        await h.WaitForAsync(id, DurableTaskStatus.Completed);
+    }
+
+    /// <summary>A fake clock that moves on by <see cref="JumpBeforeNextTimer"/> just before it creates the next timer.</summary>
+    private sealed class JumpingClock(DateTimeOffset start) : FakeTimeProvider(start)
+    {
+        private long _jumpTicks;
+
+        public TimeSpan JumpBeforeNextTimer
+        {
+            set => Interlocked.Exchange(ref _jumpTicks, value.Ticks);
+        }
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var jump = Interlocked.Exchange(ref _jumpTicks, 0);
+            if (jump > 0)
+            {
+                Advance(TimeSpan.FromTicks(jump));
+            }
+            return base.CreateTimer(callback, state, dueTime, period);
+        }
     }
 
     [Fact]

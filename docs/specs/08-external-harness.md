@@ -64,17 +64,17 @@ public interface IExternalCliAdapter
 | | Claude Code | Codex CLI |
 |---|---|---|
 | Install | `npm install -g @anthropic-ai/claude-code` into `~/.local` (on the volume) | `npm install -g @openai/codex` into `~/.local` |
-| Sign-in (terminal) | `claude` then `/login` | `codex login` (device-code flow if available) |
+| Sign-in (terminal) | `claude auth login` | `codex login --device-auth` (device-code flow; works without a browser in the sandbox) |
 | Credential file (existence check only) | `~/.claude/.credentials.json` (or the platform's documented location) | `~/.codex/auth.json` |
-| API key alternative | env `ANTHROPIC_API_KEY` | env `OPENAI_API_KEY` |
-| Headless run | `claude -p --output-format stream-json --input-format stream-json --verbose [--resume <session>] [--model m] --append-system-prompt <instructions> --mcp-config <file> --permission-mode <mode> [--permission-prompt-tool mcp__otomo__permission_prompt]` | `codex exec --json [resume <session>] [-m model] --skip-git-repo-check` with approval policy `never` and sandbox mode `danger-full-access` (the container is the sandbox) |
-| Input | one stream-JSON `user` message on stdin | prompt as argument or stdin |
+| API key alternative | env `ANTHROPIC_API_KEY` | env `CODEX_API_KEY` and `OPENAI_API_KEY` (both set; only on the CLI process) |
+| Headless run | `claude -p --output-format stream-json --input-format stream-json --verbose [--resume <session>] [--model m] --append-system-prompt-file <file> --mcp-config <file> --permission-mode <default\|acceptEdits\|bypassPermissions> [--permission-prompt-tool mcp__otomo__permission_prompt]` | `codex exec --json --skip-git-repo-check --sandbox danger-full-access -c approval_policy="never" -c mcp_servers.otomo.… [-m model] [resume <session>] -` (the container is the sandbox) |
+| Input | one stream-JSON `user` message on stdin | the prompt on stdin (`-`) |
 | Output events | `system` (init: `session_id`, tools, model), `assistant` (content blocks: text, thinking, tool_use), `user` (tool_result blocks), `result` (success/error, usage, `total_cost_usd`, `session_id`) | JSONL: `thread.started` (thread ID), `turn.started`, `item.started`/`item.updated`/`item.completed` (agent_message, reasoning, command_execution, file_change, mcp_tool_call, web_search, todo_list), `turn.completed` (usage), `turn.failed`, `error` |
-| Instructions | `--append-system-prompt` | written to `~/.codex/AGENTS.md` before the run |
-| Skills | synced to `~/.claude/skills/<name>/` | synced to the CLI's skills folder if supported, otherwise listed in `AGENTS.md` |
-| otomo MCP server | `--mcp-config` JSON pointing at the host bridge URL | `~/.codex/config.toml` `[mcp_servers.otomo]` |
+| Instructions | `--append-system-prompt-file` with a file in the run's folder | written to `~/.codex/AGENTS.md` before the run |
+| Skills | synced to `~/.claude/skills/<name>/` | synced to `~/.agents/skills/<name>/` (the folder Codex reads skills from) |
+| otomo MCP server | `--mcp-config` JSON in the run's folder pointing at the host bridge URL, with the `X-Otomo-Run` header | `-c mcp_servers.otomo.url=…` and `-c mcp_servers.otomo.http_headers=…` overrides per run (not `config.toml`, §9.1) |
 
-> **Implementer note:** CLI flags and event shapes change between releases. Before implementing each adapter, read the CLI's current documentation (`claude --help`, Claude Code headless/SDK docs; `codex exec --help`, Codex non-interactive docs) and adjust this table. Keep parsing tolerant: unknown event types become `external.event` entries, never errors.
+> **Implementer note:** CLI flags and event shapes change between releases (this table: Claude Code 2.1.346, Codex CLI 0.177.4, see §9.1). Before implementing each adapter, read the CLI's current documentation (`claude --help`, Claude Code headless/SDK docs; `codex exec --help`, Codex non-interactive docs) and adjust this table. Keep parsing tolerant: unknown event types become `external.event` entries, never errors.
 
 ## 6. Behavior
 
@@ -136,16 +136,38 @@ The thread header shows "Open in terminal" for external agents: it opens a termi
 
 | ID | Task | Acceptance criteria |
 |---|---|---|
-| EH-01 | `ExternalCliConfig`, validation (requires sandbox), router branch to `ExternalCliRunTask` | Config round-trips; validation errors per spec 05 §6.1 |
-| EH-02 | Adapter interface, status checks (version, credential existence), install action | Test with `FakeSandboxProvider`: missing file → not signed in; file present → signed in, content never requested |
-| EH-03 | Sign-in flow: open terminal session with the login command, re-check on close | Manual test with a real CLI; automated test asserts the terminal command |
-| EH-04 | `ExternalCliRunTask` phases, process launch, output streaming with offsets, reattach on rerun | Crash test: kill the harness during `stream`; after restart no second process starts and entries continue without duplicates |
-| EH-05 | Claude Code adapter: args, stream-JSON input, event parsing and mapping | Golden tests with recorded stream-JSON transcripts in `tests/fixtures/claude-code/` |
-| EH-06 | Codex adapter: args, JSONL parsing and mapping, `AGENTS.md` + `config.toml` writing | Golden tests with recorded transcripts in `tests/fixtures/codex/` |
-| EH-07 | Skills and otomo MCP config sync into the CLI's folders | Files appear in the sandbox before launch |
-| EH-08 | `permission_prompt` MCP tool → approvals round trip (Claude Code) | Integration test with a fake CLI script that calls the tool |
-| EH-09 | Cancellation, usage records, `ExternalSessionId` resume | Second message in a thread passes `--resume <id>` |
-| EH-10 | UI: harness section, status card, install/sign-in buttons, ToS acknowledgment, terminal fallback button | Playwright with a fake adapter |
+| EH-01 ✅ | `ExternalCliConfig`, validation (requires sandbox), router branch to `ExternalCliRunTask` | Config round-trips; validation errors per spec 05 §6.1 |
+| EH-02 ✅ | Adapter interface, status checks (version, credential existence), install action | Test with `FakeSandboxProvider`: missing file → not signed in; file present → signed in, content never requested |
+| EH-03 ✅ | Sign-in flow: open terminal session with the login command, re-check on close | Manual test with a real CLI; automated test asserts the terminal command |
+| EH-04 ✅ | `ExternalCliRunTask` phases, process launch, output streaming with offsets, reattach on rerun | Crash test: kill the harness during `stream`; after restart no second process starts and entries continue without duplicates |
+| EH-05 ✅ | Claude Code adapter: args, stream-JSON input, event parsing and mapping | Golden tests with recorded stream-JSON transcripts in `tests/fixtures/claude-code/` |
+| EH-06 ✅ | Codex adapter: args, JSONL parsing and mapping, `AGENTS.md` + `config.toml` writing | Golden tests with recorded transcripts in `tests/fixtures/codex/` |
+| EH-07 ✅ | Skills and otomo MCP config sync into the CLI's folders | Files appear in the sandbox before launch |
+| EH-08 ✅ | `permission_prompt` MCP tool → approvals round trip (Claude Code) | Integration test with a fake CLI script that calls the tool |
+| EH-09 ✅ | Cancellation, usage records, `ExternalSessionId` resume | Second message in a thread passes `--resume <id>` |
+| EH-10 ✅ | UI: harness section, status card, install/sign-in buttons, ToS acknowledgment, terminal fallback button | Playwright with a fake adapter |
+
+### 9.1 Implementation notes
+
+Clarifications made while implementing; they do not change the behavior above.
+
+- **CLI versions.** The adapters, the §5 table and the hand-written fixtures in `tests/fixtures/claude-code/` and `tests/fixtures/codex/` follow the documented flags and event shapes of **Claude Code 2.1.346** and **Codex CLI 0.177.4**. The fixtures are written from the documentation, not recorded from a live CLI (no vendor accounts in development or CI); their READMEs say so.
+- **Router seam.** `ThreadSubmissionRouter` starts runs through `IExternalRunStarter` (registered by `Otomo.ExternalHarness`); both run tasks finish through the shared `RunFinalizer` (run projection, run status event, next queued message, notifications, telemetry).
+- **Run state.** Instead of `OpenEntrySeqs`, the state holds one `Open` entry (CLI message ID, entry ID, seq, text, reasoning, tool call refs): both CLIs stream one message at a time, and a new message ID seals the previous one. After a crash the seq of an entry committed without its seq in the state is resolved by its entry ID.
+- **Launch.** `launch` commits a launch intent before starting the process and the `ProcessId` right after; the process is named `otomo-run-<runId>`, so a rerun that crashed between the two finds it by name instead of starting a second one. stdin is written by sandboxd and then closed.
+- **Session ID.** The vendor session ID is saved to `AgentThread.ExternalSessionId` as soon as the CLI reports it (`ExternalSessionSaved`), not only in `finish`, so a run that fails later can still be resumed.
+- **Usage.** One `RunStep` per external run; the `UsageRecord` is projected once in `finish` (`ExternalUsageRecorded`). Claude Code's input tokens are `input + cache_creation_input + cache_read_input` (cached = `cache_read_input`). The model ID is `claude-code:<model>` / `codex:<model>` (`default` when the CLI's default model is used).
+- **Errors.** Not-ready runs fail in `start` with an `error` entry whose `action` is `install`, `signIn` or `acknowledgeTerms`. A non-zero exit without a result fails with `external_cli_failed` and the stderr tail (at most 4 KB; an API key is redacted); a process that disappears fails with `external_cli_process_lost`. The same CLI error reported twice (e.g. an error event and then the result) gives one `error` entry. Non-JSON output lines and unknown events become `external.event` entries (events over 16 KB are reduced to type and size).
+- **Attachments** of the message are not passed to the CLI in v1; a notice says so.
+- **Terms acknowledgment** is stored on the agent (`Agent.ExternalCliTermsAcknowledgedAt`); until it is set, runs fail with `external_cli_terms_required` (action `acknowledgeTerms`).
+- **Codex MCP config** is passed as `-c` overrides per run instead of writing `~/.codex/config.toml`: the `X-Otomo-Run` header differs per run, and the user's own `config.toml` stays untouched. Codex skills go to `~/.agents/skills/`. Skills of both CLIs are synced with spec 12's skill sync into the CLI's folder, with the manifest `.otomo-skills.json` there, so skills the user put there themselves stay.
+- **Permission prompts.** `permission_prompt` is a tool of otomo's MCP server for agent identities. It answers only during a run of an external CLI agent (otherwise it denies). The CLI's tool is described for the approval policy as `cli.<Tool>` (risk: read-only for `Read`, `Glob`, `Grep`, `LS`, `WebSearch`, `WebFetch`, `TodoWrite`, `Task`, …; external for `mcp__*`; write otherwise; approval key: the command of `Bash`, the path of file tools, the host of `WebFetch`). Approval patterns therefore accept `.` in tool names (`cli.Bash(git *)`, `cli.*`). The prompts of a run live in the run-scoped state doc `external.permissions` (tool use ID → request ID and decision): a repeated prompt for the same tool use gets the decision without asking again, or re-links to its open request after a server restart. The run's end cancels prompts that still wait. The answer is `{"behavior":"allow","updatedInput":<input>}` or `{"behavior":"deny","message":…}`.
+- **API key in output.** With `Auth = ApiKey`, the key is replaced with `[redacted]` in every stdout line before it is mapped and in the stderr tail, so a CLI that echoes it cannot put it into entries, tool results or traces.
+- **Active duration.** The run's active time is measured with the injected `TimeProvider` (deterministic in tests, as for native runs).
+- **Endpoints.** `POST /api/agents/{id}/external-cli/acknowledge-terms` sets the acknowledgment once (`200`, the status with `termsAcknowledgedAt`). `POST /api/threads/{id}/external-terminal` (`202`, a terminal launch) opens the thread's session (`cd /home/agent/workspace && <resume command>`) in a terminal named `cli-<id suffix>`; it answers `409 run_active` while a run of the thread is queued, running or waiting, so the CLI never runs twice on one session.
+- **Feature flag.** `features.externalCli` follows the sandbox engine: external CLI agents are available wherever sandboxes are.
+- **UI.** The Harness section, status card (Check, Install with its output, Sign in in a terminal dialog; the card checks again when the dialog closes) and the terms notice are in the agent editor; error entries with an `action` link to that section; `external.event` entries show as a collapsed JSON text block; the thread header's model badge shows `<cli>:<model>`. "Open in terminal" is a header button and an item of the thread menu (the only place on phones).
+- **Fake CLIs.** `tests/fixtures/fake-cli/fake-claude.sh` and `fake-codex.sh` replay transcripts in real (Docker) sandboxes. For Playwright, the fake sandbox emulates both CLIs (`FakeCliEmulator`, enabled by `Otomo:Testing:FakeCliDir`, which only `scripts/e2e-server.sh` sets): the install command creates a marker, `--version` answers, the sign-in terminal writes a placeholder credential file, and a run replays `tests/fixtures/fake-cli/e2e/claude.jsonl` / `codex.jsonl`.
 
 ## 10. Tests
 

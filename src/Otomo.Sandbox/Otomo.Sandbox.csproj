@@ -1,5 +1,23 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <PackageReference Include="Docker.DotNet" />
+  </ItemGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <!--
+    The default sandbox image (spec 22 §5.4, D36). Published builds pass -p:OtomoSandboxImageRepository=ghcr.io/<owner>
+    and, for main (edge) builds, -p:OtomoSandboxImageTag=edge; releases leave the tag empty so the server's version is
+    used. Without a repository the default is the local otomo-sandbox-full:dev.
+  -->
+  <ItemGroup Condition="'$(OtomoSandboxImageRepository)' != ''">
+    <AssemblyMetadata Include="OtomoSandboxImageRepository" Value="$(OtomoSandboxImageRepository)" />
+    <AssemblyMetadata Include="OtomoSandboxImageTag" Value="$(OtomoSandboxImageTag)" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Otomo.Sandbox.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../Otomo.Core/Otomo.Core.csproj" />
   </ItemGroup>
 </Project>

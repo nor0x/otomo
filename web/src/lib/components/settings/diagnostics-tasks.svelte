@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatDateTime } from '#lib/i18n/format.ts';
 	import { CircleCheck, CircleX } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
@@ -48,7 +49,7 @@
 		const wait = taskWait(task);
 		switch (wait.kind) {
 			case 'until':
-				return t('diagnostics.tasks.wait.until', { time: wait.at.toLocaleString() });
+				return t('diagnostics.tasks.wait.until', { time: formatDateTime(wait.at) });
 			default:
 				return t(`diagnostics.tasks.wait.${wait.kind}`);
 		}

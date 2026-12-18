@@ -156,6 +156,8 @@ SignalR client method `SetPresence(threadId | null)`: the hub remembers which th
    - **Native app**: the MAUI app shows local notifications for `notification.created` events while connected (spec 21); remote native push (APNs/FCM) is later work.
 Default rules: `InputRequested` and `RunFailed`/`JobFailed` always; `RunCompleted` only for runs longer than 1 minute or started by jobs.
 
+Implementation notes (HL-07): the runtime creates the `Notification` rows in its commits (`NotificationCommits`, projection `NotificationRequested`); `NotificationDispatcher` then claims each new row (`Notification.DispatchedAt`, so a crash never sends twice) and sends it to Web Push and the webhook channels. The per-event toggles in the settings control the external channels; the in-app notification list always gets the row. Notifications older than `Otomo:Notifications:MaxAgeMinutes` (default 60) when the dispatcher sees them are not sent externally. Settings are the user preference `notifications`; their ETag is a hash of the stored settings. Web Push uses VAPID (RFC 8292) and `aes128gcm` (RFC 8291) implemented on the platform's crypto; subscriptions answered with 404/410 are removed.
+
 ## 7. UI
 
 - **Chat cards**:
@@ -177,16 +179,16 @@ Default rules: `InputRequested` and `RunFailed`/`JobFailed` always; `RunComplete
 
 | ID | Task | Acceptance criteria |
 |---|---|---|
-| HL-01 | `ApprovalPolicy` records, pattern parser and matcher incl. shell splitting | Table-driven tests incl. chaining bypass attempts |
-| HL-02 | `IApprovalGate` with evaluation order §6.1 (auto-approver behind an interface) | Tests per rule; auto-approver with `FakeChatClient` |
-| HL-03 | `IInputRequestService` + `input.answer` signal + projections/events | Answer wakes a sleeping tool task; duplicate answer → 409 |
-| HL-04 | Wire gate into `ToolTask.gate`/`decide`; remember `thread`/`always` | Approve-always creates a new agent version with the rule |
-| HL-05 | `ask_user` sleeping tool with options, free text, schema forms, timeouts/defaults | Tests incl. timeout path with `FakeTimeProvider` |
-| HL-06 | Input request endpoints + inbox queries | Integration tests |
-| HL-07 | Notification service, presence, Web Push (VAPID), webhook channels (ntfy, Gotify, Telegram, generic) | Test channel calls with a mock HTTP server; presence suppresses external sends |
-| HL-08 | Chat approval/question cards incl. JSON-schema form renderer | Playwright: approve a shell call; answer a multi-option question |
-| HL-09 | Inbox page, notification center, settings page | Playwright |
-| HL-10 | Pattern tester endpoint `POST /api/agents/{id}/approval-test` + UI | Returns the decision and the matching rule |
+| HL-01 ✅ | `ApprovalPolicy` records, pattern parser and matcher incl. shell splitting | Table-driven tests incl. chaining bypass attempts |
+| HL-02 ✅ | `IApprovalGate` with evaluation order §6.1 (auto-approver behind an interface) | Tests per rule; auto-approver with `FakeChatClient` |
+| HL-03 ✅ | `IInputRequestService` + `input.answer` signal + projections/events | Answer wakes a sleeping tool task; duplicate answer → 409 |
+| HL-04 ✅ | Wire gate into `ToolTask.gate`/`decide`; remember `thread`/`always` | Approve-always creates a new agent version with the rule |
+| HL-05 ✅ | `ask_user` sleeping tool with options, free text, schema forms, timeouts/defaults | Tests incl. timeout path with `FakeTimeProvider` |
+| HL-06 ✅ | Input request endpoints + inbox queries | Integration tests |
+| HL-07 ✅ | Notification service, presence, Web Push (VAPID), webhook channels (ntfy, Gotify, Telegram, generic) | Test channel calls with a mock HTTP server; presence suppresses external sends |
+| HL-08 ✅ | Chat approval/question cards incl. JSON-schema form renderer | Playwright: approve a shell call; answer a multi-option question |
+| HL-09 ✅ | Inbox page, notification center, settings page | Playwright |
+| HL-10 ✅ | Pattern tester endpoint `POST /api/agents/{id}/approval-test` + UI | Returns the decision and the matching rule |
 
 ## 10. Tests
 

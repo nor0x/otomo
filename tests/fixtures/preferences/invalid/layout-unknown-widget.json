@@ -1,0 +1,1 @@
+{ "key": "layout", "expectPath": "/home/widgets/0/type", "value": { "version": 1, "home": { "widgets": [{ "id": "a", "type": "weather", "size": "sm" }] } } }

@@ -19,7 +19,13 @@ export interface ApiHandlers {
 }
 
 /** Paths whose 401 is an expected answer, not an expired session. */
-const authPaths = ['/api/auth/login', '/api/auth/token', '/api/setup', '/api/me'];
+const authPaths = [
+	'/api/auth/login',
+	'/api/auth/passkey/login',
+	'/api/auth/token',
+	'/api/setup',
+	'/api/me'
+];
 
 /** Adds the auth and client headers and reports expired sessions (spec 19 §5.3). */
 export function createApiMiddleware(
@@ -101,4 +107,46 @@ export async function uploadFile(file: File, origin = 'ChatUpload'): Promise<Sch
 	});
 	if (!response.ok) throw await readApiError(response);
 	return (await response.json()) as Schemas['FileDto'];
+}
+
+/** An upload that reports progress (0–1) and can be aborted. */
+export interface UploadJob {
+	done: Promise<Schemas['FileDto']>;
+	abort: () => void;
+}
+
+/** Uploads one file with `XMLHttpRequest`, which reports upload progress (`fetch` does not). */
+export function uploadFileWithProgress(
+	file: File,
+	onProgress: (fraction: number) => void,
+	origin = 'ChatUpload'
+): UploadJob {
+	const xhr = new XMLHttpRequest();
+	const done = new Promise<Schemas['FileDto']>((resolve, reject) => {
+		const form = new FormData();
+		form.append('file', file);
+		form.append('origin', origin);
+		xhr.open('POST', `${connection.baseUrl}/api/files`);
+		xhr.setRequestHeader('X-Otomo-Client', connection.client);
+		if (connection.token) xhr.setRequestHeader('Authorization', `Bearer ${connection.token}`);
+		xhr.withCredentials = !connection.token;
+		xhr.responseType = 'text';
+		xhr.upload.onprogress = (event) => {
+			if (event.lengthComputable) onProgress(event.loaded / event.total);
+		};
+		xhr.onload = () => {
+			let body: unknown = undefined;
+			try {
+				body = JSON.parse(xhr.responseText);
+			} catch {
+				// not JSON
+			}
+			if (xhr.status >= 200 && xhr.status < 300) resolve(body as Schemas['FileDto']);
+			else reject(toApiError(xhr.status, body, xhr.statusText));
+		};
+		xhr.onerror = () => reject(toApiError(0, undefined));
+		xhr.onabort = () => reject(toApiError(0, { errorCode: 'aborted', title: 'Upload cancelled' }));
+		xhr.send(form);
+	});
+	return { done, abort: () => xhr.abort() };
 }

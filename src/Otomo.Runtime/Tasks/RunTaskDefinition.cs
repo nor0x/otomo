@@ -5,15 +5,20 @@ using System.Text.Json.Nodes;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Otomo.Core;
+using Otomo.Core.Abstractions;
 using Otomo.Core.Agents;
 using Otomo.Core.Entities;
 using Otomo.Core.Entries;
 using Otomo.Durable;
 using Otomo.Providers;
-using Otomo.Runtime.Context;
-using Otomo.Runtime.Projections;
 using Otomo.Providers.Pipeline;
+using Otomo.Runtime.Artifacts;
+using Otomo.Runtime.Context;
+using Otomo.Runtime.Knowledge;
+using Otomo.Runtime.Outputs;
+using Otomo.Runtime.Projections;
 
 namespace Otomo.Runtime.Tasks;
 
@@ -28,23 +33,44 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
     public const string KindName = "otomo.run";
 
     /// <summary>Completed runs shorter than this notify only when they did not start from the user (spec 15 decides later).</summary>
-    public static readonly TimeSpan NotifyCompletedAfter = TimeSpan.FromMinutes(1);
+    public static readonly TimeSpan NotifyCompletedAfter = RunFinalizer.NotifyCompletedAfter;
 
     public override string Name => KindName;
 
     public override string InitialPhase => "start";
 
-    public override IReadOnlyDictionary<string, PhaseHandler<RunState>> Phases => field ??= new Dictionary<string, PhaseHandler<RunState>>
+    public override IReadOnlyDictionary<string, PhaseHandler<RunState>> Phases => field ??= RuntimeLogScope.Wrap(new Dictionary<string, PhaseHandler<RunState>>
     {
         ["start"] = StartAsync,
         ["generate"] = GenerateAsync,
         ["tools"] = ToolsAsync,
         ["compact"] = CompactAsync,
         ["finish"] = FinishAsync,
+    }.ToDictionary(p => p.Key, p => Tracked(p.Value)), log, ScopeOf);
+
+    /// <summary>Counts the run as active (<c>otomo.runs.active</c>) while its phases run in this process.</summary>
+    private static PhaseHandler<RunState> Tracked(PhaseHandler<RunState> handler) => (ctx, ct) =>
+    {
+        if (!ctx.State.Finalized)
+        {
+            RuntimeTelemetry.MarkActive(ctx.State.RunId);
+        }
+        return handler(ctx, ct);
+    };
+
+    /// <summary>The log scope of the run's phases (spec 18 §5.1).</summary>
+    internal static Dictionary<string, object?> ScopeOf(RunState s) => new()
+    {
+        [RuntimeLogScope.AgentId] = s.AgentId,
+        [RuntimeLogScope.RunId] = s.RunId,
+        [RuntimeLogScope.ThreadId] = s.ThreadId,
+        [RuntimeLogScope.TraceId] = s.TraceId,
     };
 
     /// <summary>The state of a new run (also used for queued messages when they start).</summary>
-    public static RunState NewState(Guid runId, Guid threadId, Guid agentId, Guid agentVersionId, Guid submissionId, RunOrigin origin, Guid? userId, Guid? parentRunId) =>
+    public static RunState NewState(
+        Guid runId, Guid threadId, Guid agentId, Guid agentVersionId, Guid submissionId, RunOrigin origin, Guid? userId, Guid? parentRunId,
+        Guid? jobRunId = null, Guid? outputTypeId = null) =>
         new()
         {
             RunId = runId,
@@ -55,9 +81,20 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
             Origin = origin,
             UserId = userId,
             ParentRunId = parentRunId,
+            JobRunId = jobRunId,
+            OutputTypeId = outputTypeId,
         };
 
-    public static StartTaskOptions StartOptions(Guid runId, Guid threadId) => new(TaskId: runId, ConversationId: threadId);
+    /// <summary>A job's run is a child of its job run task (D26).</summary>
+    public static StartTaskOptions StartOptions(Guid runId, Guid threadId, Guid? parentTaskId = null) =>
+        new(TaskId: runId, ConversationId: threadId, ParentTaskId: parentTaskId);
+
+    /// <summary>The agent version's config with the run's output type override applied (spec 16 §6.4).</summary>
+    public static AgentConfig EffectiveConfig(AgentConfig config, Guid? outputTypeId)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        return outputTypeId is null ? config : config with { OutputTypeId = outputTypeId };
+    }
 
     // ---------- start ----------
 
@@ -65,6 +102,12 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
     {
         var s = ctx.State;
         var started = ctx.Time.GetUtcNow();
+        s.StartedAt ??= started;
+        if (s.TraceId is null)
+        {
+            (s.TraceId, s.SpanId) = RuntimeTelemetry.StartRun(s.RunId, s.AgentId, s.ThreadId, s.Origin);
+        }
+        using var scope = log.BeginScope(new Dictionary<string, object?> { [RuntimeLogScope.TraceId] = s.TraceId });
         var store = ctx.Services.GetRequiredService<IRuntimeStore>();
         var storage = ctx.Services.GetRequiredService<IDurableStorage>();
         var agent = await store.GetAgentAsync(s.AgentId, ct);
@@ -83,7 +126,7 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
                 s.RunId, started);
         }
         ctx.Tx.SetStateDoc(s.ThreadId, ThreadDocs.AgentVersion, new AgentVersionDoc(version.Id, version.Number));
-        ctx.Tx.Project(new RunStarted(s.RunId, version.Id, started));
+        ctx.Tx.Project(new RunStarted(s.RunId, version.Id, started, s.TraceId));
         ThreadEvents.EmitRunStatus(ctx.Tx, new RunStatusEventData(s.RunId, s.ThreadId, s.AgentId, RunStatus.Running));
         if (await storage.GetConversationAsync(s.ThreadId, ct) is { } conversation)
         {
@@ -101,6 +144,9 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
         var started = ctx.Time.GetUtcNow();
         var store = ctx.Services.GetRequiredService<IRuntimeStore>();
         var storage = ctx.Services.GetRequiredService<IDurableStorage>();
+        using var activity = RuntimeTelemetry.StartChild("otomo.step", s.TraceId, s.SpanId);
+        activity?.SetTag("otomo.run.id", s.RunId.ToString());
+        activity?.SetTag("otomo.step.index", s.StepIndex);
 
         // 1. A step that a crash or an error interrupted: seal its entry as aborted, mark the step failed.
         if (ctx.IsRerun || s.CurrentStepId is not null)
@@ -114,7 +160,7 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
         {
             return FailRun(ctx, started, RunErrors.AgentNotFound, "The agent of this thread no longer exists.");
         }
-        var config = version.Config;
+        var config = EffectiveConfig(version.Config, s.OutputTypeId);
 
         // 2. Limits (§6.4).
         if (LimitExceeded(s, config.Limits) is { } limit)
@@ -133,10 +179,12 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
             return FailRun(ctx, started, RunErrors.ProviderUnavailable, "No model of this agent is available right now.");
         }
         var model = models[s.ModelAttempt];
+        activity?.SetTag("gen_ai.request.model", model.ModelId);
 
         // 4. Context; compact first when it is too long.
         var inbox = await storage.GetStateDocAsync(s.ThreadId, ThreadDocs.Inbox, ct);
         var run = await ctx.Services.GetRequiredService<RunContextLoader>().LoadAsync(s, version, agent, model, ct);
+        run = await KnowledgeAutoRetrieval.ApplyAsync(ctx, run, s.StepIndex, log, ct);
         var context = await ctx.Services.GetRequiredService<IContextBuilder>().BuildAsync(run, ct);
         var window = run.Model?.ContextWindow ?? 0;
         if (!s.CompactedInStep && (s.ForceCompact || (window > 0 && context.EstimatedTokens > (long)window * config.Context.CompactAtPercent / 100)))
@@ -215,6 +263,8 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
         catch (ModelCallException ex)
         {
             await writer.DisposeAsync();
+            activity?.SetStatus(System.Diagnostics.ActivityStatusCode.Error, ex.Kind.ToString());
+            activity?.SetTag("error.type", ex.Kind.ToString());
             return await OnModelErrorAsync(ctx, started, ex, models, entryId, writer.Seq, Payload(AssistantMessageState.Aborted, []), ct);
         }
         catch
@@ -245,6 +295,10 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
                 JsonElement.Parse(call.ArgumentsJson), call.TaskId));
             ThreadEvents.EmitToolCallStatus(ctx.Tx, s.ThreadId, new ToolCallStatusEventData(call.ToolCallId, s.RunId, ToolCallStatus.Pending));
         }
+        activity?.SetTag("gen_ai.usage.input_tokens", usage?.InputTokenCount ?? 0);
+        activity?.SetTag("gen_ai.usage.output_tokens", usage?.OutputTokenCount ?? 0);
+        activity?.SetTag("gen_ai.response.finish_reasons", finishReason);
+        activity?.SetTag("otomo.tool_calls", stepCalls.Count);
         s.InputTokens += usage?.InputTokenCount ?? 0;
         s.OutputTokens += usage?.OutputTokenCount ?? 0;
         s.CachedInputTokens += usage?.CachedInputTokenCount ?? 0;
@@ -351,8 +405,11 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
                 ThreadId = s.ThreadId,
                 AgentId = s.AgentId,
                 AgentVersionId = s.AgentVersionId,
+                OutputTypeId = s.OutputTypeId,
                 ToolName = call.Name,
                 ArgumentsJson = call.ArgumentsJson,
+                TraceId = s.TraceId,
+                ParentSpanId = s.SpanId,
             }, new StartTaskOptions(TaskId: call.TaskId, ConversationId: s.ThreadId));
             calls[i] = call with { Started = true };
             started.Add(call.TaskId);
@@ -369,6 +426,8 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
         var started = ctx.Time.GetUtcNow();
         var store = ctx.Services.GetRequiredService<IRuntimeStore>();
         var storage = ctx.Services.GetRequiredService<IDurableStorage>();
+        using var activity = RuntimeTelemetry.StartChild("otomo.compact", s.TraceId, s.SpanId);
+        activity?.SetTag("otomo.run.id", s.RunId.ToString());
         var version = await store.GetAgentVersionAsync(s.AgentVersionId, ct);
         if (version is null)
         {
@@ -500,12 +559,17 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
         var storage = ctx.Services.GetRequiredService<IDurableStorage>();
         var outcome = s.Outcome ?? new RunOutcome(RunStatus.Completed);
 
-        // Output validation (spec 14) plugs in here once output types exist.
-
         // A steering message that arrived after the last model call: answer it in this run.
         var inbox = await storage.GetStateDocAsync(s.ThreadId, ThreadDocs.Inbox, ct);
         if (outcome.Status == RunStatus.Completed && inbox is not null && (EntryJson.Read<InboxDoc>(inbox.Value)?.EntryIds.Count ?? 0) > 0)
         {
+            return PhaseOutcome<RunState>.Next("generate", s);
+        }
+
+        // The output type's checks (spec 14 §5.2): feedback and another model call while retries are left.
+        if (outcome.Status == RunStatus.Completed && await CheckOutputAsync(ctx, storage, now, ct))
+        {
+            Track(ctx, now);
             return PhaseOutcome<RunState>.Next("generate", s);
         }
         // Written with the expected version, so a message steered or queued concurrently makes this commit retry.
@@ -524,56 +588,100 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
     }
 
     /// <summary>
-    /// Ends the run in the context's commit: run row, active-run doc, the next queued message, events and notifications.
+    /// Validates the run's output against the agent's output type (spec 14 §5.2, spec 06 §6.1). Returns true when the model
+    /// gets feedback and another turn. When the retries are used up, the run completes with a warning notice. A Message
+    /// output that passes is published as an artifact with <see cref="OutputValidation.AutoPublishMessage"/>: a new
+    /// version of the thread's latest artifact of this output type, or a new artifact.
     /// </summary>
-    private async Task FinalizeAsync(TaskContext<RunState> ctx, RunOutcome outcome, DateTimeOffset now, CancellationToken ct)
+    private static async Task<bool> CheckOutputAsync(TaskContext<RunState> ctx, IDurableStorage storage, DateTimeOffset now, CancellationToken ct)
     {
         var s = ctx.State;
-        var tx = ctx.Tx;
-        var storage = ctx.Services.GetRequiredService<IDurableStorage>();
-        var store = ctx.Services.GetRequiredService<IRuntimeStore>();
-        tx.Project(new RunFinished(s.RunId, outcome.Status, now, outcome.ErrorCode, outcome.ErrorMessage, s.StepIndex,
-            s.InputTokens, s.OutputTokens, s.CachedInputTokens, s.CostMicroUsd));
-        ThreadEvents.EmitRunStatus(tx, new RunStatusEventData(s.RunId, s.ThreadId, s.AgentId, outcome.Status, outcome.ErrorCode, outcome.ErrorMessage));
+        var services = ctx.Services;
+        var store = services.GetRequiredService<IRuntimeStore>();
+        var config = (await store.GetAgentVersionAsync(s.AgentVersionId, ct))?.Config is { } stored ? EffectiveConfig(stored, s.OutputTypeId) : null;
+        if (config?.OutputTypeId is not { } outputTypeId || await store.GetOutputTypeAsync(outputTypeId, ct) is not { } type
+            || services.GetService<IOutputValidator>() is not { } validator)
+        {
+            return false;
+        }
+        var artifacts = services.GetService<IArtifactStore>();
+        var entries = await RunContextLoader.ReadEntriesAsync(storage, s.ThreadId, 0, ct);
+        var finalText = entries.Where(e => e.RunId == s.RunId && e.Type == EntryTypes.AssistantMessage)
+            .Select(e => EntryJson.Read<AssistantMessagePayload>(e.Payload)?.Text).LastOrDefault(t => !string.IsNullOrWhiteSpace(t)) ?? "";
+        var published = artifacts is null ? [] : await artifacts.GetPublishedByRunAsync(s.RunId, ct);
+        var result = await validator.ValidateAsync(new OutputValidationContext(type, finalText, published), ct);
+        if (!result.Ok)
+        {
+            var feedback = result.Feedback ?? "The output does not match the output type.";
+            if (s.OutputValidationAttempts < Math.Clamp(type.Validation.MaxRetries, 0, 5))
+            {
+                s.OutputValidationAttempts++;
+                ThreadEvents.AppendEntry(ctx.Tx, s.ThreadId, EntryTypes.Notice, new NoticePayload(NoticeLevel.Warning, "output_invalid", feedback), s.RunId, now);
+                return true;
+            }
+            ThreadEvents.AppendEntry(ctx.Tx, s.ThreadId, EntryTypes.Notice, new NoticePayload(NoticeLevel.Warning, "output_invalid_final",
+                $"The output did not pass the checks of the output type \"{type.Name}\" after {s.OutputValidationAttempts + 1} attempt(s). Last check: {feedback}"), s.RunId, now);
+            return false;
+        }
+        if (type.Validation.Delivery == OutputDelivery.Message && type.Validation.AutoPublishMessage && result.Output is { } output && artifacts is not null)
+        {
+            await AutoPublishAsync(ctx, artifacts, type, output, now, ct);
+        }
+        return false;
+    }
 
-        // The next queued message starts right away; the queue doc is always written to catch concurrent changes.
-        var queueDoc = await storage.GetStateDocAsync(s.ThreadId, ThreadDocs.Queue, ct);
-        var queue = queueDoc is null ? [] : EntryJson.Read<QueueDoc>(queueDoc.Value)?.Items ?? [];
-        if (queue.Count > 0)
+    private static async Task AutoPublishAsync(
+        TaskContext<RunState> ctx, IArtifactStore artifacts, OutputType type, ExtractedOutput output, DateTimeOffset now, CancellationToken ct)
+    {
+        var s = ctx.State;
+        var existing = await artifacts.FindLatestInThreadAsync(s.ThreadId, type.Id, ct);
+        if (existing is not null && (existing.Kind != output.Kind || existing.AgentId != s.AgentId))
         {
-            var next = queue[0];
-            tx.StartTask(this, NewState(next.RunId, s.ThreadId, s.AgentId, s.AgentVersionId, next.SubmissionId, next.Origin, next.UserId, next.ParentRunId),
-                StartOptions(next.RunId, s.ThreadId));
-            tx.SetStateDoc(s.ThreadId, ThreadDocs.ActiveRun, new ActiveRunDoc(next.RunId));
+            existing = null;
         }
-        else
+        var thread = await ctx.Services.GetRequiredService<IRuntimeStore>().GetThreadAsync(s.ThreadId, ct);
+        var title = existing?.Title ?? AutoTitle(output, thread?.Title, type.Name);
+        var request = new PublishRequest(title, output.Kind, [], output.Content, output.FileName, existing?.Id, null);
+        var options = ctx.Services.GetRequiredService<IOptions<ArtifactOptions>>().Value;
+        var blobs = ctx.Services.GetRequiredService<IBlobStore>();
+        PreparedVersion prepared;
+        try
         {
-            tx.DeleteStateDoc(s.ThreadId, ThreadDocs.ActiveRun);
+            prepared = await ctx.MemoAsync("output:publish", c => ArtifactPublisher.PrepareAsync(request, existing,
+                _ => throw new OtomoException("sandbox_unavailable", "Auto-publish needs no sandbox."), blobs, options, c, autoPublished: true), ct);
         }
-        tx.SetStateDoc(s.ThreadId, ThreadDocs.Queue, new QueueDoc([.. queue.Skip(1)]), queueDoc?.Version ?? 0);
+        catch (OtomoException ex)
+        {
+            ThreadEvents.AppendEntry(ctx.Tx, s.ThreadId, EntryTypes.Notice,
+                new NoticePayload(NoticeLevel.Warning, "output_publish_failed", $"The output could not be saved as an artifact ({ex.ErrorCode})."), s.RunId, now);
+            return;
+        }
+        ArtifactPublisher.Commit(ctx.Tx, prepared, new PublishContext(s.AgentId, s.ThreadId, s.RunId, type.Id), (existing?.LatestVersionNumber ?? 0) + 1, now);
+    }
 
-        var thread = await store.GetThreadAsync(s.ThreadId, ct);
-        if (thread is not null)
+    /// <summary>The title of an auto-published artifact: the markdown's first heading, else the thread's title, else the output type's name.</summary>
+    internal static string AutoTitle(ExtractedOutput output, string? threadTitle, string typeName)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        string? title = null;
+        if (output.Kind == OutputKind.Markdown)
         {
-            ThreadEvents.EmitThreadUpdated(tx, thread, lastEntryAt: now);
+            title = output.Content.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("# ", StringComparison.Ordinal))?[2..].Trim();
         }
-        var notify = outcome.Status == RunStatus.Failed
-            || (outcome.Status == RunStatus.Completed && (s.Origin != RunOrigin.User || s.ActiveDuration >= NotifyCompletedAfter));
-        if (notify)
-        {
-            var agent = await store.GetAgentAsync(s.AgentId, ct);
-            var name = agent?.Name ?? "The agent";
-            var failed = outcome.Status == RunStatus.Failed;
-            var notification = new NotificationRequested(
-                Guid.CreateVersion7(now),
-                failed ? NotificationKind.RunFailed : NotificationKind.RunCompleted,
-                failed ? $"{name} failed" : $"{name} finished",
-                failed ? outcome.ErrorMessage ?? "The run failed." : thread?.Title ?? "",
-                $"/agents/{s.AgentId}/threads/{s.ThreadId}");
-            tx.Project(notification);
-            tx.Emit(RuntimeTopics.Workspace, RuntimeEvents.NotificationCreated, new NotificationEventData(
-                notification.NotificationId, notification.Kind, notification.Title, notification.Body, notification.Route, now, null));
-        }
+        title = !string.IsNullOrWhiteSpace(title) ? title : !string.IsNullOrWhiteSpace(threadTitle) ? threadTitle : typeName;
+        return title.Length > ArtifactPublisher.MaxTitleLength ? title[..ArtifactPublisher.MaxTitleLength] : title;
+    }
+
+    /// <summary>
+    /// Ends the run in the context's commit: run row, active-run doc, the next queued message, events and notifications.
+    /// </summary>
+    private static async Task FinalizeAsync(TaskContext<RunState> ctx, RunOutcome outcome, DateTimeOffset now, CancellationToken ct)
+    {
+        var s = ctx.State;
+        await RunFinalizer.FinalizeAsync(ctx.Tx, ctx.Services,
+            new RunTotals(s.RunId, s.ThreadId, s.AgentId, s.AgentVersionId, s.Origin, s.StartedAt, s.ActiveDuration, s.StepIndex,
+                s.InputTokens, s.OutputTokens, s.CachedInputTokens, s.CostMicroUsd),
+            outcome, now, ct);
         s.Finalized = true;
     }
 
@@ -587,6 +695,7 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
         {
             return;
         }
+        using var scope = RuntimeLogScope.Begin(log, ctx, ScopeOf);
         var now = ctx.Time.GetUtcNow();
         var storage = ctx.Services.GetRequiredService<IDurableStorage>();
         SealOpen(ctx.Tx, s, await OpenEntriesAsync(ctx, storage, ct), now);

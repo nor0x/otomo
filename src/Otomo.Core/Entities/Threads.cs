@@ -103,4 +103,10 @@ public class InputRequest : WorkspaceEntity
     public Guid? AnsweredByUserId { get; set; }
     public DateTimeOffset? AnsweredAt { get; set; }
     public DateTimeOffset? ExpiresAt { get; set; }
+
+    /// <summary>
+    /// The durable task that sleeps on the answer (signal <c>input.answer</c>, spec 15 §5); null when the asker waits in
+    /// process (MCP elicitation, <c>otomo ask</c>), which a server restart ends.
+    /// </summary>
+    public Guid? DurableTaskId { get; set; }
 }

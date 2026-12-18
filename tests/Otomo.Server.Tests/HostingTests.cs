@@ -101,6 +101,52 @@ public sealed class HostingTests
         }
     }
 
+    /// <summary>D53: a server archive serves the <c>wwwroot</c> beside its executable unless a SPA root is configured.</summary>
+    [Fact]
+    public void Server_mode_defaults_to_the_spa_beside_the_executable()
+    {
+        var folder = Directory.CreateTempSubdirectory("otomo-archive-").FullName;
+        try
+        {
+            OtomoServerOptions.DefaultSpaRoot(OtomoHostMode.Server, folder).ShouldBeNull();
+            Directory.CreateDirectory(Path.Combine(folder, "wwwroot"));
+            OtomoServerOptions.DefaultSpaRoot(OtomoHostMode.Server, folder).ShouldBeNull(); // no index.html
+
+            File.WriteAllText(Path.Combine(folder, "wwwroot", "index.html"), "<!doctype html>");
+            OtomoServerOptions.DefaultSpaRoot(OtomoHostMode.Server, folder).ShouldBe(Path.Combine(folder, "wwwroot"));
+            OtomoServerOptions.DefaultSpaRoot(OtomoHostMode.Embedded, folder).ShouldBeNull();
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("", "")]
+    [InlineData("/srv/spa", "/srv/spa")]
+    public void A_configured_spa_root_is_kept_and_an_empty_one_means_no_ui(string? configured, string? expected)
+    {
+        var values = new Dictionary<string, string?>();
+        if (configured is not null)
+        {
+            values["Otomo:SpaRoot"] = configured;
+        }
+        var options = new ConfigurationBuilder().AddInMemoryCollection(values).Build()
+            .GetSection(OtomoServerOptions.Section).Get<OtomoServerOptions>() ?? new OtomoServerOptions();
+        options.SpaRoot.ShouldBe(expected);
+    }
+
+    [Fact]
+    public async Task An_empty_spa_root_serves_no_ui()
+    {
+        await using var app = new OtomoAppFactory(new() { ["Otomo:SpaRoot"] = "" });
+        using var client = app.CreateClient();
+        (await client.GetAsync("/agents/x", Ct)).StatusCode.ShouldNotBe(HttpStatusCode.OK); // no SPA fallback
+        app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<OtomoServerOptions>>().Value.SpaRoot.ShouldBe("");
+    }
+
     [Fact]
     public async Task OpenApi_document_is_served()
     {
@@ -119,6 +165,63 @@ public sealed class HostingTests
         (await client.GetFromJsonAsync<MetaResponse>("/api/meta", Ct))!.SetupTokenRequired.ShouldBeTrue();
         await (await client.PostAsJsonAsync("/api/setup", new { displayName = "x", email = "x@example.com", password = "password123" }, Ct))
             .ShouldBeProblemAsync(HttpStatusCode.Forbidden, "setup_token_invalid");
+    }
+
+    [Fact]
+    public async Task The_generated_setup_token_is_printed_to_the_console_and_works()
+    {
+        var console = new CapturingConsole();
+        await using var app = new OtomoAppFactory(new() { ["Otomo:Urls"] = "http://0.0.0.0:5280" })
+        {
+            ExtraServices = s => s.AddSingleton<OperatorConsole>(console),
+        };
+        using var client = app.CreateWebClient();
+        (await client.GetFromJsonAsync<MetaResponse>("/api/meta", Ct))!.SetupTokenRequired.ShouldBeTrue();
+
+        var line = console.Lines.ShouldHaveSingleItem();
+        line.ShouldStartWith("otomo setup token: ots_");
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/setup")
+        {
+            Content = JsonContent.Create(new { displayName = "x", email = "x@example.com", password = "password123" }),
+        };
+        request.Headers.Add("X-Otomo-Setup-Token", line["otomo setup token: ".Length..]);
+        (await client.SendAsync(request, Ct)).StatusCode.ShouldBe(HttpStatusCode.Created);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public async Task An_empty_setup_token_setting_counts_as_unset(string configured)
+    {
+        // `OTOMO__AUTH__SETUPTOKEN: ${OTOMO_SETUP_TOKEN}` in a compose file gives "" when the variable is missing. That
+        // must not make "" the token (setup without a header); the server generates one as if nothing were set.
+        await using var app = new OtomoAppFactory(new() { ["Otomo:Urls"] = "http://0.0.0.0:5280", ["Otomo:Auth:SetupToken"] = configured })
+        {
+            ExtraServices = s => s.AddSingleton<OperatorConsole>(new CapturingConsole()),
+        };
+        using var client = app.CreateWebClient();
+        (await client.GetFromJsonAsync<MetaResponse>("/api/meta", Ct))!.SetupTokenRequired.ShouldBeTrue();
+        await (await client.PostAsJsonAsync("/api/setup", new { displayName = "x", email = "x@example.com", password = "password123" }, Ct))
+            .ShouldBeProblemAsync(HttpStatusCode.Forbidden, "setup_token_invalid");
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/setup")
+        {
+            Content = JsonContent.Create(new { displayName = "x", email = "x@example.com", password = "password123" }),
+        };
+        request.Headers.Add("X-Otomo-Setup-Token", configured);
+        await (await client.SendAsync(request, Ct)).ShouldBeProblemAsync(HttpStatusCode.Forbidden, "setup_token_invalid");
+    }
+
+    private sealed class CapturingConsole : OperatorConsole
+    {
+        public List<string> Lines { get; } = [];
+
+        public override void WriteLine(string message)
+        {
+            lock (Lines)
+            {
+                Lines.Add(message);
+            }
+        }
     }
 
     [Theory]

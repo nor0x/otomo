@@ -1,8 +1,8 @@
+using Otomo.Core;
 using Otomo.Core.Agents;
 using Otomo.Core.Entities;
 using Otomo.Core.Entries;
 using Otomo.Durable;
-using Otomo.Core;
 using Otomo.Runtime.Projections;
 using Shouldly;
 

@@ -24,7 +24,7 @@ public enum InputRequestKind { Question, Approval }
 
 public enum InputRequestStatus { Pending, Answered, Expired, Cancelled }
 
-public enum FileOrigin { ChatUpload, ToolOutput, Artifact, Knowledge, Skill, Avatar }
+public enum FileOrigin { ChatUpload, ToolOutput, Artifact, Knowledge, Skill, Avatar, OutputTemplate }
 
 public enum OutputKind { Markdown, Code, Chart, Html, Pdf, Docx, Xlsx, Pptx, Json, Custom }
 

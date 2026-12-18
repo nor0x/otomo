@@ -1,0 +1,107 @@
+<Project>
+
+  <!--
+    BuildSpa (spec 21 §5.1): puts the SPA (web/build) into Resources/Raw/wwwroot, which the heads bundle as MauiAsset
+    files under wwwroot/.
+
+    Local builds run the web project's build script (the Exec below) when a web source is newer than the copy
+    (wwwroot/index.html), then replace the copy. web/node_modules must exist (npm ci in web/).
+    CI passes a prebuilt SPA instead: -p:OtomoSpaPrebuiltDir=<folder with index.html>; npm does not run then.
+    -p:OtomoBuildSpa=false skips both (the heads then bundle whatever wwwroot holds).
+
+    wwwroot is build output and ignored by git.
+
+    Debug builds also bundle the bridge contract page (D39) as wwwroot/_dev/bridge-contract/ (_OtomoBuildDevPages).
+  -->
+  <PropertyGroup>
+    <OtomoBuildSpa Condition="'$(OtomoBuildSpa)' == ''">true</OtomoBuildSpa>
+    <_OtomoWebDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', 'web'))</_OtomoWebDir>
+    <_OtomoSpaOutputDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', 'Resources', 'Raw', 'wwwroot'))</_OtomoSpaOutputDir>
+    <!--
+      The bridge contract page (spec 21 NA-04, D39): only in Debug builds that build the SPA from source, bundled as
+      wwwroot/_dev/bridge-contract/. -p:OtomoDevPages=false leaves it out of a Debug build; nothing puts it into a
+      Release build. It is built into web/build-dev, never into wwwroot, so a Release build cannot pick up a stale copy.
+    -->
+    <_OtomoIncludeDevPages Condition="'$(Configuration)' == 'Debug' and '$(OtomoDevPages)' != 'false' and '$(OtomoBuildSpa)' == 'true' and '$(OtomoSpaPrebuiltDir)' == ''">true</_OtomoIncludeDevPages>
+    <_OtomoDevPagesDir>$([MSBuild]::NormalizeDirectory('$(_OtomoWebDir)', 'build-dev', 'bridge-contract'))</_OtomoDevPagesDir>
+  </PropertyGroup>
+
+  <Target Name="BuildSpa"
+          BeforeTargets="BeforeBuild"
+          Condition="'$(OtomoBuildSpa)' == 'true' and '$(DesignTimeBuild)' != 'true'"
+          DependsOnTargets="_OtomoBuildSpaWithNpm;_OtomoCopyPrebuiltSpa" />
+
+  <Target Name="_OtomoCollectSpaSources" Condition="'$(OtomoSpaPrebuiltDir)' == ''">
+    <ItemGroup>
+      <_OtomoSpaSource Include="$(_OtomoWebDir)src/**/*;$(_OtomoWebDir)static/**/*" />
+      <_OtomoSpaSource Include="$(_OtomoWebDir)package.json;$(_OtomoWebDir)package-lock.json" />
+      <_OtomoSpaSource Include="$(_OtomoWebDir)svelte.config.js;$(_OtomoWebDir)vite.config.ts;$(_OtomoWebDir)tsconfig.json" />
+      <_OtomoSpaSource Remove="@(_OtomoSpaSource)" Condition="!Exists('%(FullPath)')" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_OtomoBuildSpaWithNpm"
+          Condition="'$(OtomoSpaPrebuiltDir)' == ''"
+          DependsOnTargets="_OtomoCollectSpaSources"
+          Inputs="@(_OtomoSpaSource)"
+          Outputs="$(_OtomoSpaOutputDir)index.html">
+    <Error Condition="!Exists('$(_OtomoWebDir)node_modules')"
+           Text="BuildSpa: web/node_modules is missing. Run `npm --prefix web ci` first, pass -p:OtomoSpaPrebuiltDir=&lt;folder&gt; with a built SPA, or -p:OtomoBuildSpa=false." />
+    <Exec Command="npm --prefix ../../web run build" WorkingDirectory="$(MSBuildThisFileDirectory)" />
+    <ItemGroup>
+      <_OtomoSpaBuilt Include="$(_OtomoWebDir)build/**/*" />
+    </ItemGroup>
+    <Error Condition="!Exists('$(_OtomoWebDir)build/index.html')" Text="BuildSpa: web/build/index.html was not produced." />
+    <RemoveDir Directories="$(_OtomoSpaOutputDir)" />
+    <Copy SourceFiles="@(_OtomoSpaBuilt)" DestinationFiles="@(_OtomoSpaBuilt->'$(_OtomoSpaOutputDir)%(RecursiveDir)%(Filename)%(Extension)')" />
+    <!-- index.html is the stamp the next build compares the web sources with. -->
+    <Touch Files="$(_OtomoSpaOutputDir)index.html" />
+  </Target>
+
+  <Target Name="_OtomoCopyPrebuiltSpa" Condition="'$(OtomoSpaPrebuiltDir)' != ''">
+    <PropertyGroup>
+      <_OtomoSpaPrebuiltDir>$([MSBuild]::NormalizeDirectory('$(OtomoSpaPrebuiltDir)'))</_OtomoSpaPrebuiltDir>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(_OtomoSpaPrebuiltDir)index.html')" Text="BuildSpa: OtomoSpaPrebuiltDir ($(_OtomoSpaPrebuiltDir)) has no index.html." />
+    <ItemGroup>
+      <_OtomoSpaPrebuilt Include="$(_OtomoSpaPrebuiltDir)**/*" />
+    </ItemGroup>
+    <RemoveDir Directories="$(_OtomoSpaOutputDir)" />
+    <Copy SourceFiles="@(_OtomoSpaPrebuilt)" DestinationFiles="@(_OtomoSpaPrebuilt->'$(_OtomoSpaOutputDir)%(RecursiveDir)%(Filename)%(Extension)')" />
+  </Target>
+
+  <Target Name="_OtomoCollectDevPageSources">
+    <ItemGroup>
+      <_OtomoDevPageSource Include="$(_OtomoWebDir)src/dev/bridge-contract/**/*;$(_OtomoWebDir)src/lib/native/**/*" />
+      <_OtomoDevPageSource Include="$(_OtomoWebDir)vite.bridge-contract.config.ts;$(_OtomoWebDir)package.json;$(_OtomoWebDir)package-lock.json" />
+      <_OtomoDevPageSource Remove="@(_OtomoDevPageSource)" Condition="!Exists('%(FullPath)')" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_OtomoBuildDevPages"
+          BeforeTargets="BeforeBuild"
+          Condition="'$(_OtomoIncludeDevPages)' == 'true' and '$(DesignTimeBuild)' != 'true'"
+          DependsOnTargets="BuildSpa;_OtomoCollectDevPageSources"
+          Inputs="@(_OtomoDevPageSource)"
+          Outputs="$(_OtomoDevPagesDir)index.html">
+    <Exec Command="npm --prefix ../../web run build:bridge-contract" WorkingDirectory="$(MSBuildThisFileDirectory)" />
+    <Error Condition="!Exists('$(_OtomoDevPagesDir)index.html')" Text="BuildSpa: web/build-dev/bridge-contract/index.html was not produced." />
+    <Touch Files="$(_OtomoDevPagesDir)index.html" />
+  </Target>
+
+  <!--
+    The heads collect MauiAsset items from their project references through Resizetizer's GetMauiItems target. The
+    items are added here, after BuildSpa, because the files do not exist yet when a clean build evaluates the project.
+  -->
+  <Target Name="_OtomoAddSpaAssets" BeforeTargets="GetMauiItems" DependsOnTargets="BuildSpa;_OtomoBuildDevPages">
+    <ItemGroup>
+      <_OtomoSpaAsset Include="$(_OtomoSpaOutputDir)**/*" />
+      <MauiAsset Include="@(_OtomoSpaAsset)"
+                 LogicalName="wwwroot/%(_OtomoSpaAsset.RecursiveDir)%(_OtomoSpaAsset.Filename)%(_OtomoSpaAsset.Extension)" />
+      <_OtomoDevPageAsset Include="$(_OtomoDevPagesDir)**/*" Condition="'$(_OtomoIncludeDevPages)' == 'true'" />
+      <MauiAsset Include="@(_OtomoDevPageAsset)"
+                 LogicalName="wwwroot/_dev/bridge-contract/%(_OtomoDevPageAsset.RecursiveDir)%(_OtomoDevPageAsset.Filename)%(_OtomoDevPageAsset.Extension)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

@@ -1,0 +1,13 @@
+{
+	"name": "otomo-browser",
+	"private": true,
+	"description": "The sandbox browser service (spec 10 §5.1). Playwright comes from the sandbox image (global npm install), not from this package.",
+	"type": "module",
+	"engines": {
+		"node": ">=20"
+	},
+	"scripts": {
+		"start": "node server.mjs",
+		"test": "node --test --test-concurrency=1 test/browser.test.mjs"
+	}
+}

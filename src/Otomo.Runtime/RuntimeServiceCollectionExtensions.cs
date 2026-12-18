@@ -2,12 +2,18 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Otomo.Core.Abstractions;
 using Otomo.Durable;
+using Otomo.Knowledge;
+using Otomo.Knowledge.Extraction;
+using Otomo.Knowledge.Graph;
 using Otomo.Runtime.Approvals;
 using Otomo.Runtime.Context;
+using Otomo.Runtime.Inputs;
+using Otomo.Runtime.Knowledge;
 using Otomo.Runtime.Tasks;
 using Otomo.Runtime.Threads;
 using Otomo.Runtime.Tools;
 using Otomo.Runtime.Tools.Builtin;
+using Otomo.Runtime.Tools.Mcp;
 
 namespace Otomo.Runtime;
 
@@ -27,13 +33,33 @@ public static class RuntimeServiceCollectionExtensions
         }
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<IRuntimeEnvironment, NoSandboxEnvironment>();
-        services.TryAddSingleton<IApprovalGate, AllowAllApprovalGate>();
+        services.TryAddScoped<IAutoApprover, ModelAutoApprover>();
+        services.TryAddScoped<IApprovalGate, PolicyApprovalGate>();
+        services.TryAddSingleton<InputWaiters>();
+        services.TryAddSingleton<InProcessInputs>();
+        services.TryAddScoped<IMcpElicitation, McpElicitation>();
+        services.TryAddScoped<IInputRequestService, InputRequestService>();
         services.TryAddSingleton<IHostResolver, DnsHostResolver>();
+        services.TryAddSingleton<PublicHttpFetcher>();
+        services.TryAddSingleton<KnowledgeGraphLocks>();
+        services.AddOptions<KnowledgeOptions>();
+        services.AddOptions<Artifacts.ArtifactOptions>();
+        services.TryAddScoped<Outputs.IOutputValidator, Outputs.OutputValidator>();
+        services.TryAddSingleton<IDocumentExtractor, XbergDocumentExtractor>();
 
         services.TryAddSingleton<UpdatePlanTool>();
         services.TryAddSingleton<WaitTool>();
+        services.TryAddSingleton<AskUserTool>();
+        services.TryAddSingleton<LoadSkillTool>();
         services.TryAddSingleton<WebFetchTool>();
         services.AddSingleton<IToolProvider, BuiltinToolProvider>();
+        services.AddScoped<IToolProvider, SkillToolProvider>();
+        services.TryAddSingleton<KnowledgeSearchTool>();
+        services.TryAddSingleton<KnowledgeAddTool>();
+        services.AddSingleton<IToolProvider, KnowledgeToolProvider>();
+        services.AddScoped<IToolProvider, McpToolProvider>();
+        services.TryAddSingleton<Browser.IBrowserLeaseService, Browser.BrowserLeaseService>();
+        services.AddSingleton<IToolProvider, Tools.Browser.BrowserToolProvider>();
         services.TryAddScoped<IToolRegistry, ToolRegistry>();
 
         services.TryAddScoped<IContextBuilder>(sp => new ContextBuilder(sp.GetRequiredService<TimeProvider>(), sp.GetService<IFileService>()));
@@ -43,6 +69,15 @@ public static class RuntimeServiceCollectionExtensions
         services.AddDurableTask<RunTaskDefinition, RunState>();
         services.AddDurableTask<ToolTaskDefinition, ToolTaskState>();
         services.AddDurableTask<TitleTaskDefinition, TitleState>();
+        services.AddDurableTask<KnowledgeIngestTaskDefinition, KnowledgeIngestState>();
+        services.AddDurableTask<Artifacts.ArtifactPreviewTaskDefinition, Artifacts.ArtifactPreviewState>();
+        services.AddDurableTask<KnowledgeReindexTaskDefinition, KnowledgeReindexState>();
+
+        // Jobs (spec 16); the host registers IJobStore.
+        services.TryAddScoped<Jobs.IJobService, Jobs.JobService>();
+        services.AddOptions<Jobs.JobOptions>();
+        services.AddDurableTask<Jobs.JobRunTaskDefinition, Jobs.JobRunState>();
+        services.AddDurableTask<Jobs.JobCronTaskDefinition, Jobs.JobCronState>();
         return services;
     }
 }

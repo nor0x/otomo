@@ -20,7 +20,7 @@ internal static class DeviceEndpoints
     public static void MapDeviceEndpoints(this IEndpointRouteBuilder app)
     {
         var devices = app.MapGroup("/api/devices").WithTags("Devices");
-        devices.MapPost("/pairing", StartPairing).WithName("Devices_StartPairing");
+        devices.MapPost("/pairing", StartPairing).WithName("Devices_StartPairing").ProducesProblem(StatusCodes.Status403Forbidden);
         devices.MapPost("/pair", PairAsync)
             .AllowAnonymous().RequireRateLimiting(RateLimits.Auth).WithValidation()
             .WithName("Devices_Pair").ProducesProblem(StatusCodes.Status400BadRequest);
@@ -28,9 +28,14 @@ internal static class DeviceEndpoints
         devices.MapDelete("/{id:guid}", RevokeAsync).WithName("Devices_Revoke").ProducesProblem(StatusCodes.Status404NotFound);
     }
 
-    private static Ok<PairingDto> StartPairing(HttpContext http, PairingService pairing, IOptions<OtomoServerOptions> options)
+    /// <summary>
+    /// A pairing code lets a new device sign in as the owner, so it needs a fresh authentication (D35, D56):
+    /// <c>403 reauthentication_required</c> unless the password was confirmed in the last 10 minutes (embedded mode always is).
+    /// </summary>
+    private static Ok<PairingDto> StartPairing(HttpContext http, PairingService pairing, Reauthentication reauthentication, IOptions<OtomoServerOptions> options)
     {
         var userId = http.User.GetUserId() ?? throw new OtomoException("unauthenticated", "Sign in first.", 401);
+        reauthentication.Require(http.User);
         var code = pairing.Create(userId);
         var baseUrl = string.IsNullOrWhiteSpace(options.Value.PublicBaseUrl)
             ? $"{http.Request.Scheme}://{http.Request.Host}"
@@ -45,12 +50,18 @@ internal static class DeviceEndpoints
         return TypedResults.Ok(await CreateDeviceAsync(db, userId, request.DeviceName, request.Platform, ct));
     }
 
-    private static async Task<Ok<CursorPage<DeviceDto>>> ListAsync(HttpContext http, OtomoDbContext db, int? limit, string? cursor, CancellationToken ct)
+    /// <summary>The user's devices, newest first; <paramref name="revoked"/> keeps only revoked (true) or active (false) ones.</summary>
+    private static async Task<Ok<CursorPage<DeviceDto>>> ListAsync(
+        HttpContext http, OtomoDbContext db, int? limit, string? cursor, bool? revoked, CancellationToken ct)
     {
         var page = PageRequest.From(limit, cursor);
         var userId = http.User.GetUserId();
         var current = http.User.GetDeviceId();
         var query = db.Devices.AsNoTracking().Where(d => d.UserId == userId);
+        if (revoked is { } wantRevoked)
+        {
+            query = wantRevoked ? query.Where(d => d.RevokedAt != null) : query.Where(d => d.RevokedAt == null);
+        }
         if (page.After is { } after)
         {
             var afterTime = new DateTimeOffset(after.SortKey, TimeSpan.Zero);

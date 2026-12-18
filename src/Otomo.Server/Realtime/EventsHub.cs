@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Otomo.Core;
 using Otomo.Core.Abstractions;
 using Otomo.Persistence;
+using Otomo.Server.Auth;
 
 namespace Otomo.Server.Realtime;
 
@@ -17,7 +18,7 @@ public sealed record SubscribeResult(string[] Accepted, string[] Rejected);
 /// which checks that the resource belongs to the caller's workspace.
 /// </summary>
 [Authorize]
-public sealed class EventsHub(TopicAuthorizer authorizer) : Hub
+public sealed class EventsHub(TopicAuthorizer authorizer, Otomo.Server.Notifications.PresenceTracker presence) : Hub
 {
     public const string Path = "/hubs/events";
     public const string ClientMethod = "event";
@@ -26,6 +27,21 @@ public sealed class EventsHub(TopicAuthorizer authorizer) : Hub
     {
         await Groups.AddToGroupAsync(Context.ConnectionId, Topics.GroupFor(Topics.Workspace, WellKnownIds.DefaultWorkspace));
         await base.OnConnectedAsync();
+    }
+
+    public override Task OnDisconnectedAsync(Exception? exception)
+    {
+        presence.Remove(Context.ConnectionId);
+        return base.OnDisconnectedAsync(exception);
+    }
+
+    /// <summary>The thread this connection shows (null: none); notifications about it skip external channels (spec 15 §5.2).</summary>
+    public void SetPresence(Guid? threadId)
+    {
+        if (Context.User?.GetUserId() is { } userId)
+        {
+            presence.Set(Context.ConnectionId, userId, threadId);
+        }
     }
 
     public async Task<SubscribeResult> Subscribe(string[] topics)

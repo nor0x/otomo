@@ -2,7 +2,9 @@ using System.Text.Json;
 using Otomo.Core;
 using Otomo.Core.Agents;
 using Otomo.Core.Entries;
+using Otomo.Core.Inputs;
 using Otomo.Durable;
+using Otomo.Sandbox;
 
 namespace Otomo.Runtime.Tools;
 
@@ -48,6 +50,35 @@ public sealed record ToolDescriptor(
     Func<JsonElement, string?>? ApprovalKey = null,
     TimeSpan? Timeout = null)
 {
+    /// <summary>Shell commands are split before allow and block patterns match them (spec 15 §6.2).</summary>
+    public ApprovalKeyKind KeyKind { get; init; } = ApprovalKeyKind.Value;
+
+    /// <summary>The approval default of the tool's source, e.g. <c>McpServer.DefaultApproval</c> (spec 15 §6.1 rule 3).</summary>
+    public ToolApprovalOverride DefaultApproval { get; init; } = ToolApprovalOverride.Inherit;
+
+    /// <summary>
+    /// Agents' calls always ask, in every approval mode and over allow lists and overrides, like workspace-control tools
+    /// (spec 15 §6.1 rule 2; <c>exec_in_agent_sandbox</c>, spec 17 §5.2). Block lists still deny first.
+    /// </summary>
+    public bool AlwaysAsk { get; init; }
+
+    /// <summary>The approval key of a call (null when the tool has none or the arguments do not give one).</summary>
+    public string? KeyOf(JsonElement arguments)
+    {
+        if (ApprovalKey is null || arguments.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+        try
+        {
+            return ApprovalKey(arguments);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or KeyNotFoundException or FormatException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Read-only tools that are safe to rerun may run in parallel within a step (spec 06 §6.1).</summary>
     public bool CanRunInParallel => Risk == ToolRisk.ReadOnly && Replay == ToolReplay.Safe;
 }
@@ -67,10 +98,19 @@ public interface IToolHost
     /// <summary>Scoped to the tool task's phase.</summary>
     IServiceProvider Services { get; }
 
+    /// <summary>The tool task: the task a sleeping tool's signals (e.g. <c>input.answer</c>) are sent to.</summary>
+    Guid TaskId { get; }
+
     TimeProvider Time { get; }
 
     /// <summary>Changes committed together with the tool's result (e.g. a state doc the tool updates).</summary>
     CommitBuilder Tx { get; }
+
+    /// <summary>
+    /// The agent's sandbox session (spec 09); provisions and starts the sandbox when needed and copies the thread's
+    /// attachments to <c>uploads/</c>. Throws <see cref="OtomoException"/> <c>sandbox_unavailable</c> when it cannot.
+    /// </summary>
+    Task<ISandboxSession> GetSandboxAsync(CancellationToken ct);
 
     /// <summary>Runs <paramref name="compute"/> once per tool call and key; a rerun gets the stored value (spec 07 §3).</summary>
     Task<T> MemoAsync<T>(string key, Func<CancellationToken, Task<T>> compute, CancellationToken ct);
@@ -104,8 +144,35 @@ public interface ISleepingTool : IAgentTool
     ValueTask<ToolResult> ResumeAsync(ToolInvocation invocation, ToolWake wake, CancellationToken ct);
 }
 
-/// <summary>A sleep request; <c>Data</c> is kept in the tool task's state and handed back to <see cref="ISleepingTool.ResumeAsync"/>.</summary>
-public sealed record ToolSleep(DateTimeOffset? Until, IReadOnlyList<SignalWait> Waits, JsonElement? Data = null);
+/// <summary>
+/// A sleep request; <c>Data</c> is kept in the tool task's state and handed back to <see cref="ISleepingTool.ResumeAsync"/>.
+/// <c>InputRequestId</c> names the input request the tool waits on, which is cancelled when the call is.
+/// </summary>
+public sealed record ToolSleep(DateTimeOffset? Until, IReadOnlyList<SignalWait> Waits, JsonElement? Data = null, Guid? InputRequestId = null)
+{
+    /// <summary>Set by <see cref="Finished"/>: the tool does not sleep after all (e.g. its arguments are unusable).</summary>
+    public ToolResult? Result { get; init; }
+
+    public static ToolSleep Finished(ToolResult result) => new(null, []) { Result = result };
+}
+
+/// <summary>
+/// A tool that explains its calls on the approval card (<c>ApprovalPayload.Summary</c>), e.g. which agents a call involves
+/// (spec 17 §6.3). Null leaves the card to the tool name and arguments.
+/// </summary>
+public interface IApprovalSummary
+{
+    ValueTask<string?> SummarizeAsync(ToolInvocation invocation, CancellationToken ct);
+}
+
+/// <summary>
+/// A tool that changes one document can show it before and after the call on its approval card (D34); null when it cannot
+/// tell (e.g. the arguments do not apply).
+/// </summary>
+public interface IApprovalPreview
+{
+    ValueTask<ApprovalPreview?> PreviewAsync(ToolInvocation invocation, CancellationToken ct);
+}
 
 /// <summary>Why a sleeping tool woke: <c>Signals</c> are the signals that woke it, empty when its timer did.</summary>
 public sealed record ToolWake(JsonElement? Data, IReadOnlyList<SignalRecord> Signals);

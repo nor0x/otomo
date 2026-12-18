@@ -1,0 +1,33 @@
+{
+	"description": "HL-08: a shell call that needs approval, then a multi-option question, then an answer.",
+	"turns": [
+		{
+			"text": ["I'll run the tests first."],
+			"toolCalls": [{ "name": "shell", "arguments": { "command": "npm test" } }],
+			"usage": { "inputTokens": 100, "outputTokens": 20 }
+		},
+		{
+			"text": ["The tests pass."],
+			"toolCalls": [
+				{
+					"name": "ask_user",
+					"arguments": {
+						"question": "Which regions should I **deploy** to?",
+						"options": [
+							{ "id": "eu", "label": "Europe" },
+							{ "id": "us", "label": "United States" },
+							{ "id": "asia", "label": "Asia" }
+						],
+						"multiSelect": true,
+						"allowFreeText": false
+					}
+				}
+			],
+			"usage": { "inputTokens": 150, "outputTokens": 30 }
+		},
+		{
+			"text": ["All set: deploying to the regions you picked."],
+			"usage": { "inputTokens": 200, "outputTokens": 20 }
+		}
+	]
+}

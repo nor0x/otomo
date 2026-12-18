@@ -4,6 +4,7 @@ using Microsoft.Extensions.Time.Testing;
 using Otomo.Core.Abstractions;
 using Otomo.Durable.EntityFrameworkCore;
 using Otomo.Persistence;
+using Shouldly;
 using Testcontainers.PostgreSql;
 
 namespace Otomo.Durable.Tests;
@@ -16,16 +17,18 @@ internal sealed class EfStorageDatabase : IAsyncDisposable
 {
     private readonly string? _tempDir;
 
-    private EfStorageDatabase(DatabaseProvider provider, string connectionString, string? tempDir, TimeProvider time)
+    private EfStorageDatabase(DatabaseProvider provider, string connectionString, string? tempDir, TimeProvider time,
+        Action<IServiceCollection>? configure)
     {
         _tempDir = tempDir;
         Options = new DatabaseOptions { Provider = provider, ConnectionString = connectionString };
-        Services = new ServiceCollection()
+        var services = new ServiceCollection()
             .AddSingleton(time)
             .AddScoped<IWorkspaceContext>(_ => FixedWorkspaceContext.System)
             .AddDbContext<OtomoDbContext>(o => OtomoDbOptions.Configure(o, Options, paths: null))
-            .AddEfDurableStorage<OtomoDbContext>()
-            .BuildServiceProvider();
+            .AddEfDurableStorage<OtomoDbContext>();
+        configure?.Invoke(services);
+        Services = services.BuildServiceProvider();
     }
 
     public DatabaseOptions Options { get; }
@@ -34,19 +37,20 @@ internal sealed class EfStorageDatabase : IAsyncDisposable
 
     public IDurableStorage Storage => Services.GetRequiredService<IDurableStorage>();
 
-    public static async Task<EfStorageDatabase> CreateAsync(DatabaseProvider provider, TimeProvider time)
+    public static async Task<EfStorageDatabase> CreateAsync(DatabaseProvider provider, TimeProvider time,
+        Action<IServiceCollection>? configure = null)
     {
         EfStorageDatabase database;
         if (provider == DatabaseProvider.Sqlite)
         {
             var dir = Directory.CreateTempSubdirectory("otomo-durable-").FullName;
-            database = new EfStorageDatabase(provider, $"Data Source={Path.Combine(dir, "otomo.db")};Pooling=False", dir, time);
+            database = new EfStorageDatabase(provider, $"Data Source={Path.Combine(dir, "otomo.db")};Pooling=False", dir, time, configure);
         }
         else
         {
             var server = await PostgresServer.GetAsync();
             var builder = new Npgsql.NpgsqlConnectionStringBuilder(server) { Database = "otomo_" + Guid.NewGuid().ToString("N") };
-            database = new EfStorageDatabase(provider, builder.ConnectionString, null, time);
+            database = new EfStorageDatabase(provider, builder.ConnectionString, null, time, configure);
         }
         await using var scope = database.Services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<OtomoDbContext>().Database.MigrateAsync(TestContext.Current.CancellationToken);
@@ -122,5 +126,39 @@ public sealed class PostgresDurableStorageTests : DurableStorageConformanceTests
     {
         var db = await EfStorageDatabase.CreateAsync(DatabaseProvider.Postgres, clock);
         return new StorageHandle(db.Storage, db.DisposeAsync);
+    }
+}
+
+public sealed class EfDurableStorageRetryTests
+{
+    /// <summary>
+    /// A write conflict is retried after a short real-time pause, never on the injected clock: shutdown commits pass no
+    /// cancellation token, and a test clock that nobody advances made such a retry wait forever (and with it the host's
+    /// shutdown, seen as a 30 s timeout in CI).
+    /// </summary>
+    [Fact]
+    public async Task A_write_conflict_is_retried_even_when_the_clock_stands_still()
+    {
+        var clock = new FakeTimeProvider(DateTimeOffset.Parse("2026-01-01T00:00:00Z", System.Globalization.CultureInfo.InvariantCulture));
+        var handler = new ConflictOnceHandler();
+        await using var db = await EfStorageDatabase.CreateAsync(DatabaseProvider.Sqlite, clock,
+            services => services.AddSingleton<IProjectionHandler<OtomoDbContext>>(handler));
+
+        var commit = db.Storage.CommitAsync(new CommitBatch(null, [new ProjectOp("change")]), CancellationToken.None);
+
+        (await commit.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken)).Succeeded.ShouldBeTrue();
+        handler.Calls.ShouldBe(2);
+    }
+
+    private sealed class ConflictOnceHandler : IProjectionHandler<OtomoDbContext>
+    {
+        private int _calls;
+
+        public int Calls => _calls;
+
+        public ValueTask ApplyAsync(IReadOnlyList<object> changes, OtomoDbContext context, CancellationToken ct) =>
+            Interlocked.Increment(ref _calls) == 1
+                ? throw new DbUpdateException("A concurrent write changed the same rows.")
+                : ValueTask.CompletedTask;
     }
 }

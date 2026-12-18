@@ -1,0 +1,14 @@
+[Desktop Entry]
+# The Linux app's desktop entry (spec 21 §6.5, D42), named by the application ID, which notifications name. The
+# AppImage (scripts/package-linux.sh, NA-10, D45) carries it as it is; AppImage integration tools, or the user by hand
+# (docs/guides/installing-apps.md), install it with Exec pointing at the AppImage. The app never installs it itself.
+Type=Application
+Name=otomo
+Comment=A workspace for AI agents
+Exec=otomo %u
+Icon=io.otomo.app
+Terminal=false
+Categories=Development;
+MimeType=x-scheme-handler/otomo;
+StartupNotify=true
+StartupWMClass=io.otomo.app

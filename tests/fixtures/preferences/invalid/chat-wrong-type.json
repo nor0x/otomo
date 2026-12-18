@@ -1,0 +1,1 @@
+{ "key": "chat", "expectPath": "/enterToSend", "value": { "enterToSend": "yes" } }

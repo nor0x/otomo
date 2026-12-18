@@ -1,0 +1,138 @@
+# The server image otomo-server (spec 22 §5.1, §5.5), as a reusable workflow: staging.yml builds `edge` from main
+# (DP-05), release.yml builds the release tags (DP-06, D51). Each architecture builds natively (ubuntu-24.04 and
+# ubuntu-24.04-arm) with a registry build cache, must become ready (and report the version it was built with), and is
+# pushed as sha-<commit>-<arch>; the publish job joins them into multi-arch tags: sha-<commit> plus the given tags.
+# Actions are pinned by commit SHA (DP-10); everything else is the docker CLI.
+name: Server image
+
+on:
+  workflow_call:
+    inputs:
+      commit:
+        description: The commit to build (full SHA).
+        type: string
+        required: true
+      version:
+        description: Release version (OTOMO_VERSION); empty keeps Directory.Build.props.
+        type: string
+        default: ''
+      sandbox-tag:
+        description: Tag of the default sandbox image (D36); `edge` for main, empty for releases (the server's version).
+        type: string
+        default: ''
+      tags:
+        description: Space-separated tags to publish besides sha-<commit>.
+        type: string
+        required: true
+    outputs:
+      image:
+        description: The image repository (ghcr.io/<owner>/otomo-server).
+        value: ${{ jobs.publish.outputs.image }}
+      digest:
+        description: The digest of the multi-arch image.
+        value: ${{ jobs.publish.outputs.digest }}
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Build otomo-server (${{ matrix.arch }})
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      ARCH: ${{ matrix.arch }}
+      COMMIT: ${{ inputs.commit }}
+      OTOMO_VERSION: ${{ inputs.version }}
+      SANDBOX_TAG: ${{ inputs.sandbox-tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+      - name: Image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/otomo-server" >> "$GITHUB_ENV"
+      - name: Log in to ghcr.io
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Buildx builder
+        run: docker buildx create --name otomo --driver docker-container --use
+      # The default sandbox image names the repository; its tag is `edge` for main and empty for releases (D36).
+      - name: Build
+        run: |
+          docker buildx build --platform "linux/$ARCH" \
+            --build-arg "OTOMO_COMMIT=$COMMIT" \
+            --build-arg "OTOMO_VERSION=$OTOMO_VERSION" \
+            --build-arg "OTOMO_SANDBOX_IMAGE_REPOSITORY=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" \
+            --build-arg "OTOMO_SANDBOX_IMAGE_TAG=$SANDBOX_TAG" \
+            --cache-from "type=registry,ref=$IMAGE:buildcache-$ARCH" \
+            --cache-to "type=registry,ref=$IMAGE:buildcache-$ARCH,mode=max" \
+            --load -t otomo-server:ci .
+      - name: The image starts, is ready and reports its version
+        run: |
+          docker run -d --name smoke -p 127.0.0.1:8080:8080 otomo-server:ci
+          for i in $(seq 1 60); do
+            if curl -fs -o /dev/null http://127.0.0.1:8080/health/ready; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8080/health/ready || { docker logs smoke; exit 1; }
+          expected="${OTOMO_VERSION:-$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)}"
+          version="$(curl -fsS http://127.0.0.1:8080/api/meta | jq -r .serverVersion)"
+          # /api/meta reports M.m.p, without a prerelease label.
+          if [ "$version" != "${expected%%-*}" ]; then
+            echo "::error::The image reports $version, expected ${expected%%-*}"
+            exit 1
+          fi
+          docker rm -f smoke
+      - name: Push the ${{ matrix.arch }} image
+        run: |
+          tag="$IMAGE:sha-${COMMIT::12}-$ARCH"
+          docker tag otomo-server:ci "$tag"
+          docker push "$tag"
+
+  publish:
+    name: Publish otomo-server
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.tags.outputs.image }}
+      digest: ${{ steps.tags.outputs.digest }}
+    env:
+      COMMIT: ${{ inputs.commit }}
+      TAGS: ${{ inputs.tags }}
+    steps:
+      - name: Log in to ghcr.io
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Create the multi-arch tags
+        id: tags
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/otomo-server"
+          sha="sha-${COMMIT::12}"
+          args=(-t "$image:$sha")
+          for tag in $TAGS; do
+            [[ "$tag" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || { echo "::error::not an image tag: $tag"; exit 1; }
+            args+=(-t "$image:$tag")
+          done
+          docker buildx imagetools create "${args[@]}" "$image:$sha-amd64" "$image:$sha-arm64"
+          docker buildx imagetools inspect "$image:$sha"
+          digest="$(docker buildx imagetools inspect "$image:$sha" --format '{{json .Manifest}}' | jq -r .digest)"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest for $image:$sha"; exit 1; }
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"

@@ -115,6 +115,7 @@ public sealed class UsageRecorder(IServiceScopeFactory scopes, ILogger<UsageReco
                 logger.LogDebug("No prices for model {ModelId} on connection {ConnectionId}; recording cost 0", modelId, connection.Id);
             }
             var cached = usage.CachedInputTokenCount ?? 0;
+            ModelTelemetry.Record(modelId, context.Purpose, usage.InputTokenCount ?? 0, usage.OutputTokenCount ?? 0, cached, cost ?? 0);
             await store.AddUsageAsync(new UsageRecord
             {
                 WorkspaceId = connection.WorkspaceId,
@@ -218,5 +219,32 @@ public sealed class UsageMeteringEmbeddingGenerator(
             await recorder.RecordAsync(connection, modelId, context ?? new ModelCallContext(ModelPurpose.Embedding), usage, cancellationToken);
         }
         return result;
+    }
+}
+
+/// <summary>Model metrics (spec 18 §5.2): <c>otomo.model.tokens</c> by model and direction, <c>otomo.model.cost_usd</c> by model.</summary>
+public static class ModelTelemetry
+{
+    public const string Name = ModelClientFactory.ActivitySourceName;
+
+    public static readonly System.Diagnostics.Metrics.Meter Meter = new(Name);
+
+    private static readonly System.Diagnostics.Metrics.Counter<long> Tokens = Meter.CreateCounter<long>("otomo.model.tokens",
+        description: "Tokens of model calls by model and direction (input, output, cached_input)");
+
+    private static readonly System.Diagnostics.Metrics.Counter<double> Cost = Meter.CreateCounter<double>("otomo.model.cost_usd", "USD",
+        "Cost of model calls by model");
+
+    public static void Record(string modelId, ModelPurpose purpose, long input, long output, long cachedInput, long costMicroUsd)
+    {
+        var model = new KeyValuePair<string, object?>("gen_ai.request.model", modelId);
+        var kind = new KeyValuePair<string, object?>("otomo.purpose", purpose.ToString());
+        Tokens.Add(input, model, kind, new KeyValuePair<string, object?>("direction", "input"));
+        Tokens.Add(output, model, kind, new KeyValuePair<string, object?>("direction", "output"));
+        if (cachedInput > 0)
+        {
+            Tokens.Add(cachedInput, model, kind, new KeyValuePair<string, object?>("direction", "cached_input"));
+        }
+        Cost.Add(costMicroUsd / 1_000_000d, model, kind);
     }
 }

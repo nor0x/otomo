@@ -1,25 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <PackageReference Include="Cronos" />
     <PackageReference Include="JsonSchema.Net" />
     <PackageReference Include="Microsoft.ML.Tokenizers" />
     <PackageReference Include="Microsoft.ML.Tokenizers.Data.O200kBase" />
-    <PackageReference Include="XbergIo.Xberg" />
-  </ItemGroup>
-  <!--
-    xberg's native library comes with RID-specific restores (publish with -r). Builds without a RID (dev, tests) get the
-    native package of the build machine, so web_fetch can convert HTML there too.
-  -->
-  <PropertyGroup>
-    <_XbergHostArch>$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant())</_XbergHostArch>
-    <_XbergHostOs Condition="$([MSBuild]::IsOSPlatform('Linux'))">linux</_XbergHostOs>
-    <_XbergHostOs Condition="$([MSBuild]::IsOSPlatform('OSX'))">osx</_XbergHostOs>
-    <_XbergHostOs Condition="$([MSBuild]::IsOSPlatform('Windows'))">win</_XbergHostOs>
-  </PropertyGroup>
-  <ItemGroup Condition="'$(RuntimeIdentifier)' == '' And '$(_XbergHostOs)' != ''">
-    <PackageReference Include="XbergIo.Xberg.runtime.$(_XbergHostOs)-$(_XbergHostArch)" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Prompts/*.md" LogicalName="Otomo.Runtime.Prompts.%(Filename)%(Extension)" />
+    <!-- The JSON schema of vega-lite 6.5.0 (web/node_modules/vega-lite/build/vega-lite-schema.json), for Chart output (spec 14 §5.2). -->
+    <EmbeddedResource Include="Outputs/vega-lite-v6.schema.json" LogicalName="Otomo.Runtime.Outputs.vega-lite-v6.schema.json" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Otomo.Runtime.Tests" />

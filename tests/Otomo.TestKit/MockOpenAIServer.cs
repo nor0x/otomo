@@ -76,13 +76,19 @@ public sealed class MockOpenAIServer : IAsyncDisposable
                 {
                     await http.Response.WriteAsync("data: " + JsonSerializer.Serialize(new
                     {
-                        id = "chatcmpl-mock", @object = "chat.completion.chunk", created = 1765400000, model,
+                        id = "chatcmpl-mock",
+                        @object = "chat.completion.chunk",
+                        created = 1765400000,
+                        model,
                         choices = new[] { new { index = 0, delta = new { role = "assistant", content = chunk }, finish_reason = (string?)null } },
                     }) + "\n\n", http.RequestAborted);
                 }
                 await http.Response.WriteAsync("data: " + JsonSerializer.Serialize(new
                 {
-                    id = "chatcmpl-mock", @object = "chat.completion.chunk", created = 1765400000, model,
+                    id = "chatcmpl-mock",
+                    @object = "chat.completion.chunk",
+                    created = 1765400000,
+                    model,
                     choices = Array.Empty<object>(),
                     usage = new { prompt_tokens = 10, completion_tokens = 2, total_tokens = 12 },
                 }) + "\n\ndata: [DONE]\n\n", http.RequestAborted);
@@ -90,7 +96,10 @@ public sealed class MockOpenAIServer : IAsyncDisposable
             }
             return Results.Json(new
             {
-                id = "chatcmpl-mock", @object = "chat.completion", created = 1765400000, model,
+                id = "chatcmpl-mock",
+                @object = "chat.completion",
+                created = 1765400000,
+                model,
                 choices = new[] { new { index = 0, message = new { role = "assistant", content = "Mock reply." }, finish_reason = "stop" } },
                 usage = new { prompt_tokens = 10, completion_tokens = 2, total_tokens = 12 },
             });

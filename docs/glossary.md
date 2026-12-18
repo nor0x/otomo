@@ -12,8 +12,34 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **User** | `User` | A person who can sign in. v1 has exactly one, the **Owner**, created during first-run setup. |
 | **Device** | `Device` | A paired client (mobile app, another desktop) that holds a long-lived device token. Can be revoked. |
 | **Server mode** | | otomo runs as a standalone ASP.NET Core process (VPS, cloud, Docker). |
+| **Channel** | | The build line an image tag follows: `edge` (every push to `main`, deployed to staging) or a release (a `vX.Y.Z` tag, published as `<version>`, `<major>.<minor>` and `latest`). A server build defaults to the sandbox image of its own channel (D36, spec 22 §5.4). |
 | **Embedded mode** | | The desktop MAUI app runs its bundled otomo server as a managed sidecar process on `127.0.0.1` (D2). |
-| **Server profile** | | A saved connection in a native app: name, base URL, device token. The embedded server is the profile `local`. |
+| **Server profile** | `ServerProfile` | A saved connection in a native app: name, base URL, device token. The embedded server is the profile `local` ("This computer"). `ServerProfileStore` keeps the remote ones in the app's preferences and their tokens in the platform's secure storage (spec 21 NA-07, D41). |
+| **Passkey** | `IdentityUserPasskey` | A WebAuthn credential the owner added in a browser to sign in to a server without the password (spec 03 API-11, D57). The server keeps its public key; signing in with it is not a fresh authentication. |
+| **Pairing link** | | The text in a server's pairing QR code, `otomo://pair?url=<base64url of the server URL>&code=<pairing code>` (spec 03 §5.6). `/connect` accepts it scanned or pasted, and fills in the server address and code from it. |
+| **Embedded server manager** | `EmbeddedServerManager` | The desktop app's supervisor of its embedded server: starts `otomo-server` with a per-run port and token, waits for `/health/ready`, restarts it after crashes (3 within 5 minutes), stops it on quit or leaves it running for the next app run when the user chose so (spec 21 §5.4). |
+| **App-data folder** | `IAppDataFolder` | The platform folder of a desktop app (spec 00 §5) that holds the embedded server's data and the app's own files: `embedded.token`, `embedded.json`, `desktop.json`. |
+| **Desktop settings** | `DesktopSettings` | The desktop app's own settings in `<appdata>/desktop.json`: "Keep the server running when the app is closed", "Allow other devices to connect", the fixed port and the address other devices use (`publicBaseUrl`). Changed in Settings → This device through `getDesktopSettings`/`setDesktopSettings` (spec 21 NA-11, D48, D49). |
+| **Sharing** | `SharingState` | Whether the embedded server serves other devices now: `on` (listening on `0.0.0.0:<port>`), `portInUse` (the setting is on but the port was taken, so the server listens on loopback only), `off`, or `stopped` (no local server runs) (spec 21 NA-11, D48). |
+| **Network address** | `NetworkAddress` | An IPv4 address of this computer that other devices can reach, as the desktop app offers it for "Allow other devices to connect": kind `lan` (a private address on an interface with a default gateway) or `tailscale` (100.64.0.0/10) (D48). |
+| **Bundled origin** | | The origin a native app serves its bundled SPA from, such as `app://0.0.0.1` (a custom URI scheme on Linux, D37). The SPA reaches the active server's origin from it with CORS and a bearer token. |
+| **App head** | | A native app project that starts the shared app code on one or more platforms: `Otomo.App` (Android, iOS, Windows), `Otomo.App.MacOS` (AppKit) and `Otomo.App.Linux` (GTK4). All heads share `Otomo.App.Shared` (spec 21 §5.1). |
+| **Web host** | `IOtomoWebHost` | The part of a native app that owns its web view: it loads the SPA (from the bundle or from a server), injects `window.__OTOMO_NATIVE__` and carries the native bridge. `WebViewBridgeHost` (WebKitGTK, WKWebView) or `HybridWebViewHost`, per platform as D37 decides (spec 21 §5.2). |
+| **Active connection** | `ActiveConnection` | The server a native app talks to now: base URL, token and profile ID of its active server profile, as `NativeBridge.getConnection()` returns them. Its origin is the one the bundled SPA's CSP and the web host's navigation rule admit besides the bundled origin (D38). None until a profile is active (spec 21 NA-05, NA-07). |
+| **Bridge contract page** | | A developer page bundled only into debug builds of the native apps (`/_dev/bridge-contract/index.html` on the bundled origin) that calls every `NativeBridge` method through `maui-bridge.ts` and the native side and reports pass or fail per check (spec 21 NA-04, D39). |
+| **Deep link** | `DeepLink` | An `otomo://` URI that opens the native app: `otomo://open?route=/…` (a route of the SPA) or a pairing link. Untrusted (D16): `DeepLinkRouter` turns it into a SPA route and hands it to the page's `onDeepLink`; a pairing link becomes `/connect?pair=…`, which fills in the form and never pairs by itself. Notification clicks take the same path (spec 21 §6.5, NA-08, D42). |
+| **App lock** | `AppLock` | The optional setting of a mobile app, "Require device unlock to open otomo", kept on the device: after a fresh start, or after 5 minutes or more in the background, a native lock screen covers the app until the user passes the device's biometrics or PIN (`IDeviceAuthenticator`). While locked, deep links wait and the bridge refuses calls that act (`locked`) (spec 21 §6.6, NA-09, D43). |
+| **Notification permission gate** | `NotificationPermissionGate` | When a native app asks the OS for permission to show notifications, where the OS asks (Android 13+): not at startup, but the next time the app comes to the foreground after the first notification it could not show. It asks at most once per install; that notification stays only in the inbox, and after a denial the app shows none (spec 21 NA-08, D59). |
+| **Resume** | | The SPA or the native app coming back to the foreground. The SPA then sends its presence again, reconnects the realtime hub at once if it is down, checks a connection that says it is up after 30 s or more hidden, and resyncs when it had to reconnect (spec 21 §6.4, NA-09, D44). |
+| **App package** | | An installable file of a native app made from its build or publish folder: the AppImage on Linux, the APK (and AAB) on Android, later MSIX and zip on Windows, the `.app` in a zip or dmg on macOS and the IPA on iOS (spec 21 §6.7). `scripts/package-*.sh` write them to `artifacts/packages/` (NA-10, D45, D46). |
+| **Version code** | `ApplicationVersion` | The whole number an OS or app store compares to order builds (Android `versionCode`, Apple `CFBundleVersion`), next to the version shown (`ApplicationDisplayVersion`, `M.m.p`). Both come from `Version`: `((M×100+m)×100+p)×100+s`, with `s` = 99 for a release and the prerelease number otherwise (D46). |
+| **Release signing** | | Signing an app package with the project's own keys, which the release workflow reads from CI secrets only. Without them a package is still built: signed with a throwaway key (Android's debug key) or not signed (Linux); the install guide says what the user then sees (spec 21 §6.7, D46). |
+| **Release asset** | | A file of a GitHub Release, listed in its `SHA256SUMS`: the server archives `otomo-server-<version>-<rid>.tar.gz` (`.zip` for Windows), the app packages, and the SBOMs (`*.spdx.json`). `scripts/release.sh` makes and names them (spec 22 §9.1, D52). |
+| **Server archive** | | The release asset `otomo-server-<version>-<rid>.tar.gz` (`.zip` for Windows) for running otomo without Docker or a desktop app: the self-contained `otomo-server` with its native libraries and the built SPA in `wwwroot/`, which a server-mode start serves by default (D52, D53). |
+| **Service unit** | | The systemd unit `otomo-server install-service` writes for a bare-metal install (`/etc/systemd/system/otomo.service`): the server archive's `otomo-server` as user `otomo` with the `docker` group, its data in `/var/lib/otomo`, bound to loopback, with systemd's sandboxing options (D54). |
+| **Service environment file** | | `/etc/otomo/otomo.env`, owned by root and readable only by it (0600), which systemd reads before it starts the service unit: the `OTOMO__*` settings of a bare-metal install, starting with the setup token `install-service` generates (D54). |
+| **Deployment guide** | | One of the install and operation guides in `docs/guides/` (`deploy-*.md`, `backup-restore.md`): Docker Compose on a VPS, bare metal with systemd, Tailscale, Caddy, the desktop, PostgreSQL, backups. `scripts/test-guides.sh` runs their commands in containers (spec 22 DP-07). |
+| **Release dry run** | | A release without publishing: `release.yml` started by hand, or `scripts/release.sh dry-run` locally, builds the binaries, packages, SBOMs, `SHA256SUMS` and the notes for a version, and pushes no image, creates no release and deploys nothing (D51). |
 
 ## Agents & conversations
 
@@ -38,7 +64,25 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **Approval policy** | `ApprovalPolicy` | Per-agent rule that decides whether a tool call needs human approval: mode `Ask`, `Auto` or `Never`, plus allow and block lists. |
 | **Input request** | `InputRequest` | A durable request for human input. Kind `Question` (from the `ask_user` tool) or `Approval` (from the approval gate). Answered through a Signal. |
 | **Inbox** | | The UI list of pending input requests across all agents. |
+| **Approval pattern** | `ApprovalPattern` | An allow or block rule: a tool name or glob, optionally with a glob on the approval key, `tool(keyGlob)` (spec 15 §6.2). |
+| **Notification channel** | `StoredChannel` | Where external notifications go besides Web Push: ntfy, Gotify, Telegram or a generic webhook. Its URL and token are secrets (spec 15 §6.5). |
+| **Presence** | `PresenceTracker` | Which thread each realtime connection is viewing (`SetPresence`); notifications about it skip external channels. |
 | **Delegation** | | One agent starting a **child run** on another agent (spec 17). |
+| **Child run** / **child thread** | `Run.ParentRunId`, `AgentThread.ParentThreadId` | The run a delegation starts on another agent, in a new thread with `Origin = Delegation` that points back to the delegating thread. In `wait` mode the child run's task is a child task of the `delegate_to_agent` tool task (D26). |
+| **Delegatable agent** | `DelegatableAgent` | An agent another agent may delegate to: enabled, not archived, native harness, not the caller, and in the caller's `Delegation.AllowedAgentIds` (empty = any) (spec 17 §6.2). |
+| **Delegation chain** | | A run and its ancestors over `ParentRunId`; depth and cycle checks walk it (D30). |
+| **Current activity** | `AgentRuntimeState.CurrentActivity` | Short text of what an agent's active run does now ("Thinking…", "Running shell: npm test", "Waiting for approval"), projected from run, tool and input events (spec 17 §5.1). |
+| **Workspace control** | `WorkspaceControl`, `ToolSource.Workspace` | Tools that change otomo's configuration (agents, jobs, skills, knowledge bases, messages to agents); every call by an agent asks the user (spec 17 §5.3). |
+| **Always-ask tool** | `ToolDescriptor.AlwaysAsk` | A tool whose agent calls ask in every approval mode, over allow lists and overrides, like workspace-control tools; block lists still deny first (D32). |
+| **Approval summary** | `ApprovalPayload.Summary`, `IApprovalSummary` | One sentence from the tool on the approval card saying what the call does, e.g. which agents it involves. |
+| **External CLI agent** | `ExternalCliConfig`, `HarnessKind.ExternalCli` | An agent that thinks with an official vendor CLI (Claude Code, Codex CLI) running in its sandbox, signed in with the user's subscription or an API key (spec 08). |
+| **External run task** | `ExternalCliRunTaskDefinition` | The durable task behind an external CLI agent's run (`otomo.external-run`: start, launch, stream, finish); it starts the CLI as a sandbox process once and maps its output to entries from a stored byte offset (spec 08 §6.2). |
+| **CLI adapter** | `IExternalCliAdapter` | What otomo knows about one vendor CLI: install, status check, start command, and how its output events map to entries (spec 08 §5). |
+| **Vendor session** | `AgentThread.ExternalSessionId` | The CLI's own conversation ID; each thread resumes its vendor session on the next message (spec 08 §3). |
+| **CLI status** | `ExternalCliStatus` | Whether an external agent's CLI is installed (and which version) and signed in; signed in means only that the credential file exists, otomo never reads it (spec 08 §6.1). |
+| **Terms acknowledgment** | `Agent.ExternalCliTermsAcknowledgedAt` | When a user confirmed the terms-of-service notice of an external CLI agent (spec 08 §8); runs of the agent need it. |
+| **Permission prompt** | `permission_prompt` | The otomo MCP tool Claude Code calls (`--permission-prompt-tool`) when it needs permission for a tool; it becomes an approval input request (spec 08 §6.4). |
+| **Terminal launch** | `TerminalLaunch` | A command the server registers for the next opening of a sandbox terminal session, such as the CLI's login command or `claude --resume` (spec 08 §6.1, §6.6). |
 | **Agent status** | `AgentStatus` | Live state of an agent: `Idle`, `Running`, `WaitingForInput`, `Error`, `Disabled`. |
 
 ## Durable execution (spec 07)
@@ -62,14 +106,22 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 |---|---|---|
 | **Sandbox** | `Sandbox` | An agent's isolated computer: a container plus a persistent volume, managed by a sandbox provider. |
 | **Sandbox template** | `SandboxTemplate` | A reusable recipe: base image, Dockerfile fragment, setup scripts, env vars, secret references, repos to clone. |
+| **Template revision** | `SandboxTemplate.Revision` | A hash of everything in a template that changes the sandbox (image, scripts, env vars, secret variables, repos). A new revision means a new template image, "update available" on existing sandboxes, and one more run of the setup script after rebuild (spec 09 §9.1). |
+| **Sandbox engine** | `SandboxEngine` | The container engine the sandbox provider talks to (Docker, or Podman's Docker API), with its detected status `available`, `disabled` or `unavailable` (Settings → Sandbox engine). |
+| **Install identity** | `SandboxTokenStore.InstanceId` | A random ID of one otomo installation, set as a label on its containers, volumes, networks and images, so two installations on one engine never touch each other's sandboxes (spec 09 §9.1). |
+| **Port preview** | | A port that a program in the sandbox listens on, opened through otomo at `/api/sandboxes/{id}/ports/{port}/` with `Content-Security-Policy: sandbox` (spec 09 §6.7). |
+| **Computer page** | | `/agents/[id]/computer`: an agent's sandbox status and actions with its terminal, files, ports and browser live view. |
 | **Sandbox provider** | `ISandboxProvider` | The swappable backend that runs sandboxes (`Docker` in v1). |
 | **sandboxd** | `otomo-sandboxd` | The daemon inside each sandbox. Exposes exec, files, PTY, ports and browser control to the server over HTTP and WebSocket, with token auth. |
 | **Host bridge** | | A WebSocket the server keeps open to sandboxd so processes in the sandbox can call otomo at `OTOMO_BRIDGE_URL` (otomo MCP server, `otomo` helper), authenticated as the agent, never as the user (spec 09 §5.4). |
 | **Sandbox status** | `SandboxStatus` | `None`, `Provisioning`, `Running`, `Suspended`, `Stopped`, `Failed`, `Deleting`. |
 | **Terminal** | | An interactive PTY session in a sandbox, shown in the UI with xterm.js. The chat's "fallback to terminal". |
 | **Browser** | | Chromium inside the sandbox, driven by Playwright. Mode `Off`, `Headless` or `Headful`. |
+| **Browser service** | `otomo-browser` | The small Node service in the full image that drives Chromium with Playwright (over a pipe, no debugging port) and listens only on a Unix socket for sandboxd (spec 10 §5.1). |
+| **Element ref** | | An ID like `e12` that a browser snapshot (`[ref=e12]`) gives an element of the page; the action tools take it instead of a CSS selector. Refs belong to the latest snapshot (spec 10 §9.1). |
 | **Live view** | | The streamed screen of a headful sandbox desktop in the UI. |
-| **Driver lease** | | The rule that only one actor (agent or human) controls a browser at a time. Human takeover blocks agent actions. |
+| **Driver lease** | `IBrowserLeaseService` | The rule that only one actor (agent or human) controls a browser at a time. Human takeover blocks agent actions. |
+| **Driver** | `BrowserDriver` | Who holds an agent's driver lease: `None`, `Agent` (during a browser tool call) or `User` (after "Take control", until "Give control back" or 10 minutes without input, the **idle release**). |
 
 ## Capabilities
 
@@ -79,22 +131,53 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **Model ref** | `ModelRef` | `{ connectionId, modelId }`. Identifies one model on one connection. |
 | **Secret** | `Secret` | An encrypted value (API key, token, password). Referenced by ID, never shown in full after creation. |
 | **Skill** | `Skill` | A folder in the Agent Skills format: `SKILL.md` (frontmatter `name`, `description`) plus optional scripts and resources (D11). |
+| **Built-in skill** | `SkillSource.BuiltIn` | A read-only skill shipped with the server (`sandbox/skills/`), seeded into every workspace; "Duplicate" makes an editable copy (spec 12 §6). |
+| **Skills index** | | The context section that lists an agent's enabled skills by name and description; the model calls `load_skill` to read one (spec 12 §5.2). |
+| **Skill sync** | `SkillSync` | Copying an agent's skills into its sandbox at `~/.otomo/skills/<name>/`, driven by a manifest of content hashes (spec 12 §6). |
 | **MCP server** | `McpServer` | A Model Context Protocol server definition: transport `Stdio` (runs in the sandbox) or `Http` (remote). |
+| **MCP client pool** | `IMcpClientPool` | The server's live MCP sessions, one per agent and server; idle sessions close after 10 minutes, and a changed definition or secret reconnects (spec 13 §6.2). |
+| **Elicitation** | | A request from an MCP server, during a tool call, for information from the user; it becomes an input request (`Question`, source `mcp_elicitation`) and the call waits for the answer (spec 13 §6.4). |
+| **otomo MCP server** | `OtomoMcpServer` | otomo's own MCP endpoint `/mcp`: users (device token or cookie) get workspace tools; agents reach it through the host bridge, get only their own tools, and their calls pass the approval gate (spec 13 §6.5). |
+| **In-process input request** | `InProcessInputs` | An input request whose asker waits in the server process instead of a sleeping durable task (elicitation, bridge calls); a server restart ends the wait (spec 13 §9.1). |
 | **Knowledge base** | `KnowledgeBase` | A collection of documents indexed for retrieval. Maps to one LiteGraph graph. Attachable to many agents. |
 | **Knowledge document** | `KnowledgeDocument` | One uploaded or fetched source file in a knowledge base. |
 | **Chunk** | | A retrievable text span of a knowledge document, stored as a LiteGraph node with a vector. |
 | **Entity** | | A named thing (person, organization, concept) extracted from chunks, stored as a LiteGraph node. Entities are linked by relation edges (GraphRAG). |
+| **Ingestion task** | `KnowledgeIngestTaskDefinition` | The durable task `otomo.knowledge.ingest` that turns one knowledge document into graph nodes: extract, chunk, embed, write, graph, finalize (spec 11 §6.1). |
+| **Document extractor** | `IDocumentExtractor` | The one in-process xberg wrapper that turns documents (PDF, DOCX, HTML, ...) into markdown or text with size, time and archive limits; used by ingestion and `web_fetch` (spec 11 §9.1). |
+| **Public HTTP fetcher** | `PublicHttpFetcher` | The server's SSRF-guarded http(s) client for content named by agents or users (`web_fetch`, knowledge "Add URL"): every connection's resolved address must be public (spec 11 §9.1). |
+| **Auto-retrieval** | | Knowledge search with the latest user message before a model call, injected as delimited `<knowledge>` blocks (spec 11 §6.3). |
 | **Output type** | `OutputType` | A definition of what an agent must produce: kind, prompt contract, optional template, validator, renderer. |
 | **Output delivery** | `OutputDelivery` | How the result is handed over: `Message` (in the final answer) or `Artifact` (published files) (spec 14 §4). |
+| **Output contract** | | The system-prompt section an output type adds: kind, delivery, its contract text with `{{template.path}}` filled in, and for `Artifact` delivery the instruction to call `publish_artifact` (spec 14 §6). |
+| **Output template** | `TemplateSync` | A zip attached to an output type (`TemplateFileId`), synced into the sandbox at `~/.otomo/templates/<slug>/` before runs, like skills (spec 14 §5.3). The slug comes from the output type's name. |
+| **Output validator** | `IOutputValidator` | Checks a run's result against its output type in `RunTask.finish`; on failure the run gets feedback and another try, up to `MaxRetries` (spec 14 §5.2). |
+| **Auto-publish** | | For `Message` delivery with `AutoPublishMessage`: the output extracted from the final answer is published as an artifact, a new version per run in the same thread (spec 14 §9.1). |
 | **Agent package** | | A zip/folder (`agent.yaml`, `instructions.md`, optional skills/output type/template) that exports or imports an agent without secrets (spec 05 §5.2). |
 | **Agent template** | | A built-in agent package offered in the "New agent" gallery (spec 05 §6.6). |
 | **Artifact** | `Artifact` | A produced deliverable (markdown, code, chart, PDF, docx, ...) with versions (`ArtifactVersion`) and stored files. |
+| **Artifact preview** | `ArtifactPreviewTaskDefinition` | A PDF made from a Word, Excel or PowerPoint artifact version with LibreOffice inside the agent's sandbox (`otomo.artifact.preview`), stored as `PreviewFileId` (spec 14 §5.4). |
 | **Job** | `Job` | An automation: an agent, a prompt template, one or more **triggers**, and a target thread policy. |
 | **Trigger** | `JobTrigger` | What starts a job: `Cron`, `Webhook`, `Manual`. |
 | **Job run** | `JobRun` | One execution of a job. Links to the run it started. |
+| **Occurrence key** | `JobRun.OccurrenceKey` | What makes one start of a job unique: the UTC instant of a cron occurrence, the webhook's `X-Otomo-Delivery` ID (or a new ID), or `manual:<requestId>`. A job never has two job runs with the same key (spec 16 §3). |
+| **Prompt template** | `JobTemplate` | A job's prompt with `{{name}}` placeholders and no logic; built-in variables, run variables and `{{payload}}` (spec 16 §4). |
+| **Thread policy** | `JobThreadPolicy` | Where a job run talks to its agent: `NewThreadPerRun` or `FixedThread`. |
+| **Concurrency policy** | `JobConcurrencyPolicy` | What a new job run does while another run of the same job is active: `Skip`, `Queue` or `Allow`. |
+| **Job slots** | `JobSlotsDoc` | The durable state doc `job.slots` of a job: its active and waiting job runs. Every trigger and every end of a job run changes it with a version check, so concurrency decisions never race (spec 16 §9.1). |
+| **Missed occurrence** | | A cron occurrence that passed while the server was down. On wake, a trigger more than `MissedFireWindowMinutes` late fires once with `trigger.missed = true` and skips older ones (spec 16 §6.1). |
+| **Webhook token** | `JobTrigger.WebhookTokenHash` | The 32 random bytes (base64url) in a webhook trigger's URL. Only its SHA-256 is stored; the URL is shown once and can be rotated (spec 16 §6.2). |
 | **Workspace-control tools** | | Tools (and an MCP server) that let agents manage otomo itself: create agents, edit jobs, change layout. Always gated by approval. |
-| **Layout** | `LayoutConfig` | The user's customizable UI arrangement (pinned panels, dashboard widgets), stored as JSON. |
-| **Slash command** | `SlashCommand` | A chat shortcut. Built-in (`/new`, `/terminal`, ...) or user-defined (a prompt template). |
+| **Preference** | `UserPreference` | A per-user JSON document under a key (`appearance`, `chat`, `layout`), validated against its JSON Schema in `Otomo.Server/Preferences/Schemas/` (spec 20 §4.1). A key nobody saved is its default. |
+| **Layout** | `layout` preference | The user's customizable UI arrangement: sidebar items, pinned agents and the overview dashboard's widgets (spec 20 §4.1). Agents change it only through `update_layout`, with approval. |
+| **Widget** | | One tile of the overview dashboard (`agentGrid`, `inbox`, `runningNow`, `upcomingJobs`, `usage`, `pinnedArtifacts`, `artifact`, `markdown`, `quickPrompt`, `jobStatus`), with a size and options. Unknown types from a newer server are ignored. |
+| **Approval preview** | | The before/after view an approval card shows for a change an agent asks to make, computed when the approval is asked for (first used by `update_layout`, D34). |
+| **Slash command** | `SlashCommand` | A chat shortcut. Built-in (`/new`, `/terminal`, ...) or user-defined: a prompt template with `{{input}}`, `{{date}}` and `{{agent.name}}`, for all agents or one (spec 20 §6.3). |
+| **Backup** | | A `.tar.gz` archive of the database, knowledge store and files, plus the Data Protection keys only when a passphrase encrypts it (AES-256-GCM, `docs/guides/backup-format.md`). Restored offline with `otomo-server restore` (spec 20 §6.4). |
+| **Fresh authentication** | | Having entered the password again in the last 10 minutes (`POST /api/auth/confirm`); required for sensitive actions such as downloading a backup (D35). |
+| **Workspace package** | `WorkspacePackage` | The configuration export of a workspace: agents (as agent packages), skills, output types, sandbox templates, MCP servers, jobs, slash commands and preferences, without secret values or webhook tokens. Import matches items by name (spec 20 §6.5). |
+| **Secret placeholder** | `SecretPlaceholder` | How a workspace package refers to a secret: by its name. On import the name is looked up; a missing secret is listed, and what needs it is imported without it. |
+| **Third-party license list** | | `src/Otomo.Server/About/third-party-licenses.json`, generated by `scripts/gen-licenses.mjs` from the shipped NuGet and npm packages and checked in CI; shown on the About page (spec 20 ST-10). |
 
 ## Observability
 
@@ -103,5 +186,7 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **Trace** | | The OpenTelemetry trace of a run: spans for each step, model call and tool call. |
 | **Usage record** | `UsageRecord` | Tokens and cost of one model call. Aggregated per run, agent and day. |
 | **Log event** | `LogEvent` | A structured log line linked to a workspace, and optionally an agent, run or sandbox. |
+| **Run trace** | `RunTraceDto` | The timeline of one run built from its stored rows (steps, model calls, tool calls, input requests, restarts, errors) with totals; shown as a waterfall at `/runs/{id}` and in the chat's Trace panel (spec 18). Not the OpenTelemetry trace, which is only exported. |
+| **Diagnostics bundle** | | A zip of the diagnostics, the last 24 hours of log events and a readme, with secret values redacted; downloaded from Settings → Diagnostics after a fresh authentication (spec 18). |
 | **Event** | `OtomoEvent` | A realtime notification pushed to clients over SignalR (spec 03). |
 | **Fake provider** | `ProviderKind.Fake` | Test-only model provider with scripted responses, enabled by `Otomo:Testing:EnableFakeProvider` (spec 04 §10). |

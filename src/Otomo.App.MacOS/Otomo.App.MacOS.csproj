@@ -1,0 +1,84 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <Import Project="../Otomo.App.Shared/Otomo.App.Heads.props" />
+
+  <!--
+    macOS head (spec 21 §5.1): the AppKit backend from maui-labs, not Mac Catalyst. Needs the macos and MAUI workloads
+    and Xcode, so it is built on macOS only and is not part of otomo.slnx (spec 21 §9.1).
+    Its web host is WebViewBridgeHost on a WKWebView (D37).
+
+    Publishing for a runtime ID (scripts/publish-desktop.sh osx-arm64) puts otomo-server into the bundle's
+    Contents/MonoBundle/server/<rid>/ (BundleServer.targets, D61) and copies the bundle to <PublishDir>otomo.app;
+    scripts/package-macos.sh signs and zips it (NA-10). No installer package: the app ships as a zip (D61).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net11.0-macos</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Otomo.App.MacOS</RootNamespace>
+    <UseMaui>true</UseMaui>
+    <SingleProject>true</SingleProject>
+    <IsPackable>false</IsPackable>
+    <SupportedOSPlatformVersion>14.0</SupportedOSPlatformVersion>
+    <ApplicationManifest>Info.plist</ApplicationManifest>
+    <CreatePackage>false</CreatePackage>
+  </PropertyGroup>
+
+  <!-- The app icon (D45), as in Otomo.App: the AppKit backend builds AppIcon.icns from it through Resizetizer. -->
+  <ItemGroup>
+    <MauiIcon Include="../Otomo.App.Shared/Resources/AppIcon/appicon.svg"
+              ForegroundFile="../Otomo.App.Shared/Resources/AppIcon/appicon_foreground.svg"
+              Color="#3665E4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Maui.Controls" />
+    <PackageReference Include="Microsoft.Maui.Platforms.MacOS" />
+    <PackageReference Include="Microsoft.Maui.Platforms.MacOS.Essentials" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Otomo.App.Shared/Otomo.App.Shared.csproj" />
+  </ItemGroup>
+
+  <!--
+    The SPA (BuildSpa.targets) into Contents/Resources/wwwroot/. Resizetizer collects it from Otomo.App.Shared as
+    MauiAsset items with LogicalName wwwroot/…, but for net11.0-macos the AppKit backend turns only the head's own assets
+    into bundle resources: _MacOSCollectProcessedMauiAssets skips items with MSBuildSourceProjectFile and removes every
+    BundleResource that is a MauiAsset, so the SPA was missing (spec 21 §9.1). They are added back after it, and
+    OtomoCheckBundleSpa fails the build when the bundle would still have no wwwroot/index.html.
+  -->
+  <Target Name="OtomoBundleSpa" AfterTargets="_MacOSCollectProcessedMauiAssets" DependsOnTargets="ResizetizeCollectItems">
+    <ItemGroup>
+      <_OtomoSpaBundleResource Include="@(MauiAsset)" Condition="$([System.String]::Copy('%(MauiAsset.LogicalName)').StartsWith('wwwroot/'))" />
+      <BundleResource Remove="@(_OtomoSpaBundleResource)" MatchOnMetadata="FullPath" MatchOnMetadataOptions="PathLike" />
+      <BundleResource Include="@(_OtomoSpaBundleResource)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="OtomoCheckBundleSpa"
+          BeforeTargets="_ComputeBundleResourceOutputPaths"
+          DependsOnTargets="_CollectBundleResources"
+          Condition="'$(OtomoBuildSpa)' != 'false' and '$(_CanOutputAppBundle)' == 'true'">
+    <ItemGroup>
+      <_OtomoSpaIndex Include="@(_BundleResourceWithLogicalName)" Condition="'%(_BundleResourceWithLogicalName.LogicalName)' == 'wwwroot/index.html'" />
+    </ItemGroup>
+    <Error Condition="'@(_OtomoSpaIndex)' == ''" Text="OtomoCheckBundleSpa: the bundle resources have no wwwroot/index.html (the SPA from Otomo.App.Shared, BuildSpa.targets)." />
+    <Message Importance="high" Text="OtomoCheckBundleSpa: wwwroot/index.html from %(_OtomoSpaIndex.FullPath)" />
+  </Target>
+
+  <!-- After BundleOtomoServer has put the server into the bundle: the bundle, links and modes kept (ditto). -->
+  <Target Name="OtomoPublishAppBundle"
+          AfterTargets="BundleOtomoServer"
+          Condition="'$(RuntimeIdentifier)' != '' and '$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <_OtomoAppBundle>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(AppBundleDir)'))</_OtomoAppBundle>
+      <_OtomoPublishedBundle>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(PublishDir)', 'otomo.app'))</_OtomoPublishedBundle>
+    </PropertyGroup>
+    <Error Condition="'$(AppBundleDir)' == '' or !Exists('$(_OtomoAppBundle)Contents/Info.plist')"
+           Text="OtomoPublishAppBundle: no app bundle at '$(_OtomoAppBundle)'." />
+    <RemoveDir Directories="$(_OtomoPublishedBundle)" />
+    <Exec Command="ditto &quot;$(_OtomoAppBundle.TrimEnd('/'))&quot; &quot;$(_OtomoPublishedBundle.TrimEnd('/'))&quot;" />
+    <Message Importance="high" Text="OtomoPublishAppBundle: $(_OtomoPublishedBundle)" />
+  </Target>
+
+</Project>

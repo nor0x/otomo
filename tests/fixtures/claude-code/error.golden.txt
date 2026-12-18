@@ -1,0 +1,9 @@
+session "9a0f1e2d-3c4b-4a59-8f7e-6d5c4b3a2f10" model="claude-sonnet-4-6"
+tool-call [msg_02A] toolu_02Rm cli.Bash {"command":"rm -rf /tmp/build"}
+tool-result toolu_02Rm error "Permission to use Bash has been denied."
+text [msg_02B] "API Error: Rate limit reached"
+error external_cli_error "Claude Code reported an error: rate_limit."
+session "9a0f1e2d-3c4b-4a59-8f7e-6d5c4b3a2f10" model=null
+usage in=20 out=9 cached=0 cost=0.0012
+error external_cli_error "Rate limit reached"
+completed failure "Rate limit reached"

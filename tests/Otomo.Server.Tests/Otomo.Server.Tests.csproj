@@ -8,9 +8,14 @@
     <PackageReference Include="NSubstitute" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
+    <PackageReference Include="OpenTelemetry.Exporter.InMemory" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Otomo.Server.Host/Otomo.Server.Host.csproj" />
     <ProjectReference Include="../Otomo.TestKit/Otomo.TestKit.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Docker detection and the base image build, shared with the sandbox tests (spec 09 §10). -->
+    <Compile Include="../Otomo.Sandbox.Tests/DockerTestEngine.cs" Link="DockerTestEngine.cs" />
   </ItemGroup>
 </Project>

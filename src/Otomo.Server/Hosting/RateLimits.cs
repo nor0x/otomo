@@ -14,6 +14,11 @@ public static class RateLimits
     /// <summary>Login, token, setup and pairing: per client IP, per minute.</summary>
     public const string Auth = "auth";
 
+    /// <summary>Webhooks: per job, per minute (spec 16 §6.2).</summary>
+    public const string Webhooks = "webhooks";
+
+    public const int WebhookRequestsPerMinute = 60;
+
     internal static IServiceCollection AddOtomoRateLimits(this IServiceCollection services)
     {
         services.AddRateLimiter(options =>
@@ -28,6 +33,9 @@ public static class RateLimits
                     http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                     _ => new FixedWindowRateLimiterOptions { PermitLimit = limit, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 });
             });
+            options.AddPolicy(Webhooks, http => RateLimitPartition.GetFixedWindowLimiter(
+                "hook:" + (http.Request.RouteValues["jobId"]?.ToString() ?? "unknown"),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = WebhookRequestsPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
         });
         return services;
     }

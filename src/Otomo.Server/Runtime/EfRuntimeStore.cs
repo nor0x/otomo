@@ -1,12 +1,13 @@
 using Microsoft.EntityFrameworkCore;
 using Otomo.Core.Entities;
+using Otomo.Mcp;
 using Otomo.Persistence;
 using Otomo.Runtime;
 
 namespace Otomo.Server.Runtime;
 
 /// <summary>The runtime's reads on top of <see cref="OtomoDbContext"/> (workspace-filtered, no tracking).</summary>
-internal sealed class EfRuntimeStore(OtomoDbContext db) : IRuntimeStore
+internal sealed class EfRuntimeStore(OtomoDbContext db, TimeProvider time, IMcpClientPool? pool = null) : IRuntimeStore
 {
     public Task<Agent?> GetAgentAsync(Guid agentId, CancellationToken ct) =>
         db.Agents.AsNoTracking().FirstOrDefaultAsync(a => a.Id == agentId, ct);
@@ -32,15 +33,47 @@ internal sealed class EfRuntimeStore(OtomoDbContext db) : IRuntimeStore
     public async Task<IReadOnlyList<KnowledgeBase>> GetKnowledgeBasesAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
         await db.KnowledgeBases.AsNoTracking().Where(k => ids.Contains(k.Id)).OrderBy(k => k.Name).ToListAsync(ct);
 
+    public async Task<IReadOnlyList<KnowledgeDocument>> ListKnowledgeDocumentsAsync(Guid knowledgeBaseId, CancellationToken ct) =>
+        await db.KnowledgeDocuments.AsNoTracking().Where(d => d.KnowledgeBaseId == knowledgeBaseId).OrderBy(d => d.CreatedAt).ThenBy(d => d.Id).ToListAsync(ct);
+
+    public async Task<KnowledgeDocument?> GetKnowledgeDocumentAsync(Guid documentId, CancellationToken ct) =>
+        await db.KnowledgeDocuments.AsNoTracking().FirstOrDefaultAsync(d => d.Id == documentId, ct);
+
     public async Task<IReadOnlyList<Skill>> GetSkillsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
-        await db.Skills.AsNoTracking().Where(s => ids.Contains(s.Id)).OrderBy(s => s.Name).ToListAsync(ct);
+        await db.Skills.AsNoTracking().Where(s => ids.Contains(s.Id) && s.Enabled).OrderBy(s => s.Name).ToListAsync(ct);
+
+    /// <summary>Applies tool lists servers announced with <c>tools/list_changed</c> before returning (spec 13 §6.1).</summary>
+    public async Task<IReadOnlyList<McpServer>> GetMcpServersAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct)
+    {
+        var servers = await db.McpServers.AsNoTracking().Where(s => ids.Contains(s.Id)).OrderBy(s => s.Name).ToListAsync(ct);
+        var changed = false;
+        foreach (var server in servers)
+        {
+            if (pool?.TryTakeChangedTools(server.Id, out var tools) == true)
+            {
+                var tracked = await db.McpServers.FirstAsync(s => s.Id == server.Id, ct);
+                tracked.ToolCache = server.ToolCache = tools;
+                tracked.ToolCacheUpdatedAt = server.ToolCacheUpdatedAt = time.GetUtcNow();
+                changed = true;
+            }
+        }
+        if (changed)
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        return servers;
+    }
 
     public Task<OutputType?> GetOutputTypeAsync(Guid id, CancellationToken ct) =>
         db.OutputTypes.AsNoTracking().FirstOrDefaultAsync(o => o.Id == id, ct);
+
+    public Task<InputRequest?> GetInputRequestAsync(Guid id, CancellationToken ct) =>
+        db.InputRequests.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct);
 }
 
 /// <summary>Sandbox availability from the server's features (spec 09 switches it on).</summary>
-internal sealed class ServerRuntimeEnvironment(Microsoft.Extensions.Options.IOptions<Hosting.OtomoServerOptions> options) : IRuntimeEnvironment
+internal sealed class ServerRuntimeEnvironment(Microsoft.Extensions.Options.IOptions<Hosting.OtomoServerOptions> options, Sandboxes.SandboxEngine engine)
+    : IRuntimeEnvironment
 {
-    public bool SandboxAvailable => Hosting.ServerFeatures.SandboxAvailable(options.Value);
+    public bool SandboxAvailable => Hosting.ServerFeatures.SandboxAvailable(options.Value, engine.Current);
 }

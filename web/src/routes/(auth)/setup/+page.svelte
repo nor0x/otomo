@@ -35,7 +35,8 @@
 					headers: setupToken ? { 'X-Otomo-Setup-Token': setupToken } : {}
 				})
 			);
-			await goto('/', { invalidateAll: true });
+			// A new workspace starts with the onboarding wizard (spec 19 §6.4).
+			await goto('/onboarding', { invalidateAll: true });
 		} catch (e) {
 			const error = e instanceof ApiError ? e : null;
 			errors = error?.errors ?? {};

@@ -32,8 +32,14 @@ internal sealed class ScriptedModels : IModelClientFactory
     public ValueTask<IChatClient> GetChatClientAsync(ModelRef model, ModelCallContext context, CancellationToken ct) =>
         ValueTask.FromResult<IChatClient>(For(model.ModelId));
 
+    /// <summary>The embedding model of every connection (spec 11 tests).</summary>
+    public WordEmbeddingGenerator Embeddings { get; } = new();
+
+    /// <summary>Embedding models with their own generator (e.g. other dimensions); the rest use <see cref="Embeddings"/>.</summary>
+    public ConcurrentDictionary<string, WordEmbeddingGenerator> EmbeddingModels { get; } = new(StringComparer.Ordinal);
+
     public ValueTask<IEmbeddingGenerator<string, Embedding<float>>> GetEmbeddingGeneratorAsync(ModelRef model, ModelCallContext context, CancellationToken ct) =>
-        throw new NotSupportedException();
+        ValueTask.FromResult<IEmbeddingGenerator<string, Embedding<float>>>(EmbeddingModels.GetValueOrDefault(model.ModelId) ?? Embeddings);
 
     public void Evict(Guid connectionId)
     {
@@ -45,7 +51,7 @@ internal sealed class LambdaTool(string name, Func<ToolInvocation, CancellationT
     : IAgentTool
 {
     public ToolDescriptor Descriptor { get; } = new(name, $"Test tool {name}.", JsonElement.Parse("""{ "type": "object" }"""),
-        ToolSource.Workspace, risk, replay, ToolNeeds.None);
+        ToolSource.Builtin, risk, replay, ToolNeeds.None);
 
     public ValueTask<ToolResult> ExecuteAsync(ToolInvocation invocation, CancellationToken ct) => execute(invocation, ct);
 }
@@ -91,11 +97,11 @@ internal static class RuntimeTestApp
     }
 
     /// <summary>Signs in, adds the model connection and creates an agent that uses it.</summary>
-    public static async Task<(HttpClient Client, Guid AgentId)> SetUpAsync(OtomoAppFactory app, AgentConfig? config = null, string name = "Helper")
+    public static async Task<(HttpClient Client, Guid AgentId)> SetUpAsync(OtomoAppFactory app, AgentConfig? config = null, string name = "Helper", bool approvals = false)
     {
         var client = await app.AuthenticatedClientAsync();
         await AddConnectionAsync(app);
-        var agentId = await CreateAgentAsync(client, config, name);
+        var agentId = await CreateAgentAsync(client, config, name, approvals);
         return (client, agentId);
     }
 
@@ -120,10 +126,18 @@ internal static class RuntimeTestApp
         }
     }
 
-    public static async Task<Guid> CreateAgentAsync(HttpClient client, AgentConfig? config = null, string name = "Helper")
+    /// <summary>
+    /// Creates an agent on the scripted model. Unless <paramref name="approvals"/> is set, its approval mode is <c>Never</c>,
+    /// so tests that are not about approvals (spec 15) run their tools without asking.
+    /// </summary>
+    public static async Task<Guid> CreateAgentAsync(HttpClient client, AgentConfig? config = null, string name = "Helper", bool approvals = false)
     {
         config ??= new AgentConfig();
-        config = config with { Model = config.Model with { Primary = new ModelRef(ConnectionId, ModelId) } };
+        config = config with
+        {
+            Model = config.Model with { Primary = new ModelRef(ConnectionId, ModelId) },
+            Approval = approvals ? config.Approval : config.Approval with { Mode = ApprovalMode.Never },
+        };
         var response = await client.PostAsJsonAsync("/api/agents", new { name, config }, OtomoJson.Options, Ct);
         response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(Ct));
         return (await response.Content.ReadFromJsonAsync<AgentDto>(OtomoJson.Options, Ct))!.Id;

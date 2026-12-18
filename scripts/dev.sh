@@ -66,6 +66,40 @@ else
   row "Docker" "$YELLOW" "warning" "not reachable: sandboxes disabled"
   export OTOMO__SANDBOX__PROVIDER=None
 fi
+
+# A port still held (often by a server or vite left over from an earlier run) makes the server or vite fail to start.
+port_owner() {
+  if command -v ss >/dev/null 2>&1; then
+    ss -Hltnp "sport = :$1" 2>/dev/null | sed -n 's/.*users:(("\([^"]*\)",pid=\([0-9]*\).*/\1, pid \2/p' | head -1 || true
+  elif command -v lsof >/dev/null 2>&1; then
+    lsof -nP -iTCP:"$1" -sTCP:LISTEN 2>/dev/null | awk 'NR == 2 { print $1 ", pid " $2 }' || true
+  fi
+}
+port_busy() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null || (exec 3<>"/dev/tcp/::1/$1") 2>/dev/null; }
+check_port() {
+  if port_busy "$1"; then
+    local owner; owner="$(port_owner "$1")"
+    row "Port $1" "$RED" "in use" "${owner:-by another process} ($2)"
+    fail "Port $1 is in use. Stop that process (an earlier dev.sh run may have left it) and try again."
+  fi
+  row "Port $1" "$GREEN" "free" "$2"
+}
+(( RUN_SERVER )) && check_port 5280 server
+(( RUN_WEB )) && check_port 5173 web
+
+# `dotnet watch` left over from an earlier run keeps rebuilding this checkout on every change (Linux: /proc).
+if (( RUN_SERVER )) && [[ -d /proc ]]; then
+  STALE=()
+  for pid in $(pgrep -f 'dotnet-watch\.dll --project src/Otomo\.Server\.Host' 2>/dev/null); do
+    if [[ "$(readlink "/proc/$pid/cwd" 2>/dev/null)" == "$ROOT" ]]; then
+      STALE+=("$(ps -o pgid= -p "$pid" | tr -d ' ')")
+    fi
+  done
+  if (( ${#STALE[@]} > 0 )); then
+    row "Watchers" "$YELLOW" "warning" "${#STALE[@]} dotnet watch from earlier runs still rebuild this checkout"
+    echo "             stop them with: kill -KILL -- $(printf -- '-%s ' "${STALE[@]}")"
+  fi
+fi
 echo
 
 # --- 2. Web dependencies ----------------------------------------------------
@@ -80,8 +114,8 @@ fi
 if (( DOCKER_OK )) && [[ -f sandbox/images/base/Dockerfile && -f sandbox/images/full/Dockerfile ]]; then
   if (( REBUILD_SANDBOX )) || ! docker image inspect otomo-sandbox-full:dev >/dev/null 2>&1; then
     echo "${BOLD}Building sandbox images${RESET_C}"
-    docker build -t otomo-sandbox-base:dev sandbox/images/base
-    docker build -t otomo-sandbox-full:dev --build-arg BASE_IMAGE=otomo-sandbox-base:dev sandbox/images/full
+    docker build -f sandbox/images/base/Dockerfile -t otomo-sandbox-base:dev .
+    docker build -f sandbox/images/full/Dockerfile -t otomo-sandbox-full:dev --build-arg BASE_IMAGE=otomo-sandbox-base:dev .
   fi
   export OTOMO__SANDBOX__BASEIMAGE=otomo-sandbox-full:dev
 fi
@@ -111,12 +145,16 @@ export DOTNET_WATCH_RESTART_ON_RUDE_EDIT=1
 PIDS=()
 WATCHER_PID=""
 cleanup() {
-  trap - INT TERM EXIT
+  # Ignore further signals until the last kill: a second Ctrl+C (or a closed terminal) must not cut the cleanup short,
+  # or dotnet watch's worker, which ignores SIGTERM, keeps running and rebuilding without a parent.
+  trap '' INT TERM HUP
+  trap - EXIT
+  (( ${#PIDS[@]} > 0 )) && echo "${BOLD}Stopping${RESET_C} (up to 10 s)…" >&2
   [[ -n "$WATCHER_PID" ]] && kill "$WATCHER_PID" 2>/dev/null
   for pid in "${PIDS[@]}"; do
     kill -TERM -- "-$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null || true
   done
-  # Give the children up to 10 s to stop, then force them.
+  # Give the children up to 10 s to stop, then force their whole process groups.
   for _ in $(seq 1 20); do
     alive=0
     for pid in "${PIDS[@]}"; do kill -0 "$pid" 2>/dev/null && alive=1; done
@@ -125,7 +163,7 @@ cleanup() {
   done
   for pid in "${PIDS[@]}"; do kill -KILL -- "-$pid" 2>/dev/null || true; done
 }
-trap cleanup INT TERM EXIT
+trap cleanup INT TERM HUP EXIT
 
 prefix() { while IFS= read -r line; do printf '%s[%s]%s %s\n' "$2" "$1" "$RESET_C" "$line"; done; }
 

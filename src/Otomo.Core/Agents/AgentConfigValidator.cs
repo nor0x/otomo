@@ -94,7 +94,8 @@ public static partial class AgentConfigValidator
         // Harness
         if (config.Harness.Kind == HarnessKind.ExternalCli)
         {
-            if (config.Harness.ExternalCli is not { } cli)
+            var cli = config.Harness.ExternalCli;
+            if (cli is null)
             {
                 Error("harness.externalCli", "external_cli_required", "An external CLI agent needs its CLI settings.");
             }
@@ -105,6 +106,44 @@ public static partial class AgentConfigValidator
             else if (cli.Auth == ExternalCliAuth.ApiKey && cli.ApiKeySecretId is null)
             {
                 Error("harness.externalCli.apiKeySecretId", "secret_required", "API-key authentication needs an API key secret.");
+            }
+            if (cli is not null)
+            {
+                // Spec 08 §6.1 step 4 and §8 (D5): the warnings the editor shows.
+                if (cli.Auth == ExternalCliAuth.ApiKey)
+                {
+                    Warn("harness.externalCli.auth", "external_cli_api_key",
+                        "The API key is passed to the CLI process inside the sandbox; programs running there can read it.");
+                }
+                if (cli.PermissionMode == ExternalPermissionMode.BypassAll)
+                {
+                    Warn("harness.externalCli.permissionMode", "external_cli_bypass_all",
+                        "The CLI runs every action without asking; the sandbox container is the only boundary.");
+                }
+                else if (cli.PermissionMode == ExternalPermissionMode.AskOtomo && cli.Cli == ExternalCliKind.Codex)
+                {
+                    Warn("harness.externalCli.permissionMode", "external_cli_no_approvals",
+                        "Codex cannot ask otomo for approval; it runs with the \"Accept edits\" behavior and the sandbox as its boundary.");
+                }
+                for (var i = 0; i < cli.ExtraArgs.Length; i++)
+                {
+                    if (string.IsNullOrWhiteSpace(cli.ExtraArgs[i]) || cli.ExtraArgs[i].Length > 1000 || cli.ExtraArgs[i].Contains('\0', StringComparison.Ordinal))
+                    {
+                        Error($"harness.externalCli.extraArgs[{i}]", "invalid_value", "Extra arguments must be non-empty and at most 1,000 characters.");
+                    }
+                }
+                if (cli.ExtraArgs.Length > 50)
+                {
+                    Error("harness.externalCli.extraArgs", "invalid_value", "At most 50 extra arguments are allowed.");
+                }
+                if (cli.Model is { Length: > 200 } || (cli.Model is { } cliModel && cliModel.Any(char.IsWhiteSpace)))
+                {
+                    Error("harness.externalCli.model", "invalid_value", "The model name must be one word of at most 200 characters.");
+                }
+                if (cli.CliVersion is { } version && !CliVersionPattern().IsMatch(version))
+                {
+                    Error("harness.externalCli.cliVersion", "invalid_value", "The CLI version must be an npm version or tag such as 2.1.0 or latest.");
+                }
             }
         }
 
@@ -165,6 +204,19 @@ public static partial class AgentConfigValidator
         {
             Warn("sandbox.enabled", "sandbox_unavailable", "This server has no sandbox provider; tools that need the sandbox are hidden at runtime.");
         }
+
+        // Browser (spec 10 §8): the profile can hold the user's logins, and pages are untrusted input.
+        if (config.Browser.Mode != BrowserMode.Off && (config.WorkspaceControl.Enabled || config.Delegation.Enabled))
+        {
+            var powers = (config.WorkspaceControl.Enabled, config.Delegation.Enabled) switch
+            {
+                (true, true) => "control the workspace and delegate to other agents",
+                (true, false) => "control the workspace",
+                _ => "delegate to other agents",
+            };
+            Warn("browser.mode", "browser_with_powerful_tools",
+                $"The browser profile can keep your logins for sites, and this agent can also {powers}. Pages it visits are untrusted and could try to misuse both.");
+        }
         var resources = config.Sandbox.Resources;
         if (resources.CpuLimit is <= 0 or > 64)
         {
@@ -224,8 +276,21 @@ public static partial class AgentConfigValidator
         {
             Error("approval.timeoutMinutes", "invalid_value", "The approval timeout cannot be negative.");
         }
+        CheckPatterns("approval.allow", config.Approval.Allow);
+        CheckPatterns("approval.block", config.Approval.Block);
 
         return new AgentValidationResult(errors, warnings, requirements);
+
+        void CheckPatterns(string field, string[] patterns)
+        {
+            for (var i = 0; i < patterns.Length; i++)
+            {
+                if (ApprovalPattern.Parse(patterns[i], out var problem) is null)
+                {
+                    Error($"{field}[{i}]", "invalid_pattern", problem!);
+                }
+            }
+        }
 
         void CheckModel(string field, ModelRef? model, bool primary)
         {
@@ -251,4 +316,8 @@ public static partial class AgentConfigValidator
 
     [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]{0,63}$")]
     private static partial Regex VariableName();
+
+    /// <summary>An npm version, range-free: digits and dots with an optional pre-release, or a dist-tag.</summary>
+    [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9.+-]{0,63}$")]
+    private static partial Regex CliVersionPattern();
 }

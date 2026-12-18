@@ -20,6 +20,9 @@ public sealed class FakeChatClient(params ScriptedTurn[] turns) : IChatClient
 
     public List<FakeChatRequest> Requests { get; } = [];
 
+    /// <summary>Answers requests from their content (for parallel calls whose order is not fixed); null falls back to the queue.</summary>
+    public Func<IReadOnlyList<ChatMessage>, ChatOptions?, ScriptedTurn?>? Responder { get; set; }
+
     public static FakeChatClient FromScript(ChatScript script) => new([.. script.Turns]);
 
     public FakeChatClient Enqueue(params ScriptedTurn[] more)
@@ -67,7 +70,12 @@ public sealed class FakeChatClient(params ScriptedTurn[] turns) : IChatClient
     {
         lock (_lock)
         {
-            Requests.Add(new FakeChatRequest([.. messages], options?.Clone(), streaming));
+            var list = messages.ToList();
+            Requests.Add(new FakeChatRequest(list, options?.Clone(), streaming));
+            if (Responder?.Invoke(list, options) is { } answer)
+            {
+                return answer;
+            }
             return _turns.TryDequeue(out var turn)
                 ? turn
                 : throw new InvalidOperationException($"FakeChatClient has no scripted turn left for request {Requests.Count}.");

@@ -45,7 +45,7 @@ public sealed class OtomoHostOptions
 
 `Otomo.Server.Host/Program.cs` is three lines: create builder, build, `RunAsync`. Each area registers its services through an extension (`services.AddOtomoRuntime()`, `app.MapAgentEndpoints()`, ...), called from `OtomoServer.Build`.
 
-Command-line flags of `otomo-server` (all optional, map to config): `--data-dir`, `--urls`, `--mode embedded`, `--embedded-token-file <path>` (reads the token from a file so it does not show in process listings), `--parent-pid <pid>` (embedded mode: exit when the parent process dies).
+Command-line flags of `otomo-server` (all optional, map to config): `--data-dir`, `--urls`, `--mode embedded`, `--embedded-token-file <path>` (reads the token from a file so it does not show in process listings), `--parent-pid <pid>` (embedded mode: exit when the parent process dies), `--public-base-url <url>` (`Otomo:PublicBaseUrl`, the server URL in pairing links; spec 21 NA-11).
 
 Subcommands: `otomo-server restore <archive> [--passphrase-file f] --data-dir <dir> [--force]` (offline restore, spec 20 §6.4) and `otomo-server install-service` (writes a systemd unit, spec 22 §5.3).
 
@@ -94,9 +94,9 @@ Each area owns its routes. All are under `/api` unless noted.
 | `POST /api/auth/token` | none | `{ email, password, deviceName, platform }` | `{ deviceId, token }` — password-based device login for native apps |
 | `GET /api/me` | any | | `{ userId, displayName, email, workspaceId, authKind: "cookie" \| "device" \| "embedded", hasPassword }` |
 | `PUT /api/me/password` | cookie/embedded | `{ currentPassword?, newPassword }` | `204` (`currentPassword` not required if the owner has none yet, embedded mode) |
-| `POST /api/devices/pairing` | any | `{}` | `{ code, expiresAt, qrPayload }` |
+| `POST /api/devices/pairing` | any, with a fresh authentication (D35, D56) | `{}` | `{ code, expiresAt, qrPayload }`; `403 reauthentication_required` without one |
 | `POST /api/devices/pair` | none | `{ code, deviceName, platform }` | `{ deviceId, token }`; `400 invalid_code`; rate limited |
-| `GET /api/devices` | any | | list of `{ id, name, platform, createdAt, lastSeenAt, revokedAt, isCurrent }` |
+| `GET /api/devices` | any | `?revoked=true\|false&limit&cursor` | page of `{ id, name, platform, createdAt, lastSeenAt, revokedAt, isCurrent }`, newest first; without `revoked` all devices |
 | `DELETE /api/devices/{id}` | any | | `204` (sets `RevokedAt`) |
 | `POST /api/files` | any | `multipart/form-data` (`file`, `origin`) | `FileObject` DTO; max size `Otomo:Files:MaxUploadMb` (default 100) |
 | `GET /api/files/{id}` | any | `?download=true` | file stream with `Content-Type`, `Content-Disposition`; supports `Range` |
@@ -110,7 +110,7 @@ One policy scheme `Otomo` forwards to the right handler:
 |---|---|---|
 | `Identity.Application` (cookie) | No `Authorization` header | ASP.NET Identity cookie `otomo.auth`: HttpOnly, `SameSite=Lax`, `Secure` when the request is HTTPS, 14-day sliding expiry with "remember me", session cookie otherwise |
 | `DeviceToken` | `Authorization: Bearer otd_...` or `access_token=otd_...` on `/hubs/*` and `/ws/*` | Hash with SHA-256, look up a non-revoked `Device`, update `LastSeenAt` (debounced 1 min). Principal = the device's user, claim `otomo:device_id` |
-| `Embedded` | `Authorization: Bearer ote_...` (or `access_token`) and `Mode == Embedded` | Constant-time compare with the configured embedded token. Principal = the owner |
+| `Embedded` | `Authorization: Bearer ote_...` (or `access_token`) and `Mode == Embedded`, from a loopback client (D47) | Constant-time compare with the configured embedded token. Principal = the owner. From any other client address the token is refused (`401`) |
 
 Token formats: device tokens `otd_` + 32 random bytes base64url; embedded tokens `ote_` + 32 random bytes base64url. Tokens are generated with `RandomNumberGenerator`.
 
@@ -118,17 +118,17 @@ Token formats: device tokens `otd_` + 32 random bytes base64url; embedded tokens
 
 **Server mode first run.** `needsSetup: true` until `POST /api/setup` succeeds. Until then, every other `/api` route except `/meta` and `/setup` returns `403 setup_required`. If `Otomo:Auth:SetupToken` is configured, `POST /api/setup` additionally requires the header `X-Otomo-Setup-Token` (protects fresh internet-facing installs); the token is printed in the server log at startup when unset and the server binds to a non-loopback address.
 
-**Passkeys.** Use ASP.NET Core Identity's built-in passkey support (.NET 10+) for optional passwordless login in the browser: `POST /api/auth/passkey/register/options`, `.../register`, `.../login/options`, `.../login`. Optional task `API-11`.
+**Passkeys.** Use ASP.NET Core Identity's built-in passkey support (.NET 10+) for optional passwordless login in the browser: `POST /api/auth/passkey/register/options`, `.../register`, `.../login/options`, `.../login`, and `GET /api/auth/passkeys`, `PATCH`/`DELETE /api/auth/passkeys/{id}` to list, rename and remove them. Registering needs a cookie session (`403 passkey_browser_only` otherwise) and a fresh authentication, as does removing; a passkey sign-in is a sign-in like the password one, not a fresh authentication (D57). Optional task `API-11`.
 
 **CSRF.** Requests to `/api` with unsafe methods that carry no bearer token (cookie-authenticated or anonymous, such as login, setup, token and pair) must carry the header `X-Otomo-Client` (any value; the SPA sends `web`, native apps their platform). `/api/hooks/*` is exempt (webhooks authenticate with their own secret). Browsers cannot add custom headers cross-site without a CORS preflight, which is denied for unknown origins. Bearer-authenticated requests are exempt.
 
 **CORS.** Allowed origins: `Otomo:Cors:AllowedOrigins` (config list) plus the web view origins of the native apps (`https://0.0.0.1`, `app://0.0.0.1`, and any origin the spec 21 spike finds for the AppKit and GTK backends). Credentials are not allowed for CORS (native apps use bearer tokens).
 
-**Rate limits** (`Microsoft.AspNetCore.RateLimiting`): `auth` policy — 10 requests/minute per IP for `/auth/login`, `/auth/token`, `/setup`, `/devices/pair`; `webhooks` — 60/minute per job.
+**Rate limits** (`Microsoft.AspNetCore.RateLimiting`): `auth` policy — 10 requests/minute per IP for `/auth/login`, `/auth/passkey/login/options`, `/auth/passkey/login`, `/auth/token`, `/setup`, `/devices/pair`; `webhooks` — 60/minute per job.
 
 ### 5.6 Pairing flow
 
-1. A signed-in client calls `POST /api/devices/pairing`. The server creates an 8-character code (alphabet without ambiguous characters, e.g. `K7QP-M3XD`), stores it in memory for 5 minutes, and returns `qrPayload = "otomo://pair?url=<base64url(PublicBaseUrl or request origin)>&code=<code>"`.
+1. A signed-in client with a fresh authentication (D56) calls `POST /api/devices/pairing`. The server creates an 8-character code (alphabet without ambiguous characters, e.g. `K7QP-M3XD`), stores it in memory for 5 minutes, and returns `qrPayload = "otomo://pair?url=<base64url(PublicBaseUrl or request origin)>&code=<code>"`.
 2. The UI shows the code and a QR code.
 3. The new device scans or types the URL and code, then calls `POST /api/devices/pair`. The code is single-use. The response contains the device token (shown once). The device stores it in secure storage (spec 21).
 
@@ -204,7 +204,7 @@ Raw byte streams that do not fit SignalR. Authenticated the same way (cookie, or
 1. **Startup order** (spec 00 §4) is implemented in `OtomoServer.Build`.
 2. **Embedded parent watch.** With `--parent-pid`, a background service checks every 2 s whether the parent process exists, and stops the host if it does not.
 3. **Bind safety.** If the server binds to a non-loopback address over plain HTTP, log a warning at startup recommending HTTPS or a private network such as Tailscale.
-4. **Forwarded headers.** `UseForwardedHeaders` is enabled when `Otomo:Proxy:Trusted=true` (behind a reverse proxy).
+4. **Forwarded headers.** `UseForwardedHeaders` is enabled when `Otomo:Proxy:Trusted=true` (behind a reverse proxy), in server mode only: embedded mode ignores the setting with a warning, since the embedded token depends on the real client address (D47).
 5. **Exception mapping.** `OtomoException` → Problem Details with its `errorCode` and status; validation exceptions → 400; everything else → 500 `internal_error` with a trace ID.
 6. **Workspace context.** Middleware sets `IWorkspaceContext` from the authenticated principal (v1: the default workspace and the owner's user ID).
 7. **SPA hosting.** When `SpaRoot` is set: `UseDefaultFiles`, `UseStaticFiles` (immutable cache headers for hashed assets under `_app/immutable`), and `MapFallbackToFile("index.html")` for any GET that does not start with `/api`, `/hubs`, `/ws`, `/mcp`, `/openapi`, `/health`.
@@ -213,8 +213,9 @@ Raw byte streams that do not fit SignalR. Authenticated the same way (cookie, or
 ## 7. UI
 
 - Setup page (`/setup`): display name, email, password ×2. Shown when `needsSetup`.
-- Login page (`/login`): email + password, "remember me", passkey button if available.
-- Settings → Devices: list, revoke, "Pair a device" dialog with code + QR (spec 20).
+- Login page (`/login`): email + password, "remember me", "Sign in with a passkey" where the browser can (API-11, D57).
+- Settings → Sign-in & passkeys (`/settings/sign-in`): the passkeys with name and date added; add (browser only), rename, remove (API-11, D57).
+- Settings → Devices & pairing (`/settings/devices`): list, revoke, "Pair a device" dialog with code + QR (API-13, D56; spec 20).
 - Global connection indicator: SignalR state (connected / reconnecting / offline), spec 19.
 
 ## 8. Configuration & security
@@ -228,7 +229,7 @@ Raw byte streams that do not fit SignalR. Authenticated the same way (cookie, or
 | `Otomo:Api:ExposeDocs` | `false` | Serve Scalar outside Development |
 | `Otomo:Proxy:Trusted` | `false` | Honor `X-Forwarded-*` |
 
-Threats handled here: credential stuffing (rate limits, Identity lockout after 10 failures for 5 minutes), token theft (hashed storage, revocation, tokens shown once), CSRF (§5.5), unauthenticated fresh installs (setup token), embedded token leakage (passed by file, loopback bind only, rejected in server mode).
+Threats handled here: credential stuffing (rate limits, Identity lockout after 10 failures for 5 minutes), token theft (hashed storage, revocation, tokens shown once), CSRF (§5.5), unauthenticated fresh installs (setup token), embedded token leakage (passed by file, accepted only from loopback clients also when the server listens on other interfaces (D47), rejected in server mode).
 
 ## 9. Tasks
 
@@ -244,8 +245,14 @@ Threats handled here: credential stuffing (rate limits, Identity lockout after 1
 | API-08 ✅ (outbox part with 07 `DH-06`) | SignalR hub, topics, authorization of `Subscribe`, `IEventPublisher` (ephemeral), `EventBroadcaster` reading the durable outbox (after 07 `DH-06`) | Test client receives an event published to its topic and not one for another workspace's resource |
 | API-09 ✅ | Files endpoints with Range support and size limit | Upload → download round trip; 413 when too large |
 | API-10 ✅ | OpenAPI document + Scalar, operation naming convention, SPA static hosting with fallback | Generated TS client compiles; deep link `/agents/x` returns `index.html` |
-| API-11 | (optional) Passkey registration and login | Passkey login works in Chromium via Playwright virtual authenticator |
+| API-11 ✅ | (optional) Passkey registration and login | Passkey login works in Chromium via Playwright virtual authenticator |
 | API-12 ✅ | Health checks, graceful shutdown, bind-safety warning | `/health/ready` is 503 until migrations and scheduler are up |
+| API-13 ✅ | Settings → Devices & pairing (§7, D56): list devices (`GET /api/devices`, paged), revoke with confirmation, the "Pair a device" dialog; in the browser and the native apps | Playwright pairs a device with the dialog's code over `POST /api/devices/pair`, sees it listed, revokes it, and its token then gets `401`; axe shows no serious violations with the dialog open; vitest checks that the QR code decodes to the pairing link |
+
+### 9.1 Implementation notes
+
+- **Devices & pairing (API-13, D56).** `components/settings/devices-settings.svelte` at `/settings/devices`, after Secrets. `GET /api/devices` takes `revoked=true|false` (the page loads the active list, and the revoked one only when "Show revoked devices" is opened). The pair dialog (`pair-device-dialog.svelte`) asks for the password inline (`confirm-password-form.svelte`, the form of the fresh-authentication dialog) when `POST /api/devices/pairing` answers `reauthentication_required`, then shows the code; a pairing link whose server is a loopback address (`isLoopbackUrl` in `lib/native/pairing.ts`) gets a warning naming `PublicBaseUrl`. In a desktop app on its own server that does not share (`getDesktopSettings`), the page links to Settings → This device instead of offering a code. Revoking the device this app uses is allowed after a warning; the next request then answers `401` and the app signs out. A device token is a fresh authentication only for its own device's stamp (D35), so native apps confirm the password like the browser. The QR test decodes the SVG with `lib/testing/qr-decode.ts`, a small decoder for versions 1–10 written for the tests (no package).
+- **Passkeys (API-11, D57).** `Endpoints/PasskeyEndpoints.cs`. The server runs Identity's schema version 3 (`Stores.SchemaVersion`); `IdentityTables` states that model itself (the `user_passkeys` table with its data as one JSON column, and version 2's key lengths: 128 for external-login and token keys, 256 for the phone number), because Identity reads the version from the application's options, which design-time and test contexts do not have. Migration `Passkeys` for both providers. Identity keeps the ceremony state in its short-lived two-factor cookie and checks the client data's origin against the request's `Origin` header, which browsers send; the relying party ID is the request's host name, so a proxy that rewrites `Host` needs `Otomo:Proxy:Trusted` (`X-Forwarded-Host`). A ceremony without options (or after their cookie expired) is a refused passkey (`400 passkey_invalid` when adding, `401 invalid_credentials` when signing in). At most 20 passkeys (`409 passkey_limit`); names up to 100 characters, by default "Passkey <date>". Passkey IDs are the credential IDs as base64url; responses carry the name, date added and whether it is synced (`isBackedUp`), never key material, and the log says only that a passkey was added, removed or refused. A passkey sign-in is refused while the account is locked out (`429 locked_out`), resets the failure count when it succeeds and stores the new signature counter. Identity keeps no time of last use, so the list shows the date added only. In the SPA, WebAuthn goes through `NativeBridge` (`passkeysSupported`, `createPasskey`, `getPasskey`): the web bridge needs a secure context, `PublicKeyCredential.parseCreationOptionsFromJSON`/`parseRequestOptionsFromJSON` and a host name (WebAuthn takes no IP address); the MAUI bridge reports them unsupported. The "Add" dialog asks for the password and fetches the options first, so the click on "Add passkey" calls the browser directly (some browsers want a user gesture). The e2e test (`28-passkeys`) uses Chromium's virtual authenticator over CDP at `http://localhost`, since the other tests' `127.0.0.1` cannot be a relying party.
 
 ## 10. Tests
 

@@ -2,6 +2,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <PackageReference Include="Microsoft.Extensions.AI.Abstractions" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" />
   </ItemGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
@@ -9,5 +10,6 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Otomo.Core/Otomo.Core.csproj" />
     <ProjectReference Include="../../src/Otomo.Providers/Otomo.Providers.csproj" />
+    <ProjectReference Include="../../src/Otomo.Sandbox/Otomo.Sandbox.csproj" />
   </ItemGroup>
 </Project>

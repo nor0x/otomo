@@ -1,0 +1,63 @@
+# Staging (spec 22 §5.5, DP-05): after CI succeeds for a push to main, build and push otomo-server:edge (multi-arch,
+# server-image.yml), deploy it to the `staging` environment over SSH with docker compose, and smoke test it: /health/ready,
+# the version in /api/meta, a login with the staging credentials, and the deployed commit in /api/about (deploy.yml).
+#
+# The `staging` environment needs:
+#   secrets   STAGING_SSH_HOST       [user@]host of the staging VM
+#             STAGING_SSH_KEY        private key of a deploy user that may run docker on the VM
+#             STAGING_LOGIN_EMAIL    an otomo account on staging (created once by hand)
+#             STAGING_LOGIN_PASSWORD
+#   variables STAGING_SSH_KNOWN_HOSTS  the VM's host key line(s) (`ssh-keyscan -t ed25519 <host>`, checked by hand)
+#             STAGING_DEPLOY_DIR       folder on the VM with .env (default: otomo, relative to the deploy user's home)
+#             STAGING_PORT             OTOMO_PORT in that .env (default: 8080)
+#             STAGING_URL              optional; shown as the environment URL
+# The VM's .env sets OTOMO_IMAGE=ghcr.io/<owner>/otomo-server:edge; the workflow copies deploy/docker-compose.yml there.
+# The build and the deployment are the reusable workflows server-image.yml and deploy.yml, which release.yml also uses
+# (DP-06, D51).
+name: Staging
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time, in order; a newer push waits instead of cancelling a deployment halfway.
+concurrency:
+  group: staging
+  cancel-in-progress: false
+
+jobs:
+  image:
+    name: Build and publish otomo-server:edge
+    # Only CI runs of pushes to main in this repository (never pull requests or forks).
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    permissions:
+      contents: read
+      packages: write
+    # Main builds default to the `edge` sandbox image (spec 22 §5.4, D36).
+    uses: ./.github/workflows/server-image.yml
+    with:
+      commit: ${{ github.event.workflow_run.head_sha || github.sha }}
+      sandbox-tag: edge
+      tags: edge
+
+  deploy:
+    name: Staging
+    needs: image
+    permissions:
+      contents: read
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: staging
+      prefix: STAGING
+      image-tag: edge
+      commit: ${{ github.event.workflow_run.head_sha || github.sha }}

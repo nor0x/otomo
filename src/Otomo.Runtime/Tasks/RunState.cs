@@ -58,6 +58,21 @@ public sealed class RunState
 
     /// <summary>The run was ended by <c>finish</c>; <c>OnAbortAsync</c> has nothing left to do.</summary>
     public bool Finalized { get; set; }
+
+    /// <summary>When the <c>start</c> phase ran (spec 18: run duration).</summary>
+    public DateTimeOffset? StartedAt { get; set; }
+
+    /// <summary>The job run this run belongs to (spec 16).</summary>
+    public Guid? JobRunId { get; set; }
+
+    /// <summary>A job's output type override; the run uses it instead of the agent's (spec 16 §6.4, D26).</summary>
+    public Guid? OutputTypeId { get; set; }
+
+    /// <summary>W3C trace ID of the run's root activity <c>otomo.run</c> (spec 18 §3); also <c>Run.TraceId</c>.</summary>
+    public string? TraceId { get; set; }
+
+    /// <summary>Span ID of the root activity; the parent of the run's step and tool spans.</summary>
+    public string? SpanId { get; set; }
 }
 
 /// <summary>A tool call of the current step; <c>Parallel</c> calls (read-only, safe to rerun) start together with their neighbours (spec 06 §6.1).</summary>

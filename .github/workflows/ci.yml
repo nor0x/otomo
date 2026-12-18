@@ -20,23 +20,31 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
   NODE_VERSION: '26'
+  # The Xcode the macOS and iOS workloads of global.json's SDK require (native job).
+  XCODE_VERSION: '27.2'
 
 jobs:
   dotnet:
-    name: .NET (linux, with PostgreSQL)
+    name: .NET (linux, with PostgreSQL and Docker sandboxes)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The Docker sandbox tests build otomo-sandbox-base:dev once (spec 09 §10); the full image is not needed.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
+      # sandboxd's local-process tests use the tools every sandbox image has (spec 09 §10).
+      - name: Sandbox tools (tmux, ripgrep, vim)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tmux ripgrep vim
+      - name: Sandbox base image (used by the Docker tests)
+        run: docker build -f sandbox/images/base/Dockerfile -t otomo-sandbox-base:dev .
       - run: dotnet restore otomo.slnx
       - name: Format
         run: dotnet format otomo.slnx --verify-no-changes --no-restore
       - name: Build (warnings are errors)
         run: dotnet build otomo.slnx --no-restore -c Release
-      - name: Test (unit + integration, PostgreSQL via Testcontainers)
+      - name: Test (unit + integration; PostgreSQL via Testcontainers; Docker sandbox tests must run, not skip)
         env:
           OTOMO_TESTS_REQUIRE_DOCKER: 'true'
         run: >-
@@ -114,6 +122,13 @@ jobs:
           }
       - name: No model changes without a migration
         run: ./scripts/ef.sh check
+      - name: Third-party license list is generated and up to date (spec 20 ST-10)
+        run: |
+          dotnet restore otomo.slnx
+          node scripts/gen-licenses.mjs --check || {
+            echo "::error::Dependencies changed. Run node scripts/gen-licenses.mjs and commit the result."
+            exit 1
+          }
 
   e2e:
     name: End-to-end (Playwright)
@@ -147,10 +162,225 @@ jobs:
             web/playwright-report
           if-no-files-found: ignore
 
+  compose:
+    name: Server image + compose smoke test
+    runs-on: ubuntu-latest
+    # Spec 22 §10: build the server image (DP-01), start deploy/docker-compose.yml with it (DP-02), wait for /health/ready.
+    timeout-minutes: 30
+    env:
+      OTOMO_IMAGE: otomo-server:ci
+      OTOMO_PORT: '8080'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build the server image
+        run: docker build --build-arg OTOMO_COMMIT=${{ github.sha }} -t "$OTOMO_IMAGE" .
+      - name: The image runs as a non-root user
+        run: test "$(docker run --rm --entrypoint id "$OTOMO_IMAGE" -u)" = 10001
+      - name: docker compose up
+        run: |
+          echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock)" >> "$GITHUB_ENV"
+          DOCKER_GID="$(stat -c %g /var/run/docker.sock)" docker compose -f deploy/docker-compose.yml up -d
+      - name: /health/ready, the SPA and /api/meta answer
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fs -o /dev/null "http://127.0.0.1:$OTOMO_PORT/health/ready"; then break; fi
+            sleep 2
+          done
+          curl -fsS "http://127.0.0.1:$OTOMO_PORT/health/ready"
+          curl -fsS "http://127.0.0.1:$OTOMO_PORT/" | grep -q '<html'
+          curl -fsS "http://127.0.0.1:$OTOMO_PORT/api/meta" | grep -q '"needsSetup":true'
+          # The container reaches the Docker socket (group_add) and finds the engine for sandboxes.
+          curl -fsS "http://127.0.0.1:$OTOMO_PORT/api/meta" | grep -q '"sandbox":"available"'
+      - name: Server logs
+        if: always()
+        run: docker compose -f deploy/docker-compose.yml logs --no-color otomo || true
+      - name: docker compose down
+        if: always()
+        run: docker compose -f deploy/docker-compose.yml down -v || true
+
+  # Native apps (spec 21 NA-02, spec 22 §5.5): every head builds. Runs when the apps, their packages or this workflow
+  # change. The heads bundle one prebuilt SPA (BuildSpa with OtomoSpaPrebuiltDir), so npm runs once.
+  native-changes:
+    name: Native apps changed?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.filter.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: filter
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          base="$PR_BASE"
+          [ "$EVENT" = push ] && base="$PUSH_BEFORE"
+          if [ "$EVENT" = workflow_dispatch ] || [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "build=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if git diff --name-only "$base" HEAD | grep -Eq '^(src/Otomo\.App|tests/Otomo\.App|otomo\.apps\.slnx$|Directory\.(Build|Packages)\.props$|global\.json$|\.github/workflows/ci\.yml$|scripts/(publish-desktop|package-macos|test-macos-app|package-windows|test-windows-app)\.sh$)'; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  native-spa:
+    name: Native apps (SPA)
+    needs: native-changes
+    if: needs.native-changes.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        working-directory: web
+      - run: npm run build
+        working-directory: web
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-spa
+          path: web/build
+          if-no-files-found: error
+          retention-days: 1
+
+  native:
+    name: Native app (${{ matrix.head }})
+    needs: native-spa
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - head: linux
+            os: ubuntu-latest
+            project: src/Otomo.App.Linux/Otomo.App.Linux.csproj
+            framework: ''
+          - head: android
+            os: ubuntu-latest
+            project: src/Otomo.App/Otomo.App.csproj
+            framework: net11.0-android
+          - head: windows
+            os: windows-latest
+            project: src/Otomo.App/Otomo.App.csproj
+            framework: net11.0-windows10.0.19041.0
+          - head: ios
+            os: xcode-27
+            project: src/Otomo.App/Otomo.App.csproj
+            framework: net11.0-ios
+          - head: macos
+            os: xcode-27
+            project: src/Otomo.App.MacOS/Otomo.App.MacOS.csproj
+            framework: ''
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-spa
+          path: ${{ runner.temp }}/spa
+      # The macOS and iOS workloads of the .NET 11 SDK (packs 27.2) need Xcode 27.2: on GitHub's xcode-27 image it is
+      # installed but not the default (spec 22 §9.1).
+      - name: Xcode
+        if: runner.os == 'macOS'
+        run: |
+          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
+          xcodebuild -version
+      # Installs exactly the workloads the project needs on this OS (none for the GTK4 head).
+      - name: Workloads
+        if: matrix.head != 'linux'
+        run: dotnet workload restore "${{ matrix.project }}"
+      - name: Format (shared code and the GTK4 head)
+        if: matrix.head == 'linux'
+        run: |
+          dotnet format src/Otomo.App.Shared/Otomo.App.Shared.csproj --verify-no-changes
+          dotnet format src/Otomo.App.Linux/Otomo.App.Linux.csproj --verify-no-changes
+          dotnet format tests/Otomo.App.Shared.Tests/Otomo.App.Shared.Tests.csproj --verify-no-changes
+      # Debug: builds without signing (iOS simulator); the macOS row also packages a Release app below. Warnings are errors.
+      - name: Build
+        env:
+          FRAMEWORK: ${{ matrix.framework }}
+          SPA: ${{ runner.temp }}/spa
+        run: |
+          args=()
+          [ -n "$FRAMEWORK" ] && args+=(-f "$FRAMEWORK")
+          if [ "${{ matrix.head }}" = android ]; then
+            args+=(-p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME_21_X64" -p:AcceptAndroidSDKLicenses=true)
+            dotnet build "${{ matrix.project }}" "${args[@]}" -t:InstallAndroidDependencies -p:OtomoBuildSpa=false
+          fi
+          dotnet build "${{ matrix.project }}" "${args[@]}" -c Debug -p:OtomoSpaPrebuiltDir="$SPA"
+      # NA-06, NA-10, D61: the Release app with the server in Contents/MonoBundle, ad-hoc signed (no Apple secrets here)
+      # and zipped; then checked statically and started once, which must start and stop its bundled server.
+      - name: Package (macOS)
+        if: matrix.head == 'macos'
+        env:
+          SPA: ${{ runner.temp }}/spa
+        run: scripts/package-macos.sh --out "$RUNNER_TEMP/packages" -- "-p:OtomoSpaPrebuiltDir=$SPA"
+      - name: Check the package (macOS)
+        if: matrix.head == 'macos'
+        run: scripts/test-macos-app.sh "$RUNNER_TEMP"/packages/otomo-*-macos-arm64-adhoc.zip
+      # For a first run on a Mac (spec 21 §9.1, "Open for NA-06"); ad-hoc signed, so not for distribution.
+      - name: Upload the package (macOS)
+        if: matrix.head == 'macos'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-app
+          path: ${{ runner.temp }}/packages/otomo-*-macos-arm64-adhoc.zip
+          retention-days: 7
+          if-no-files-found: error
+      # NA-06, NA-08, NA-10, D62: the zip (unpackaged, registers otomo:// at every start) and the MSIX, unsigned (no
+      # certificate here); the zip is started once: its server comes up, a second start hands over, closing stops both.
+      - name: Package (Windows)
+        if: matrix.head == 'windows'
+        env:
+          SPA: ${{ runner.temp }}/spa
+        run: scripts/package-windows.sh --out "$RUNNER_TEMP/packages" -- "-p:OtomoSpaPrebuiltDir=$SPA"
+      - name: Check the packages (Windows)
+        if: matrix.head == 'windows'
+        run: |
+          shopt -s nullglob
+          zips=("$RUNNER_TEMP"/packages/otomo-*-windows-x64.zip)
+          msix=("$RUNNER_TEMP"/packages/otomo-*-windows-x64-unsigned.msix)
+          scripts/test-windows-app.sh "${zips[@]}" "${msix[@]}"
+      # For a first run on a Windows PC (spec 21 §9.1); the MSIX is unsigned, so not for distribution.
+      - name: Upload the packages (Windows)
+        if: matrix.head == 'windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-app
+          path: |
+            ${{ runner.temp }}/packages/otomo-*-windows-x64.zip
+            ${{ runner.temp }}/packages/otomo-*-windows-x64-unsigned.msix
+          retention-days: 7
+          if-no-files-found: error
+      # The platform-neutral app code (web host, bridge, CSP); also runs the injected script in Node.
+      - name: Test (shared app code)
+        if: matrix.head == 'linux'
+        env:
+          SPA: ${{ runner.temp }}/spa
+        run: dotnet test --project tests/Otomo.App.Shared.Tests/Otomo.App.Shared.Tests.csproj -c Debug -p:OtomoSpaPrebuiltDir="$SPA"
+
   secrets:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # On a pull request the action lists the PR's commits through the API, which needs pull-requests: read.
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

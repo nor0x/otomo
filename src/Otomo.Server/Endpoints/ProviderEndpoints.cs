@@ -211,7 +211,7 @@ internal static class ProviderEndpoints
         var usages = (await references.FindAgentsReferencingAsync(ReferencedKind.ProviderConnection, id, ct)).Select(n => $"agent {n}").ToList();
         var knowledgeBases = await db.KnowledgeBases.AsNoTracking().ToListAsync(ct);
         usages.AddRange(knowledgeBases
-            .Where(k => k.EmbeddingModel.ConnectionId == id || k.GraphExtraction.Model?.ConnectionId == id)
+            .Where(k => k.EmbeddingModel.ConnectionId == id || k.PendingEmbeddingModel?.ConnectionId == id || k.GraphExtraction.Model?.ConnectionId == id)
             .Select(k => $"knowledge base {k.Name}"));
         var workspace = await db.Workspaces.AsNoTracking().FirstOrDefaultAsync(w => w.Id == db.CurrentWorkspaceId, ct);
         if (workspace?.Settings.DefaultModel?.ConnectionId == id)

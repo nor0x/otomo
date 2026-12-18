@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { taskWait, type DurableTask } from './diagnostics.ts';
+import { dispositionFileName, taskWait, type DurableTask } from './diagnostics.ts';
 
 function task(overrides: Partial<DurableTask>): DurableTask {
 	return {
@@ -37,5 +37,19 @@ describe('taskWait', () => {
 		expect(taskWait(task({ status: 'Sleeping', cancelRequested: true }))).toEqual({
 			kind: 'cancelling'
 		});
+	});
+});
+
+describe('dispositionFileName', () => {
+	it('reads plain and RFC 5987 file names', () => {
+		expect(dispositionFileName(null)).toBeNull();
+		expect(dispositionFileName('attachment; filename=otomo-diagnostics-20261214-101500.zip')).toBe(
+			'otomo-diagnostics-20261214-101500.zip'
+		);
+		expect(dispositionFileName('attachment; filename="a b.zip"')).toBe('a b.zip');
+		expect(
+			dispositionFileName("attachment; filename=x.zip; filename*=UTF-8''diag%20n%C3%A4me.zip")
+		).toBe('diag näme.zip');
+		expect(dispositionFileName('inline')).toBeNull();
 	});
 });

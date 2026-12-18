@@ -38,6 +38,15 @@ export default defineConfig(
 		}
 	},
 	{
+		// The push service worker is plain JavaScript outside the TypeScript project.
+		files: ['static/**/*.js'],
+		extends: [ts.configs.disableTypeChecked],
+		languageOptions: {
+			parserOptions: { projectService: false, program: null },
+			globals: globals.serviceworker
+		}
+	},
+	{
 		rules: {
 			// The SPA is always served from the root (server and native web views), so there is no base
 			// path to resolve; dynamic paths such as `?next=` cannot be typed route IDs anyway.

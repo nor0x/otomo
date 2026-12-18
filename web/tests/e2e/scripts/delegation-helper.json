@@ -1,0 +1,26 @@
+{
+	"description": "OR-07: the delegated agent asks one question, then answers.",
+	"turns": [
+		{
+			"text": ["One question first."],
+			"toolCalls": [
+				{
+					"name": "ask_user",
+					"arguments": {
+						"question": "How long should the summary be?",
+						"allowFreeText": false,
+						"options": [
+							{ "id": "short", "label": "Short" },
+							{ "id": "long", "label": "Long" }
+						]
+					}
+				}
+			],
+			"usage": { "inputTokens": 80, "outputTokens": 15 }
+		},
+		{
+			"text": ["Two short sentences: the release is ready. Nothing is blocking it."],
+			"usage": { "inputTokens": 120, "outputTokens": 20 }
+		}
+	]
+}

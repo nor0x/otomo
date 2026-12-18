@@ -133,4 +133,139 @@ describe('web bridge', () => {
 		await createWebBridge(env).openExternal('https://example.com');
 		expect(open).toHaveBeenCalledWith('https://example.com', '_blank', 'noopener,noreferrer');
 	});
+
+	describe('web push', () => {
+		function pushEnvironment(permission: NotificationPermission, afterRequest = permission) {
+			let current: { endpoint: string; unsubscribe: () => Promise<boolean> } | null = null;
+			const subscribe = vi.fn((options: PushSubscriptionOptionsInit) => {
+				current = {
+					endpoint: 'https://push.test/1',
+					unsubscribe: vi.fn(() => Promise.resolve(true))
+				};
+				return Promise.resolve({
+					...current,
+					options,
+					toJSON: () => ({ endpoint: 'https://push.test/1', keys: { p256dh: 'p', auth: 'a' } })
+				});
+			});
+			const registration = {
+				pushManager: { subscribe, getSubscription: () => Promise.resolve(current) }
+			};
+			const register = vi.fn(() => Promise.resolve(registration));
+			const serviceWorker = {
+				register,
+				ready: Promise.resolve(registration),
+				getRegistration: vi.fn(() => Promise.resolve(registration))
+			} as unknown as ServiceWorkerContainer;
+			const { Mock } = notificationMock(permission, afterRequest);
+			const { env } = environment({
+				navigator: { serviceWorker },
+				Notification: Mock,
+				pushSupported: true
+			});
+			return { bridge: createWebBridge(env), subscribe, register };
+		}
+
+		it('is unsupported without a service worker or PushManager', async () => {
+			expect(await createWebBridge(environment().env).pushState()).toBe('unsupported');
+			expect(await createWebBridge(environment().env).subscribePush('AQAB')).toBeNull();
+		});
+
+		it('asks for permission, registers the worker and subscribes with the VAPID key', async () => {
+			const { bridge, subscribe, register } = pushEnvironment('default', 'granted');
+			expect(await bridge.pushState()).toBe('unsubscribed');
+			const subscription = await bridge.subscribePush('AQAB');
+			expect(subscription?.endpoint).toBe('https://push.test/1');
+			expect(register).toHaveBeenCalledWith('/sw.js');
+			const options = subscribe.mock.calls[0][0];
+			expect(options.userVisibleOnly).toBe(true);
+			expect(Array.from(options.applicationServerKey as Uint8Array)).toEqual([1, 0, 1]);
+			expect(await bridge.pushState()).toBe('subscribed');
+			expect(await bridge.unsubscribePush()).toBe('https://push.test/1');
+		});
+
+		it('does not subscribe when permission is refused', async () => {
+			const { bridge, subscribe } = pushEnvironment('default', 'denied');
+			expect(await bridge.subscribePush('AQAB')).toBeNull();
+			expect(subscribe).not.toHaveBeenCalled();
+		});
+	});
+
+	it('has no desktop settings', async () => {
+		const bridge = createWebBridge(environment().env);
+		expect((await bridge.getDesktopSettings()).available).toBe(false);
+		await expect(
+			bridge.setDesktopSettings({
+				keepServerRunning: false,
+				allowOtherDevices: false,
+				port: 5280,
+				publicBaseUrl: null
+			})
+		).rejects.toMatchObject({ name: 'UnsupportedError' });
+	});
+
+	it('offers no app lock and no native resume events', async () => {
+		const bridge = createWebBridge(environment().env);
+		expect(await bridge.getAppLock()).toEqual({ available: false, enabled: false });
+		await expect(bridge.setAppLock(true)).rejects.toMatchObject({ name: 'UnsupportedError' });
+		const handler = vi.fn();
+		bridge.onResume(handler)();
+		expect(handler).not.toHaveBeenCalled();
+	});
+
+	describe('passkeys', () => {
+		const credentialJson = { id: 'abc', type: 'public-key' };
+		function webAuthn(overrides: Partial<WebEnvironment> = {}, hostname = 'otomo.test') {
+			const parseCreationOptionsFromJSON = vi.fn((o: unknown) => ({ parsed: o }));
+			const parseRequestOptionsFromJSON = vi.fn((o: unknown) => ({ parsed: o }));
+			const create = vi.fn(() => Promise.resolve({ toJSON: () => credentialJson }));
+			const get = vi.fn(() => Promise.resolve({ toJSON: () => credentialJson }));
+			const { env } = environment({
+				window: { open: vi.fn(), location: { origin: 'x', hostname } as Location },
+				navigator: { credentials: { create, get } as unknown as CredentialsContainer },
+				publicKeyCredential: {
+					parseCreationOptionsFromJSON,
+					parseRequestOptionsFromJSON
+				} as unknown as WebEnvironment['publicKeyCredential'],
+				secureContext: true,
+				...overrides
+			});
+			return { bridge: createWebBridge(env), create, get, parseCreationOptionsFromJSON };
+		}
+
+		it('makes and uses a passkey through WebAuthn with the server options', async () => {
+			const { bridge, create, get, parseCreationOptionsFromJSON } = webAuthn();
+			await expect(bridge.passkeysSupported()).resolves.toBe(true);
+			await expect(bridge.createPasskey({ challenge: 'c1' })).resolves.toEqual(credentialJson);
+			expect(parseCreationOptionsFromJSON).toHaveBeenCalledWith({ challenge: 'c1' });
+			expect(create).toHaveBeenCalledWith({ publicKey: { parsed: { challenge: 'c1' } } });
+			await expect(bridge.getPasskey({ challenge: 'c2' })).resolves.toEqual(credentialJson);
+			expect(get).toHaveBeenCalledWith({ publicKey: { parsed: { challenge: 'c2' } } });
+		});
+
+		it('answers null when the user cancels, and passes other errors on', async () => {
+			const { bridge, create, get } = webAuthn();
+			create.mockRejectedValueOnce(new DOMException('cancelled', 'NotAllowedError'));
+			await expect(bridge.createPasskey({})).resolves.toBeNull();
+			get.mockRejectedValueOnce(new DOMException('known', 'InvalidStateError'));
+			await expect(bridge.getPasskey({})).rejects.toMatchObject({ name: 'InvalidStateError' });
+		});
+
+		it('is not supported without a secure context, the JSON methods or a host name', async () => {
+			const cases = [
+				webAuthn({ secureContext: false }),
+				webAuthn({ publicKeyCredential: undefined }),
+				webAuthn({ publicKeyCredential: {} }),
+				webAuthn({ navigator: {} }),
+				webAuthn({}, '192.168.1.20'),
+				webAuthn({}, '[::1]')
+			];
+			for (const { bridge } of cases) {
+				await expect(bridge.passkeysSupported()).resolves.toBe(false);
+				await expect(bridge.createPasskey({})).rejects.toThrow('not available');
+				await expect(bridge.getPasskey({})).rejects.toThrow('not available');
+			}
+			await expect(webAuthn({}, 'localhost').bridge.passkeysSupported()).resolves.toBe(true);
+		});
+	});
 });

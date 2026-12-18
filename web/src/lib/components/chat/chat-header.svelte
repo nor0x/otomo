@@ -1,0 +1,53 @@
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+	import { ArrowLeft } from '@lucide/svelte';
+	import type { Schemas } from '#lib/api/client.ts';
+	import AgentAvatar from '#lib/components/agents/agent-avatar.svelte';
+	import AgentStatus from '#lib/components/agents/agent-status.svelte';
+	import { t } from '#lib/i18n/t.ts';
+
+	let {
+		agent,
+		status,
+		title,
+		titleSlot,
+		actions
+	}: {
+		agent: { id: string; name: string; appearance: Schemas['AgentAppearance'] } | null;
+		status: Schemas['AgentStatus'] | null;
+		title: string;
+		/** Replaces the plain title (inline editing). */
+		titleSlot?: Snippet;
+		actions?: Snippet;
+	} = $props();
+</script>
+
+<svelte:head><title>{title ? `${title} · ` : ''}{agent?.name ?? ''} · otomo</title></svelte:head>
+
+<header
+	class="flex items-center gap-3 border-b px-3 py-2 sm:px-4 lg:pr-14"
+	data-testid="chat-header"
+>
+	<a
+		href="/agents"
+		class="rounded-md p-1.5 text-muted-foreground hover:bg-muted lg:hidden"
+		aria-label={t('chat.backToAgents')}
+	>
+		<ArrowLeft class="size-4" />
+	</a>
+	{#if agent}
+		<AgentAvatar appearance={agent.appearance} size="sm" />
+	{/if}
+	<div class="flex min-w-0 flex-1 flex-col">
+		<div class="flex min-w-0 items-center gap-2">
+			<span class="truncate text-sm font-semibold">{agent?.name ?? ''}</span>
+			{#if status}<AgentStatus {status} />{/if}
+		</div>
+		{#if titleSlot}
+			{@render titleSlot()}
+		{:else if title}
+			<span class="truncate text-xs text-muted-foreground" data-testid="thread-title">{title}</span>
+		{/if}
+	</div>
+	{@render actions?.()}
+</header>

@@ -6,6 +6,23 @@
     <OpenApiDocumentsDirectory>$(MSBuildThisFileDirectory)../../web/src/lib/api</OpenApiDocumentsDirectory>
     <OpenApiGenerateDocumentsOptions>--file-name openapi</OpenApiGenerateDocumentsOptions>
   </PropertyGroup>
+  <!--
+    A self-contained publish for one runtime ID (dotnet publish with -r <rid> and self-contained) is the otomo-server
+    that the desktop apps bundle under server/<rid>/ (spec 21 NA-06) and the release offers for bare metal (spec 22):
+    one single-file executable, with xberg's and SQLite's native libraries and appsettings.json beside it, not
+    extracted at run time (D40). Not trimmed (EF Core, ASP.NET Core and reflection-based serializers are not
+    trim-safe), not compressed (packages compress anyway, and a compressed bundle needs about 70 MB more memory). No
+    symbols or XML docs in the output. The container image publishes framework-dependent and is not affected.
+  -->
+  <PropertyGroup Condition="'$(SelfContained)' == 'true' and '$(RuntimeIdentifier)' != ''">
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishDocumentationFiles>false</PublishDocumentationFiles>
+    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+    <PublishReferencesSymbols>false</PublishReferencesSymbols>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers; buildtransitive" />
   </ItemGroup>

@@ -67,7 +67,9 @@ internal sealed class OtomoExceptionHandler(IProblemDetailsService problems, ILo
         };
         if (status >= 500)
         {
-            logger.LogError(exception, "Unhandled exception for {Method} {Path}", httpContext.Request.Method, httpContext.Request.Path);
+            // A webhook URL carries its token: never log it (spec 16 §8).
+            logger.LogError(exception, "Unhandled exception for {Method} {Path}", httpContext.Request.Method,
+                Endpoints.WebhookEndpoints.Redact(httpContext.Request.Path.ToString()));
         }
 
         httpContext.Response.StatusCode = status;

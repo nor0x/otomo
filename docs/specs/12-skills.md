@@ -82,20 +82,28 @@ You have these skills. Before doing a task that matches one, call load_skill wit
 | `PUT /api/skills/{id}/enabled` | |
 | `GET /api/skills/{id}/export` | zip |
 | `DELETE /api/skills/{id}` | 409 if used by a current agent version |
+| `POST /api/skills/preview` | multipart like import; validates without storing and returns name, description, full `SKILL.md`, files and the existing skill of that name (import dialog, §8) |
+| `PATCH /api/skills/{id}` | `{ description }`: rewrites the frontmatter description (the name is the skill's identity) |
+| `POST /api/skills/{id}/duplicate` | `{ name }`: a copy with `Source = Authored` ("Duplicate to edit" for built-ins) |
+
+Implementation notes (SK-02): the ETag of a skill is its `Version`; file `PUT`/`DELETE` and `PATCH` need `If-Match`. Built-in skills answer `409 skill_read_only` to edits, replace and delete. `ImportAsync` takes `replace` (the endpoint's `?replace=true`); importing identical content keeps the version. `Skill.SkillMd` caches the whole `SKILL.md`, frontmatter included. Agent packages (spec 05 §5.2) carry all files of non-built-in skills; on import an embedded skill that does not exist yet is validated like an upload and stored with `Source = Uploaded`.
 
 ## 6. Behavior
 
 - **Validation** on import: zip ≤ 50 MB, ≤ 500 files, no path traversal, no symlinks, `SKILL.md` present at the root (or inside a single top-level folder), frontmatter valid. Executable bits on `scripts/*` are preserved.
 - **Versioning**: replacing a skill increments `Version` and `ContentHash`. Agents reference skills by ID and always use the latest version.
 - **Sandbox sync**: when a sandbox starts (spec 09 §6.3 step 7) and before each run, `SkillSyncService` compares the agent's skills (`ContentHash`) with `~/.otomo/skills/.manifest.json` in the sandbox and uploads changed skills as tar archives to `~/.otomo/skills/<name>/`; removes skills no longer attached. External CLI agents additionally get a copy in the CLI's skills folder (spec 08).
+  - Implementation notes (SK-04): "before each run" is done lazily: `SkillSync` runs whenever a tool of the run gets the sandbox (`IToolHost.GetSandboxAsync`, next to the attachment copy), so a run that never touches the sandbox does not start it; when nothing changed it costs one manifest read. The sandbox manager also syncs on every provisioning, before the startup script; a failure there is logged and retried on the next tool use. A changed skill's folder is deleted and uploaded whole, so removed files disappear. The manifest is inside the sandbox and therefore untrusted: entries that are not valid skill names are ignored (no delete can leave `~/.otomo/skills/`), and an unreadable manifest just makes the next sync upload everything. Disabled skills are left out of the index, `load_skill` and the sync.
 - **Agent-authored skills**: with workspace control enabled (spec 17), an agent can call `create_skill { name, description, body, files? }`, which always requires approval and creates a skill with `Source = AgentAuthored`.
 - **Built-in skills** live in `sandbox/skills/<name>/` in the repo, are embedded into the server at build time, and seeded with `Source = BuiltIn` (read-only; "Duplicate to edit"). v1 set: `docx`, `xlsx`, `pptx`, `pdf` (produce office files with the Python libraries in the base image), `vega-lite-chart`, `web-app` (scaffold a static web app for code artifacts). These back the output types in spec 14.
+  - Implementation notes (SK-05): the scripts need only the base image (python-docx, openpyxl, python-pptx, reportlab and matplotlib are installed there), so the Docker test runs them in `otomo-sandbox-base:dev` without network; the full image adds browsers and LibreOffice for previews (spec 14), not for these skills. `vega-lite-chart` is guidance plus `check_spec.py`, which checks a spec (schema, mark, inline data, encoding fields) and can write a standalone HTML page that loads Vega from a CDN; no Vega packages are installed, and otomo renders the spec itself (spec 14 Chart). `web-app` scaffolds and checks a static app (no build step). Built-in content is served from the server assembly (`PackageFileId` is empty), keyed by name and content hash; a server update with changed content bumps `Version` on the next start. IDs are `WellKnownIds.BuiltInSkills`. A user skill that already has a built-in's name keeps it and that built-in is skipped.
 
 ## 7. UI
 
 - **Skills** page: library list with search, source badge, used-by count; "Import", "New skill".
 - **Skill detail**: file tree + editor (CodeMirror) for text files, rendered `SKILL.md` preview, frontmatter form (name, description), validation messages, export, delete.
 - Agent editor → Skills section (spec 05): multi-select with descriptions.
+- Implementation notes (SK-06): routes `/skills` and `/skills/<id>`. The file editor is a monospace textarea like the sandbox template editor's (no CodeMirror dependency yet; open item). The name is shown but not editable (it is the skill's identity; "Duplicate" makes a renamed copy). Editing the description rewrites only the `description` line of the frontmatter (quotes, comments and other keys stay); "Duplicate" rewrites only the `name` line. Saving needs `If-Match`; a 412 asks to reload. The import dialog shows the full `SKILL.md`, the file list (`*` marks executables) and a trust warning before anything is stored, and replacing an existing skill needs an explicit checkbox. The agent editor section lists disabled skills too (marked; they are left out of runs).
 
 ## 8. Configuration & security
 
@@ -106,12 +114,12 @@ You have these skills. Before doing a task that matches one, call load_skill wit
 
 | ID | Task | Acceptance criteria |
 |---|---|---|
-| SK-01 | Frontmatter parser + validator + archive import/export | Accepts Agent Skills examples; rejects traversal, symlinks, bad names |
-| SK-02 | `ISkillService` + endpoints §5.3 | Integration tests incl. replace/versioning |
-| SK-03 | Skills index section in the context builder + `load_skill` tool (with and without sandbox) | Context golden test; tool returns body and listing |
-| SK-04 | `SkillSyncService` into sandboxes (hash manifest, add/update/remove) | Test with fake sandbox: only changed skills are uploaded |
-| SK-05 | Built-in skills `docx`, `xlsx`, `pptx`, `pdf`, `vega-lite-chart`, `web-app` with working scripts | Each script produces a valid file in the `full` image (Docker test) |
-| SK-06 | UI: library, detail editor, import dialog with preview | Playwright: import a fixture skill, edit description, attach to an agent |
+| SK-01 ✅ | Frontmatter parser + validator + archive import/export | Accepts Agent Skills examples; rejects traversal, symlinks, bad names |
+| SK-02 ✅ | `ISkillService` + endpoints §5.3 | Integration tests incl. replace/versioning |
+| SK-03 ✅ | Skills index section in the context builder + `load_skill` tool (with and without sandbox) | Context golden test; tool returns body and listing |
+| SK-04 ✅ | `SkillSyncService` into sandboxes (hash manifest, add/update/remove) | Test with fake sandbox: only changed skills are uploaded |
+| SK-05 ✅ | Built-in skills `docx`, `xlsx`, `pptx`, `pdf`, `vega-lite-chart`, `web-app` with working scripts | Each script produces a valid file in the `full` image (Docker test; runs on the base image, see §6 notes) |
+| SK-06 ✅ | UI: library, detail editor, import dialog with preview | Playwright: import a fixture skill, edit description, attach to an agent |
 
 ## 10. Tests
 

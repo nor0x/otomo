@@ -1,0 +1,24 @@
+{
+	"description": "Spec 18 OB-07: a plan update, then an answer; large token counts give the run a visible cost ($0.62 at the fake model's $1/$2 per million tokens).",
+	"turns": [
+		{
+			"text": ["I'll write down the plan."],
+			"toolCalls": [
+				{
+					"name": "update_plan",
+					"arguments": {
+						"items": [
+							{ "text": "Collect the <b>numbers</b>", "status": "done" },
+							{ "text": "Report", "status": "in_progress" }
+						]
+					}
+				}
+			],
+			"usage": { "inputTokens": 400000, "outputTokens": 50000 }
+		},
+		{
+			"text": ["Traced and done."],
+			"usage": { "inputTokens": 100000, "outputTokens": 10000 }
+		}
+	]
+}

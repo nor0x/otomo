@@ -1,0 +1,297 @@
+import { api, unwrap, type Schemas } from './client.ts';
+
+// Entry payloads as the server sends them (spec 02 "Entry", camelCase, enums as strings).
+
+export type Thread = Schemas['ThreadDto'];
+export type ThreadDetail = Schemas['ThreadDetailDto'];
+export type Run = Schemas['RunDto'];
+export type RunStatus = Schemas['RunStatus'];
+export type ToolCallStatus = Schemas['ToolCallStatus'];
+export type Plan = Schemas['PlanDto'];
+export type EntryDto = Schemas['EntryDto'];
+
+export interface FileRef {
+	fileId: string;
+	fileName: string;
+	mimeType: string;
+	sizeBytes: number;
+}
+
+export interface ToolCallRef {
+	toolCallId: string;
+	name: string;
+	argumentsJson: string;
+}
+
+export interface UserMessagePayload {
+	text: string;
+	attachments: FileRef[];
+	submittedBy: 'User' | 'Job' | 'Agent' | 'Webhook';
+}
+
+export interface AssistantMessagePayload {
+	text: string;
+	reasoning: string | null;
+	toolCalls: ToolCallRef[];
+	state: 'Streaming' | 'Complete' | 'Aborted';
+	model: { connectionId: string; modelId: string } | null;
+	stepId: string | null;
+}
+
+export interface ToolContent {
+	type: 'text' | 'json' | 'image';
+	text?: string | null;
+	json?: unknown;
+	file?: FileRef | null;
+}
+
+export type ToolResultStatus = 'Ok' | 'Error' | 'Denied' | 'Interrupted' | 'Cancelled';
+
+export interface ToolResultPayload {
+	toolCallId: string;
+	status: ToolResultStatus;
+	content: ToolContent[];
+	isTruncated: boolean;
+}
+
+export interface InputRequestPayload {
+	inputRequestId: string;
+	kind: string;
+	request: unknown;
+}
+
+export interface InputResponsePayload {
+	inputRequestId: string;
+	response: unknown;
+	answeredBy: 'User' | 'Timeout' | 'Cancelled';
+}
+
+export interface NoticePayload {
+	level: 'Info' | 'Warning';
+	code: string;
+	text: string;
+}
+
+export interface ErrorPayload {
+	code: string;
+	message: string;
+	retryable: boolean;
+	/** What the user can do about it (external CLI agents, spec 08): install, signIn or acknowledgeTerms. */
+	action?: string | null;
+}
+
+/** An event of an external CLI otomo does not map (spec 08 §6.3): shown as text, never interpreted. */
+export interface ExternalEventPayload {
+	source: string;
+	event: unknown;
+}
+
+export interface CompactionPayload {
+	summary: string;
+	replacesThroughSeq: number;
+}
+
+/** A delegation to another agent (spec 17 §6.2 step 5): links the child run and thread. */
+export interface DelegationPayload {
+	childAgentId: string;
+	childThreadId: string;
+	childRunId: string;
+	mode: 'Wait' | 'Async';
+	task?: string | null;
+}
+
+export interface PayloadByType {
+	'user.message': UserMessagePayload;
+	'assistant.message': AssistantMessagePayload;
+	'tool.result': ToolResultPayload;
+	'input.request': InputRequestPayload;
+	'input.response': InputResponsePayload;
+	notice: NoticePayload;
+	error: ErrorPayload;
+	compaction: CompactionPayload;
+	delegation: DelegationPayload;
+}
+
+/** An entry in the thread store; `placeholder` marks one created from deltas before its `entry.appended`. */
+export interface ThreadEntry extends Omit<EntryDto, 'payload'> {
+	payload: unknown;
+	placeholder?: boolean;
+}
+
+export function payloadOf<K extends keyof PayloadByType>(
+	entry: ThreadEntry,
+	type: K
+): PayloadByType[K] | null {
+	return entry.type === type ? (entry.payload as PayloadByType[K]) : null;
+}
+
+export const terminalRunStatuses: RunStatus[] = ['Completed', 'Failed', 'Cancelled', 'Interrupted'];
+
+export function isTerminalRun(status: RunStatus): boolean {
+	return terminalRunStatuses.includes(status);
+}
+
+export const terminalToolStatuses: ToolCallStatus[] = [
+	'Succeeded',
+	'Failed',
+	'Denied',
+	'Interrupted',
+	'Cancelled'
+];
+
+/** A tool result's status as the matching `ToolCallStatus`. */
+export function toolStatusOfResult(status: ToolResultStatus): ToolCallStatus {
+	switch (status) {
+		case 'Ok':
+			return 'Succeeded';
+		case 'Error':
+			return 'Failed';
+		default:
+			return status;
+	}
+}
+
+/** Realtime event payloads on `thread:<id>` and the workspace topic (spec 03 §5.7). */
+export interface EntryEventData {
+	threadId: string;
+	seq: number;
+	entry: EntryDto;
+}
+
+export interface EntryDeltaData {
+	threadId: string;
+	seq: number;
+	text?: string;
+	reasoning?: string;
+	toolCall?: { index: number; id?: string; name?: string; argumentsDelta?: string };
+}
+
+export interface RunStatusData {
+	runId: string;
+	threadId: string;
+	agentId: string;
+	status: RunStatus;
+	errorCode?: string | null;
+	errorMessage?: string | null;
+}
+
+export interface ToolCallStatusData {
+	toolCallId: string;
+	runId: string;
+	status: ToolCallStatus;
+}
+
+export interface ToolCallProgressData {
+	toolCallId: string;
+	runId: string;
+	message: string;
+}
+
+export interface ThreadUpdatedData {
+	threadId: string;
+	agentId: string;
+	title: string;
+	lastEntryAt: string | null;
+	archived: boolean;
+}
+
+export type EntriesPage = { items: EntryDto[]; hasMore: boolean };
+
+export const threadKeys = {
+	list: (agentId: string, archived = false) => ['threads', agentId, { archived }] as const,
+	detail: (id: string) => ['thread', id] as const,
+	run: (id: string) => ['run', id] as const
+};
+
+/** Thread and run calls the chat uses (spec 06 §5.1). */
+export const threadApi = {
+	getThread: (id: string): Promise<ThreadDetail> =>
+		unwrap(api.GET('/api/threads/{id}', { params: { path: { id } } })),
+	getEntries: (
+		id: string,
+		query: { afterSeq?: number; beforeSeq?: number; limit?: number }
+	): Promise<EntriesPage> =>
+		unwrap(api.GET('/api/threads/{id}/entries', { params: { path: { id }, query } })),
+	getRun: (id: string): Promise<Run> =>
+		unwrap(api.GET('/api/runs/{id}', { params: { path: { id } } }))
+};
+
+export type ThreadApi = typeof threadApi;
+
+export type SubmissionMode = 'Steer' | 'Queue';
+
+/** Sends a message to a thread (steer or queue while a run is active). */
+export function submitToThread(
+	threadId: string,
+	body: { requestId: string; text: string; attachments: string[]; mode?: SubmissionMode }
+): Promise<Schemas['SubmissionDto']> {
+	return unwrap(
+		api.POST('/api/threads/{id}/submissions', { params: { path: { id: threadId } }, body })
+	);
+}
+
+/** Creates a thread with its first message. */
+export function submitNewThread(
+	agentId: string,
+	body: { requestId: string; text: string; attachments: string[] }
+): Promise<Schemas['NewThreadSubmissionDto']> {
+	return unwrap(
+		api.POST('/api/agents/{agentId}/submissions', { params: { path: { agentId } }, body })
+	);
+}
+
+export function cancelRun(runId: string): Promise<unknown> {
+	return unwrap(api.POST('/api/runs/{id}/cancel', { params: { path: { id: runId } }, body: {} }));
+}
+
+export function retryRun(runId: string, requestId: string): Promise<Schemas['RetryRunDto']> {
+	return unwrap(
+		api.POST('/api/runs/{id}/retry', { params: { path: { id: runId } }, body: { requestId } })
+	);
+}
+
+/** All threads of an agent (pages of 200), newest activity first. */
+export async function listThreads(agentId: string, archived = false): Promise<Thread[]> {
+	const items: Thread[] = [];
+	let cursor: string | undefined;
+	do {
+		const page = await unwrap(
+			api.GET('/api/agents/{agentId}/threads', {
+				params: { path: { agentId }, query: { archived, cursor, limit: 200 } }
+			})
+		);
+		items.push(...page.items);
+		cursor = page.nextCursor ?? undefined;
+	} while (cursor);
+	return items;
+}
+
+/** Title and pin are last-writer-wins: threads have no ETag (spec 06 §9.1). */
+export function updateThread(
+	id: string,
+	body: { title?: string; pinned?: boolean }
+): Promise<Thread> {
+	return unwrap(api.PATCH('/api/threads/{id}', { params: { path: { id } }, body }));
+}
+
+export function archiveThread(id: string, archive: boolean): Promise<unknown> {
+	return archive
+		? unwrap(api.POST('/api/threads/{id}/archive', { params: { path: { id } } }))
+		: unwrap(api.POST('/api/threads/{id}/unarchive', { params: { path: { id } } }));
+}
+
+export function deleteThread(id: string): Promise<unknown> {
+	return unwrap(api.DELETE('/api/threads/{id}', { params: { path: { id } } }));
+}
+
+/** Every entry of a thread, oldest first (for the export). */
+export async function allEntries(id: string): Promise<EntryDto[]> {
+	const items: EntryDto[] = [];
+	let afterSeq = 0;
+	for (;;) {
+		const page = await threadApi.getEntries(id, { afterSeq, limit: 500 });
+		items.push(...page.items);
+		if (!page.hasMore || !page.items.length) return items;
+		afterSeq = page.items[page.items.length - 1].seq;
+	}
+}

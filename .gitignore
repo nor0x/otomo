@@ -11,6 +11,7 @@ appsettings.*.local.json
 # Node / web
 node_modules/
 web/build/
+web/build-dev/
 web/.svelte-kit/
 web/test-results/
 web/playwright-report/
@@ -26,3 +27,9 @@ web/playwright-report/
 .vscode/*
 !.vscode/extensions.json
 .DS_Store
+
+# Build outputs of scripts
+/artifacts/
+
+# Native apps: the SPA copy BuildSpa makes (spec 21 §5.1)
+src/Otomo.App.Shared/Resources/Raw/wwwroot/

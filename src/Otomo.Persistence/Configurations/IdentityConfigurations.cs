@@ -15,6 +15,7 @@ public sealed class WorkspaceConfiguration : IEntityTypeConfiguration<Workspace>
         builder.Property(e => e.Slug).HasMaxLength(64);
         builder.HasIndex(e => e.Slug).IsUnique();
         builder.Property(e => e.Settings).HasJsonConversion();
+        builder.Property(e => e.ConcurrencyStamp).IsConcurrencyToken();
     }
 }
 

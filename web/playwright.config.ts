@@ -5,6 +5,8 @@ import { defineConfig } from '@playwright/test';
 const port = Number(process.env.OTOMO_E2E_PORT ?? 5290);
 // The OpenAI-compatible mock provider started next to the server (tests/Otomo.MockProvider).
 export const mockProviderPort = Number(process.env.OTOMO_E2E_MOCK_PORT ?? 5291);
+// The HTTP MCP fixture started in the same process (tests/Otomo.TestKit McpHttpFixture).
+export const mcpFixturePort = Number(process.env.OTOMO_E2E_MCP_PORT ?? 5292);
 
 export default defineConfig({
 	testDir: 'tests/e2e',
@@ -19,6 +21,10 @@ export default defineConfig({
 		url: `http://127.0.0.1:${port}/health/live`,
 		reuseExistingServer: false,
 		timeout: 180_000,
-		env: { OTOMO_E2E_PORT: String(port), OTOMO_E2E_MOCK_PORT: String(mockProviderPort) }
+		env: {
+			OTOMO_E2E_PORT: String(port),
+			OTOMO_E2E_MOCK_PORT: String(mockProviderPort),
+			OTOMO_E2E_MCP_PORT: String(mcpFixturePort)
+		}
 	}
 });

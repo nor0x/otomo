@@ -1,4 +1,13 @@
-import { UnsupportedError, type FileDto, type NativeBridge } from './bridge.ts';
+import {
+	UnsupportedError,
+	type FileDto,
+	type NativeBridge,
+	type PasskeyCredentialJson,
+	type PushState
+} from './bridge.ts';
+
+/** The push-only service worker in `static/sw.js`. */
+export const serviceWorkerUrl = '/sw.js';
 
 /** Browser APIs the web bridge uses; injectable so tests can mock them. */
 export interface WebEnvironment {
@@ -7,11 +16,66 @@ export interface WebEnvironment {
 	navigator: Partial<Pick<Navigator, 'share' | 'clipboard'>> & {
 		setAppBadge?: (count?: number) => Promise<void>;
 		clearAppBadge?: () => Promise<void>;
+		serviceWorker?: Pick<ServiceWorkerContainer, 'register' | 'getRegistration' | 'ready'>;
+		credentials?: Pick<CredentialsContainer, 'create' | 'get'>;
 	};
+	/** WebAuthn's `PublicKeyCredential`, where the browser has it (passkeys). */
+	publicKeyCredential?: Partial<
+		Pick<typeof PublicKeyCredential, 'parseCreationOptionsFromJSON' | 'parseRequestOptionsFromJSON'>
+	>;
+	/** `window.isSecureContext`: WebAuthn works only there. */
+	secureContext?: boolean;
 	Notification?: Pick<typeof Notification, 'permission' | 'requestPermission'> &
 		(new (title: string, options?: NotificationOptions) => Pick<Notification, 'onclick'>);
+	/** Whether `PushManager` exists (Web Push). */
+	pushSupported?: boolean;
 	upload(file: File): Promise<FileDto>;
 	navigate(route: string): void;
+}
+
+function base64UrlBytes(value: string): Uint8Array<ArrayBuffer> {
+	const base64 = value.replace(/-/g, '+').replace(/_/g, '/');
+	const binary = atob(base64 + '='.repeat((4 - (base64.length % 4)) % 4));
+	return Uint8Array.from(binary, (c) => c.charCodeAt(0));
+}
+
+/** Whether a host is an IP address, which WebAuthn does not take as a relying party ID. */
+function isIpAddress(host: string): boolean {
+	return host.startsWith('[') || host.includes(':') || /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
+}
+
+/** WebAuthn with its JSON methods, or null where passkeys do not work for this page. */
+function webAuthn(env: WebEnvironment) {
+	const { publicKeyCredential: pkc, navigator, secureContext, window } = env;
+	const parseCreation = pkc?.parseCreationOptionsFromJSON;
+	const parseRequest = pkc?.parseRequestOptionsFromJSON;
+	const credentials = navigator.credentials;
+	if (!secureContext || !parseCreation || !parseRequest || !credentials) return null;
+	if (isIpAddress(window.location.hostname)) return null;
+	return {
+		create: (options: unknown) =>
+			credentials.create({
+				publicKey: parseCreation.call(pkc, options as PublicKeyCredentialCreationOptionsJSON)
+			}),
+		get: (options: unknown) =>
+			credentials.get({
+				publicKey: parseRequest.call(pkc, options as PublicKeyCredentialRequestOptionsJSON)
+			})
+	};
+}
+
+/** Runs a WebAuthn ceremony; null when the user cancelled it (or it timed out). */
+async function ceremony(
+	run: () => Promise<Credential | null>
+): Promise<PasskeyCredentialJson | null> {
+	try {
+		const credential = (await run()) as PublicKeyCredential | null;
+		return credential ? credential.toJSON() : null;
+	} catch (error) {
+		const name = (error as { name?: unknown } | null)?.name;
+		if (name === 'NotAllowedError' || name === 'AbortError') return null;
+		throw error;
+	}
 }
 
 /** {@link NativeBridge} for a plain browser: same-origin server, cookie session (spec 19 §5.6). */
@@ -40,6 +104,41 @@ export function createWebBridge(env: WebEnvironment): NativeBridge {
 		async setBadgeCount(count) {
 			if (count > 0) await env.navigator.setAppBadge?.(count);
 			else await env.navigator.clearAppBadge?.();
+		},
+
+		async pushState(): Promise<PushState> {
+			const workers = env.navigator.serviceWorker;
+			if (!workers || !env.Notification || !env.pushSupported) return 'unsupported';
+			if (env.Notification.permission === 'denied') return 'denied';
+			const registration = await workers.getRegistration(serviceWorkerUrl);
+			const subscription = await registration?.pushManager.getSubscription();
+			return subscription ? 'subscribed' : 'unsubscribed';
+		},
+
+		async subscribePush(vapidPublicKey) {
+			const workers = env.navigator.serviceWorker;
+			const Notifications = env.Notification;
+			if (!workers || !Notifications || !env.pushSupported) return null;
+			let permission = Notifications.permission;
+			if (permission === 'default') permission = await Notifications.requestPermission();
+			if (permission !== 'granted') return null;
+			await workers.register(serviceWorkerUrl);
+			const registration = await workers.ready;
+			const subscription =
+				(await registration.pushManager.getSubscription()) ??
+				(await registration.pushManager.subscribe({
+					userVisibleOnly: true,
+					applicationServerKey: base64UrlBytes(vapidPublicKey)
+				}));
+			return subscription.toJSON();
+		},
+
+		async unsubscribePush() {
+			const registration = await env.navigator.serviceWorker?.getRegistration(serviceWorkerUrl);
+			const subscription = await registration?.pushManager.getSubscription();
+			if (!subscription) return null;
+			await subscription.unsubscribe();
+			return subscription.endpoint;
 		},
 
 		pickAndUploadFiles({ multiple, accept }) {
@@ -74,6 +173,36 @@ export function createWebBridge(env: WebEnvironment): NativeBridge {
 		},
 
 		// Browsers have no deep links beyond normal URLs.
-		onDeepLink: () => () => {}
+		onDeepLink: () => () => {},
+
+		// The app lock belongs to the mobile apps (spec 21 §6.6); a browser tab has the device's own lock.
+		getAppLock: () => Promise.resolve({ available: false, enabled: false }),
+		setAppLock: () => Promise.reject(new UnsupportedError('The app lock')),
+		getDesktopSettings: () =>
+			Promise.resolve({
+				available: false,
+				keepServerRunning: false,
+				allowOtherDevices: false,
+				port: 5280,
+				publicBaseUrl: null,
+				sharing: 'stopped',
+				addresses: []
+			}),
+		setDesktopSettings: () => Promise.reject(new UnsupportedError('Desktop settings')),
+
+		// The SPA's resume handling listens to visibilitychange itself (spec 21 §6.4).
+		onResume: () => () => {},
+
+		passkeysSupported: () => Promise.resolve(webAuthn(env) !== null),
+		createPasskey(options) {
+			const api = webAuthn(env);
+			if (!api) return Promise.reject(new UnsupportedError('Passkeys'));
+			return ceremony(() => api.create(options));
+		},
+		getPasskey(options) {
+			const api = webAuthn(env);
+			if (!api) return Promise.reject(new UnsupportedError('Passkeys'));
+			return ceremony(() => api.get(options));
+		}
 	};
 }

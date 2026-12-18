@@ -23,10 +23,12 @@ public sealed class RunContextLoader(
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(version);
         ArgumentNullException.ThrowIfNull(agent);
-        var config = version.Config;
+        var config = RunTaskDefinition.EffectiveConfig(version.Config, run.OutputTypeId);
         var (entries, compaction) = await ReadHistoryAsync(run.ThreadId, ct);
         var queue = await ReadDocAsync<QueueDoc>(run.ThreadId, ThreadDocs.Queue, ct);
         var plan = await ReadDocAsync<PlanDoc>(run.ThreadId, ThreadDocs.Plan, ct);
+        var output = config.OutputTypeId is { } outputTypeId ? await store.GetOutputTypeAsync(outputTypeId, ct) : null;
+        var skillIds = Outputs.EffectiveSkills.IdsOf(config, output);
         return new RunContext
         {
             RunId = run.RunId,
@@ -42,8 +44,8 @@ public sealed class RunContextLoader(
             Plan = plan,
             ExcludedEntryIds = queue is null ? new HashSet<Guid>() : queue.Items.Select(i => i.EntryId).ToHashSet(),
             KnowledgeBases = config.Knowledge.KnowledgeBaseIds.Length == 0 ? [] : await store.GetKnowledgeBasesAsync(config.Knowledge.KnowledgeBaseIds, ct),
-            Skills = config.SkillIds.Length == 0 ? [] : await store.GetSkillsAsync(config.SkillIds, ct),
-            OutputType = config.OutputTypeId is { } outputTypeId ? await store.GetOutputTypeAsync(outputTypeId, ct) : null,
+            Skills = skillIds.Length == 0 ? [] : await store.GetSkillsAsync(skillIds, ct),
+            OutputType = output,
             SandboxAvailable = config.Sandbox.Enabled && environment.SandboxAvailable,
         };
     }
