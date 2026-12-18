@@ -110,6 +110,8 @@ public sealed partial class ScreenHost(BrowserHost browser, Launcher launcher, I
         {
             throw SandboxdException.Conflict("display_not_running", "The display is not running. Start the browser in headful mode first.");
         }
+        // `?watch=1` (spec 26 §6.8): a view-only stream, whose input is dropped.
+        var watchOnly = context.Request.Query["watch"] == "1";
         var ct = context.RequestAborted;
         using var socket = await context.WebSockets.AcceptWebSocketAsync();
         var frames = Subscribe();
@@ -119,7 +121,7 @@ public sealed partial class ScreenHost(BrowserHost browser, Launcher launcher, I
         {
             while (await WebSocketFrames.ReceiveMessageAsync(socket, stop.Token) is { } message)
             {
-                if (message.Type == WebSocketMessageType.Text && message.Data.Length <= MaxInputBytes)
+                if (!watchOnly && message.Type == WebSocketMessageType.Text && message.Data.Length <= MaxInputBytes)
                 {
                     await InjectAsync(message.Data, stop.Token);
                 }

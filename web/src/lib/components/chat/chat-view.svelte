@@ -37,6 +37,7 @@
 	import AgentGreeting from './agent-greeting.svelte';
 	import ChatHeader from './chat-header.svelte';
 	import Composer from './composer.svelte';
+	import { takeComposeDraft } from '#lib/home/intents.ts';
 	import MessageList from './message-list.svelte';
 	import PlanChecklist from './plan-checklist.svelte';
 	import RunStatusLine from './run-status-line.svelte';
@@ -118,10 +119,16 @@
 		const guest = agentsQuery.data?.find((a) => a.id === last.payload.guestAgentId);
 		return guest ? { slug: guest.slug, name: guest.name } : null;
 	});
-	let composer = $state<{ insertMention: (slug?: string) => Promise<void> }>();
+	let composer = $state<{
+		insertMention: (slug?: string) => Promise<void>;
+		prefill: (text: string) => Promise<void>;
+	}>();
 
 	onMount(() => {
 		void store?.start();
+		// A home design's `compose` intent left text for this agent's new thread (spec 26 §6.6).
+		const draft = threadId === null ? takeComposeDraft(agentId) : null;
+		if (draft) void composer?.prefill(draft);
 		// Chat preference (spec 20): on wide screens, a chat with artifacts opens with the artifacts panel.
 		if (
 			store &&

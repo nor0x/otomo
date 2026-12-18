@@ -17028,6 +17028,7 @@
           "template",
           "theme",
           "css",
+          "assets",
           "removed"
         ],
         "type": "object",
@@ -17080,6 +17081,12 @@
           "css": {
             "type": "string"
           },
+          "assets": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
           "removed": {
             "type": "array",
             "items": {
@@ -17087,7 +17094,7 @@
             }
           }
         },
-        "description": "A design ready for the home surface (spec 26 §6.1): the design document, its theme's tokens per color scheme with\n`asset:` fonts turned into font families, the background, and the theme's and design's CSS as the server\nsanitized and scoped them (§8.1). The client applies only this CSS, never a pack's CSS file."
+        "description": "A design ready for the home surface (spec 26 §6.1): the design document, its theme's tokens per color scheme with\n`asset:` fonts turned into font families, the background, and the theme's and design's CSS as the server\nsanitized and scoped them (§8.1). The client applies only this CSS, never a pack's CSS file. `assets` maps the\ndesign pack's `assets/` files to their URLs, for the `image` block and template `asset:` sources."
       },
       "HomeResolvedFontDto": {
         "required": [

@@ -512,7 +512,7 @@ internal static partial class SandboxEndpoints
     }
 
     /// <summary>Same origin as the request, a native app origin or a configured CORS origin; no Origin header (non-browser clients) is fine.</summary>
-    private static bool IsAllowedOrigin(HttpContext http, IConfiguration configuration)
+    internal static bool IsAllowedOrigin(HttpContext http, IConfiguration configuration)
     {
         var origin = http.Request.Headers.Origin.ToString();
         if (string.IsNullOrEmpty(origin))

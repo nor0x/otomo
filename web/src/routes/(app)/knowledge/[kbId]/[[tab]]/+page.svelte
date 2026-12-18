@@ -116,7 +116,7 @@
 		{#if tab === 'documents'}
 			<DocumentsTab {kb} />
 		{:else if tab === 'search'}
-			<SearchPlayground {kb} />
+			<SearchPlayground {kb} initialQuery={page.url.searchParams.get('q') ?? ''} />
 		{:else if tab === 'graph'}
 			{#key kb.id}<GraphExplorer {kb} />{/key}
 		{:else}

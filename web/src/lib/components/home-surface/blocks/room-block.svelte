@@ -8,7 +8,8 @@
 	import { layout } from '#lib/state/layout.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
 
-	// The `room` block (spec 26 §5.4): the greeting, Arrange, and the spec 23 room. Options: `composer` (default on).
+	// The `room` block (spec 26 §5.4): the greeting, Arrange, and the spec 23 room. Options: `composer` (default on)
+	// and `groups` (which of the room's groups to show).
 
 	let { options = {} }: { options?: Record<string, unknown> } = $props();
 
@@ -73,5 +74,6 @@
 		requests={data.requests}
 		loading={data.status.isPending}
 		composer={options.composer !== false}
+		shown={Array.isArray(options.groups) ? options.groups : null}
 	/>
 </div>

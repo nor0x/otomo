@@ -8,7 +8,8 @@ namespace Otomo.Server.Home;
 /// <summary>
 /// A design ready for the home surface (spec 26 §6.1): the design document, its theme's tokens per color scheme with
 /// <c>asset:</c> fonts turned into font families, the background, and the theme's and design's CSS as the server
-/// sanitized and scoped them (§8.1). The client applies only this CSS, never a pack's CSS file.
+/// sanitized and scoped them (§8.1). The client applies only this CSS, never a pack's CSS file. <c>assets</c> maps the
+/// design pack's <c>assets/</c> files to their URLs, for the <c>image</c> block and template <c>asset:</c> sources.
 /// </summary>
 public sealed record HomeResolvedDesignDto(
     string Ref,
@@ -22,6 +23,7 @@ public sealed record HomeResolvedDesignDto(
     string? Template,
     HomeResolvedThemeDto? Theme,
     string Css,
+    IReadOnlyDictionary<string, string> Assets,
     IReadOnlyList<HomePackIssue> Removed);
 
 /// <summary>
@@ -98,7 +100,7 @@ public sealed partial class HomePackService
             designRef.ToString(), pack.Id, pack.Key, pack.Kind, pack.Number,
             design.TryGetProperty("title", out var title) ? title.GetString() ?? designRef.Name : designRef.Name,
             design.TryGetProperty("description", out var description) ? description.GetString() : null,
-            layout.Clone(), template, theme, css.ToString(), removed);
+            layout.Clone(), template, theme, css.ToString(), AssetsOf(pack), removed);
     }
 
     /// <summary>
@@ -215,6 +217,11 @@ public sealed partial class HomePackService
             ? list.EnumerateArray().Where(i => i.TryGetProperty("name", out var n) && n.GetString() == name)
                 .Select(i => i.TryGetProperty("file", out var f) ? f.GetString() : null).FirstOrDefault()
             : null;
+
+    private static Dictionary<string, string> AssetsOf(Snapshot pack) =>
+        pack.Stored is { } stored
+            ? stored.Where(f => f.Path.StartsWith("assets/", StringComparison.Ordinal)).ToDictionary(f => f.Path, f => AssetUrl(f.Sha256), StringComparer.Ordinal)
+            : BuiltInHomePack.FileList.Where(f => f.Path.StartsWith("assets/", StringComparison.Ordinal)).ToDictionary(f => f.Path, f => AssetUrl(f.Sha256), StringComparer.Ordinal);
 
     private static bool HasFile(Snapshot pack, string path) =>
         pack.Stored is { } stored ? stored.Any(f => f.Path == path) : BuiltInHomePack.Files.ContainsKey(path);

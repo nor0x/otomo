@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { Search } from '@lucide/svelte';
 	import {
 		highlight,
@@ -18,9 +19,11 @@
 	// Search playground (spec 11 §7): the same retrieval the agent uses, with scores, highlighted text and entities.
 	// Document text is shown as plain text (untrusted data, D16).
 
-	let { kb }: { kb: KnowledgeBase } = $props();
+	let { kb, initialQuery = '' }: { kb: KnowledgeBase; initialQuery?: string } = $props();
 
-	let query = $state('');
+	// A home `knowledge-base` block opens the search with its query (spec 26 §5.4).
+	// svelte-ignore state_referenced_locally
+	let query = $state(initialQuery);
 	let mode = $state<RetrievalMode>('Auto');
 	let topK = $state(8);
 	let busy = $state(false);
@@ -28,8 +31,16 @@
 	let result = $state<KnowledgeSearchResult | null>(null);
 	let searched = $state('');
 
+	$effect(() => {
+		if (initialQuery) untrack(() => void run());
+	});
+
 	async function search(event: SubmitEvent) {
 		event.preventDefault();
+		await run();
+	}
+
+	async function run() {
 		if (!query.trim()) return;
 		busy = true;
 		error = '';

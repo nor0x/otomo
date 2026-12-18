@@ -1,3 +1,4 @@
+using System.Net.WebSockets;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -5,6 +6,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Net.Http.Headers;
 using Otomo.Core;
 using Otomo.Persistence;
@@ -47,6 +49,8 @@ internal static class HomeEndpoints
 
         app.MapGet("/api/agents/{id:guid}/computer/snapshot", ScreenSnapshotAsync).WithTags("Agents").WithName("Agents_ComputerSnapshot")
             .Produces(StatusCodes.Status200OK, contentType: "image/jpeg").ProducesProblem(StatusCodes.Status404NotFound);
+
+        app.Map("/ws/agents/{id:guid}/computer/screen", WatchScreenAsync).ExcludeFromDescription();
 
         var designs = app.MapGroup("/api/home/designs").WithTags("Home");
         designs.MapGet("/resolve", ResolveAsync).WithName("Home_ResolveDesign")
@@ -161,6 +165,43 @@ internal static class HomeEndpoints
         catch (OtomoException ex) when (ex.ErrorCode is "display_unavailable" or "display_not_running" or "sandbox_unavailable" or "capture_failed" or "capture_timeout")
         {
             throw NoScreen();
+        }
+    }
+
+    /// <summary>
+    /// The agent computer's screen for watching (spec 26 §6.8): only from a sandbox that already runs with a display,
+    /// view-only, and never counted as activity, so it neither starts nor keeps awake a sandbox.
+    /// </summary>
+    private static async Task WatchScreenAsync(Guid id, HttpContext http, OtomoDbContext db, SandboxManager manager, IConfiguration configuration, CancellationToken ct)
+    {
+        if (!http.WebSockets.IsWebSocketRequest)
+        {
+            await Problems.Result(400, "websocket_required", "WebSocket required", "Open this endpoint as a WebSocket.").ExecuteAsync(http);
+            return;
+        }
+        if (!SandboxEndpoints.IsAllowedOrigin(http, configuration))
+        {
+            await Problems.Result(403, "origin_not_allowed", "Origin not allowed", "The screen opens only from otomo's own pages.").ExecuteAsync(http);
+            return;
+        }
+        WebSocket upstream;
+        try
+        {
+            var agent = await db.Agents.Where(a => a.Id == id).Select(a => new { a.SandboxId }).FirstOrDefaultAsync(ct)
+                ?? throw OtomoException.NotFound("agent_not_found", "There is no such agent.");
+            var session = (agent.SandboxId is { } sid ? manager.TryGetLiveSession(sid) : null) ?? throw NoScreen();
+            upstream = await session.Browser.WatchScreenAsync(ct);
+        }
+        catch (OtomoException ex)
+        {
+            var problem = ex.ErrorCode is "display_unavailable" or "display_not_running" or "sandbox_unavailable" ? NoScreen() : ex;
+            await Problems.Result(problem.StatusCode, problem.ErrorCode, "Screen unavailable", problem.Message).ExecuteAsync(http);
+            return;
+        }
+        using (upstream)
+        using (var downstream = await http.WebSockets.AcceptWebSocketAsync())
+        {
+            await WebSocketRelay.RunAsync(downstream, upstream, onFrame: null, fromClient: _ => false, http.RequestAborted);
         }
     }
 

@@ -75,6 +75,10 @@ public sealed class SandboxdBrowserTests
     [Fact]
     public async Task Screen_snapshots_never_start_a_display_and_are_not_activity()
     {
+        // Snapshots and the home page's view-only stream are housekeeping, like health checks (spec 26 §6.8).
+        SandboxdClient.IsHousekeeping("v1/screen/snapshot?width=640").ShouldBeTrue();
+        SandboxdClient.IsHousekeeping("v1/screen?watch=1").ShouldBeTrue();
+        SandboxdClient.IsHousekeeping("v1/screen").ShouldBeFalse();
         await using (var plain = await SandboxdProcess.StartAsync(["shell", "browser"], ct: Ct))
         {
             var activity = 0;

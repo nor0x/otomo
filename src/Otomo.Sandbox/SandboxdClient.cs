@@ -224,7 +224,7 @@ public sealed class SandboxdClient : ISandboxSession
     /// </summary>
     internal static bool IsHousekeeping(string path) =>
         path.StartsWith("v1/health", StringComparison.Ordinal) || path.StartsWith("v1/bridge", StringComparison.Ordinal)
-        || path.StartsWith("v1/screen/snapshot", StringComparison.Ordinal);
+        || path.StartsWith("v1/screen/snapshot", StringComparison.Ordinal) || path.StartsWith("v1/screen?watch=1", StringComparison.Ordinal);
 
     private async Task<WebSocket> ConnectWebSocketAsync(string path, IReadOnlyList<string> subProtocols, CancellationToken ct)
     {
@@ -354,6 +354,8 @@ public sealed class SandboxdClient : ISandboxSession
             client.PostJsonAsync("v1/browser/download", request, Json.BrowserDownloadRequest, Json.BrowserDownloadResult, ct);
 
         public Task<WebSocket> ConnectScreenAsync(CancellationToken ct) => client.ConnectWebSocketAsync("v1/screen", [], ct);
+
+        public Task<WebSocket> WatchScreenAsync(CancellationToken ct) => client.ConnectWebSocketAsync("v1/screen?watch=1", [], ct);
 
         public async Task<byte[]> ScreenSnapshotAsync(int maxWidth, CancellationToken ct)
         {

@@ -28,7 +28,7 @@
 	{/if}
 	<svelte:boundary>
 		{#if Block}
-			<Block options={block.options} />
+			<Block options={block.options} type={block.type} />
 		{:else}
 			<p class="text-sm text-muted-foreground" data-testid="home-block-unavailable">
 				{t('home.block.unavailable', { type: block.type })}

@@ -4361,7 +4361,8 @@ export interface components {
         /**
          * @description A design ready for the home surface (spec 26 §6.1): the design document, its theme's tokens per color scheme with
          *     `asset:` fonts turned into font families, the background, and the theme's and design's CSS as the server
-         *     sanitized and scoped them (§8.1). The client applies only this CSS, never a pack's CSS file.
+         *     sanitized and scoped them (§8.1). The client applies only this CSS, never a pack's CSS file. `assets` maps the
+         *     design pack's `assets/` files to their URLs, for the `image` block and template `asset:` sources.
          */
         HomeResolvedDesignDto: {
             ref: string;
@@ -4377,6 +4378,9 @@ export interface components {
             template: null | string;
             theme: null | components["schemas"]["HomeResolvedThemeDto"];
             css: string;
+            assets: {
+                [key: string]: string;
+            };
             removed: components["schemas"]["HomePackIssue"][];
         };
         /** @description A font of the pack: the family name the tokens use and the URL of its `woff2` file. */

@@ -457,6 +457,8 @@ public sealed class HomePackTests
         design.Css.ShouldContain(theme.Background.Image!);
         design.Css.ShouldNotContain("asset:");
         design.Removed.ShouldContain(r => r.Code == "css_removed");
+        design.Assets.Keys.Order(StringComparer.Ordinal).ShouldBe(["assets/grid.svg", "assets/neon.woff2"]);
+        design.Assets["assets/grid.svg"].ShouldBe(theme.Background.Image);
 
         // Assets by hash: the font and the SVG (passive content); unknown hashes are not served.
         var fontResponse = await client.GetAsync(font.Url, Ct);

@@ -8,6 +8,10 @@
 	// The `board` block (spec 26 §5.4): the spec 20 widget board of the `layout` preference, shown while the room's
 	// "Board" option is on. Its widgets stay in `layout.home.widgets`, so `update_layout` keeps working on it.
 
+	// The board takes no options; the props are declared so that it fits the block registry.
+	// eslint-disable-next-line @typescript-eslint/no-unused-vars
+	let { options, type }: { options?: Record<string, unknown>; type?: string } = $props();
+
 	const data = getRoomData();
 	let board = $state<{ edit: () => void }>();
 

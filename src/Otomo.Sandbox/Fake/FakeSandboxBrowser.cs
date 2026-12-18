@@ -315,6 +315,19 @@ public sealed class FakeSandboxBrowser : ISandboxBrowser
             : throw new OtomoException("display_not_running", "The display is not running.", 409);
     }
 
+    public async Task<WebSocket> WatchScreenAsync(CancellationToken ct)
+    {
+        await EnterAsync("watchScreen", null, ct);
+        if (!Running || Mode != BrowserModes.Headful)
+        {
+            throw new OtomoException("display_not_running", "The display is not running.", 409);
+        }
+        var (client, server) = InMemoryWebSocketPair.Create();
+        Interlocked.Increment(ref _openScreens);
+        _ = Task.Run(() => ServeScreenAsync(server), CancellationToken.None);
+        return client;
+    }
+
     public async Task<WebSocket> ConnectScreenAsync(CancellationToken ct)
     {
         await EnterAsync("screen", null, ct);

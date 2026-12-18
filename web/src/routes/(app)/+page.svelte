@@ -18,6 +18,8 @@
 		type GridLayout
 	} from '#lib/home/design.ts';
 	import { homePreference } from '#lib/home/preference.svelte.ts';
+	import { setDesignContext } from '#lib/home/block-context.ts';
+	import { HomeDataClient, setHomeData } from '#lib/home/data.svelte.ts';
 	import { RoomData, setRoomData } from '#lib/home/room-data.svelte.ts';
 	import { safeMode } from '#lib/home/safe-mode.svelte.ts';
 	import { useHub } from '#lib/realtime/hub.svelte.ts';
@@ -33,6 +35,12 @@
 	const hub = useHub();
 	const queryClient = useQueryClient();
 	const room = setRoomData(new RoomData(hub, queryClient));
+	const homeData = setHomeData(new HomeDataClient(hub));
+	setDesignContext({
+		get assets() {
+			return view.kind === 'grid' ? view.design.assets : {};
+		}
+	});
 
 	const phone = new MediaQuery('max-width: 639.98px');
 	const choice = $derived(
@@ -95,6 +103,7 @@
 	];
 	onDestroy(() => {
 		room.dispose();
+		homeData.dispose();
 		offs.forEach((off) => off());
 	});
 
