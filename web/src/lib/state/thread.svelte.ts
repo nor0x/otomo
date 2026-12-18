@@ -87,6 +87,14 @@ export class ThreadStore {
 	thread = $state<ThreadDetail | null>(null);
 	entries = $state<ThreadEntry[]>([]);
 	activeRun = $state<Run | null>(null);
+
+	/** Text of the active run streams in: an assistant message is still open (spec 23 §6.2, "talking"). */
+	get streaming(): boolean {
+		return (
+			!!this.activeRun &&
+			this.entries.some((e) => e.state === 'Streaming' && e.type === 'assistant.message')
+		);
+	}
 	plan = $state<Plan | null>(null);
 	toolCalls = $state<Record<string, ToolCallInfo>>({});
 	lastEnded = $state<EndedRun | null>(null);
@@ -165,7 +173,10 @@ export class ThreadStore {
 			),
 			this.#hub.on<ToolCallStatusData>(
 				'toolCall.status',
-				handle((d, e) => this.#onToolStatus(d, e))
+				// A guest turn card's run topic carries another thread's tool calls (spec 23 §7.6).
+				handle((d, e) => {
+					if (!e.topic?.startsWith('run:')) this.#onToolStatus(d, e);
+				})
 			),
 			this.#hub.on<ToolCallProgressData>(
 				'toolCall.progress',
@@ -351,6 +362,9 @@ export class ThreadStore {
 		for (let seq = from + 1; seq < data.seq && !gap; seq++) gap = !this.#find(seq);
 		this.#merge(toEntry(data.entry));
 		if (gap) void this.#fetchAfter(from);
+		// The detail lists the guests and their active turns (spec 23 §7.6).
+		if (data.entry.type === 'guest.turn' || data.entry.type === 'guest.message')
+			this.#refreshDetail(this.#detailDelay);
 	}
 
 	#onUpdated(data: EntryEventData): void {

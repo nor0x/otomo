@@ -10,11 +10,16 @@
 	import { describeTriggers, formatWhen } from '#lib/components/jobs/describe.ts';
 	import { listAgents, queryKeys as agentQueryKeys } from '#lib/api/agents.ts';
 	import { jobQueryKeys, listJobs, setJobEnabled, type Job } from '#lib/api/jobs.ts';
+	import AgentAvatar from '#lib/avatars/agent-avatar.svelte';
+	import AgentFilterControl from '#lib/components/library/agent-filter-control.svelte';
+	import { useAgentFilter } from '#lib/components/library/agent-filter.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
 
-	// The jobs page (spec 16 §7): agent, triggers in words, next run, last run, enabled toggle, "New job".
+	// The jobs page (spec 16 §7): agent, triggers in words, next run, last run, enabled toggle, "New job". A Library
+	// page (spec 23 §7.7): each job shows its agent's face, and `?agent=` keeps one agent's jobs.
 
 	const queryClient = useQueryClient();
+	const filter = useAgentFilter();
 	let archived = $state(false);
 	const jobs = createQuery(() => ({
 		queryKey: jobQueryKeys.list(archived),
@@ -24,7 +29,10 @@
 		queryKey: agentQueryKeys.agents(false),
 		queryFn: () => listAgents()
 	}));
-	const agentName = $derived(new Map((agents.data ?? []).map((a) => [a.id, a.name])));
+	const agentOf = $derived(new Map((agents.data ?? []).map((a) => [a.id, a])));
+	const shown = $derived(
+		(jobs.data ?? []).filter((job) => !filter.id || job.agentId === filter.id)
+	);
 
 	async function toggle(job: Job, enabled: boolean) {
 		try {
@@ -37,20 +45,25 @@
 	}
 </script>
 
-<PageHeader title={t('nav.jobs')}>
+<PageHeader title={t('nav.jobs')} library>
 	{#snippet actions()}
-		<Button href="/jobs/new"><Plus />{t('jobs.new')}</Button>
+		<Button href={filter.id ? `/jobs/new?agentId=${filter.id}` : '/jobs/new'}>
+			<Plus />{t('jobs.new')}
+		</Button>
 	{/snippet}
 </PageHeader>
 
 <div class="mx-auto flex max-w-6xl flex-col gap-4 p-4 sm:p-6">
-	<label class="flex items-center gap-2 self-end text-sm">
-		<input type="checkbox" class="accent-primary" bind:checked={archived} />
-		{t('jobs.showArchived')}
-	</label>
+	<div class="flex flex-wrap items-center justify-between gap-2">
+		<AgentFilterControl agents={agents.data} value={filter.id} onchange={filter.set} />
+		<label class="flex items-center gap-2 text-sm">
+			<input type="checkbox" class="accent-primary" bind:checked={archived} />
+			{t('jobs.showArchived')}
+		</label>
+	</div>
 	{#if jobs.isError}
 		<p role="alert" class="text-sm text-destructive">{jobs.error?.message}</p>
-	{:else if jobs.isSuccess && jobs.data.length === 0}
+	{:else if jobs.isSuccess && shown.length === 0}
 		<EmptyState
 			icon={CalendarClock}
 			title={archived ? t('jobs.emptyArchived') : t('jobs.empty.title')}
@@ -60,16 +73,26 @@
 		</EmptyState>
 	{:else if jobs.data}
 		<ul class="flex flex-col gap-2">
-			{#each jobs.data as job (job.id)}
+			{#each shown as job (job.id)}
+				{@const agent = agentOf.get(job.agentId)}
 				<li>
 					<Card
 						class="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:gap-4"
 						data-testid="job-row"
 					>
+						{#if agent}
+							<AgentAvatar
+								seed={agent.appearance.avatarSeed}
+								agentId={agent.id}
+								size={32}
+								mode="static"
+								class="hidden shrink-0 sm:block"
+							/>
+						{/if}
 						<div class="min-w-0 flex-1">
 							<a href="/jobs/{job.id}" class="font-medium hover:underline">{job.name}</a>
 							<p class="truncate text-sm text-muted-foreground">
-								{agentName.get(job.agentId) ?? '…'} · {describeTriggers(job)}
+								{agent?.name ?? '…'} · {describeTriggers(job)}
 							</p>
 						</div>
 						<div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">

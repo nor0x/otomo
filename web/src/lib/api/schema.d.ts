@@ -726,6 +726,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agents/{id}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The agent's profile (spec 23 §5.2): what it knows, can and makes, its routines, who it works with and its computer. */
+        get: operations["Agents_Profile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agents/{id}/versions": {
         parameters: {
             query?: never;
@@ -1047,6 +1064,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/threads/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Threads_Stop"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/threads/{id}/submissions": {
         parameters: {
             query?: never;
@@ -1134,7 +1167,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Usage over [from, to) (default: the last 30 days), grouped by day, agent, model or purpose, optionally split by agent, model or purpose. */
+        /** @description Usage over [from, to) (default: the last 30 days), grouped by day, agent, model or purpose, optionally split by agent, model or purpose, optionally of one agent only (agentId). */
         get: operations["Usage_Get"];
         put?: never;
         post?: never;
@@ -2889,6 +2922,15 @@ export interface components {
             mode: string;
             licenses: components["schemas"]["ThirdPartyPackageDto"][];
         };
+        /** @description A guest turn that runs or waits right now (spec 23 §5.1). */
+        ActiveGuestTurnDto: {
+            /** Format: uuid */
+            agentId: string;
+            /** Format: uuid */
+            runId: string;
+            /** Format: uuid */
+            guestThreadId: string;
+        };
         AddKnowledgeTextRequest: {
             title: string;
             markdown: string;
@@ -2897,9 +2939,18 @@ export interface components {
             url: string;
         };
         AgentAppearance: {
+            /** @description No longer shown or edited (spec 23 §4.1, D65); kept so older packages import without loss. */
             emoji?: string;
-            /** @description Hex color, e.g. `#6366f1`. */
+            /**
+             * @description Hex color, e.g. `#6366f1`. The SPA saves the avatar's base color with every seed; used where an avatar
+             *     cannot be drawn.
+             */
             color?: string;
+            /**
+             * @description The string avatomo derives the agent's face from, `^[A-Za-z0-9._-]{1,64}$` (spec 23 §4.1, D65). Null means
+             *     the agent's ID in `N` format, which every DTO fills in.
+             */
+            avatarSeed?: null | string;
             avatarBlobHash?: null | string;
         };
         AgentConfig: {
@@ -2923,6 +2974,8 @@ export interface components {
             limits?: components["schemas"]["RunLimits"];
             delegation?: components["schemas"]["DelegationSettings"];
             workspaceControl?: components["schemas"]["WorkspaceControlSettings"];
+            /** @description The colleagues section of the system prompt (spec 23 §6.7, D67); not a permission. */
+            colleagues?: components["schemas"]["ColleaguesConfig"];
         };
         /** @description One validation finding; Field is a camelCase path such as `model.fallbacks[0]`. */
         AgentConfigIssue: {
@@ -2956,6 +3009,24 @@ export interface components {
             currentVersion: components["schemas"]["AgentVersionDto"];
             requirements: components["schemas"]["AgentRequirements"];
             validation: components["schemas"]["AgentConfigIssue"][];
+            currentActivity?: null | string;
+            lastErrorCode?: null | string;
+        };
+        /**
+         * @description An agent's profile (spec 23 §5.2): who it is, what it knows, can and makes, its routines, who it works with and its
+         *     computer. Names, descriptions and counts only: no secret values or names, no MCP server URLs.
+         */
+        AgentProfileDto: {
+            agent: components["schemas"]["AgentDto"];
+            model: null | components["schemas"]["ProfileModelDto"];
+            harness: components["schemas"]["HarnessKind"];
+            knows: components["schemas"]["ProfileKnowsDto"];
+            can: components["schemas"]["ProfileCanDto"];
+            makes: components["schemas"]["ProfileMakesDto"];
+            routines: components["schemas"]["ProfileRoutineDto"][];
+            worksWith: components["schemas"]["ProfileWorksWithDto"];
+            computer: components["schemas"]["ProfileComputerDto"];
+            stats: components["schemas"]["ProfileStatsDto"];
         };
         /** @description What an agent's configuration needs to work (spec 05 §4.1). */
         AgentRequirements: {
@@ -2986,6 +3057,10 @@ export interface components {
             /** Format: date-time */
             lastActivityAt: null | string;
             currentActivity?: null | string;
+            lastErrorCode?: null | string;
+            uses?: null | components["schemas"]["AgentUsesDto"];
+            /** @default false */
+            mentionable: boolean;
         };
         AgentTemplateDto: {
             key: string;
@@ -2993,6 +3068,20 @@ export interface components {
             description: string;
             appearance: components["schemas"]["AgentAppearance"];
             requirements: components["schemas"]["AgentRequirements"];
+        };
+        /**
+         * @description What the agent's current configuration uses, for the Library's "used by" faces (spec 23 §6.8, §7.7). IDs only;
+         *     `sandboxTemplateId` is the template the agent's sandbox is built from, null without a sandbox.
+         *     Only `GET /api/agents` fills it.
+         */
+        AgentUsesDto: {
+            skillIds: string[];
+            knowledgeBaseIds: string[];
+            mcpServerIds: string[];
+            /** Format: uuid */
+            outputTypeId: null | string;
+            /** Format: uuid */
+            sandboxTemplateId: null | string;
         };
         AgentValidationResult: {
             errors: components["schemas"]["AgentConfigIssue"][];
@@ -3337,6 +3426,10 @@ export interface components {
         CliProcessStartedDto: {
             processId: string;
         };
+        /** @description Spec 23 §6.7: whether the agent's system prompt lists its colleagues (other mentionable agents). */
+        ColleaguesConfig: {
+            enabled?: boolean;
+        };
         /** @description Fresh authentication (D35): the signed-in user's password. */
         ConfirmRequest: {
             password: string;
@@ -3391,6 +3484,7 @@ export interface components {
             text?: null | string;
             attachments?: null | string[];
             title?: null | string;
+            parseMentions?: null | boolean;
         };
         /** @description The next occurrences (UTC) and the zone they were computed in. */
         CronPreviewDto: {
@@ -3687,6 +3781,7 @@ export interface components {
             externalCli: string;
             approvals: string;
             delegation: string;
+            mentions?: null | string;
         };
         FileDto: {
             /** Format: uuid */
@@ -3706,6 +3801,13 @@ export interface components {
             enabled?: boolean;
             model?: null | components["schemas"]["ModelRef"];
             entityTypes?: string[];
+        };
+        /** @description A guest turn the message started; Guid? GuestTurnRef.GuestThreadId is null until the guest's first turn creates it. */
+        GuestTurnRef: {
+            /** Format: uuid */
+            agentId: string;
+            /** Format: uuid */
+            guestThreadId: null | string;
         };
         HarnessConfig: {
             kind?: components["schemas"]["HarnessKind"];
@@ -3727,6 +3829,10 @@ export interface components {
         /** Format: binary */
         IFormFile: string;
         IFormFileCollection: components["schemas"]["IFormFile"][];
+        IgnoredMention: {
+            slug: string;
+            reason: string;
+        };
         ImportAgentResultDto: {
             /** Format: uuid */
             agentId: string;
@@ -3763,6 +3869,14 @@ export interface components {
             /** Format: date-time */
             answeredAt: null | string;
             delegatedByAgentName?: null | string;
+            hostThread?: null | components["schemas"]["InputRequestHostThreadDto"];
+        };
+        /** @description The host conversation of a guest's request (spec 23 §6.5): the inbox says "in Ada's conversation". */
+        InputRequestHostThreadDto: {
+            /** Format: uuid */
+            threadId: string;
+            title: string;
+            agentName: string;
         };
         /** @enum {unknown} */
         InputRequestKind: "Question" | "Approval";
@@ -4241,6 +4355,19 @@ export interface components {
             authKind: string;
             hasPassword: boolean;
         };
+        /**
+         * @description A mention of an agent in a message's text (spec 23 §4.3): Start and Length are in UTF-16
+         *     code units and cover `@` and the slug as typed.
+         */
+        MentionRef: {
+            /** Format: uuid */
+            agentId: string;
+            slug: string;
+            /** Format: int32 */
+            start: number;
+            /** Format: int32 */
+            length: number;
+        };
         MetaDto: {
             serverVersion: string;
             /** Format: int32 */
@@ -4325,13 +4452,21 @@ export interface components {
             maxOutputTokens?: null | number;
             reasoningEffort?: components["schemas"]["ReasoningEffort"];
         };
+        /**
+         * @description `runId` is the host's run (also a deferred one), null only when a message with mentions does not address the host.
+         *     The mention fields are set only for requests with `parseMentions` (spec 23 §5.1).
+         */
         NewThreadSubmissionDto: {
             /** Format: uuid */
             threadId: string;
             /** Format: uuid */
             submissionId: string;
             /** Format: uuid */
-            runId: string;
+            runId: null | string;
+            mentions?: null | components["schemas"]["MentionRef"][];
+            ignoredMentions?: null | components["schemas"]["IgnoredMention"][];
+            guestTurns?: null | components["schemas"]["GuestTurnRef"][];
+            hostAddressed?: null | boolean;
         };
         /** @description A channel as the API shows it: no URL and no token, only hints (secrets are write-only). */
         NotificationChannelDto: {
@@ -4380,7 +4515,7 @@ export interface components {
             readAt: null | string;
         };
         /** @enum {unknown} */
-        NotificationKind: "InputRequested" | "RunFailed" | "RunCompleted" | "JobFailed" | "SandboxFailed" | "System";
+        NotificationKind: "InputRequested" | "RunFailed" | "RunCompleted" | "JobFailed" | "SandboxFailed" | "System" | "GuestReplied";
         /** @description A page of the user's notifications and how many are unread (for the bell's badge). */
         NotificationPageDto: {
             items: components["schemas"]["NotificationDto"][];
@@ -4521,6 +4656,106 @@ export interface components {
             detail?: null | string;
             instance?: null | string;
         };
+        ProfileCanDto: {
+            skills: components["schemas"]["ProfileSkillDto"][];
+            toolGroups: components["schemas"]["ProfileToolGroupDto"][];
+            mcpServers: components["schemas"]["ProfileMcpServerDto"][];
+        };
+        ProfileColleagueDto: {
+            /** Format: uuid */
+            agentId: string;
+            name: string;
+            slug: string;
+            avatarSeed: string;
+            /** Format: int32 */
+            mentions: number;
+            /** Format: int32 */
+            delegations: number;
+        };
+        ProfileComputerDto: {
+            sandbox: null | components["schemas"]["ProfileSandboxDto"];
+            browserMode: components["schemas"]["BrowserMode"];
+        };
+        ProfileDelegationDto: {
+            enabled: boolean;
+            allowedAgentIds: string[];
+        };
+        ProfileKnowledgeBaseDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int32 */
+            documentCount: number;
+            status: components["schemas"]["KnowledgeBaseStatus"];
+        };
+        ProfileKnowsDto: {
+            knowledgeBases: components["schemas"]["ProfileKnowledgeBaseDto"][];
+            autoRetrieve: boolean;
+            allowWrite: boolean;
+        };
+        ProfileMakesDto: {
+            outputType: null | components["schemas"]["ProfileOutputTypeDto"];
+            recentArtifacts: components["schemas"]["ArtifactDto"][];
+            /** Format: int32 */
+            artifactCount: number;
+        };
+        ProfileMcpServerDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int32 */
+            toolCount: number;
+        };
+        ProfileModelDto: {
+            connectionName: string;
+            modelId: string;
+            displayName: string;
+        };
+        ProfileOutputTypeDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            kind: components["schemas"]["OutputKind"];
+        };
+        ProfileRoutineDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            enabled: boolean;
+            /** Format: date-time */
+            nextFireAt: null | string;
+            lastRunStatus: null | components["schemas"]["JobRunStatus"];
+        };
+        /** @description The agent's sandbox; `status` is null until the sandbox is first created. */
+        ProfileSandboxDto: {
+            status: null | components["schemas"]["SandboxStatus"];
+            templateName: string;
+        };
+        ProfileSkillDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description: string;
+        };
+        /** @description `cost7d` is null when the agent used no model in the last 7 days. */
+        ProfileStatsDto: {
+            /** Format: int32 */
+            threads: number;
+            /** Format: int32 */
+            runs7d: number;
+            /** Format: double */
+            cost7d: null | number;
+        };
+        /** @description A tool group: `files`, `shell`, `web`, `browser`, `knowledge`, `output` or `agents`. */
+        ProfileToolGroupDto: {
+            group: string;
+            enabled: boolean;
+        };
+        ProfileWorksWithDto: {
+            colleaguesEnabled: boolean;
+            delegation: components["schemas"]["ProfileDelegationDto"];
+            recent: components["schemas"]["ProfileColleagueDto"][];
+        };
         ProviderConnectionDto: {
             /** Format: uuid */
             id: string;
@@ -4656,7 +4891,7 @@ export interface components {
             maxCostUsd?: null | number;
         };
         /** @enum {unknown} */
-        RunOrigin: "User" | "Job" | "Delegation" | "Webhook";
+        RunOrigin: "User" | "Job" | "Delegation" | "Webhook" | "Mention";
         /** @enum {unknown} */
         RunStatus: "Queued" | "Running" | "WaitingForInput" | "Completed" | "Failed" | "Cancelled" | "Interrupted";
         RunStepDto: {
@@ -5002,12 +5237,17 @@ export interface components {
         };
         /** Format: binary */
         Stream: string;
+        /** @description As NewThreadSubmissionDto, for a message to an existing thread. */
         SubmissionDto: {
             /** Format: uuid */
             submissionId: string;
             /** Format: uuid */
-            runId: string;
+            runId: null | string;
             attachedToActiveRun: boolean;
+            mentions?: null | components["schemas"]["MentionRef"][];
+            ignoredMentions?: null | components["schemas"]["IgnoredMention"][];
+            guestTurns?: null | components["schemas"]["GuestTurnRef"][];
+            hostAddressed?: null | boolean;
         };
         /** @enum {unknown} */
         SubmissionMode: "Steer" | "Queue" | null;
@@ -5054,7 +5294,10 @@ export interface components {
             session: string;
             command: string;
         };
-        /** @description A third-party package otomo ships with (spec 20 ST-10); `Ecosystem` is `nuget` or `npm`. */
+        /**
+         * @description A third-party package otomo ships with (spec 20 ST-10); `Ecosystem` is `nuget`, `npm` or
+         *         `vendored` (a file copied into the web UI, spec 23 §5.3).
+         */
         ThirdPartyPackageDto: {
             ecosystem: string;
             name: string;
@@ -5084,6 +5327,8 @@ export interface components {
             /** Format: uuid */
             parentThreadId?: null | string;
             parent?: null | components["schemas"]["ThreadParentDto"];
+            guests?: null | components["schemas"]["ThreadGuestDto"][];
+            activeGuestTurns?: null | components["schemas"]["ActiveGuestTurnDto"][];
         };
         ThreadDto: {
             /** Format: uuid */
@@ -5102,10 +5347,29 @@ export interface components {
             createdAt: string;
             /** Format: uuid */
             parentThreadId?: null | string;
+            /** Format: uuid */
+            parentAgentId?: null | string;
+        };
+        /** @description A guest of a host thread (spec 23 §5.1). */
+        ThreadGuestDto: {
+            /** Format: uuid */
+            agentId: string;
+            name: string;
+            slug: string;
+            avatarSeed: string;
+            /** Format: uuid */
+            guestThreadId: string;
+            /** Format: int32 */
+            turnCount: number;
+            /** Format: date-time */
+            lastTurnAt: null | string;
         };
         /** @enum {unknown} */
-        ThreadOrigin: "User" | "Job" | "Delegation" | "Webhook";
-        /** @description The thread a delegation came from (spec 17 §7: the child thread's breadcrumb). */
+        ThreadOrigin: "User" | "Job" | "Delegation" | "Webhook" | "Mention";
+        /**
+         * @description The thread a delegation or a mention came from (spec 17 §7, spec 23 §5.1: the child thread's breadcrumb); `origin` is
+         *     the child thread's (`Delegation` or `Mention`).
+         */
         ThreadParentDto: {
             /** Format: uuid */
             threadId: string;
@@ -5114,13 +5378,18 @@ export interface components {
             agentId: string;
             agentName: string;
             agentSlug: string;
+            origin?: null | components["schemas"]["ThreadOrigin"];
         };
-        /** @description A message for a thread: `steer` reaches the active run before its next model call, `queue` waits for it to end. */
+        /**
+         * @description A message for a thread: `steer` reaches the active run before its next model call, `queue` waits for it to end.
+         *     `parseMentions`: `@slug` mentions address other agents (spec 23 §6.4); only the user's composers send it.
+         */
         ThreadSubmissionRequest: {
             requestId: string;
             text?: null | string;
             attachments?: null | string[];
             mode?: null | components["schemas"]["SubmissionMode"];
+            parseMentions?: null | boolean;
         };
         TokenRequest: {
             email: string;
@@ -5301,6 +5570,8 @@ export interface components {
             splitBy: null | components["schemas"]["UsageGroupBy"];
             timeZone: string;
             rows: components["schemas"]["UsageRowDto"][];
+            /** Format: uuid */
+            agentId?: null | string;
         };
         /**
          * @description One row of a usage report. `Key` is the local date (`yyyy-MM-dd` in the workspace's time zone), the agent
@@ -7330,6 +7601,37 @@ export interface operations {
             };
         };
     };
+    Agents_Profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentProfileDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     Agents_ListVersions: {
         parameters: {
             query?: never;
@@ -7895,6 +8197,7 @@ export interface operations {
                 archived?: boolean;
                 limit?: number;
                 cursor?: string;
+                role?: string;
             };
             header?: never;
             path: {
@@ -8245,6 +8548,35 @@ export interface operations {
             };
         };
     };
+    Threads_Stop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     Threads_Submit: {
         parameters: {
             query?: never;
@@ -8471,6 +8803,7 @@ export interface operations {
                 to?: string;
                 groupBy?: string;
                 splitBy?: string;
+                agentId?: string;
             };
             header?: never;
             path?: never;

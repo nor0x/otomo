@@ -25,11 +25,11 @@
 
 ## The workspace
 
-- An overview of all agents with live status (idle, running, waiting for you), what they are doing right now, and what needs your attention.
-- A chat with streaming markdown, attachments, slash commands, tool cards, approval and question cards, and a terminal fallback.
+- Agents first: every agent has a living avatar face that shows what it is doing. The room on the home page groups them by what they need from you (needs you, working, around, resting), and each agent has a profile with what it is good at, what it made and who it works with.
+- A chat with streaming markdown, attachments, slash commands, tool cards, approval and question cards, and a terminal fallback. `@mention` other agents to bring them into the conversation: each answers in the same thread, and you approve their actions right there.
 - An artifact panel and gallery for everything agents produce.
 - Agents can check on and delegate to other agents, and — if you allow it — customize the workspace itself (create agents, jobs, skills, dashboard widgets), always with your approval.
-- A customizable dashboard, custom slash commands, themes, and settings for everything.
+- A customizable board of widgets below the room, a library of artifacts, knowledge and skills, custom slash commands, themes, and settings for everything.
 
 ## Architecture
 

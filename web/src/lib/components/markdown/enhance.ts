@@ -1,3 +1,5 @@
+import { staticAvatar } from '#lib/avatars/static-cache.ts';
+import { agentBySlug } from '#lib/mentions/directory.svelte.ts';
 import { getCodeTheme } from './code-theme.ts';
 import { sanitizeSvg } from './render.ts';
 
@@ -150,7 +152,34 @@ function enhanceMermaid(root: HTMLElement, open: boolean): Promise<unknown>[] {
  * still streaming.
  * Resolves when everything that started has finished (tests wait for it).
  */
+/**
+ * `@slug` of a known agent becomes a link to its profile with its static avatar (spec 23 §7.6); an unknown one stays
+ * text. Built with DOM calls: the avatar is an `<img>` with a data URI, never markup.
+ */
+function enhanceMentions(root: HTMLElement): void {
+	for (const node of root.querySelectorAll<HTMLElement>('.md-mention:not([data-done])')) {
+		node.dataset.done = 'true';
+		const agent = agentBySlug(node.dataset.mention ?? '');
+		if (!agent) continue;
+		const link = document.createElement('a');
+		link.className = 'md-mention';
+		link.href = `/agents/${agent.id}/profile`;
+		link.title = agent.description ? `${agent.name} — ${agent.description}` : agent.name;
+		link.dataset.mention = agent.slug;
+		link.dataset.done = 'true';
+		link.dataset.testid = 'mention-chip';
+		const img = document.createElement('img');
+		img.src = staticAvatar(agent.seed);
+		img.alt = '';
+		img.width = 16;
+		img.height = 16;
+		link.append(img, `@${agent.slug}`);
+		node.replaceWith(link);
+	}
+}
+
 export function enhance(root: HTMLElement, open: boolean): Promise<void> {
+	enhanceMentions(root);
 	const jobs = [...enhanceCode(root, open), ...enhanceMath(root), ...enhanceMermaid(root, open)];
 	return Promise.allSettled(jobs).then(() => undefined);
 }

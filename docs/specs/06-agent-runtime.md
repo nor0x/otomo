@@ -82,6 +82,8 @@ Submission types: `user.message`, `job.prompt`, `delegation.prompt`, `webhook.pr
 
 Only one run is active per thread at any time. Different threads (also of the same agent) run in parallel.
 
+Spec 23 §6.4 extends routing for mentions: a `user.message` submitted with `parseMentions: true` may address other agents as guests (`mention.prompt` submissions on their guest threads, run by the mention task, §6.5), and a host run addressed together with guests is deferred until they answered (`host.resume`).
+
 ### 5.3 Tools
 
 ```csharp
@@ -191,6 +193,8 @@ Message layout (stable prefix first, for prompt caching):
    - `input.request`/`input.response` → already represented by the `ask_user` call/result pair; skipped.
 3. **Auto-retrieved knowledge** (if `Knowledge.AutoRetrieve`): one user message before the latest user message: `<knowledge source="...">…</knowledge>` blocks (spec 11).
 4. **Plan**: if `thread.plan` exists, appended to the last user turn as `[Current plan]` checklist.
+
+Spec 23 adds to this layout: a colleagues section after the skills index (§6.7), guest answers as `<agent_message>` blocks and a guest thread's `mention.context` in the history (§6.6), and one preamble paragraph on `<agent_message>`.
 
 `ChatOptions`: tools from the `ToolSet`, `ToolMode = Auto`, model settings from `ModelSelection`, `AllowMultipleToolCalls = true`.
 

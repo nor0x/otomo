@@ -1,6 +1,9 @@
 import type {
 	AssistantMessagePayload,
 	FileRef,
+	GuestMessagePayload,
+	GuestTurnPayload,
+	MentionContextPayload,
 	InputResponsePayload,
 	ThreadEntry,
 	ToolCallStatus,
@@ -42,7 +45,18 @@ export type ChatItem =
 	| { kind: 'compaction'; key: string; entry: ThreadEntry }
 	| { kind: 'input'; key: string; entry: ThreadEntry; response: InputResponsePayload | null }
 	| { kind: 'artifact'; key: string; entry: ThreadEntry }
-	| { kind: 'delegation'; key: string; entry: ThreadEntry };
+	| { kind: 'delegation'; key: string; entry: ThreadEntry }
+	/** A guest turn that has not ended (spec 23 §7.6); an ended one is shown with its message. */
+	| { kind: 'guest-turn'; key: string; entry: ThreadEntry; payload: GuestTurnPayload }
+	| {
+			kind: 'guest-message';
+			key: string;
+			entry: ThreadEntry;
+			payload: GuestMessagePayload;
+			/** Its turn, when the guest started one (a guest disabled before it started has none). */
+			turn: GuestTurnPayload | null;
+	  }
+	| { kind: 'mention-context'; key: string; entry: ThreadEntry; payload: MentionContextPayload };
 
 /** Built-in tools that only read; consecutive calls of these are shown as one group (spec 06 §5.4). */
 export const readOnlyTools = new Set([
@@ -60,7 +74,17 @@ export function buildItems(
 ): ChatItem[] {
 	const results = new Map<string, ThreadEntry>();
 	const responses = new Map<string, InputResponsePayload>();
+	const turns = new Map<string, GuestTurnPayload>();
+	const ended = new Set<string>();
 	for (const e of entries) {
+		if (e.type === 'guest.turn') {
+			const turn = e.payload as GuestTurnPayload;
+			turns.set(turn.guestRunId, turn);
+		}
+		if (e.type === 'guest.message') {
+			const message = e.payload as GuestMessagePayload;
+			if (message.guestRunId) ended.add(message.guestRunId);
+		}
 		if (e.type === 'tool.result') results.set((e.payload as ToolResultPayload).toolCallId, e);
 		if (e.type === 'input.response') {
 			const response = e.payload as InputResponsePayload;
@@ -142,6 +166,25 @@ export function buildItems(
 				break;
 			case 'external.event':
 				items.push({ kind: 'external', key, entry });
+				break;
+			case 'guest.turn': {
+				const payload = entry.payload as GuestTurnPayload;
+				if (!ended.has(payload.guestRunId)) items.push({ kind: 'guest-turn', key, entry, payload });
+				break;
+			}
+			case 'guest.message': {
+				const payload = entry.payload as GuestMessagePayload;
+				const turn = payload.guestRunId ? (turns.get(payload.guestRunId) ?? null) : null;
+				items.push({ kind: 'guest-message', key, entry, payload, turn });
+				break;
+			}
+			case 'mention.context':
+				items.push({
+					kind: 'mention-context',
+					key,
+					entry,
+					payload: entry.payload as MentionContextPayload
+				});
 				break;
 			// input.response is shown on its request.
 		}

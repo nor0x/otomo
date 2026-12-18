@@ -23,10 +23,52 @@ export interface ToolCallRef {
 	argumentsJson: string;
 }
 
+export type MentionRef = Schemas['MentionRef'];
+export type IgnoredMention = Schemas['IgnoredMention'];
+export type ThreadGuest = Schemas['ThreadGuestDto'];
+export type ActiveGuestTurn = Schemas['ActiveGuestTurnDto'];
+
 export interface UserMessagePayload {
 	text: string;
 	attachments: FileRef[];
 	submittedBy: 'User' | 'Job' | 'Agent' | 'Webhook';
+	/** The valid mentions (spec 23 §6.4); absent on older entries. */
+	mentions?: MentionRef[];
+	/** False when the message was for guests only. */
+	addressesHost?: boolean;
+}
+
+export type GuestTurnStatus = 'Completed' | 'Failed' | 'Cancelled';
+
+/** `guest.turn`: a guest started answering a mention (spec 23 §6.5). */
+export interface GuestTurnPayload {
+	guestAgentId: string;
+	guestThreadId: string;
+	guestRunId: string;
+	mentionSeq: number;
+}
+
+/** `guest.message`: a guest's answer, or how its turn ended (spec 23 §6.5). */
+export interface GuestMessagePayload {
+	guestAgentId: string;
+	guestThreadId: string;
+	guestRunId: string | null;
+	mentionSeq: number;
+	status: GuestTurnStatus;
+	text: string;
+	truncated: boolean;
+	artifacts: { artifactId: string; artifactVersionId: string; title: string; kind: string }[];
+	error?: { code: string; message: string } | null;
+}
+
+/** `mention.context` (guest threads): the host conversation a guest was brought into. */
+export interface MentionContextPayload {
+	hostThreadId: string;
+	hostAgentId: string;
+	hostSlug: string;
+	hostName: string;
+	hostThreadTitle: string;
+	text: string;
 }
 
 export interface AssistantMessagePayload {
@@ -110,6 +152,9 @@ export interface PayloadByType {
 	error: ErrorPayload;
 	compaction: CompactionPayload;
 	delegation: DelegationPayload;
+	'guest.turn': GuestTurnPayload;
+	'guest.message': GuestMessagePayload;
+	'mention.context': MentionContextPayload;
 }
 
 /** An entry in the thread store; `placeholder` marks one created from deltas before its `entry.appended`. */
@@ -199,6 +244,7 @@ export type EntriesPage = { items: EntryDto[]; hasMore: boolean };
 
 export const threadKeys = {
 	list: (agentId: string, archived = false) => ['threads', agentId, { archived }] as const,
+	joined: (agentId: string) => ['threads', agentId, { role: 'guest' }] as const,
 	detail: (id: string) => ['thread', id] as const,
 	run: (id: string) => ['run', id] as const
 };
@@ -220,10 +266,19 @@ export type ThreadApi = typeof threadApi;
 
 export type SubmissionMode = 'Steer' | 'Queue';
 
-/** Sends a message to a thread (steer or queue while a run is active). */
+/**
+ * Sends a message to a thread (steer or queue while a run is active). The SPA's composers send `parseMentions` (spec 23
+ * §6.4.1): `@slug` in the text brings other agents in.
+ */
 export function submitToThread(
 	threadId: string,
-	body: { requestId: string; text: string; attachments: string[]; mode?: SubmissionMode }
+	body: {
+		requestId: string;
+		text: string;
+		attachments: string[];
+		mode?: SubmissionMode;
+		parseMentions?: boolean;
+	}
 ): Promise<Schemas['SubmissionDto']> {
 	return unwrap(
 		api.POST('/api/threads/{id}/submissions', { params: { path: { id: threadId } }, body })
@@ -233,7 +288,7 @@ export function submitToThread(
 /** Creates a thread with its first message. */
 export function submitNewThread(
 	agentId: string,
-	body: { requestId: string; text: string; attachments: string[] }
+	body: { requestId: string; text: string; attachments: string[]; parseMentions?: boolean }
 ): Promise<Schemas['NewThreadSubmissionDto']> {
 	return unwrap(
 		api.POST('/api/agents/{agentId}/submissions', { params: { path: { agentId } }, body })
@@ -244,20 +299,35 @@ export function cancelRun(runId: string): Promise<unknown> {
 	return unwrap(api.POST('/api/runs/{id}/cancel', { params: { path: { id: runId } }, body: {} }));
 }
 
+/** Stops the thread's host run and its guest turns (spec 23 §6.5). */
+export function stopThread(threadId: string): Promise<unknown> {
+	return unwrap(api.POST('/api/threads/{id}/stop', { params: { path: { id: threadId } } }));
+}
+
 export function retryRun(runId: string, requestId: string): Promise<Schemas['RetryRunDto']> {
 	return unwrap(
 		api.POST('/api/runs/{id}/retry', { params: { path: { id: runId } }, body: { requestId } })
 	);
 }
 
-/** All threads of an agent (pages of 200), newest activity first. */
-export async function listThreads(agentId: string, archived = false): Promise<Thread[]> {
+/**
+ * All threads of an agent (pages of 200), newest activity first; with `role: 'guest'` the host threads it joined as a
+ * guest (spec 23 §5.1), newest turn first.
+ */
+export async function listThreads(
+	agentId: string,
+	archived = false,
+	role: 'host' | 'guest' = 'host'
+): Promise<Thread[]> {
 	const items: Thread[] = [];
 	let cursor: string | undefined;
 	do {
 		const page = await unwrap(
 			api.GET('/api/agents/{agentId}/threads', {
-				params: { path: { agentId }, query: { archived, cursor, limit: 200 } }
+				params: {
+					path: { agentId },
+					query: { archived, cursor, limit: 200, role: role === 'guest' ? 'guest' : undefined }
+				}
 			})
 		);
 		items.push(...page.items);

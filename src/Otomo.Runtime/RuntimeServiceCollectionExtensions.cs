@@ -73,6 +73,10 @@ public static class RuntimeServiceCollectionExtensions
         services.AddDurableTask<Artifacts.ArtifactPreviewTaskDefinition, Artifacts.ArtifactPreviewState>();
         services.AddDurableTask<KnowledgeReindexTaskDefinition, KnowledgeReindexState>();
 
+        // Mentions (spec 23 §6.5): the mention task, which the thread router starts for messages to guests.
+        services.AddDurableTask<Mentions.MentionTaskDefinition, Mentions.MentionState>();
+        services.TryAddSingleton<Mentions.IMentionTaskStarter>(sp => sp.GetRequiredService<Mentions.MentionTaskDefinition>());
+
         // Jobs (spec 16); the host registers IJobStore.
         services.TryAddScoped<Jobs.IJobService, Jobs.JobService>();
         services.AddOptions<Jobs.JobOptions>();

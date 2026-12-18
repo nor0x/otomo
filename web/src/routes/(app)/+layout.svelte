@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { useQueryClient } from '@tanstack/svelte-query';
 	import { api, getConnection } from '#lib/api/client.ts';
+	import { agentLife } from '#lib/avatars/agent-life.svelte.ts';
 	import AppShell from '#lib/components/shell/app-shell.svelte';
 	import { getBridge } from '#lib/native/index.ts';
 	import { notifyWhenUnfocused, type NotificationEventData } from '#lib/native/native-events.ts';
@@ -34,6 +35,8 @@
 		// Events may have been missed while disconnected: everything on screen is fetched again (D44).
 		const stopRefetch = hub.onResynced(() => void queryClient.invalidateQueries());
 		const stopInbox = inbox.start(hub);
+		// Live avatars: agent states and one-shot reactions (spec 23 §6.2).
+		const stopLife = agentLife.start(hub);
 		// Appearance, chat and layout preferences live on the server and follow other clients' changes (spec 20).
 		const stopPreferences = preferences.start(hub);
 		const stopLayout = layout.start(hub);
@@ -45,6 +48,7 @@
 			stopResume();
 			stopRefetch();
 			stopInbox();
+			stopLife();
 			stopPreferences();
 			stopLayout();
 			stopNotify();

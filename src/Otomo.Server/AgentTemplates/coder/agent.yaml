@@ -2,7 +2,7 @@ schema: otomo.agent/v1
 name: Coder
 slug: coder
 description: Works on code in its own sandbox with a shell and file tools, runs tests and publishes the project.
-appearance: { emoji: "🧑‍💻", color: "#22c55e" }
+appearance: { avatarSeed: "otomo.coder", color: "#6270e7" }
 harness: { kind: Native }
 model: { reasoningEffort: Medium }
 tools:

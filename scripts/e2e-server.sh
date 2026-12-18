@@ -18,6 +18,7 @@ trap 'exit 143' TERM INT
 
 if [[ "${OTOMO_E2E_SKIP_BUILD:-0}" != "1" ]]; then
   npm --prefix web run build >/dev/null
+  npm --prefix web run build:avatar-gallery >/dev/null
   dotnet build src/Otomo.Server.Host --nologo -v quiet
   dotnet build tests/Otomo.MockProvider --nologo -v quiet
 fi

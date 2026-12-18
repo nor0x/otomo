@@ -77,6 +77,39 @@ public sealed class UsageTests
 
     [Theory]
     [MemberData(nameof(Providers))]
+    public async Task Usage_of_one_agent_is_filtered_by_agent_id(DatabaseProvider provider)
+    {
+        // Spec 23 AF-08: the agent's Activity tab reads its own usage.
+        await using var database = await TestDatabase.CreateAsync(provider);
+        await using var app = CreateApp(database);
+        var client = await app.AuthenticatedClientAsync();
+        var (alpha, beta) = await SeedAsync(app, Zone);
+        await AddUsageAsync(app,
+            Usage(LateOn10th, alpha, "m1", ModelPurpose.Chat, 100, 10, 5, 1_000),
+            Usage(LateOn10th.AddMinutes(10), beta, "m2", ModelPurpose.Chat, 200, 20, 0, 3_000),
+            Usage(EarlyOn11th, alpha, "m2", ModelPurpose.Compaction, 50, 5, 0, 500),
+            Usage(EarlyOn11th.AddMinutes(1), null, "m2", ModelPurpose.Embedding, 1_000, 0, 0, 20));
+        var range = $"from={Uri.EscapeDataString(LocalStartOf10th.ToString("O"))}&to={Uri.EscapeDataString(LocalStartOf12th.ToString("O"))}";
+
+        var days = await GetAsync<UsageReportDto>(client, $"/api/usage?{range}&groupBy=day&agentId={alpha}");
+        days.AgentId.ShouldBe(alpha);
+        days.Rows.Select(r => (r.Key, r.InputTokens, r.Calls)).ShouldBe([("2026-11-10", 100L, 1), ("2026-11-11", 50L, 1)]);
+
+        var models = await GetAsync<UsageReportDto>(client, $"/api/usage?{range}&groupBy=model&agentId={alpha}");
+        models.Rows.Select(r => (r.Key, r.Calls)).OrderBy(r => r.Key).ShouldBe([("m1", 1), ("m2", 1)]);
+
+        var agents = await GetAsync<UsageReportDto>(client, $"/api/usage?{range}&groupBy=agent&agentId={beta}");
+        agents.Rows.Select(r => (r.Key, r.InputTokens)).ShouldBe([(beta.ToString(), 200L)]);
+
+        var unknown = await GetAsync<UsageReportDto>(client, $"/api/usage?{range}&groupBy=agent&agentId={Guid.CreateVersion7()}");
+        unknown.Rows.ShouldBeEmpty();
+        var all = await GetAsync<UsageReportDto>(client, $"/api/usage?{range}&groupBy=agent");
+        all.AgentId.ShouldBeNull();
+        all.Rows.Count.ShouldBe(3);
+    }
+
+    [Theory]
+    [MemberData(nameof(Providers))]
     public async Task The_summary_counts_from_local_midnights_and_lists_the_top_agents(DatabaseProvider provider)
     {
         await using var database = await TestDatabase.CreateAsync(provider);

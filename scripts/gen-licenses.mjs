@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Generates src/Otomo.Server/About/third-party-licenses.json (spec 20 ST-10): every NuGet package the server and
 // otomo-sandboxd ship with (transitive, from `dotnet list package`) and every npm package bundled into the web UI (the
-// runtime dependencies of web/package.json, resolved through web/package-lock.json). License metadata and texts come
-// from the restored packages: the NuGet global packages folder and web/node_modules. Node built-ins only.
+// runtime dependencies of web/package.json, resolved through web/package-lock.json), plus the files vendored into the
+// web UI (web/src/lib/vendor/, spec 23 §5.3). License metadata and texts come from the restored packages (the NuGet
+// global packages folder and web/node_modules) and from the vendored files themselves. Node built-ins only.
 //
 //   node scripts/gen-licenses.mjs           write the file
 //   node scripts/gen-licenses.mjs --check   exit 1 if the file is not up to date (CI)
@@ -168,9 +169,47 @@ function npmPackages() {
 	});
 }
 
+// Vendored files
+
+/** Libraries copied into the web UI unchanged: the folder and the file whose header names version and license. */
+const vendored = [
+	{
+		name: 'avatomo',
+		dir: 'web/src/lib/vendor/avatomo',
+		main: 'avatomo.js',
+		url: 'https://github.com/nor0x/otomo/tree/main/web/src/lib/vendor/avatomo'
+	}
+];
+
+function vendoredPackages() {
+	return vendored.map(({ name, dir, main, url }) => {
+		const folder = join(root, dir);
+		const source = readText(join(folder, main));
+		// The leading /*! … */ comment: "name vX.Y.Z — description." and "<license> License."
+		const header = /^\/\*!([\s\S]*?)\*\//.exec(source)?.[1];
+		if (!header) throw new Error(`${dir}/${main} has no /*! */ header.`);
+		const lines = header.split('\n').map((line) => line.replace(/^\s*\*\s?/, '').trimEnd());
+		const version = /\bv(\d+\.\d+\.\d+(?:-[\w.]+)?)\b/.exec(header)?.[1];
+		const license = /^([\w.-]+) License\.?$/m.exec(lines.join('\n'))?.[1];
+		if (!version || !license) throw new Error(`${dir}/${main}: no version or license in its header.`);
+		const texts = licenseTexts(folder);
+		const copyright = lines.find((line) => /^copyright\b/i.test(line)) ?? null;
+		return {
+			ecosystem: 'vendored',
+			name,
+			version,
+			license,
+			url,
+			licenseUrl: null,
+			copyright,
+			text: texts.length > 0 ? texts.join('\n\n') : lines.join('\n').trim()
+		};
+	});
+}
+
 // Output
 
-const packages = [...nugetPackages(), ...npmPackages()]
+const packages = [...nugetPackages(), ...npmPackages(), ...vendoredPackages()]
 	.filter((p, i, all) => all.findIndex((q) => q.ecosystem === p.ecosystem && q.name === p.name && q.version === p.version) === i)
 	.sort((a, b) =>
 		a.ecosystem === b.ecosystem

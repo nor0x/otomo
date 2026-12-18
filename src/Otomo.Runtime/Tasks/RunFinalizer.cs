@@ -51,8 +51,10 @@ public static class RunFinalizer
         {
             ThreadEvents.EmitThreadUpdated(tx, thread, lastEntryAt: now);
         }
+        // Guest runs (spec 23 §6.8) say they answered through the mention task's GuestReplied; their failures still notify.
         var notify = outcome.Status == RunStatus.Failed
-            || (outcome.Status == RunStatus.Completed && (run.Origin != RunOrigin.User || run.ActiveDuration >= NotifyCompletedAfter));
+            || (outcome.Status == RunStatus.Completed && run.Origin != RunOrigin.Mention
+                && (run.Origin != RunOrigin.User || run.ActiveDuration >= NotifyCompletedAfter));
         if (notify)
         {
             var agent = await store.GetAgentAsync(run.AgentId, ct);

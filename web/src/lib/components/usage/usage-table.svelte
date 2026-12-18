@@ -1,23 +1,30 @@
 <script lang="ts">
 	import Card from '#lib/components/ui/card.svelte';
 	import { formatTokens, formatUsd, type UsageReport } from '#lib/api/usage.ts';
+	import type { AgentSummary } from '#lib/api/agents.ts';
+	import AgentAvatar from '#lib/avatars/agent-avatar.svelte';
 	import { t } from '#lib/i18n/t.ts';
 
-	// A usage table (spec 18 §7: top agents, per model): rows by cost, largest first.
+	// A usage table (spec 18 §7: top agents, per model): rows by cost, largest first. With `agents`, rows keyed by an
+	// agent show its face and link to its usage (spec 23 §6.8).
 
 	let {
 		title,
 		nameHeader,
 		query,
 		fallbackName,
-		testid
+		testid,
+		agents
 	}: {
 		title: string;
 		nameHeader: string;
 		query: { data?: UsageReport; isError: boolean; error: Error | null };
 		fallbackName: (key: string) => string;
 		testid: string;
+		agents?: readonly AgentSummary[];
 	} = $props();
+
+	const agentOf = $derived(new Map((agents ?? []).map((a) => [a.id, a])));
 
 	const rows = $derived(
 		[...(query.data?.rows ?? [])].sort((a, b) => b.costUsd - a.costUsd || b.calls - a.calls)
@@ -46,9 +53,25 @@
 				</thead>
 				<tbody>
 					{#each rows as row (row.key)}
+						{@const agent = agentOf.get(row.key)}
 						<tr class="border-t" data-testid="usage-row">
 							<td class="max-w-48 truncate py-1.5 pr-3" title={row.label ?? row.key}>
-								{row.label || fallbackName(row.key)}
+								{#if agent}
+									<a
+										href="?agent={agent.id}"
+										class="inline-flex items-center gap-1.5 hover:underline"
+									>
+										<AgentAvatar
+											seed={agent.appearance.avatarSeed}
+											agentId={agent.id}
+											size={18}
+											mode="static"
+										/>
+										{row.label || agent.name}
+									</a>
+								{:else}
+									{row.label || fallbackName(row.key)}
+								{/if}
 							</td>
 							<td class="px-3 py-1.5 text-right tabular-nums">{row.calls}</td>
 							<td class="px-3 py-1.5 text-right tabular-nums">{formatTokens(row.inputTokens)}</td>

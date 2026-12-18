@@ -29,12 +29,18 @@ public sealed class PreferenceService(OtomoDbContext db, IEventPublisher events)
 
     /// <summary>
     /// Validates and saves a whole document. <paramref name="ifMatch"/> is the stamp the writer saw (0 = the defaults);
-    /// a different current stamp is <c>412 concurrency_conflict</c>.
+    /// a different current stamp is <c>412 concurrency_conflict</c>. A layout of version 1 (an older client) is merged
+    /// into the stored version 2 document, replacing only its widgets (spec 23 §4.5).
     /// </summary>
     public async Task<StoredPreference> SaveAsync(Guid userId, string key, JsonElement value, int ifMatch, CancellationToken ct)
     {
         PreferenceSchemas.RequireValid(key, value);
         var row = await db.UserPreferences.FirstOrDefaultAsync(p => p.UserId == userId && p.Key == key, ct);
+        if (key == PreferenceSchemas.Layout && LayoutUpgrader.IsV1(value))
+        {
+            value = LayoutUpgrader.MergeV1(PreferenceSchemas.Effective(key, row?.Value), value);
+            PreferenceSchemas.RequireValid(key, value);
+        }
         if ((row?.ConcurrencyStamp ?? 0) != ifMatch)
         {
             throw new OtomoException("concurrency_conflict", "The preference was changed elsewhere. Reload it and try again.", 412);

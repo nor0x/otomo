@@ -252,13 +252,24 @@ public sealed partial class AgentService(OtomoDbContext db, IOptions<OtomoServer
         {
             throw OtomoException.Validation("invalid_appearance", "The color must be a hex color such as #6366f1.");
         }
+        if (appearance.AvatarSeed is { } seed && !IsValidAvatarSeed(seed))
+        {
+            throw new OtomoException("invalid_avatar_seed",
+                "The avatar seed must be 1 to 64 letters, digits, dots, underscores or dashes.");
+        }
         return appearance with { Emoji = emoji, Color = color.ToLowerInvariant() };
     }
+
+    /// <summary>An avatar seed the server accepts (spec 23 §4.1); the SPA checks the same pattern.</summary>
+    public static bool IsValidAvatarSeed(string? seed) => seed is not null && AvatarSeedPattern().IsMatch(seed);
 
     private static string? Trim(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     [GeneratedRegex("^[a-z0-9-]{2,64}$")]
     private static partial Regex SlugPattern();
+
+    [GeneratedRegex("^[A-Za-z0-9._-]{1,64}$")]
+    private static partial Regex AvatarSeedPattern();
 
     [GeneratedRegex("-{2,}")]
     private static partial Regex DashRuns();

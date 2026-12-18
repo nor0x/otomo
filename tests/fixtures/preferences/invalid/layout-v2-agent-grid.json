@@ -1,0 +1,1 @@
+{ "key": "layout", "expectPath": "/home/widgets/0/type", "value": { "version": 2, "home": { "widgets": [{ "id": "agents", "type": "agentGrid", "size": "lg" }] } } }

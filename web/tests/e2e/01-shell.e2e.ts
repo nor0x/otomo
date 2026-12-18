@@ -31,7 +31,9 @@ test('setup → sign out → login → overview', async ({ page }) => {
 	await expect(page.getByTestId('onboarding-step')).toHaveAttribute('data-step', '1');
 	await page.getByRole('link', { name: 'Skip for now' }).click();
 	await expect(page).toHaveURL(/\/$/);
-	await expect(page.getByTestId('greeting')).toHaveText(`Hello, ${owner.name}`);
+	await expect(page.getByTestId('greeting')).toHaveText(
+		new RegExp(`^Good (morning|afternoon|evening), ${owner.name}$`)
+	);
 	await expect(page.getByTestId('connection-indicator').first()).toHaveAttribute(
 		'data-status',
 		'connected'
@@ -62,25 +64,24 @@ for (const { width, layout } of [
 		await page.setViewportSize({ width, height: 800 });
 		await signIn(page);
 
-		const sidebar = page.getByTestId('sidebar');
+		// The rail (spec 23 §7.1): on desktops and tablets; phones have bottom tabs. The Library leads to the Agents page.
+		const rail = page.getByTestId('rail');
 		const topBar = page.getByTestId('top-bar');
 		const tabs = page.getByTestId('bottom-tabs');
-		if (layout === 'desktop') {
-			await expect(sidebar).toBeVisible();
+		if (layout === 'mobile') {
+			await expect(rail).toBeHidden();
+			await expect(topBar).toBeVisible();
+			await expect(tabs).toBeVisible();
+			await tabs.getByRole('link', { name: 'Library' }).click();
+		} else {
+			await expect(rail).toBeVisible();
+			await expect(rail).toHaveAttribute('data-expanded', 'false');
 			await expect(topBar).toBeHidden();
 			await expect(tabs).toBeHidden();
-			await sidebar.getByRole('link', { name: 'Agents' }).click();
-		} else if (layout === 'tablet') {
-			await expect(sidebar).toBeHidden();
-			await expect(tabs).toBeHidden();
-			await topBar.getByRole('button', { name: 'Open navigation' }).click();
-			await page.getByRole('dialog').getByRole('link', { name: 'Agents' }).click();
-			await expect(page.getByRole('dialog')).toBeHidden();
-		} else {
-			await expect(sidebar).toBeHidden();
-			await expect(tabs).toBeVisible();
-			await tabs.getByRole('link', { name: 'Agents' }).click();
+			await rail.locator('[data-nav="library"]').click();
 		}
+		await expect(page).toHaveURL(/\/library$/);
+		await page.locator('[data-tile="agents"]').click();
 		await expect(page).toHaveURL(/\/agents$/);
 		await expect(page.getByRole('heading', { name: 'Agents', level: 1 })).toBeVisible();
 		await expect(

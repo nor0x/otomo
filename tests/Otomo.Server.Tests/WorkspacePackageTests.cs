@@ -101,8 +101,8 @@ public sealed class WorkspacePackageTests
         await CreatedAsync<JsonElement>(await client.PostAsJsonAsync("/api/slash-commands", new { name = "summarize", promptTemplate = "Summarize: {{input}}", agentId = researcherId }, OtomoJson.Options, Ct));
         var layout = new
         {
-            version = 1,
-            sidebar = new { items = new[] { "overview", "inbox", "agents" }, pinnedAgentIds = new[] { researcherId } },
+            version = 2,
+            rail = new { agentIds = new[] { researcherId }, expanded = true, shortcuts = new[] { "inbox", "jobs" } },
             home = new
             {
                 widgets = new object[]
@@ -191,9 +191,10 @@ public sealed class WorkspacePackageTests
             var command = await db.SlashCommands.AsNoTracking().SingleAsync(Ct);
             (command.Name, command.AgentId).ShouldBe(("summarize", researcher.Id));
 
-            // IDs in the layout point at the new agent and job.
+            // IDs in the layout point at the new agent and job; the rail's order is mapped too (spec 23 §4.5).
             var (layout, _) = await PreferenceTests.GetAsync(client, "layout");
-            layout.Value.GetProperty("sidebar").GetProperty("pinnedAgentIds")[0].GetGuid().ShouldBe(researcher.Id);
+            layout.Value.GetProperty("rail").GetProperty("agentIds")[0].GetGuid().ShouldBe(researcher.Id);
+            layout.Value.GetProperty("rail").GetProperty("expanded").GetBoolean().ShouldBeTrue();
             var widgets = layout.Value.GetProperty("home").GetProperty("widgets");
             widgets[0].GetProperty("options").GetProperty("agentId").GetGuid().ShouldBe(researcher.Id);
             widgets[1].GetProperty("options").GetProperty("jobId").GetGuid().ShouldBe(job.Id);

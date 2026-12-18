@@ -149,8 +149,8 @@ public sealed class DurableHarness : IAsyncDisposable
                 }
                 submission = decision switch
                 {
-                    RouteDecision.StartTask start => submission with { TaskId = start.TaskId },
-                    RouteDecision.Attached attached => submission with { TaskId = attached.TaskId },
+                    RouteDecision.StartTask start => submission with { TaskId = start.TaskId, Result = start.Result },
+                    RouteDecision.Attached attached => submission with { TaskId = attached.TaskId, Result = attached.Result },
                     RouteDecision.Rejected rejected => submission with
                     {
                         Status = SubmissionStatus.Rejected,

@@ -2,7 +2,7 @@ schema: otomo.agent/v1
 name: Researcher
 slug: researcher
 description: Researches topics on the web with a headless browser and writes sourced markdown reports.
-appearance: { emoji: "🔎", color: "#0ea5e9" }
+appearance: { avatarSeed: "otomo.researcher", color: "#62e9da" }
 harness: { kind: Native }
 model: { reasoningEffort: Medium }
 tools:

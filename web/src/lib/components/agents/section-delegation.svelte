@@ -12,7 +12,8 @@
 	} from '#lib/api/agents.ts';
 	import { t } from '#lib/i18n/t.ts';
 
-	// Agent editor → Delegation & workspace control (spec 05 §7, spec 17 §5): delegation on/off, which agents it may
+	// Agent editor → Delegation & workspace control (spec 05 §7, spec 17 §5, spec 23 §6.7): whether it knows its
+	// colleagues (a system-prompt section, on by default), delegation on/off, which agents it may
 	// delegate to (none ticked = any; exec_in_agent_sandbox only works on ticked agents), the depth limit, and workspace
 	// control (always approval-gated). Both are off by default.
 
@@ -43,6 +44,20 @@
 </script>
 
 <div class="flex flex-col gap-6" data-testid="section-delegation">
+	<label class="flex items-start gap-3 border-b pb-6">
+		<input
+			type="checkbox"
+			class="mt-1 accent-primary"
+			checked={config.colleagues?.enabled ?? true}
+			onchange={(e) => (config.colleagues = { enabled: e.currentTarget.checked })}
+			data-testid="colleagues-enabled"
+		/>
+		<span class="flex flex-col">
+			<span class="text-sm font-medium">{t('agents.colleagues.enabled')}</span>
+			<span class="text-xs text-muted-foreground">{t('agents.colleagues.help')}</span>
+		</span>
+	</label>
+
 	<label class="flex items-start gap-3">
 		<input
 			type="checkbox"

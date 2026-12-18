@@ -184,6 +184,11 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
         // 4. Context; compact first when it is too long.
         var inbox = await storage.GetStateDocAsync(s.ThreadId, ThreadDocs.Inbox, ct);
         var run = await ctx.Services.GetRequiredService<RunContextLoader>().LoadAsync(s, version, agent, model, ct);
+        if (s.StartSeq is null && run.Entries.Count > 0)
+        {
+            // Committed with the step (or the compaction) below; a rerun before that picks it again.
+            s.StartSeq = run.Entries.Max(e => e.Seq);
+        }
         run = await KnowledgeAutoRetrieval.ApplyAsync(ctx, run, s.StepIndex, log, ct);
         var context = await ctx.Services.GetRequiredService<IContextBuilder>().BuildAsync(run, ct);
         var window = run.Model?.ContextWindow ?? 0;

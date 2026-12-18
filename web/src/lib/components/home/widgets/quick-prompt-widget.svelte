@@ -5,7 +5,7 @@
 	import { goto } from '$app/navigation';
 	import { ApiError } from '#lib/api/errors.ts';
 	import { submitNewThread } from '#lib/api/threads.ts';
-	import AgentAvatar from '#lib/components/agents/agent-avatar.svelte';
+	import AgentAvatar from '#lib/avatars/agent-avatar.svelte';
 	import type { LiveAgent } from '#lib/components/overview/live-agents.svelte.ts';
 	import Button from '#lib/components/ui/button.svelte';
 	import Card from '#lib/components/ui/card.svelte';
@@ -68,7 +68,7 @@
 					void send();
 				}}
 			>
-				<AgentAvatar appearance={agent.appearance} size="sm" />
+				<AgentAvatar seed={agent.appearance.avatarSeed} agentId={agent.id} size={28} />
 				<textarea
 					bind:value={text}
 					{onkeydown}

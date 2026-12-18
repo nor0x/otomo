@@ -7,24 +7,39 @@ import {
 	FileStack,
 	House,
 	Inbox,
+	Library,
 	ScrollText,
 	Settings,
 	Sparkles
 } from '@lucide/svelte';
 import type { MessageKey } from '#lib/i18n/t.ts';
-import type { NavItemId } from '#lib/state/layout.svelte.ts';
+import type { ShortcutId } from '#lib/state/layout.svelte.ts';
+
+export type PageId =
+	| 'room'
+	| 'inbox'
+	| 'library'
+	| 'agents'
+	| 'artifacts'
+	| 'jobs'
+	| 'knowledge'
+	| 'skills'
+	| 'usage'
+	| 'logs'
+	| 'settings';
 
 export interface NavItem {
-	/** The id in the `layout` preference (spec 20); Settings always shows. */
-	id: NavItemId | 'settings';
+	id: PageId;
 	href: string;
 	label: MessageKey;
 	icon: Component;
 }
 
+/** Every page of the app's navigation, for the command palette and the Library. */
 export const navItems: NavItem[] = [
-	{ id: 'overview', href: '/', label: 'nav.overview', icon: House },
+	{ id: 'room', href: '/', label: 'nav.room', icon: House },
 	{ id: 'inbox', href: '/inbox', label: 'nav.inbox', icon: Inbox },
+	{ id: 'library', href: '/library', label: 'nav.library', icon: Library },
 	{ id: 'agents', href: '/agents', label: 'nav.agents', icon: Bot },
 	{ id: 'artifacts', href: '/artifacts', label: 'nav.artifacts', icon: FileStack },
 	{ id: 'jobs', href: '/jobs', label: 'nav.jobs', icon: CalendarClock },
@@ -35,15 +50,27 @@ export const navItems: NavItem[] = [
 	{ id: 'settings', href: '/settings', label: 'nav.settings', icon: Settings }
 ];
 
-const byId = new Map(navItems.map((item) => [item.id, item]));
+const byId = new Map(navItems.map((item) => [item.id as string, item]));
 
-/** The sidebar's items: the user's choice and order from the `layout` preference, then Settings. */
-export function sidebarItems(ids: readonly NavItemId[]): NavItem[] {
-	return [...ids.map((id) => byId.get(id)!), byId.get('settings')!];
+export const settingsItem = byId.get('settings')!;
+
+/** The Library's pages (spec 23 §7.7). */
+export const libraryItems = navItems.filter((item) =>
+	['agents', 'artifacts', 'knowledge', 'skills', 'jobs', 'usage', 'logs'].includes(item.id)
+);
+
+/** The rail's shortcuts from the `layout` preference (spec 23 §4.5), in the user's order. */
+export function railShortcuts(ids: readonly ShortcutId[]): NavItem[] {
+	return ids.flatMap((id): NavItem[] => {
+		const item = byId.get(id);
+		return item ? [item] : [];
+	});
 }
 
-/** Bottom tabs on phones (spec 19 §6.2); the rest is under "More". */
-export const tabItems = navItems.filter((item) => ['/', '/inbox', '/agents'].includes(item.href));
+/** The label of a page or shortcut, by id. */
+export function labelOf(id: string): MessageKey | undefined {
+	return byId.get(id)?.label;
+}
 
 export function isActive(href: string, pathname: string): boolean {
 	return href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`);

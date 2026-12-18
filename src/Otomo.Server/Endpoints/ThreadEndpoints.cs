@@ -6,10 +6,14 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Otomo.Core;
 using Otomo.Core.Entities;
+using Otomo.Core.Entries;
+using Otomo.Core.Mentions;
 using Otomo.Durable;
 using Otomo.Persistence;
 using Otomo.Runtime;
+using Otomo.Runtime.Mentions;
 using Otomo.Runtime.Projections;
+using Otomo.Runtime.Threads;
 using Otomo.Server.Api;
 using Otomo.Server.Runtime;
 
@@ -25,10 +29,21 @@ public sealed record ThreadDto(
     Guid? ActiveRunId,
     bool Archived,
     DateTimeOffset CreatedAt,
-    Guid? ParentThreadId = null);
+    Guid? ParentThreadId = null,
+    Guid? ParentAgentId = null);
 
-/// <summary>The thread a delegation came from (spec 17 §7: the child thread's breadcrumb).</summary>
-public sealed record ThreadParentDto(Guid ThreadId, string Title, Guid AgentId, string AgentName, string AgentSlug);
+/// <summary>
+/// The thread a delegation or a mention came from (spec 17 §7, spec 23 §5.1: the child thread's breadcrumb); <c>origin</c> is
+/// the child thread's (<c>Delegation</c> or <c>Mention</c>).
+/// </summary>
+public sealed record ThreadParentDto(Guid ThreadId, string Title, Guid AgentId, string AgentName, string AgentSlug, ThreadOrigin? Origin = null);
+
+/// <summary>A guest of a host thread (spec 23 §5.1).</summary>
+public sealed record ThreadGuestDto(
+    Guid AgentId, string Name, string Slug, string AvatarSeed, Guid GuestThreadId, int TurnCount, DateTimeOffset? LastTurnAt);
+
+/// <summary>A guest turn that runs or waits right now (spec 23 §5.1).</summary>
+public sealed record ActiveGuestTurnDto(Guid AgentId, Guid RunId, Guid GuestThreadId);
 
 public sealed record PlanItemDto(string Text, PlanItemStatus Status);
 
@@ -48,7 +63,9 @@ public sealed record ThreadDetailDto(
     RunDto? ActiveRun,
     PlanDto? Plan,
     Guid? ParentThreadId = null,
-    ThreadParentDto? Parent = null);
+    ThreadParentDto? Parent = null,
+    IReadOnlyList<ThreadGuestDto>? Guests = null,
+    IReadOnlyList<ActiveGuestTurnDto>? ActiveGuestTurns = null);
 
 public sealed record CreateThreadRequest([property: StringLength(ThreadService.MaxTitleLength)] string? Title = null);
 
@@ -59,18 +76,42 @@ public sealed record CreateThreadSubmissionRequest(
     [property: Required, StringLength(128, MinimumLength = 1)] string RequestId,
     [property: StringLength(ThreadService.MaxTextLength)] string? Text = null,
     Guid[]? Attachments = null,
-    [property: StringLength(ThreadService.MaxTitleLength)] string? Title = null);
+    [property: StringLength(ThreadService.MaxTitleLength)] string? Title = null,
+    bool? ParseMentions = null);
 
-/// <summary>A message for a thread: <c>steer</c> reaches the active run before its next model call, <c>queue</c> waits for it to end.</summary>
+/// <summary>
+/// A message for a thread: <c>steer</c> reaches the active run before its next model call, <c>queue</c> waits for it to end.
+/// <c>parseMentions</c>: <c>@slug</c> mentions address other agents (spec 23 §6.4); only the user's composers send it.
+/// </summary>
 public sealed record ThreadSubmissionRequest(
     [property: Required, StringLength(128, MinimumLength = 1)] string RequestId,
     [property: StringLength(ThreadService.MaxTextLength)] string? Text = null,
     Guid[]? Attachments = null,
-    SubmissionMode? Mode = null);
+    SubmissionMode? Mode = null,
+    bool? ParseMentions = null);
 
-public sealed record NewThreadSubmissionDto(Guid ThreadId, Guid SubmissionId, Guid RunId);
+/// <summary>
+/// <c>runId</c> is the host's run (also a deferred one), null only when a message with mentions does not address the host.
+/// The mention fields are set only for requests with <c>parseMentions</c> (spec 23 §5.1).
+/// </summary>
+public sealed record NewThreadSubmissionDto(
+    Guid ThreadId,
+    Guid SubmissionId,
+    Guid? RunId,
+    IReadOnlyList<MentionRef>? Mentions = null,
+    IReadOnlyList<IgnoredMention>? IgnoredMentions = null,
+    IReadOnlyList<GuestTurnRef>? GuestTurns = null,
+    bool? HostAddressed = null);
 
-public sealed record SubmissionDto(Guid SubmissionId, Guid RunId, bool AttachedToActiveRun);
+/// <summary>As <see cref="NewThreadSubmissionDto"/>, for a message to an existing thread.</summary>
+public sealed record SubmissionDto(
+    Guid SubmissionId,
+    Guid? RunId,
+    bool AttachedToActiveRun,
+    IReadOnlyList<MentionRef>? Mentions = null,
+    IReadOnlyList<IgnoredMention>? IgnoredMentions = null,
+    IReadOnlyList<GuestTurnRef>? GuestTurns = null,
+    bool? HostAddressed = null);
 
 public sealed record EntriesPageDto(IReadOnlyList<EntryDto> Items, bool HasMore);
 
@@ -98,15 +139,30 @@ internal static class ThreadEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
         threads.MapGet("/{id:guid}/entries", EntriesAsync).WithName("Threads_Entries")
             .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound);
+        threads.MapPost("/{id:guid}/stop", StopAsync).WithName("Threads_Stop").ProducesProblem(StatusCodes.Status404NotFound);
         threads.MapPost("/{id:guid}/submissions", SubmitAsync).WithValidation().WithName("Threads_Submit")
             .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
     }
 
+    /// <summary>
+    /// The agent's threads (<c>role=host</c>, the default), or the host threads it joined as a guest (<c>role=guest</c>,
+    /// spec 23 §5.1), newest turn first.
+    /// </summary>
     private static async Task<Ok<CursorPage<ThreadDto>>> ListAsync(
-        Guid agentId, bool? archived, int? limit, string? cursor, OtomoDbContext db, ThreadService threads, CancellationToken ct)
+        Guid agentId, bool? archived, int? limit, string? cursor, string? role, OtomoDbContext db, ThreadService threads, CancellationToken ct)
     {
         var page = PageRequest.From(limit, cursor);
+        var guest = role switch
+        {
+            null or "host" => false,
+            "guest" => true,
+            _ => throw OtomoException.Validation("invalid_role", "role must be host or guest."),
+        };
         await threads.RequireAgentAsync(agentId, ct);
+        if (guest)
+        {
+            return TypedResults.Ok(await JoinedAsync(agentId, archived, page, db, ct));
+        }
         var query = db.Threads.AsNoTracking().Where(t => t.AgentId == agentId)
             .Where(t => archived == true ? t.ArchivedAt != null : t.ArchivedAt == null);
         if (page.After is { } after)
@@ -117,7 +173,29 @@ internal static class ThreadEndpoints
         }
         var rows = await query.OrderByDescending(t => t.LastEntryAt ?? t.CreatedAt).ThenByDescending(t => t.Id).Take(page.Limit + 1).ToListAsync(ct);
         var active = await ActiveRunsAsync(db, [.. rows.Select(t => t.Id)], ct);
-        return TypedResults.Ok(page.ToPage(rows, t => Cursor.From(t.LastEntryAt ?? t.CreatedAt, t.Id), t => ToDto(t, active.GetValueOrDefault(t.Id))));
+        var parentIds = rows.Where(t => t.ParentThreadId is not null).Select(t => t.ParentThreadId!.Value).Distinct().ToList();
+        var parentAgents = parentIds.Count == 0 ? [] : await db.Threads.AsNoTracking().Where(t => parentIds.Contains(t.Id))
+            .ToDictionaryAsync(t => t.Id, t => t.AgentId, ct);
+        return TypedResults.Ok(page.ToPage(rows, t => Cursor.From(t.LastEntryAt ?? t.CreatedAt, t.Id),
+            t => ToDto(t, active.GetValueOrDefault(t.Id), t.ParentThreadId is { } p ? parentAgents.GetValueOrDefault(p) : null)));
+    }
+
+    private static async Task<CursorPage<ThreadDto>> JoinedAsync(Guid agentId, bool? archived, PageRequest page, OtomoDbContext db, CancellationToken ct)
+    {
+        var query =
+            from g in db.ThreadGuests.AsNoTracking()
+            where g.AgentId == agentId
+            join t in db.Threads.AsNoTracking() on g.ThreadId equals t.Id
+            where archived == true ? t.ArchivedAt != null : t.ArchivedAt == null
+            select new { Thread = t, At = g.LastTurnAt ?? g.FirstMentionedAt };
+        if (page.After is { } after)
+        {
+            var afterTime = new DateTimeOffset(after.SortKey, TimeSpan.Zero);
+            query = query.Where(x => x.At < afterTime || (x.At == afterTime && x.Thread.Id.CompareTo(after.Id) < 0));
+        }
+        var rows = await query.OrderByDescending(x => x.At).ThenByDescending(x => x.Thread.Id).Take(page.Limit + 1).ToListAsync(ct);
+        var active = await ActiveRunsAsync(db, [.. rows.Select(x => x.Thread.Id)], ct);
+        return page.ToPage(rows, x => Cursor.From(x.At, x.Thread.Id), x => ToDto(x.Thread, active.GetValueOrDefault(x.Thread.Id)));
     }
 
     private static async Task<Created<ThreadDto>> CreateAsync(Guid agentId, CreateThreadRequest request, ThreadService threads, CancellationToken ct)
@@ -129,8 +207,11 @@ internal static class ThreadEndpoints
     private static async Task<Accepted<NewThreadSubmissionDto>> CreateAndSubmitAsync(
         Guid agentId, CreateThreadSubmissionRequest request, ThreadService threads, CancellationToken ct)
     {
-        var outcome = await threads.CreateAndSubmitAsync(agentId, request.RequestId, request.Text, request.Attachments, request.Title, ct);
-        return TypedResults.Accepted($"/api/runs/{outcome.RunId}", new NewThreadSubmissionDto(outcome.ThreadId, outcome.SubmissionId, outcome.RunId));
+        var outcome = await threads.CreateAndSubmitAsync(
+            agentId, request.RequestId, request.Text, request.Attachments, request.Title, ct, request.ParseMentions == true);
+        var m = outcome.Mentions;
+        return TypedResults.Accepted(Location(outcome), new NewThreadSubmissionDto(
+            outcome.ThreadId, outcome.SubmissionId, outcome.RunId, m?.Mentions, m?.IgnoredMentions, m?.GuestTurns, m?.HostAddressed));
     }
 
     private static async Task<Ok<ThreadDetailDto>> GetAsync(Guid id, OtomoDbContext db, ThreadService threads, DurableHarness harness, CancellationToken ct)
@@ -141,16 +222,33 @@ internal static class ThreadEndpoints
         var plan = await harness.ReadStateDocAsync<PlanDoc>(id, ThreadDocs.Plan, ct);
         var parent = thread.ParentThreadId is { } parentId
             ? await db.Threads.AsNoTracking().Where(t => t.Id == parentId)
-                .Join(db.Agents.AsNoTracking(), t => t.AgentId, a => a.Id, (t, a) => new ThreadParentDto(t.Id, t.Title, a.Id, a.Name, a.Slug))
+                .Join(db.Agents.AsNoTracking(), t => t.AgentId, a => a.Id, (t, a) => new ThreadParentDto(t.Id, t.Title, a.Id, a.Name, a.Slug, thread.Origin))
                 .FirstOrDefaultAsync(ct)
             : null;
+        var guestRows = await db.ThreadGuests.AsNoTracking().Where(g => g.ThreadId == id)
+            .Join(db.Agents.AsNoTracking(), g => g.AgentId, a => a.Id, (g, a) => new { Guest = g, Agent = a })
+            .ToListAsync(ct);
+        var guests = guestRows
+            .OrderBy(x => x.Guest.FirstMentionedAt).ThenBy(x => x.Agent.Slug, StringComparer.Ordinal)
+            .Select(x => new ThreadGuestDto(x.Agent.Id, x.Agent.Name, x.Agent.Slug, x.Agent.Appearance.ForAgent(x.Agent.Id).AvatarSeed!,
+                x.Guest.GuestThreadId, x.Guest.TurnCount, x.Guest.LastTurnAt))
+            .ToList();
+        var guestThreadIds = guestRows.Select(x => x.Guest.GuestThreadId).ToList();
+        var activeGuestTurns = guestThreadIds.Count == 0 ? [] : await db.Runs.AsNoTracking()
+            .Where(r => guestThreadIds.Contains(r.ThreadId) && r.Origin == RunOrigin.Mention
+                && (r.Status == RunStatus.Queued || r.Status == RunStatus.Running || r.Status == RunStatus.WaitingForInput))
+            .OrderBy(r => r.CreatedAt)
+            .Select(r => new ActiveGuestTurnDto(r.AgentId, r.Id, r.ThreadId))
+            .ToListAsync(ct);
         return TypedResults.Ok(new ThreadDetailDto(
             thread.Id, thread.AgentId, thread.Title, thread.Origin, thread.Pinned, thread.LastEntryAt, activeRunId, thread.ArchivedAt is not null,
             thread.CreatedAt,
             activeRun is null ? null : RunEndpoints.ToDto(activeRun, null, null),
             plan is null ? null : new PlanDto([.. plan.Items.Select(i => new PlanItemDto(i.Text, i.Status))], plan.UpdatedAt),
             thread.ParentThreadId,
-            parent));
+            parent,
+            guests,
+            activeGuestTurns));
     }
 
     private static async Task<Ok<ThreadDto>> UpdateAsync(
@@ -238,9 +336,69 @@ internal static class ThreadEndpoints
 
     private static async Task<Accepted<SubmissionDto>> SubmitAsync(Guid id, ThreadSubmissionRequest request, ThreadService threads, CancellationToken ct)
     {
-        var outcome = await threads.SubmitAsync(id, request.RequestId, request.Text, request.Attachments, request.Mode ?? SubmissionMode.Steer, ct);
-        return TypedResults.Accepted($"/api/runs/{outcome.RunId}", new SubmissionDto(outcome.SubmissionId, outcome.RunId, outcome.AttachedToActiveRun));
+        var outcome = await threads.SubmitAsync(
+            id, request.RequestId, request.Text, request.Attachments, request.Mode ?? SubmissionMode.Steer, ct, request.ParseMentions == true);
+        var m = outcome.Mentions;
+        return TypedResults.Accepted(Location(outcome), new SubmissionDto(
+            outcome.SubmissionId, outcome.RunId, outcome.AttachedToActiveRun, m?.Mentions, m?.IgnoredMentions, m?.GuestTurns, m?.HostAddressed));
     }
+
+    /// <summary>
+    /// Stops the thread's work (spec 23 §6.5): first its mention tasks, whose abort closes the guest turns and cancels the
+    /// deferred host runs, then, once they have ended, the runs that are still active or queued, including a host run started
+    /// meanwhile. Guest runs are children of the mention tasks and stop with them.
+    /// </summary>
+    private static async Task<Accepted> StopAsync(
+        Guid id, OtomoDbContext db, ThreadService threads, DurableHarness harness, IDurableStorage storage, TimeProvider time, CancellationToken ct)
+    {
+        await threads.RequireThreadAsync(id, ct);
+        const string reason = "Stopped by the user.";
+        var mentions = (await storage.ListTasksAsync(new TaskQuery(NonTerminalOnly: true, ConversationId: id, Limit: 500), ct))
+            .Where(t => t.Kind == MentionTaskDefinition.Kind).Select(t => t.Id).ToList();
+        foreach (var taskId in mentions)
+        {
+            await harness.CancelTaskAsync(taskId, reason, ct);
+        }
+        // Bounded by tries, not the clock: tests run on a fake one.
+        for (var tries = 0; mentions.Count > 0 && tries < StopWaitTries; tries++)
+        {
+            var open = new List<Guid>();
+            foreach (var taskId in mentions)
+            {
+                if (await storage.GetTaskAsync(taskId, ct) is { } task && !task.Status.IsTerminal())
+                {
+                    open.Add(taskId);
+                }
+            }
+            mentions = open;
+            if (mentions.Count > 0)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(50), ct);
+            }
+        }
+        var runs = await db.Runs.AsNoTracking()
+            .Where(r => r.ThreadId == id && (r.Status == RunStatus.Queued || r.Status == RunStatus.Running || r.Status == RunStatus.WaitingForInput))
+            .OrderBy(r => r.CreatedAt).ToListAsync(ct);
+        foreach (var run in runs)
+        {
+            if (await storage.GetTaskAsync(run.Id, ct) is { } task)
+            {
+                await harness.CancelTaskAsync(task.Id, reason, ct);
+            }
+            else
+            {
+                await QueuedRuns.CancelAsync(harness, storage, time, id, run.Id, run.AgentId, ct);
+            }
+        }
+        return TypedResults.Accepted((string?)null);
+    }
+
+    /// <summary>How often (every 50 ms) a stop looks whether the thread's mention tasks ended before it stops the runs.</summary>
+    private const int StopWaitTries = 100;
+
+    /// <summary>The host's run, or the thread when the message addressed only guests.</summary>
+    private static string Location(SubmissionOutcome outcome) =>
+        outcome.RunId is { } runId ? $"/api/runs/{runId}" : $"/api/threads/{outcome.ThreadId}";
 
     /// <summary>
     /// The active run per thread: the earliest run that has not ended (runs queued behind it were created later).
@@ -261,6 +419,6 @@ internal static class ThreadEndpoints
         return ToDto(thread, (await ActiveRunsAsync(db, [id], ct)).GetValueOrDefault(id));
     }
 
-    internal static ThreadDto ToDto(AgentThread t, Guid? activeRunId) =>
-        new(t.Id, t.AgentId, t.Title, t.Origin, t.Pinned, t.LastEntryAt, activeRunId, t.ArchivedAt is not null, t.CreatedAt, t.ParentThreadId);
+    internal static ThreadDto ToDto(AgentThread t, Guid? activeRunId, Guid? parentAgentId = null) =>
+        new(t.Id, t.AgentId, t.Title, t.Origin, t.Pinned, t.LastEntryAt, activeRunId, t.ArchivedAt is not null, t.CreatedAt, t.ParentThreadId, parentAgentId);
 }

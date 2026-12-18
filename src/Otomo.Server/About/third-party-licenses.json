@@ -3680,6 +3680,16 @@
 			"licenseUrl": "https://licenses.nuget.org/MIT",
 			"copyright": "Copyright (c) Antoine Aubry and contributors",
 			"text": null
+		},
+		{
+			"ecosystem": "vendored",
+			"name": "avatomo",
+			"version": "0.1.0",
+			"license": "MIT",
+			"url": "https://github.com/nor0x/otomo/tree/main/web/src/lib/vendor/avatomo",
+			"licenseUrl": null,
+			"copyright": null,
+			"text": "avatomo v0.1.0 — reproducible, blobby, living SVG avatars.\nMIT License.\n\nWorks as a plain <script> (window.Avatomo), as a CommonJS module, and in\nNode for static rendering (toSVG needs no DOM)."
 		}
 	]
 }

@@ -23,7 +23,8 @@ public sealed record FeaturesDto(
     string OutputTypes,
     string ExternalCli,
     string Approvals,
-    string Delegation);
+    string Delegation,
+    string? Mentions = null);
 
 public sealed record SetupRequest(
     [property: Required, StringLength(100, MinimumLength = 1)] string DisplayName,
