@@ -4972,6 +4972,67 @@
         }
       }
     },
+    "/api/home/packs/{id}/validate": {
+      "post": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_ValidatePack",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WriteHomeFilesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomePackValidationDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/home/packs/{id}/versions/{number}/restore": {
       "post": {
         "tags": [
@@ -15970,6 +16031,39 @@
         },
         "description": "A pack in the list (spec 26 §5.1)."
       },
+      "HomePackValidationDto": {
+        "required": [
+          "valid",
+          "errors",
+          "warnings",
+          "removed"
+        ],
+        "type": "object",
+        "properties": {
+          "valid": {
+            "type": "boolean"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomePackIssue"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomePackIssue"
+            }
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomePackIssue"
+            }
+          }
+        },
+        "description": "What checking a pack with changes found (spec 26 §6.3); nothing is saved."
+      },
       "HomePackVersionDto": {
         "required": [
           "number",
@@ -16024,7 +16118,8 @@
       "HomePackWriteResultDto": {
         "required": [
           "version",
-          "warnings"
+          "warnings",
+          "removed"
         ],
         "type": "object",
         "properties": {
@@ -16037,9 +16132,15 @@
             "items": {
               "$ref": "#/components/schemas/HomePackIssue"
             }
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomePackIssue"
+            }
           }
         },
-        "description": "The version a write saved and the warnings found."
+        "description": "The version a write saved, the warnings found and what the sanitizers remove from templates and CSS."
       },
       "HttpValidationProblemDetails": {
         "type": "object",

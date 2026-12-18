@@ -1337,6 +1337,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/home/packs/{id}/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Home_ValidatePack"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/home/packs/{id}/versions/{number}/restore": {
         parameters: {
             query?: never;
@@ -4054,6 +4070,13 @@ export interface components {
             /** Format: date-time */
             updatedAt: null | string;
         };
+        /** @description What checking a pack with changes found (spec 26 §6.3); nothing is saved. */
+        HomePackValidationDto: {
+            valid: boolean;
+            errors: components["schemas"]["HomePackIssue"][];
+            warnings: components["schemas"]["HomePackIssue"][];
+            removed: components["schemas"]["HomePackIssue"][];
+        };
         /** @description A saved version of a pack. */
         HomePackVersionDto: {
             /** Format: int32 */
@@ -4070,11 +4093,12 @@ export interface components {
             /** Format: int64 */
             sizeBytes: number;
         };
-        /** @description The version a write saved and the warnings found. */
+        /** @description The version a write saved, the warnings found and what the sanitizers remove from templates and CSS. */
         HomePackWriteResultDto: {
             /** Format: int32 */
             version: number;
             warnings: components["schemas"]["HomePackIssue"][];
+            removed: components["schemas"]["HomePackIssue"][];
         };
         HttpValidationProblemDetails: {
             type?: null | string;
@@ -9734,6 +9758,50 @@ export interface operations {
             };
             /** @description Precondition Required */
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_ValidatePack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WriteHomeFilesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomePackValidationDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

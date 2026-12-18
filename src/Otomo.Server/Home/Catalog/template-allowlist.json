@@ -1,0 +1,55 @@
+{
+  "$comment": "The one allow-list for home templates (spec 26 §8.2, D70). The server reports what it would remove; the SPA's DOMPurify configuration is built from this file (HD-07). Attribute names are lowercase; SVG attribute names are matched ignoring case.",
+  "elements": [
+    "div", "span", "section", "header", "footer", "main", "nav", "aside", "article",
+    "h1", "h2", "h3", "h4", "h5", "h6", "p", "ul", "ol", "li", "dl", "dt", "dd",
+    "table", "thead", "tbody", "tfoot", "tr", "th", "td", "caption", "colgroup", "col",
+    "figure", "figcaption", "blockquote", "pre", "code", "kbd", "samp", "small", "strong", "em",
+    "b", "i", "u", "s", "mark", "sub", "sup", "br", "hr", "time", "abbr", "details", "summary",
+    "progress", "meter", "img", "picture", "source", "a", "otomo-block", "otomo-link"
+  ],
+  "svgElements": [
+    "svg", "g", "path", "circle", "ellipse", "line", "polyline", "polygon", "rect", "text", "tspan",
+    "defs", "lineargradient", "radialgradient", "stop", "clippath", "mask", "pattern", "symbol", "use",
+    "title", "desc", "animate", "animatetransform"
+  ],
+  "globalAttributes": ["class", "id", "style", "title", "role", "lang", "dir", "hidden", "tabindex"],
+  "attributePrefixes": ["aria-", "data-"],
+  "elementAttributes": {
+    "img": ["src", "srcset", "alt", "width", "height", "loading", "decoding"],
+    "source": ["src", "srcset", "media", "type", "width", "height"],
+    "a": ["href"],
+    "time": ["datetime"],
+    "abbr": [],
+    "progress": ["value", "max"],
+    "meter": ["value", "min", "max", "low", "high", "optimum"],
+    "details": ["open"],
+    "td": ["colspan", "rowspan"],
+    "th": ["colspan", "rowspan", "scope"],
+    "col": ["span"],
+    "colgroup": ["span"],
+    "ol": ["start", "reversed", "type"],
+    "li": ["value"]
+  },
+  "svgAttributes": [
+    "viewbox", "xmlns", "fill", "fill-opacity", "fill-rule", "stroke", "stroke-width", "stroke-opacity", "stroke-linecap",
+    "stroke-linejoin", "stroke-dasharray", "stroke-dashoffset", "opacity", "d", "cx", "cy", "r", "rx", "ry", "x", "y",
+    "x1", "y1", "x2", "y2", "dx", "dy", "points", "transform", "width", "height", "offset", "stop-color", "stop-opacity",
+    "gradientunits", "gradienttransform", "spreadmethod", "fx", "fy", "preserveaspectratio", "font-size", "font-family", "font-weight",
+    "text-anchor", "dominant-baseline", "clip-path", "clippathunits", "mask", "maskunits", "patternunits", "href",
+    "attributename", "from", "to", "values", "dur", "repeatcount", "begin", "keytimes", "type"
+  ],
+  "urlAttributes": {
+    "a/href": ["https:"],
+    "img/src": ["asset:"],
+    "img/srcset": ["asset:"],
+    "source/src": ["asset:"],
+    "source/srcset": ["asset:"],
+    "use/href": ["#"]
+  },
+  "customElements": {
+    "otomo-block": { "required": ["type"], "anyAttribute": true },
+    "otomo-link": { "anyAttribute": true }
+  },
+  "forbiddenAttributeValues": { "animate/attributename": ["href", "xlink:href"], "animatetransform/attributename": ["href", "xlink:href"] }
+}

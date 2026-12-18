@@ -161,7 +161,37 @@ public sealed partial class HomePackService(
             }
         }
         var (version, validation) = await CommitAsync(pack, files, current.Files, Note(request.ChangeNote, changes.Count), actor, ct);
-        return (new HomePackWriteResultDto(version.Number, validation.Warnings), pack.ConcurrencyStamp);
+        return (new HomePackWriteResultDto(version.Number, validation.Warnings, validation.Removed), pack.ConcurrencyStamp);
+    }
+
+    /// <summary>
+    /// Checks a pack with changes applied, as <see cref="WriteAsync"/> would, and saves nothing (spec 26 §6.3). Works on
+    /// every pack, so an installed or built-in pack can be checked too; with no changes it checks the pack as it is.
+    /// </summary>
+    public async Task<HomePackValidationDto> ValidateAsync(Guid id, WriteHomeFilesRequest request, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var changes = Decode(request.Files, allowEmpty: true);
+        var snapshot = await SnapshotAsync(id, null, ct);
+        var files = snapshot.IsBuiltIn ? new Dictionary<string, byte[]>(BuiltInHomePack.Files, StringComparer.Ordinal) : await ReadAllAsync(snapshot.Stored!, ct);
+        foreach (var (path, bytes) in changes)
+        {
+            if (bytes is null)
+            {
+                files.Remove(path);
+            }
+            else
+            {
+                files[path] = bytes;
+            }
+        }
+        if (snapshot.Kind == HomePackKind.Local)
+        {
+            files.Remove(HomePackPaths.Manifest);
+            files[HomePackPaths.Manifest] = HomePackValidator.LocalManifest(files);
+        }
+        var validation = await ValidateFilesAsync(files, ct);
+        return new HomePackValidationDto(validation.IsValid, validation.Errors, validation.Warnings, validation.Removed);
     }
 
     /// <summary>Saves the files of an earlier version of the local pack as a new version.</summary>
@@ -173,7 +203,7 @@ public sealed partial class HomePackService(
             ?? throw OtomoException.NotFound("version_not_found", $"The pack has no version {number} (only the last {KeepVersions} are kept).");
         var files = await ReadAllAsync(old.Files, ct);
         var (version, validation) = await CommitAsync(pack, files, current.Files, $"Restored version {number}", actor, ct);
-        return (new HomePackWriteResultDto(version.Number, validation.Warnings), pack.ConcurrencyStamp);
+        return (new HomePackWriteResultDto(version.Number, validation.Warnings, validation.Removed), pack.ConcurrencyStamp);
     }
 
     /// <summary>
@@ -260,7 +290,7 @@ public sealed partial class HomePackService(
     public async Task<HomePack> InstallAsync(IReadOnlyDictionary<string, byte[]> files, HomePackSource source, HomeActor actor, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(files);
-        var validation = HomePackValidator.Validate(files, MaxPackBytes);
+        var validation = await ValidateFilesAsync(files, ct);
         validation.ThrowIfInvalid();
         var manifest = JsonElement.Parse(files[HomePackPaths.Manifest]);
         var key = $"{manifest.GetProperty("author").GetProperty("id").GetString()}/{manifest.GetProperty("name").GetString()}";
@@ -373,7 +403,7 @@ public sealed partial class HomePackService(
             files.Remove(HomePackPaths.Manifest);
             files[HomePackPaths.Manifest] = HomePackValidator.LocalManifest(files);
         }
-        var validation = HomePackValidator.Validate(files, MaxPackBytes);
+        var validation = await ValidateFilesAsync(files, ct);
         validation.ThrowIfInvalid();
         var manifest = JsonElement.Parse(files[HomePackPaths.Manifest]);
 
@@ -460,6 +490,24 @@ public sealed partial class HomePackService(
         db.Files.RemoveRange(await db.Files.Where(f => unused.Contains(f.Id)).ToListAsync(ct));
     }
 
+    private Task<HomePackValidation> ValidateFilesAsync(IReadOnlyDictionary<string, byte[]> files, CancellationToken ct) =>
+        HomePackValidator.ValidateAsync(files, MaxPackBytes, ResolveAsync, homeData: null, ct);
+
+    /// <summary>The items of a stored pack (local or installed) by key, for references from other packs.</summary>
+    private async Task<HomePackItems?> ResolveAsync(string key, CancellationToken ct)
+    {
+        var pack = await db.HomePacks.AsNoTracking().FirstOrDefaultAsync(p => p.Key == key, ct);
+        if (pack is null)
+        {
+            return null;
+        }
+        var manifest = await db.HomePackVersions.AsNoTracking()
+            .Where(v => v.PackId == pack.Id && v.Number == pack.CurrentVersionNumber)
+            .Select(v => v.Manifest)
+            .FirstOrDefaultAsync(ct);
+        return manifest.ValueKind == JsonValueKind.Object ? HomePackItems.Of(manifest) : null;
+    }
+
     private async Task<HomePack> WritableAsync(Guid id, CancellationToken ct)
     {
         if (id == WellKnownIds.BuiltInHomePack)
@@ -523,8 +571,12 @@ public sealed partial class HomePackService(
     }
 
     /// <summary>Request changes as bytes: a string is UTF-8 text, <c>{ base64 }</c> binary, <c>null</c> a deletion.</summary>
-    private static Dictionary<string, byte[]?> Decode(Dictionary<string, JsonElement>? files)
+    private static Dictionary<string, byte[]?> Decode(Dictionary<string, JsonElement>? files, bool allowEmpty = false)
     {
+        if (files is not { Count: > 0 } && allowEmpty)
+        {
+            return [];
+        }
         if (files is not { Count: > 0 })
         {
             throw OtomoException.Validation("no_changes", "Name at least one file to write or delete.");

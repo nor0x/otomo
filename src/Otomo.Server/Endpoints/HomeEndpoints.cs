@@ -10,7 +10,7 @@ using Otomo.Server.Home;
 
 namespace Otomo.Server.Endpoints;
 
-/// <summary>Home packs (spec 26 §5.1, HD-02): list, read, write the local pack, versions, restore, clone and delete.</summary>
+/// <summary>Home packs (spec 26 §5.1, HD-02, HD-03): list, read, write the local pack, validate, versions, restore, clone and delete.</summary>
 internal static class HomeEndpoints
 {
     public static void MapHomeEndpoints(this IEndpointRouteBuilder app)
@@ -26,6 +26,8 @@ internal static class HomeEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status412PreconditionFailed)
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity).ProducesProblem(StatusCodes.Status428PreconditionRequired);
+        packs.MapPost("/{id:guid}/validate", ValidateAsync).WithName("Home_ValidatePack")
+            .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound);
         packs.MapPost("/{id:guid}/versions/{number:int}/restore", RestoreAsync).WithName("Home_RestorePackVersion")
             .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status412PreconditionFailed).ProducesProblem(StatusCodes.Status422UnprocessableEntity);
@@ -77,6 +79,10 @@ internal static class HomeEndpoints
         ETags.Set(response, saved);
         return TypedResults.Ok(result);
     }
+
+    /// <summary>Checks the pack with the same changes a write takes, and saves nothing (spec 26 §6.3).</summary>
+    private static async Task<Ok<HomePackValidationDto>> ValidateAsync(Guid id, WriteHomeFilesRequest request, HomePackService service, CancellationToken ct) =>
+        TypedResults.Ok(await service.ValidateAsync(id, request, ct));
 
     private static async Task<Ok<HomePackWriteResultDto>> RestoreAsync(
         Guid id, int number, ClaimsPrincipal user, HttpResponse response, HomePackService service, CancellationToken ct)

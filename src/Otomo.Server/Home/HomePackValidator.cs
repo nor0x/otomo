@@ -1,12 +1,16 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Json.Schema;
 using Otomo.Core;
 
 namespace Otomo.Server.Home;
 
-/// <summary>The result of checking a pack: errors block a save, warnings do not.</summary>
-public sealed record HomePackValidation(IReadOnlyList<HomePackIssue> Errors, IReadOnlyList<HomePackIssue> Warnings)
+/// <summary>
+/// The result of checking a pack: errors block a save, warnings do not, and <c>removed</c> lists what the sanitizers take
+/// out of templates and CSS (spec 26 §6.3).
+/// </summary>
+public sealed record HomePackValidation(IReadOnlyList<HomePackIssue> Errors, IReadOnlyList<HomePackIssue> Warnings, IReadOnlyList<HomePackIssue> Removed)
 {
     public bool IsValid => Errors.Count == 0;
 
@@ -18,11 +22,11 @@ public sealed record HomePackValidation(IReadOnlyList<HomePackIssue> Errors, IRe
     {
         if (!IsValid)
         {
-            throw Exception(Errors, Warnings);
+            throw Exception(Errors, Warnings, Removed);
         }
     }
 
-    public static OtomoException Exception(IReadOnlyList<HomePackIssue> errors, IReadOnlyList<HomePackIssue> warnings)
+    public static OtomoException Exception(IReadOnlyList<HomePackIssue> errors, IReadOnlyList<HomePackIssue> warnings, IReadOnlyList<HomePackIssue>? removed = null)
     {
         ArgumentNullException.ThrowIfNull(errors);
         var error = new OtomoException("invalid_pack",
@@ -31,41 +35,66 @@ public sealed record HomePackValidation(IReadOnlyList<HomePackIssue> Errors, IRe
             .ToDictionary(g => g.Key, g => g.Select(e => e.Message).ToArray(), StringComparer.Ordinal);
         error.Details["issues"] = errors;
         error.Details["warnings"] = warnings;
+        error.Details["removed"] = removed ?? [];
         return error;
     }
 }
 
+/// <summary>The items of another pack, for references to it.</summary>
+public sealed record HomePackItems(IReadOnlySet<string> Themes, IReadOnlySet<string> Designs, IReadOnlySet<string> Blocks)
+{
+    /// <summary>The items a manifest lists.</summary>
+    public static HomePackItems Of(JsonElement manifest)
+    {
+        HashSet<string> Names(string property) => manifest.TryGetProperty(property, out var list) && list.ValueKind == JsonValueKind.Array
+            ? [.. list.EnumerateArray().Select(i => i.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "")]
+            : [];
+        return new HomePackItems(Names("themes"), Names("designs"), Names("blocks"));
+    }
+}
+
+/// <summary>Finds an installed pack by key (<c>author/name</c>), or null when it is not installed.</summary>
+public delegate Task<HomePackItems?> HomePackResolver(string packKey, CancellationToken ct);
+
 /// <summary>
 /// Checks a pack's files (spec 26 §6.3): paths and sizes, the manifest and every item against their schemas, the files
-/// items name, references inside the pack and to the built-in pack, grid placement and unique IDs. Spec 26 HD-03 adds
-/// templates, CSS, contrast and references to other installed packs.
+/// items name, references (this pack, the built-in pack, installed packs), the grid (inside 12 columns, no overlaps,
+/// unique IDs, block options against their schemas), templates (<see cref="HomeTemplate"/>), CSS (<see cref="HomeCss"/>),
+/// token values and contrast (<see cref="HomeContrast"/>).
 /// </summary>
 public static class HomePackValidator
 {
     /// <summary>The <c>homeApi</c> this server implements.</summary>
     public const int HomeApi = 1;
 
-    public static HomePackValidation Validate(IReadOnlyDictionary<string, byte[]> files, long maxPackBytes)
+    /// <param name="files">The complete file set.</param>
+    /// <param name="maxPackBytes">The pack size limit.</param>
+    /// <param name="resolver">Finds installed packs; without one, references to other packs are warnings.</param>
+    /// <param name="homeData">Home data that templates render against; the sample data when null.</param>
+    /// <param name="ct">Cancellation.</param>
+    public static async Task<HomePackValidation> ValidateAsync(
+        IReadOnlyDictionary<string, byte[]> files, long maxPackBytes, HomePackResolver? resolver, JsonElement? homeData, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(files);
         var errors = new List<HomePackIssue>();
         var warnings = new List<HomePackIssue>();
+        var removed = new List<HomePackIssue>();
         CheckFiles(files, maxPackBytes, errors);
 
         if (!files.TryGetValue(HomePackPaths.Manifest, out var manifestBytes))
         {
             errors.Add(new HomePackIssue(HomePackPaths.Manifest, "missing_file", "A pack needs a pack.json manifest."));
-            return new HomePackValidation(errors, warnings);
+            return new HomePackValidation(errors, warnings, removed);
         }
         if (Parse(HomePackPaths.Manifest, manifestBytes, errors) is not { } manifest)
         {
-            return new HomePackValidation(errors, warnings);
+            return new HomePackValidation(errors, warnings, removed);
         }
         var before = errors.Count;
         HomeSchemas.Validate(HomeSchemas.Pack, manifest, HomePackPaths.Manifest, errors);
         if (errors.Count > before)
         {
-            return new HomePackValidation(errors, warnings);
+            return new HomePackValidation(errors, warnings, removed);
         }
         if (manifest.GetProperty("homeApi").GetInt32() > HomeApi)
         {
@@ -80,7 +109,7 @@ public static class HomePackValidator
         var themes = Items(manifest, "themes", "themes", files, errors);
         var designs = Items(manifest, "designs", "designs", files, errors);
         var blocks = Items(manifest, "blocks", "blocks", files, errors);
-        var context = new Context(key, files, themes, blocks, dependencies, errors, warnings);
+        var context = new Context(key, files, themes, blocks, dependencies, errors, warnings, removed);
 
         foreach (var (name, file) in themes)
         {
@@ -93,21 +122,26 @@ public static class HomePackValidator
         {
             if (Parse(file, files[file], errors) is { } block && SchemaValid(HomeSchemas.Block, block, file, errors))
             {
-                var entry = $"blocks/{name}/{block.GetProperty("entry").GetString()}";
-                if (!files.ContainsKey(entry))
-                {
-                    errors.Add(new HomePackIssue($"{file}#/entry", "missing_file", $"The block's entry {entry} is not in the pack."));
-                }
+                CheckScriptBlock(name, file, block, context);
             }
         }
         foreach (var (name, file) in designs)
         {
             if (Parse(file, files[file], errors) is { } design && SchemaValid(HomeSchemas.Design, design, file, errors))
             {
-                CheckDesign(file, design, context);
+                await CheckDesignAsync(file, design, context, homeData ?? HomeCatalog.SampleData, ct);
             }
         }
-        return new HomePackValidation(errors, warnings);
+        // Surface CSS of themes and designs; a script block's CSS stays inside its frame.
+        foreach (var (path, bytes) in files.Where(f => f.Key.EndsWith(".css", StringComparison.Ordinal) && !f.Key.StartsWith("blocks/", StringComparison.Ordinal)))
+        {
+            if (Utf8(bytes) is { } css)
+            {
+                removed.AddRange(HomeCss.Sanitize(css, path).Removed);
+            }
+        }
+        await ResolveForeignAsync(context, resolver, ct);
+        return new HomePackValidation(errors, warnings, removed);
     }
 
     /// <summary>
@@ -155,7 +189,17 @@ public static class HomePackValidator
         IReadOnlyDictionary<string, string> Blocks,
         IReadOnlySet<string> Dependencies,
         List<HomePackIssue> Errors,
-        List<HomePackIssue> Warnings);
+        List<HomePackIssue> Warnings,
+        List<HomePackIssue> Removed)
+    {
+        /// <summary>References to items of other packs, checked once all are known.</summary>
+        public List<ForeignReference> Foreign { get; } = [];
+
+        /// <summary>The parsed block.json of this pack's script blocks, by name.</summary>
+        public Dictionary<string, JsonElement> ScriptBlocks { get; } = new(StringComparer.Ordinal);
+    }
+
+    private sealed record ForeignReference(HomePackIssue At, string PackKey, string Name, string What);
 
     private static void CheckFiles(IReadOnlyDictionary<string, byte[]> files, long maxPackBytes, List<HomePackIssue> errors)
     {
@@ -238,7 +282,8 @@ public static class HomePackValidator
         {
             RequireFile(context, $"{file}#/css", css.GetString()!, ".css");
         }
-        if (theme.TryGetProperty("background", out var background) && background.TryGetProperty("image", out var image))
+        theme.TryGetProperty("background", out var background);
+        if (background.ValueKind == JsonValueKind.Object && background.TryGetProperty("image", out var image))
         {
             RequireAsset(context, $"{file}#/background/image", image.GetString()!);
         }
@@ -250,7 +295,94 @@ public static class HomePackValidator
                 {
                     RequireAsset(context, $"{file}#{pointer}", value);
                 }
+                else
+                {
+                    CheckTokenValue(context, $"{file}#{pointer}", value);
+                }
             }
+        }
+        if (background.ValueKind == JsonValueKind.Object && background.TryGetProperty("overlay", out var overlay))
+        {
+            CheckTokenValue(context, $"{file}#/background/overlay", overlay.GetString()!);
+        }
+        HomeContrast.Check(file, theme, context.Errors, context.Warnings);
+    }
+
+    /// <summary>
+    /// A token becomes a CSS variable on the surface and, for app-wide themes, on the whole app: it must be one value that
+    /// the CSS sanitizer keeps as it is.
+    /// </summary>
+    private static void CheckTokenValue(Context context, string at, string value)
+    {
+        if (value.AsSpan().IndexOfAny(";{}<>") >= 0)
+        {
+            context.Errors.Add(new HomePackIssue(at, "invalid_token", "A token value cannot contain ';', '{', '}', '<' or '>'."));
+            return;
+        }
+        var sanitized = HomeCss.SanitizeDeclarations($"--token: {value}", at);
+        if (sanitized.Removed.Count > 0)
+        {
+            context.Errors.Add(new HomePackIssue(at, "invalid_token", $"The token value is not allowed: {sanitized.Removed[0].Message}"));
+        }
+    }
+
+    private static void CheckScriptBlock(string name, string file, JsonElement block, Context context)
+    {
+        var entry = $"blocks/{name}/{block.GetProperty("entry").GetString()}";
+        if (!context.Files.ContainsKey(entry))
+        {
+            context.Errors.Add(new HomePackIssue($"{file}#/entry", "missing_file", $"The block's entry {entry} is not in the pack."));
+        }
+        if (block.TryGetProperty("options", out var options))
+        {
+            try
+            {
+                OptionSchema(options);
+            }
+            catch (Exception ex) when (ex is JsonSchemaException or JsonException or InvalidOperationException or ArgumentException or RefResolutionException)
+            {
+                context.Errors.Add(new HomePackIssue($"{file}#/options", "invalid_schema", $"The options are not a usable JSON Schema: {ex.Message}"));
+                return;
+            }
+        }
+        context.ScriptBlocks[name] = block;
+    }
+
+    /// <summary>A script block's option schema, built in its own registry so that its <c>$id</c> cannot clash with others.</summary>
+    private static JsonSchema OptionSchema(JsonElement options) =>
+        JsonSchema.FromText(options.GetRawText(), new BuildOptions { SchemaRegistry = new SchemaRegistry() });
+
+    /// <summary>Adds an issue per error of <paramref name="options"/> against <paramref name="schema"/>.</summary>
+    private static void CheckOptions(Context context, string at, JsonSchema schema, JsonElement options, string what)
+    {
+        EvaluationResults result;
+        try
+        {
+            result = schema.Evaluate(options, new EvaluationOptions { OutputFormat = OutputFormat.List });
+        }
+        catch (Exception ex) when (ex is JsonSchemaException or RefResolutionException or InvalidOperationException)
+        {
+            context.Errors.Add(new HomePackIssue(at, "invalid_options", $"The options of {what} cannot be checked: {ex.Message}"));
+            return;
+        }
+        if (result.IsValid)
+        {
+            return;
+        }
+        var messages = (result.Details ?? []).Prepend(result)
+            .Where(d => d.Errors is { Count: > 0 })
+            .SelectMany(d => d.Errors!.Select(e => (Pointer: d.InstanceLocation.ToString().TrimStart('#'), e.Value)))
+            .Distinct()
+            .ToList();
+        // A parent location repeats what its children say; keep the most specific.
+        messages = [.. messages.Where(m => !messages.Any(o => o.Pointer.Length > m.Pointer.Length && o.Pointer.StartsWith(m.Pointer + "/", StringComparison.Ordinal)))];
+        if (messages.Count == 0)
+        {
+            context.Errors.Add(new HomePackIssue(at, "invalid_options", $"The options do not match the option schema of {what}."));
+        }
+        foreach (var (pointer, message) in messages)
+        {
+            context.Errors.Add(new HomePackIssue($"{at}{(pointer is "" or "/" ? "" : pointer)}", "invalid_options", $"{message} ({what})"));
         }
     }
 
@@ -272,23 +404,37 @@ public static class HomePackValidator
         }
     }
 
-    private static void CheckDesign(string file, JsonElement design, Context context)
+    private static async Task CheckDesignAsync(string file, JsonElement design, Context context, JsonElement homeData, CancellationToken ct)
     {
         if (design.TryGetProperty("theme", out var theme))
         {
-            CheckReference(context, $"{file}#/theme", theme.GetString()!, "theme", context.Themes, BuiltInHomePack.Themes);
+            CheckReference(context, new HomePackIssue($"{file}#/theme", "", ""), theme.GetString()!, "theme", context.Themes, BuiltInHomePack.Themes);
         }
         var layout = design.GetProperty("layout");
         if (layout.GetProperty("kind").GetString() == "template")
         {
-            RequireFile(context, $"{file}#/layout/template", layout.GetProperty("template").GetString()!, ".liquid");
+            var template = layout.GetProperty("template").GetString()!;
+            RequireFile(context, $"{file}#/layout/template", template, ".liquid");
             if (layout.TryGetProperty("css", out var css))
             {
                 RequireFile(context, $"{file}#/layout/css", css.GetString()!, ".css");
             }
+            if (context.Files.TryGetValue(template, out var bytes) && Utf8(bytes) is { } source)
+            {
+                var options = design.TryGetProperty("options", out var o) ? o : (JsonElement?)null;
+                var result = await HomeTemplate.CheckAsync(template, source, homeData, options, context.Files.Keys.ToHashSet(StringComparer.Ordinal), ct);
+                context.Errors.AddRange(result.Errors);
+                context.Warnings.AddRange(result.Warnings);
+                context.Removed.AddRange(result.Removed);
+                foreach (var use in result.ScriptBlocks)
+                {
+                    CheckReference(context, new HomePackIssue(template, "", "", use.Line, use.Column), use.Type["script:".Length..], "script block", context.Blocks, BuiltInHomePack.Blocks);
+                }
+            }
             return;
         }
         var ids = new HashSet<string>(StringComparer.Ordinal);
+        var placed = new List<(string Id, int X, int Y, int W, int H)>();
         var index = 0;
         foreach (var block in layout.GetProperty("blocks").EnumerateArray())
         {
@@ -298,46 +444,121 @@ public static class HomePackValidator
             {
                 context.Errors.Add(new HomePackIssue($"{at}/id", "duplicate_id", $"Another block already has the id '{id}'."));
             }
-            if (block.GetProperty("x").GetInt32() + block.GetProperty("w").GetInt32() > 12)
+            var (x, y, w) = (block.GetProperty("x").GetInt32(), block.GetProperty("y").GetInt32(), block.GetProperty("w").GetInt32());
+            // A block of height "auto" takes at least one row.
+            var h = block.GetProperty("h").ValueKind == JsonValueKind.Number ? block.GetProperty("h").GetInt32() : 1;
+            if (x + w > 12)
             {
                 context.Errors.Add(new HomePackIssue($"{at}/w", "outside_grid", "x + w must be at most 12 (the grid has 12 columns)."));
             }
+            foreach (var other in placed)
+            {
+                if (x < other.X + other.W && other.X < x + w && y < other.Y + other.H && other.Y < y + h)
+                {
+                    context.Errors.Add(new HomePackIssue(at, "overlap", $"The block '{id}' overlaps the block '{other.Id}'."));
+                }
+            }
+            placed.Add((id, x, y, w, h));
+
             var type = block.GetProperty("type").GetString()!;
+            var options = block.TryGetProperty("options", out var o) ? o : JsonElement.Parse("{}");
             if (type.StartsWith("script:", StringComparison.Ordinal))
             {
-                CheckReference(context, $"{at}/type", type["script:".Length..], "script block", context.Blocks, BuiltInHomePack.Blocks);
+                var name = type["script:".Length..];
+                CheckReference(context, new HomePackIssue($"{at}/type", "", ""), name, "script block", context.Blocks, BuiltInHomePack.Blocks);
+                if (HomeRef.TryParse(name, context.PackKey, out var reference) && reference.PackKey == context.PackKey
+                    && context.ScriptBlocks.TryGetValue(reference.Name, out var manifest))
+                {
+                    if (manifest.TryGetProperty("options", out var schema))
+                    {
+                        CheckOptions(context, $"{at}/options", OptionSchema(schema), options, $"the script block '{reference.Name}'");
+                    }
+                    if (manifest.TryGetProperty("minSize", out var min)
+                        && (min.TryGetProperty("w", out var minW) && w < minW.GetInt32()
+                            || min.TryGetProperty("h", out var minH) && block.GetProperty("h").ValueKind == JsonValueKind.Number && h < minH.GetInt32()))
+                    {
+                        context.Errors.Add(new HomePackIssue(at, "too_small", $"The script block '{reference.Name}' needs at least {min.GetRawText()}."));
+                    }
+                }
+            }
+            else if (!HomeCatalog.Blocks.TryGetValue(type, out var info))
+            {
+                context.Errors.Add(new HomePackIssue($"{at}/type", "unknown_block", $"There is no built-in block '{type}'. Known: {string.Join(", ", HomeCatalog.Blocks.Keys)}."));
+            }
+            else
+            {
+                CheckOptions(context, $"{at}/options", info.Schema, options, $"the block '{type}'");
             }
         }
     }
 
     /// <summary>
-    /// A reference must name an item of this pack or of the built-in pack; one to another pack must be among the
-    /// manifest's dependencies (spec 26 HD-03 checks that it is installed).
+    /// A reference must name an item of this pack or of the built-in pack; one to another pack is checked against the
+    /// installed packs once all references are known (<see cref="ResolveForeignAsync"/>).
     /// </summary>
     private static void CheckReference(
-        Context context, string at, string value, string what, IReadOnlyDictionary<string, string> own, IReadOnlySet<string> builtIn)
+        Context context, HomePackIssue at, string value, string what, IReadOnlyDictionary<string, string> own, IReadOnlySet<string> builtIn)
     {
         if (!HomeRef.TryParse(value, context.PackKey, out var reference))
         {
-            context.Errors.Add(new HomePackIssue(at, "invalid_ref", $"'{value}' is not a {what} name or <author>/<pack>#<name>."));
+            context.Errors.Add(at with { Code = "invalid_ref", Message = $"'{value}' is not a {what} name or <author>/<pack>#<name>." });
         }
         else if (reference.PackKey == context.PackKey)
         {
             if (!own.ContainsKey(reference.Name))
             {
-                context.Errors.Add(new HomePackIssue(at, "item_not_found", $"This pack has no {what} '{reference.Name}'."));
+                context.Errors.Add(at with { Code = "item_not_found", Message = $"This pack has no {what} '{reference.Name}'." });
             }
         }
         else if (reference.PackKey == HomeRef.BuiltInKey)
         {
             if (!builtIn.Contains(reference.Name))
             {
-                context.Errors.Add(new HomePackIssue(at, "item_not_found", $"The built-in pack has no {what} '{reference.Name}'."));
+                context.Errors.Add(at with { Code = "item_not_found", Message = $"The built-in pack has no {what} '{reference.Name}'." });
             }
         }
-        else if (!context.Dependencies.Contains(reference.PackKey))
+        else
         {
-            context.Warnings.Add(new HomePackIssue(at, "dependency_missing", $"{reference.PackKey} is not listed in the manifest's dependencies."));
+            context.Foreign.Add(new ForeignReference(at, reference.PackKey, reference.Name, what));
+        }
+    }
+
+    /// <summary>
+    /// References to other packs: an installed pack must have the item (else an error); a pack that is not installed is
+    /// a <c>dependency_missing</c> warning, and so is an installed one that a shared pack does not list in its dependencies.
+    /// </summary>
+    private static async Task ResolveForeignAsync(Context context, HomePackResolver? resolver, CancellationToken ct)
+    {
+        var found = new Dictionary<string, HomePackItems?>(StringComparer.Ordinal);
+        foreach (var reference in context.Foreign)
+        {
+            if (!found.TryGetValue(reference.PackKey, out var items))
+            {
+                items = resolver is null ? null : await resolver(reference.PackKey, ct);
+                found[reference.PackKey] = items;
+            }
+            if (items is null)
+            {
+                context.Warnings.Add(reference.At with
+                {
+                    Code = "dependency_missing",
+                    Message = $"The pack {reference.PackKey} is not installed, so its {reference.What} '{reference.Name}' cannot be checked or shown.",
+                });
+                continue;
+            }
+            var names = reference.What == "theme" ? items.Themes : items.Blocks;
+            if (!names.Contains(reference.Name))
+            {
+                context.Errors.Add(reference.At with { Code = "item_not_found", Message = $"The pack {reference.PackKey} has no {reference.What} '{reference.Name}'." });
+            }
+            else if (context.PackKey != HomeRef.LocalKey && !context.Dependencies.Contains(reference.PackKey))
+            {
+                context.Warnings.Add(reference.At with
+                {
+                    Code = "dependency_missing",
+                    Message = $"{reference.PackKey} is not listed in the manifest's dependencies, so people who install this pack may not have it.",
+                });
+            }
         }
     }
 
@@ -374,6 +595,18 @@ public static class HomePackValidator
         catch (JsonException ex)
         {
             errors.Add(new HomePackIssue(file, "invalid_json", ex.Message, (int?)ex.LineNumber + 1, (int?)ex.BytePositionInLine + 1));
+            return null;
+        }
+    }
+
+    private static string? Utf8(byte[] bytes)
+    {
+        try
+        {
+            return new UTF8Encoding(false, true).GetString(bytes);
+        }
+        catch (DecoderFallbackException)
+        {
             return null;
         }
     }

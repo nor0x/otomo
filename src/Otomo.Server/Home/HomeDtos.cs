@@ -56,8 +56,11 @@ public sealed record HomePackVersionDto(
 /// </summary>
 public sealed record WriteHomeFilesRequest(Dictionary<string, JsonElement> Files, string? ChangeNote);
 
-/// <summary>The version a write saved and the warnings found.</summary>
-public sealed record HomePackWriteResultDto(int Version, IReadOnlyList<HomePackIssue> Warnings);
+/// <summary>The version a write saved, the warnings found and what the sanitizers remove from templates and CSS.</summary>
+public sealed record HomePackWriteResultDto(int Version, IReadOnlyList<HomePackIssue> Warnings, IReadOnlyList<HomePackIssue> Removed);
+
+/// <summary>What checking a pack with changes found (spec 26 §6.3); nothing is saved.</summary>
+public sealed record HomePackValidationDto(bool Valid, IReadOnlyList<HomePackIssue> Errors, IReadOnlyList<HomePackIssue> Warnings, IReadOnlyList<HomePackIssue> Removed);
 
 /// <summary>Copies a design into the local pack; <c>newName</c> defaults to the design's name.</summary>
 public sealed record CloneHomeDesignRequest(string Ref, string? NewName);

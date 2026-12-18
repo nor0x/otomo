@@ -14,7 +14,7 @@ using static Otomo.Server.Tests.RuntimeTestApp;
 namespace Otomo.Server.Tests;
 
 /// <summary>
-/// Spec 26 HD-02: home packs with versions. The built-in pack is served from the assembly, the local pack is created on
+/// Spec 26 HD-02 and HD-03: home packs with versions. The built-in pack is served from the assembly, the local pack is created on
 /// first use and written with If-Match, installed packs are read-only, clones copy what a design uses, restore makes a new
 /// version, and deleting a pack resets home preferences that chose it.
 /// </summary>
@@ -147,11 +147,51 @@ public sealed class HomePackTests
     }
 
     [Fact]
-    public void The_built_in_pack_is_valid()
+    public async Task The_built_in_pack_is_valid()
     {
-        var validation = HomePackValidator.Validate(BuiltInHomePack.Files, 25 * 1024 * 1024);
+        var validation = await HomePackValidator.ValidateAsync(BuiltInHomePack.Files, 25 * 1024 * 1024, null, null, Ct);
         validation.Errors.ShouldBeEmpty();
         validation.Warnings.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Validate_checks_changes_without_saving_and_writes_report_what_is_removed()
+    {
+        await using var app = Create(new ScriptedModels());
+        var client = await app.AuthenticatedClientAsync();
+        var local = await LocalAsync(client);
+        var template = new Dictionary<string, object?>
+        {
+            ["designs/hud.json"] = """{ "layout": { "kind": "template", "template": "designs/hud.liquid", "css": "designs/hud.css" } }""",
+            ["designs/hud.liquid"] = "<h1>{{ user.name }}</h1>\n<script>alert(1)</script>\n<otomo-block type=\"room\"></otomo-block>",
+            ["designs/hud.css"] = "@import url(https://x/a.css);\n.hud { color: red; }",
+        };
+
+        var response = await client.PostAsJsonAsync($"/api/home/packs/{local.Id}/validate", new { files = template }, Ct);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
+        var result = (await response.Content.ReadFromJsonAsync<HomePackValidationDto>(Ct))!;
+        result.Valid.ShouldBeTrue();
+        result.Errors.ShouldBeEmpty();
+        result.Removed.Select(r => (r.Path, r.Code, r.Line)).ShouldBe([("designs/hud.liquid", "html_removed", (int?)2), ("designs/hud.css", "css_removed", 1)]);
+        (await client.GetFromJsonAsync<HomePackDto>($"/api/home/packs/{local.Id}", OtomoJson.Options, Ct))!.CurrentVersion.ShouldBe(1);
+
+        template["designs/hud.liquid"] = "<p>\n{{ user.name | shout }}</p>";
+        var invalid = (await (await client.PostAsJsonAsync($"/api/home/packs/{local.Id}/validate", new { files = template }, Ct))
+            .Content.ReadFromJsonAsync<HomePackValidationDto>(Ct))!;
+        invalid.Valid.ShouldBeFalse();
+        invalid.Errors.ShouldHaveSingleItem().ShouldSatisfyAllConditions(
+            e => e.Code.ShouldBe("liquid_filter"),
+            e => e.Line.ShouldBe(2),
+            e => e.Column.ShouldBe(1));
+
+        // The built-in pack can be checked as it is.
+        var checkBuiltIn = await client.PostAsJsonAsync($"/api/home/packs/{WellKnownIds.BuiltInHomePack}/validate", new { files = new { } }, Ct);
+        checkBuiltIn.StatusCode.ShouldBe(HttpStatusCode.OK, await checkBuiltIn.Content.ReadAsStringAsync(Ct));
+        (await checkBuiltIn.Content.ReadFromJsonAsync<HomePackValidationDto>(Ct))!.Valid.ShouldBeTrue();
+
+        template["designs/hud.liquid"] = "<h1>{{ user.name }}</h1>\n<script>alert(1)</script>";
+        var written = await WriteOkAsync(client, local.Id, template);
+        written.Removed.Select(r => r.Code).ShouldBe(["html_removed", "css_removed"]);
     }
 
     [Fact]

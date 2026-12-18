@@ -1,0 +1,33 @@
+{
+  "$comment": "Sample home data (spec 26 §5.3) for checking templates and for previews without live data.",
+  "user": { "name": "Sam", "partOfDay": "evening", "greeting": "Good evening", "locale": "en", "timeZone": "Europe/Vienna" },
+  "workspace": { "name": "otomo" },
+  "now": "2026-12-18T19:30:00Z",
+  "agents": [
+    { "id": "0193f8a0-0000-7000-8000-000000000001", "slug": "ada", "name": "Ada", "description": "Researcher", "status": "Running", "group": "working",
+      "activity": "Running shell: pytest", "activitySince": "2026-12-18T19:28:00Z", "lastActiveAt": "2026-12-18T19:30:00Z", "avatarSeed": "ada", "pending": 0,
+      "delegatingTo": ["0193f8a0-0000-7000-8000-000000000002"], "hasComputer": true, "screen": "live",
+      "stats": { "threads": 12, "runsToday": 5, "tokensToday": 182000, "costToday": 0.84 } },
+    { "id": "0193f8a0-0000-7000-8000-000000000002", "slug": "kai", "name": "Kai", "description": "Coder", "status": "WaitingForInput", "group": "needsYou",
+      "activity": "Waiting for approval", "activitySince": "2026-12-18T19:20:00Z", "lastActiveAt": "2026-12-18T19:20:00Z", "avatarSeed": "kai", "pending": 1,
+      "delegatingTo": [], "hasComputer": true, "screen": "asleep",
+      "stats": { "threads": 31, "runsToday": 9, "tokensToday": 410000, "costToday": 2.1 } },
+    { "id": "0193f8a0-0000-7000-8000-000000000003", "slug": "mia", "name": "Mia", "description": "Writer", "status": "Idle", "group": "around",
+      "activity": null, "activitySince": null, "lastActiveAt": "2026-12-18T15:02:00Z", "avatarSeed": "mia", "pending": 0,
+      "delegatingTo": [], "hasComputer": false, "screen": "none",
+      "stats": { "threads": 4, "runsToday": 0, "tokensToday": 0, "costToday": 0 } }
+  ],
+  "inbox": { "count": 1, "items": [ { "id": "0193f8a0-0000-7000-8000-000000000101", "kind": "approval", "agentId": "0193f8a0-0000-7000-8000-000000000002", "summary": "Kai wants to run npm install", "createdAt": "2026-12-18T19:20:00Z" } ] },
+  "threads": { "recent": [
+    { "id": "0193f8a0-0000-7000-8000-000000000201", "title": "Survey of vector stores", "agentId": "0193f8a0-0000-7000-8000-000000000001", "guestIds": [], "state": "running", "updatedAt": "2026-12-18T19:30:00Z", "lastMessagePreview": "Comparing three options…" },
+    { "id": "0193f8a0-0000-7000-8000-000000000202", "title": "Fix the login bug", "agentId": "0193f8a0-0000-7000-8000-000000000002", "guestIds": [], "state": "waiting", "updatedAt": "2026-12-18T19:20:00Z", "lastMessagePreview": "May I run npm install?" },
+    { "id": "0193f8a0-0000-7000-8000-000000000203", "title": "Release notes", "agentId": "0193f8a0-0000-7000-8000-000000000003", "guestIds": [], "state": "idle", "updatedAt": "2026-12-18T15:02:00Z", "lastMessagePreview": "Here are the notes." } ] },
+  "delegations": [ { "id": "0193f8a0-0000-7000-8000-000000000301", "fromAgentId": "0193f8a0-0000-7000-8000-000000000001", "toAgentId": "0193f8a0-0000-7000-8000-000000000002", "mode": "wait", "state": "running", "task": "Check the benchmark script", "startedAt": "2026-12-18T19:25:00Z", "endedAt": null } ],
+  "jobs": { "upcoming": [ { "id": "0193f8a0-0000-7000-8000-000000000401", "name": "Daily digest", "agentId": "0193f8a0-0000-7000-8000-000000000003", "nextRunAt": "2026-12-19T07:00:00Z" } ],
+            "recent": [ { "jobId": "0193f8a0-0000-7000-8000-000000000401", "state": "Succeeded", "endedAt": "2026-12-18T07:01:00Z" } ] },
+  "artifacts": { "pinned": [ { "id": "0193f8a0-0000-7000-8000-000000000501", "title": "Weekly report", "kind": "Markdown", "agentId": "0193f8a0-0000-7000-8000-000000000003", "updatedAt": "2026-12-18T07:01:00Z", "thumbnailUrl": null } ], "recent": [] },
+  "knowledge": { "bases": [ { "id": "0193f8a0-0000-7000-8000-000000000601", "name": "Papers", "documents": 48, "entities": 1210, "updatedAt": "2026-12-17T10:00:00Z", "agentIds": ["0193f8a0-0000-7000-8000-000000000001"] } ] },
+  "prompts": [ { "id": "0193f8a0-0000-7000-8000-000000000701", "name": "summarize", "description": "Summarize the input", "agentId": null } ],
+  "usage": { "today": { "tokens": 592000, "cost": 2.94, "currency": "USD" }, "week": { "tokens": 4100000, "cost": 19.4, "currency": "USD" },
+             "byAgent": [ { "agentId": "0193f8a0-0000-7000-8000-000000000002", "tokens": 2600000, "cost": 12.1 } ] }
+}
