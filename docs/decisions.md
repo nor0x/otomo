@@ -927,3 +927,41 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 - **New builds in open tabs.** The SPA polls SvelteKit's `_app/version.json` every 15 minutes besides its checks on focus, shows "Reload" when the build changed, and makes the next navigation a full page load.
 
 **Consequences.** The server makes one outgoing request nobody configured, documented in `docs/security.md`. Releases must keep their `v<SemVer>` tags (D51). Raising `ApiVersion` raises `CLIENT_API_VERSION` in the same commit (a test checks it); raising `MinClientApiVersion` locks out older apps and pages, so it is reserved for changes that would break them.
+
+---
+
+## D70 — Home designs: sanitized templates in the page, scripts only in sandboxed frames, and nothing that acts for the user
+*Status: proposed, 2026-12-18 (spec 26)*
+
+**Context.** Spec 26 lets users and agents shape the home page with any content, arrangement and look, and share the result. Designs come from the internet or from agents that may have read hostile content (D16). The home page shows approvals and runs inside the app's origin, where a script could use the session to do anything the user can.
+
+**Decision.**
+- **Templates** are Liquid with HTML-escaped output, rendered in the page and sanitized against one allow-list on the server (to report) and in the browser (to protect). No scripts, event handlers, forms or frames; Liquid only in text and attribute values; links leave the app only after a host dialog.
+- **CSS** is parsed and re-serialized by the server, scoped to the home surface, and limited to the pack's own assets. The surface contains its painting (`contain: paint`, `isolation`), so a design cannot draw over the rail or dialogs. Only a theme's tokens may apply app-wide, after contrast checks.
+- **Scripts** run only in script blocks: frames with `sandbox="allow-scripts"`, an opaque origin and a CSP without network. They see only the data scopes their manifest declares and ask for intents through a message protocol.
+- **No intent acts for the user.** Designs can navigate, prefill the composer and open links after a dialog. They cannot send messages, answer approvals, start jobs or change data. With a custom theme CSS or a template, approval buttons on the home page open the unthemed approval dialog outside the surface.
+- **The rail, the phone tabs and the connection indicator always show** (except in kiosk mode, which only the user starts), and safe mode is always reachable.
+
+**Consequences.** Some designs are harder to build than with free scripts in the page: a fully interactive world (a pixel-RPG map) is one large script block. One more click to approve from a themed home page. The allow-list and the protocol are versioned by `homeApi`, so packs can say what they need.
+
+---
+
+## D71 — Agents write home drafts without approval; anything the user will see or install asks
+*Status: proposed, 2026-12-18 (spec 26)*
+
+**Context.** Spec 17 gates every workspace-control call by an agent with an approval (D16). Designing a home page takes many write–validate–fix rounds; an approval for each would make the feature unusable, while the result is only content that the sanitizing of D70 already constrains.
+
+**Decision.** For agents with `WorkspaceControl.Enabled`: `get_home`, `read_home_files` and `validate_home_files` need no approval; `write_home_files`, `edit_home_file` and `upload_home_asset` need none while no changed file belongs to the user's active designs or their themes. Writing to an active design or its theme, `set_home_design` and `install_home_pack` always ask, with a rendered before/after preview (D34, kind `homeDesign`) or the import preview. Every write is a pack version with the agent as author and can be restored. Agents cannot write built-in or installed packs, delete packs, apply app-wide themes or start kiosk mode.
+
+**Consequences.** This is the first workspace-control write without approval; it is limited to the local pack, which the user sees only by opening a preview or the editor. A misbehaving agent can fill the local pack within its size limits; versions and retention bound that.
+
+---
+
+## D72 — Packs are the format for sharing home customization: a zip with a manifest, installed read-only, shared by file, URL or gallery index
+*Status: proposed, 2026-12-18 (spec 26)*
+
+**Context.** Users should be able to share designs, themes and blocks the way herdr's gallery shares layouts and mods, and agents should be able to install one from a link. A format without a schema makes installs guesswork.
+
+**Decision.** A **pack** (`otomo.pack/v1`) is a zip with `pack.json` (key `<author>/<name>`, SemVer version, `homeApi`, items, dependencies), themes, designs, script blocks, assets (images and `woff2` only) and previews. Installed packs are read-only and updated by installing a newer version from their kept source; changes go to the local pack by cloning. Packs install from a zip, an `https` URL or a GitHub repository (latest release asset, else the default branch), always after a preview that lists what script blocks can see and ask for. Galleries are JSON indexes (`otomo.gallery/v1`) configured per server; otomo ships none and proxies their preview images. Packs travel in the workspace package.
+
+**Consequences.** A community gallery can be a Git repository with an index and CI that validates packs. Cross-pack dependencies are resolved only among installed packs; otomo does not install them on its own.

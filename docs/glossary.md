@@ -107,6 +107,23 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **Mention task** | `MentionTaskDefinition` | The durable task `otomo.mention` behind one user message that addresses guests: starts the guest turns as child tasks, posts each answer, then starts the host's run if the host was mentioned too (spec 23 §6.5). |
 | **Colleagues section** | `ColleaguesConfig` | The system-prompt section that lists the other agents by `@slug`, name and description and says how this agent can involve them; on by default (spec 23 §6.7, D67). |
 
+## Home designs (spec 26)
+
+| Term | Type | Meaning |
+|---|---|---|
+| **Pack** | `HomePack` | The unit of storage and sharing for home customization: a folder with a manifest `pack.json` (`otomo.pack/v1`), themes, home designs, script blocks, assets and preview images. Every save makes a new immutable `HomePackVersion`. Kinds: the built-in pack `otomo/otomo`, the workspace's local pack `local/local`, and installed packs (spec 26 §4, D72). |
+| **Local pack** | | The pack that holds everything the user and agents make. Editing a design from another pack first copies it here (**clone to customize**), so installed packs stay unchanged and can be updated. |
+| **Theme** | | The look of a home design: **tokens** (validated values for the SPA's theme variables, fonts, radius, density) plus optional surface CSS, a background and fonts. Only tokens can apply app-wide (`appearance.theme`); CSS never leaves the home surface (D70). |
+| **Home design** | | What the home page `/` shows: a theme reference and a layout of kind `grid` (blocks on a 12-column grid) or `template` (Liquid and HTML with `<otomo-block>` elements). Referenced as `<pack key>#<name>`; the default is `otomo/otomo#room`. |
+| **Home surface** | | The element that renders a home design, right of the rail. Theme CSS and template HTML apply only inside it (`contain: paint`, selectors scoped); the rail, the phone tabs and approval dialogs are outside it (D70). |
+| **Block** | | One unit of content in a home design. **Built-in blocks** are SPA components (`room`, `board`, `agents`, `screen`, `delegations`, `thread`, `knowledge-base`, the spec 20 widgets, …); **script blocks** are HTML and JavaScript from a pack in a sandboxed frame without network (spec 26 §5.4, §5.6). |
+| **Block protocol** | | The `postMessage` contract between the home page and a script block (`homeApi` 1): `init`, `data`, `theme`, `asset`, `storage`, `intent` messages and the `otomo-block.js` SDK (spec 26 §5.6). |
+| **Home data** | `HomeDataDto` | The read-only data model templates and script blocks see, in scopes (`agents`, `inbox`, `threads`, `delegations`, `jobs`, `artifacts`, `knowledge`, `prompts`, `usage`, …); never secrets (spec 26 §5.3). |
+| **Intent** | | What a template link or script block asks the home page to do: `navigate`, `compose` (prefills the composer, the user sends), `openUrl` (after a host dialog), `copy`, `notify`. No intent acts for the user (spec 26 §6.6, D70). |
+| **Safe mode** | | The Room design with the default theme regardless of the `home` preference, for one tab: `/?safe`, `Ctrl/Cmd+Shift+H`, or automatically when a design fails to render. |
+| **Kiosk mode** | | A home design full-screen without the rail, for wall displays: `/?kiosk`; only the user turns it on, `Esc` leaves it (spec 26 §6.5). |
+| **Gallery index** | | A JSON file (`otomo.gallery/v1`) listing packs with previews, download URLs and checksums. The server reads the indexes in `Otomo:Home:GalleryIndexes`; none is built in (spec 26 §6.9). |
+
 ## Durable execution (spec 07)
 
 | Term | Type | Meaning |
@@ -190,9 +207,9 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **Missed occurrence** | | A cron occurrence that passed while the server was down. On wake, a trigger more than `MissedFireWindowMinutes` late fires once with `trigger.missed = true` and skips older ones (spec 16 §6.1). |
 | **Webhook token** | `JobTrigger.WebhookTokenHash` | The 32 random bytes (base64url) in a webhook trigger's URL. Only its SHA-256 is stored; the URL is shown once and can be rotated (spec 16 §6.2). |
 | **Workspace-control tools** | | Tools (and an MCP server) that let agents manage otomo itself: create agents, edit jobs, change layout. Always gated by approval. |
-| **Preference** | `UserPreference` | A per-user JSON document under a key (`appearance`, `chat`, `layout`), validated against its JSON Schema in `Otomo.Server/Preferences/Schemas/` (spec 20 §4.1). A key nobody saved is its default. |
+| **Preference** | `UserPreference` | A per-user JSON document under a key (`appearance`, `chat`, `layout`, `home`), validated against its JSON Schema in `Otomo.Server/Preferences/Schemas/` (spec 20 §4.1). A key nobody saved is its default. |
 | **Layout** | `layout` preference | The user's customizable UI arrangement: sidebar items, pinned agents and the overview dashboard's widgets (spec 20 §4.1); version 2 holds the rail, the room options and the widget board instead (spec 23 §4.5). Agents change it only through `update_layout`, with approval. |
-| **Widget** | | One tile of the overview dashboard (`agentGrid`, `inbox`, `runningNow`, `upcomingJobs`, `usage`, `pinnedArtifacts`, `artifact`, `markdown`, `quickPrompt`, `jobStatus`), with a size and options. Unknown types from a newer server are ignored. |
+| **Widget** | | One tile of the overview dashboard (`agentGrid`, `inbox`, `runningNow`, `upcomingJobs`, `usage`, `pinnedArtifacts`, `artifact`, `markdown`, `quickPrompt`, `jobStatus`), with a size and options. Unknown types from a newer server are ignored. The board of widgets is the `board` block of a home design (spec 26). |
 | **Approval preview** | | The before/after view an approval card shows for a change an agent asks to make, computed when the approval is asked for (first used by `update_layout`, D34). |
 | **Slash command** | `SlashCommand` | A chat shortcut. Built-in (`/new`, `/terminal`, ...) or user-defined: a prompt template with `{{input}}`, `{{date}}` and `{{agent.name}}`, for all agents or one (spec 20 §6.3). |
 | **Backup** | | A `.tar.gz` archive of the database, knowledge store and files, plus the Data Protection keys only when a passphrase encrypts it (AES-256-GCM, `docs/guides/backup-format.md`). Restored offline with `otomo-server restore` (spec 20 §6.4). |

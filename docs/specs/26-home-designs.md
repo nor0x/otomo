@@ -1,0 +1,511 @@
+# 26 — Home designs: themes, templates, blocks and packs
+
+## 1. Goal & scope
+
+Today the home page (`/`) is the room (spec 23 §7.2) with a board of widgets below it (spec 20 §4.1). Users can add, remove, resize and reorder widgets, and that is all. This spec makes the home page **fully customizable** in what it shows, how it is arranged and how it looks, by the user and by agents. A wall display for a team of research agents, a synthwave command center, a fantasy war table, a starship console, a terminal, a kanban board of threads, a pixel-RPG party screen: all are home designs, and each one can be shared.
+
+- **Content.** Everything the app knows can be placed on the home page: agents and their avatars, the room, prompts and composers, live screens of agent computers, delegations, knowledge bases, chats and threads, artifacts, jobs, the inbox, usage, notes, and blocks that someone else wrote.
+- **Arrangement.** A grid that the user drags and resizes, or a template of HTML and Liquid for complete freedom.
+- **Look.** Themes: design tokens, fonts, backgrounds and CSS. A theme can restyle the home page only, or set the app's tokens everywhere.
+- **Agents as designers.** Agents read, validate and write designs with dedicated tools, and a built-in skill teaches them the format.
+- **Sharing.** Designs, themes and blocks travel in **packs**: a zip with a manifest. Packs install from a file, a URL or a gallery, and an agent can install one from a link.
+
+**In scope:** the pack format and its storage with versions, themes, home designs (grid and template), the block catalog, script blocks and their message protocol, the home data model, validation and sanitizing, the SPA renderer and editors, the `home` preference, sharing (export, import, URL, gallery indexes), the agent tools and skill, built-in designs, and the security model.
+
+**Out of scope:**
+- Customizing pages other than the home page beyond theme tokens (agent spaces, chat, settings keep their layout).
+- A hosted community gallery. This spec defines the index format so one can exist (§6.9); running it is not part of otomo.
+- Sounds, avatar skins that replace the avatomo face (D65), and per-agent custom pages (§11).
+
+## 2. Depends on
+
+- 02 (blob store, `UserPreference`), 03 (API conventions, events), 05 (agent configuration, `WorkspaceControl`), 10 (the screen stream of agent computers), 11 (knowledge bases), 12 (built-in skills), 14 (HTML artifacts in sandboxed frames, spec 14 §8 and §9.1), 15 (approvals, D34 previews), 16 (jobs), 17 (status registry, delegations, workspace-control tools), 19 (shell, tokens, `NativeBridge`), 20 (preferences, layout, workspace package), 23 (rail, room, avatars), 25 (`apiVersion`).
+- Decisions: D16 (untrusted content), D34 (approval previews), D60 (server images in native apps), D63–D65 (rail, room, avatars), and the new D70–D72.
+
+## 3. Concepts
+
+All terms are in the glossary under "Home designs (spec 26)".
+
+- **Pack** (`HomePack`): the unit of storage and sharing. A folder of files with a manifest `pack.json` (§4.1). It holds any number of themes, designs and script blocks, plus assets and preview images. Every save makes a new immutable **pack version**, so every change can be reverted.
+  - **Built-in pack** `otomo`: shipped with the server, read-only, updated with the server.
+  - **Local pack** `local`: one per workspace, created on first use. Everything the user or an agent makes lives here. Editing a design of another pack first copies it into the local pack (**clone to customize**), so installed packs stay as their authors made them and can be updated.
+  - **Installed packs**: imported from a zip, a URL or a gallery. Read-only; updated by installing a newer version.
+- **Theme**: the look. **Tokens** (validated values such as colors, radii, fonts, density) plus optional **surface CSS**, a background and fonts. Tokens can apply app-wide; CSS never leaves the home surface (D70).
+- **Home design** (short: design): what `/` shows. A theme reference plus a layout of kind `grid` (blocks placed on a 12-column grid) or `template` (Liquid and HTML with `<otomo-block>` elements).
+- **Home surface**: the element that renders a design: the main area right of the rail. Theme CSS and template HTML apply only inside it. The rail, the phone tabs and the connection indicator stay outside it and always show (D70).
+- **Block**: one unit of content. **Built-in blocks** are Svelte components of the SPA (§5.4). **Script blocks** are HTML and JavaScript from a pack, run in a sandboxed frame that has no network and talks to the host only through the **block protocol** (§5.6). The spec 20 widgets are built-in blocks; the board of widgets is the `board` block.
+- **Home data**: the read-only data model that templates and script blocks see (§5.3): the user's agents with their status, the inbox, threads, delegations, jobs, artifacts, knowledge bases, prompts and usage. Never secrets, never message content beyond what the home page already shows.
+- **Intent**: what a template link or script block asks the host to do: navigate, open a composer prefilled, open an external link. Navigation runs at once; anything that acts or leaves the app needs a click in a dialog the host draws (§6.6).
+- **Safe mode**: the built-in "Room" design with the default theme, whatever is configured. `/?safe` or `Ctrl/Cmd+Shift+H` turns it on for the tab; a design that fails to render falls back to it with a banner.
+- **Gallery index**: a JSON file that lists packs with preview images and download URLs (§6.9). The server reads the indexes it is configured with; there is no built-in index.
+
+## 4. Data model
+
+### 4.1 Pack layout and manifest
+
+```
+pack.json                       manifest (schema otomo.pack/v1)
+README.md                       optional, shown on the pack page
+themes/<name>.json              theme documents (§4.3)
+themes/<name>.css               optional surface CSS of a theme
+designs/<name>.json             design documents (§4.4)
+designs/<name>.liquid           template of a template design
+designs/<name>.css              optional CSS of a template design
+blocks/<name>/block.json        script block manifest (§4.5)
+blocks/<name>/index.html        its document (scripts and styles inline or as files of the block folder)
+assets/**                       images, fonts (§8.3)
+previews/<name>.webp|png        preview images (1600×1000 recommended)
+```
+
+```jsonc
+// pack.json
+{
+  "schema": "otomo.pack/v1",
+  "name": "synthwave",                      // [a-z0-9-]{1,40}; key = "<author.id>/<name>"
+  "title": "Synthwave",
+  "version": "1.2.0",                       // SemVer
+  "description": "Neon grid, chrome type and a sunset behind your crew.",
+  "author": { "id": "nor0x", "name": "…", "url": "https://…" },  // id [a-z0-9-]{1,40}
+  "license": "MIT",
+  "homepage": "https://github.com/…",
+  "homeApi": 1,                              // block protocol, data model and template rules this pack was made for
+  "tags": ["dark", "retro", "neon"],
+  "themes":  [{ "name": "synthwave", "title": "Synthwave", "file": "themes/synthwave.json" }],
+  "designs": [{ "name": "command-center", "title": "Command center", "file": "designs/command-center.json",
+                "preview": "previews/command-center.webp" }],
+  "blocks":  [{ "name": "radar", "title": "Agent radar", "file": "blocks/radar/block.json" }],
+  "dependencies": { "pixelkit/sprites": "^1.0.0" }   // other packs whose themes or blocks this pack references
+}
+```
+
+**References** between items use `<packKey>#<name>`: `otomo/otomo#room`, `nor0x/synthwave#synthwave`. Inside a pack, the bare `name` refers to the same pack. The built-in pack's key is `otomo/otomo`; the local pack's is `local/local`.
+
+### 4.2 Entities (spec 02 conventions, workspace-scoped)
+
+| Entity | Fields |
+|---|---|
+| `HomePack` | `Id`, `WorkspaceId`, `Key` (unique per workspace), `Kind` (`BuiltIn`, `Local`, `Installed`), `Title`, `Author`, `Version` (SemVer from the manifest), `CurrentVersionNumber`, `Source` (`{ kind: file|url|gallery, url?, indexUrl?, sha256 }`, for updates), `InstalledAt`, `UpdatedAt`, `ConcurrencyStamp` |
+| `HomePackVersion` | `Id`, `PackId`, `Number` (1, 2, …), `ManifestJson`, `Files` (JSON list of `{ path, size, sha256, mediaType }`; bytes in the blob store by hash), `ChangeNote`, `CreatedBy` (`user` or agent ID), `CreatedAt` |
+
+The built-in pack is not stored: the server serves it from embedded files. Installed and local packs keep their last 50 versions; older versions are deleted by retention, never the current one. Assets are deduplicated by the blob store.
+
+### 4.3 Theme document
+
+```jsonc
+// themes/synthwave.json
+{
+  "title": "Synthwave",
+  "scheme": "dark",                         // "light" | "dark" | "both" (then tokens.light and tokens.dark)
+  "tokens": {
+    "background": "#120428", "foreground": "#f8e9ff", "muted": "#2a0f4f", "muted-foreground": "#c9a8f0",
+    "surface": "#1b0838", "surface-foreground": "#f8e9ff", "border": "#ff2bd666", "primary": "#ff2bd6",
+    "primary-foreground": "#120428", "ring": "#21f6ff",
+    "status-running": "#21f6ff", "status-idle": "#9d7bd8", "status-error": "#ff5470", "status-waiting": "#ffd166",
+    "radius": "2px", "density": "compact",
+    "font-body": "asset:assets/fonts/Monoton.woff2", "font-heading": "asset:assets/fonts/Monoton.woff2",
+    "font-mono": "system-mono", "shadow": "0 0 24px #ff2bd655"
+  },
+  "background": { "image": "asset:assets/grid.webp", "size": "cover", "position": "bottom", "overlay": "#12042899" },
+  "css": "themes/synthwave.css",            // optional surface CSS
+  "appWide": true                           // the user may apply its tokens to the whole app (§6.7)
+}
+```
+
+Token names are the SPA's theme variables in `web/src/routes/layout.css` (spec 19 §7) without the `--`, plus `font-body`, `font-heading`, `font-mono` and `shadow`, which this spec adds. A new `web/src/lib/home/tokens.ts` lists the variables a theme may set; the server's theme schema is generated from it. `--accent-hue` is not a token: a theme sets the colors themselves. Values: colors in any CSS color syntax without `url()`; lengths in `px`, `rem`, `em`; fonts as `asset:` paths of `woff2` files or one of the built-in names (`system-sans`, `system-serif`, `system-mono`, `inter`, `jetbrains-mono`). A theme without a token takes the default theme's value.
+
+### 4.4 Design document
+
+```jsonc
+// designs/command-center.json — grid
+{
+  "title": "Command center",
+  "description": "Everything at once on a wall display.",
+  "theme": "synthwave",                     // "<pack>#<name>", bare name in this pack, or omitted: the user's app theme
+  "layout": {
+    "kind": "grid",
+    "columns": 12, "rowHeight": 72, "gap": 12,    // rowHeight 24–240, gap 0–48
+    "blocks": [
+      { "id": "hello",  "type": "greeting", "x": 0, "y": 0, "w": 8,  "h": 1 },
+      { "id": "clock",  "type": "clock",    "x": 8, "y": 0, "w": 4,  "h": 1, "options": { "format": "HH:mm" } },
+      { "id": "room",   "type": "room",     "x": 0, "y": 1, "w": 8,  "h": 5, "options": { "composer": false } },
+      { "id": "needs",  "type": "inbox",    "x": 8, "y": 1, "w": 4,  "h": 3 },
+      { "id": "scr1",   "type": "screen",   "x": 0, "y": 6, "w": 4,  "h": 3, "options": { "agent": "@browser" } },
+      { "id": "deleg",  "type": "delegations", "x": 4, "y": 6, "w": 4, "h": 3 },
+      { "id": "radar",  "type": "script:radar", "x": 8, "y": 4, "w": 4, "h": 5, "frame": "bare" },
+      { "id": "ask",    "type": "composer", "x": 0, "y": 9, "w": 12, "h": 1 }
+    ],
+    "phone": "stack"                        // "stack" (blocks in y, x order, natural heights) | "fallback" (the Room design on phones)
+  }
+}
+
+// designs/party.json — template
+{
+  "title": "Party",
+  "theme": "pixel",
+  "layout": { "kind": "template", "template": "designs/party.liquid", "css": "designs/party.css" }
+}
+```
+
+Block placement in a grid: `x` 0–11, `w` 1–12, `h` 1–24 rows; blocks may not overlap; `id` `[A-Za-z0-9_-]{1,40}` unique. Optional per block: `title`, `frame` (`card` default, `bare`, `none`), `class` (CSS classes from the theme or design CSS, `[a-z0-9_ -]{0,80}`), `options` (validated by the block's option schema). `type` is a built-in block name (§5.4) or `script:<name>` (this pack) or `script:<pack>#<name>`.
+
+Limits: 60 blocks per design; template ≤ 256 KB; CSS ≤ 256 KB per file; 8 script blocks visible at once (§6.8).
+
+### 4.5 Script block manifest
+
+```jsonc
+// blocks/radar/block.json
+{
+  "title": "Agent radar",
+  "description": "Agents as blips; busy agents pulse.",
+  "entry": "index.html",
+  "data": ["agents", "delegations"],        // home data scopes it may read (§5.3)
+  "intents": ["navigate", "compose"],       // intents it may ask for (§6.6)
+  "storage": true,                          // per-instance storage, 64 KB (§5.6)
+  "options": { "type": "object", "properties": { "sweepSeconds": { "type": "integer", "minimum": 1, "maximum": 30 } } },
+  "minSize": { "w": 2, "h": 2 },
+  "background": "transparent"               // or "theme": the host paints the card behind it
+}
+```
+
+### 4.6 Preferences
+
+New preference key **`home`** (spec 20 §4.1; its own key so that older clients that save the whole `layout` document cannot erase it):
+
+```jsonc
+{
+  "designId": "nor0x/synthwave#command-center",   // null or missing: otomo/otomo#room
+  "phoneDesignId": null,                          // null: the same design (its phone rule applies)
+  "kiosk": { "hideRail": false }                  // only in kiosk mode (§6.5)
+}
+```
+
+**`appearance`** gains `theme`: `null` (the default theme) or a theme reference whose `appWide` is true (§6.7). The `layout` preference is unchanged: the rail stays there, and `home.widgets` remains the content of the `board` block.
+
+## 5. Contracts
+
+### 5.1 Endpoints
+
+| Method & path | Notes |
+|---|---|
+| `GET /api/home/packs` | cursor list: key, kind, title, author, version, counts, preview URLs |
+| `GET /api/home/packs/{id}` | manifest, current version, items, `updateAvailable` (from its source, §6.9) |
+| `GET /api/home/packs/{id}/versions` | versions with change note, author, date |
+| `GET /api/home/packs/{id}/versions/{n}/files/{**path}` | one file; `n` may be `current`. Text, images and fonts with `nosniff`; `.html` is never served here (§5.6) |
+| `PUT /api/home/packs/{id}/files` | local pack only. `{ files: { path: content \| null }, changeNote }` (null deletes; binary as `{ base64 }`); `If-Match`; validates the whole pack (§6.3) and saves a new version or answers `422 invalid_pack` with `errors[]` and `warnings[]` |
+| `POST /api/home/packs/{id}/validate` | the same body as `PUT …/files`, saves nothing; `200 { valid, errors[], warnings[], removed[] }` |
+| `POST /api/home/packs/{id}/versions/{n}/restore` | local pack: a new version with the files of `n` |
+| `POST /api/home/designs/clone` | `{ ref, newName? }` → copies a design (and its theme and script blocks, if not in the local pack) into the local pack; `201 { ref }` |
+| `POST /api/home/packs/import` | multipart zip; `?dryRun=true` → `200 PackImportPreview` (manifest, items, data scopes and intents of its script blocks, dependencies found and missing, whether it replaces an installed version); without → `201` |
+| `POST /api/home/packs/import-url` | `{ url, sha256?, dryRun? }`: the server downloads the zip (§8.4) and continues as `import` |
+| `GET /api/home/packs/{id}/export` | zip of the current version; for the local pack `?items=` limits it to some designs (their themes, blocks and assets come along) and asks for name, author and version first |
+| `DELETE /api/home/packs/{id}` | installed packs; users of the pack's design fall back to Room. The local pack cannot be deleted, only emptied. |
+| `GET /api/home/catalog` | built-in blocks with option schemas and data needs, token names, the home data JSON Schema, the template allow-list (§8.2), `homeApi` |
+| `GET /api/home/data` | `HomeDataDto` (§5.3) for the caller; `?scopes=` limits it |
+| `GET /api/home/assets/{sha256}` | an asset by hash, `Cache-Control: immutable`, only if a pack of this workspace has it; SVG with the passive-content CSP (`ArtifactEndpoints.PassiveContentCsp`) |
+| `GET /api/home/blocks/{packId}/{version}/{name}/frame` | the script block document (§5.6) |
+| `GET /api/agents/{id}/computer/snapshot` | a JPEG of the agent computer's screen (spec 10), at most 640 px wide, `404 no_screen` when the sandbox is not running or has no display; never starts or wakes a sandbox and does not count as activity for the reaper |
+| `GET /api/home/gallery` | entries from the configured indexes (§6.9), cached 1 hour; `?q=&tag=&cursor=` |
+
+Errors use Problem Details with `errorCode`: `invalid_pack`, `pack_read_only`, `pack_not_found`, `item_not_found`, `pack_too_large`, `download_failed`, `checksum_mismatch`, `newer_home_api` (the pack needs a newer otomo), `dependency_missing` (warning on import, error on activation).
+
+Events: `home.pack.updated { packId, version }` to the workspace; `preferences.updated { key: "home" }` as in spec 20.
+
+### 5.2 Configuration (`Otomo:Home`)
+
+| Key | Default | Meaning |
+|---|---|---|
+| `Otomo:Home:GalleryIndexes` | `[]` | URLs of gallery indexes (§6.9). Empty: no Gallery tab. |
+| `Otomo:Home:AllowUrlImport` | `true` | Whether packs may be imported from URLs (by the user or an agent). |
+| `Otomo:Home:MaxPackBytes` | `26214400` | Largest pack zip, unpacked size counted (25 MB). |
+
+### 5.3 Home data (`HomeDataDto`, version `homeApi` 1)
+
+One model for templates, script blocks and the server's validation. Each top-level property is a **scope**. The C# DTO is the source; `GET /api/home/catalog` returns its JSON Schema, and the generated TypeScript type is the client's.
+
+| Scope | Content |
+|---|---|
+| `user` | `name`, `partOfDay` (`morning`/`afternoon`/`evening`/`night`), `greeting` (localized), `locale`, `timeZone` |
+| `workspace` | `name` |
+| `now` | ISO time; the host refreshes it every minute |
+| `agents` | in rail order: `id`, `slug`, `name`, `description`, `status`, `group` (`needsYou`/`working`/`around`/`resting`, spec 23), `activity`, `activitySince`, `lastActiveAt`, `avatarSeed`, `pending` (input requests), `delegatingTo[]` (agent IDs), `hasComputer`, `screen` (`live`/`asleep`/`none`), `stats` (`threads`, `runsToday`, `tokensToday`, `costToday`) |
+| `inbox` | `count`, `items[]` (first 20: `id`, `kind`, `agentId`, `summary`, `createdAt`) |
+| `threads` | `recent[]` (50, newest first: `id`, `title`, `agentId`, `guestIds[]`, `state` (`running`/`waiting`/`idle`/`failed`), `updatedAt`, `lastMessagePreview` (120 characters, the text the thread list already shows)) |
+| `delegations` | active and from the last 24 h: `id`, `fromAgentId`, `toAgentId`, `mode`, `state`, `task` (first 120 characters), `startedAt`, `endedAt` |
+| `jobs` | `upcoming[]` (10: `id`, `name`, `agentId`, `nextRunAt`), `recent[]` (10 runs: `jobId`, `state`, `endedAt`) |
+| `artifacts` | `pinned[]`, `recent[]` (20: `id`, `title`, `kind`, `agentId`, `updatedAt`, `thumbnailUrl`) |
+| `knowledge` | `bases[]`: `id`, `name`, `documents`, `entities`, `updatedAt`, `agentIds[]` |
+| `prompts` | slash commands (spec 20 §6.3): `id`, `name`, `description`, `agentId` |
+| `usage` | `today`, `week` (`tokens`, `cost`, `currency`), `byAgent[]` for the week |
+
+The client keeps it live: it loads `GET /api/home/data` with the scopes the design uses (found by the renderer from the template's variables and the blocks' declared scopes) and applies the events that already exist (`agent.status`, `run.*`, `input.*`, `job.*`, `artifact.*`, `knowledge.*`, `thread.*`), refetching a scope at most every 2 seconds when an event cannot be applied in place.
+
+### 5.4 Built-in blocks
+
+Every block takes `title` and `frame`; options are listed. All of them render with the theme's tokens, so a theme restyles them without CSS.
+
+| Block | Shows | Options |
+|---|---|---|
+| `room` | the spec 23 room (needs you, working, around, resting) | `groups[]`, `composer` (bool), `avatarSize` |
+| `board` | the spec 20 widget board of the `layout` preference, with its own Arrange mode | — |
+| `agents` | agents as a list, grid or row of avatars | `agents[]` (refs; default all), `group`, `view` (`grid`/`list`/`row`), `show[]` (`activity`, `stats`, `description`) |
+| `agent` | one agent: avatar, name, status, activity, actions | `agent`, `size`, `actions[]` (`chat`, `newThread`, `profile`, `computer`) |
+| `agent-avatar` | the living avatar alone | `agent`, `size` (24–256), `expression` (`auto` or a fixed one) |
+| `greeting` | "Good evening, Sam" and the date | `format` |
+| `composer` | the crew composer (spec 23 §7.2) | `agent` (fixed recipient), `placeholder` |
+| `quick-prompt` | spec 20 `quickPrompt` | `agent`, `placeholder` |
+| `prompts` | buttons for slash commands; a click opens the composer with the command, the user sends | `prompts[]`, `agent` |
+| `thread` | a live view of one thread: messages, tool cards compact, the status line; read-only, "Open" goes to the chat | `thread` (ID) or `agent` + `latest: true`, `maxMessages` |
+| `threads` | recent threads, optionally as kanban columns by state | `view` (`list`/`kanban`), `agent`, `limit` |
+| `screen` | the agent computer's screen (§6.8): a live view or snapshots | `agent`, `mode` (`live`/`snapshot`), `interval` (5–300 s) |
+| `delegations` | the delegation graph: avatars joined by lines, active ones animated | `scope` (`active`/`24h`), `layout` (`graph`/`list`) |
+| `knowledge-base` | a knowledge base: stats, recent documents, a search box that opens the graph explorer with results | `base`, `search` (bool) |
+| `inbox`, `running-now`, `upcoming-jobs`, `job-status`, `usage`, `pinned-artifacts`, `artifact`, `markdown` | the spec 20 widgets of the same meaning | as in spec 20 |
+| `clock` | time, optionally with a second time zone | `format`, `timeZone` |
+| `image` | an asset of the pack | `src` (`asset:` path), `fit`, `alt` |
+| `link` | a navigation button (§6.6) | `to`, `label`, `icon` |
+
+Block names in templates are the names above (`<otomo-block type="agent-avatar" agent="@ada" size="96">`). Agent refs are `@slug` or an ID. A block whose referenced agent, thread or base does not exist shows a small "not found" frame instead of failing the page.
+
+### 5.5 Template language
+
+- **Liquid** (Shopify dialect) rendered in the browser by `liquidjs` (new npm dependency, MIT) with `outputEscape: "escape"`, strict filters and lenient variables; validated on the server by Fluid (`Fluid.Core`, new NuGet dependency, MIT) with the same configuration. Tags: `if`, `unless`, `case`, `for` (with `limit`, `offset`, `reversed`), `assign`, `capture`, `comment`, `raw`. No `include`, `render`, `layout` or custom tags in `homeApi` 1. Filters: the standard Liquid filters common to both engines (listed in the catalog) plus `relative_time`, `duration`, `status_label`, `number_short`, `money`, `agent` (ref → agent object).
+- **Liquid output only in text and attribute values.** Liquid inside a tag name, attribute name or `<style>` element is a validation error. This lets the server sanitize the template source (§8.2) and the client sanitize the output with the same rules.
+- **Bindings** read the home data (§5.3) and `options` (a design may declare `"options"` the user sets in the editor, e.g. a title).
+- **Elements**: the allow-listed HTML (§8.2), `<otomo-block type="…" …attributes = options>`, `<otomo-link to="…">` (§6.6). `style` attributes are allowed and sanitized like surface CSS; `--custom-properties` with bound values (`style="--hp: {{ agent.stats.tokensToday | divided_by: 1000 }}%"`) are the way to drive CSS from data.
+- **Example** (`designs/party.liquid`):
+
+```liquid
+<header class="hud">
+  <h1>{{ user.greeting }}, {{ user.name }}</h1>
+  <otomo-block type="clock" format="HH:mm" frame="none"></otomo-block>
+</header>
+<ol class="party">
+  {% for agent in agents limit: 6 %}
+  <li class="slot status-{{ agent.status | downcase }}">
+    <otomo-block type="agent-avatar" agent="{{ agent.id }}" size="72" frame="none"></otomo-block>
+    <strong>{{ agent.name }}</strong> <small>Lv. {{ agent.stats.threads }}</small>
+    <div class="bar" style="--fill: {{ agent.stats.runsToday | times: 10 | at_most: 100 }}%"></div>
+    <p>{{ agent.activity | default: "Resting" }}</p>
+    <otomo-link to="agent" agent="{{ agent.id }}">Talk</otomo-link>
+  </li>
+  {% endfor %}
+</ol>
+{% if inbox.count > 0 %}<otomo-link to="inbox" class="alert">! {{ inbox.count }} waiting</otomo-link>{% endif %}
+<otomo-block type="composer" placeholder="What should the party do?"></otomo-block>
+```
+
+### 5.6 Script blocks and the block protocol (`homeApi` 1)
+
+- **Frame.** `<iframe sandbox="allow-scripts">` (opaque origin, no `allow-same-origin`, `allow-popups`, `allow-forms` or `allow-top-navigation`), loaded like HTML artifacts (spec 14 §9.1): `src` = the frame endpoint in the browser, fetched content in the native apps. The frame endpoint inlines the block's files that `index.html` references (scripts, styles) and the SDK, and sends `Content-Security-Policy: sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'`. The block has no network: data and assets come through the protocol.
+- **Messages** are `postMessage` objects `{ otomo: 1, type, … }`. The host accepts messages only from its own frame's `contentWindow` and ignores unknown types.
+
+| Direction | `type` | Body |
+|---|---|---|
+| host → block | `init` | `{ instanceId, options, data, tokens, scheme, locale, reducedMotion, size }`; `data` has only the declared scopes |
+| host → block | `data` | `{ scope, value }` when a scope changed (at most 4 per second per scope) |
+| host → block | `theme` | `{ tokens, scheme }` |
+| host → block | `visibility` | `{ visible }`; hidden blocks should stop animating |
+| host → block | `asset` | `{ requestId, path, mediaType, bytes }` (an `ArrayBuffer`, transferred) |
+| host → block | `storage` / `result` | `{ requestId, value }` / `{ requestId, ok, error? }` |
+| block → host | `ready` | — (the host sends `init` after it; a block that is not ready in 10 s shows an error frame) |
+| block → host | `resize` | `{ height }` in grid cells of `h: "auto"` blocks and in templates |
+| block → host | `asset` | `{ requestId, path }`: a file of its own pack's `assets/` |
+| block → host | `storage.get` / `storage.set` | `{ requestId, value? }`; JSON, 64 KB per block instance and user |
+| block → host | `intent` | `{ requestId, intent, args }` (§6.6), only intents its manifest declares |
+
+- **SDK** (`otomo-block.js`, inlined): `otomo.ready()`, `otomo.on('init'|'data'|'theme'|'visibility', fn)`, `otomo.data`, `otomo.asset(path) → Promise<blobUrl>`, `otomo.storage.get/set`, `otomo.intent(name, args) → Promise`, `otomo.resize(height)`, and CSS variables `--otomo-*` set from the theme tokens. The SDK source is in `web/src/lib/home/sdk/`, built into the server, and published in `docs/guides/home-designs.md` for authors who want to test blocks outside otomo.
+
+## 6. Behavior
+
+### 6.1 Rendering the home page
+
+1. The SPA reads the `home` preference (and `phoneDesignId` below 640 px). Missing, unknown or `?safe`: `otomo/otomo#room`.
+2. It loads the design's pack version, its theme, and the catalog once per session; packs are cached by version.
+3. The **home surface** gets the theme: tokens as CSS variables on the surface element (and app-wide when §6.7 applies), the background, `@font-face` rules for pack fonts, and the scoped CSS (§8.1). Surface styles: `contain: layout paint style; isolation: isolate; overflow: auto`, so nothing from a design is drawn outside it, including `position: fixed`.
+4. **Grid**: a CSS grid with the design's columns, row height and gap, each block in its cell. Below 640 px with `phone: "stack"`, one column in `y`, `x` order with each block's natural height (at least `h × rowHeight / 2`).
+5. **Template**: liquidjs renders with the home data and the design options; DOMPurify sanitizes the output with the allow-list (§8.2); the host replaces `<otomo-block>` and `<otomo-link>` elements with mounted components. Data changes re-render the template at most 4 times a second with a keyed DOM morph (`idiomorph`, a new dependency), so mounted blocks, focus and scroll positions survive; blocks keyed by `id` attribute or by position and type.
+6. Errors: a template that throws, a theme that fails to load, or a script block that crashes shows inline errors in the editor and, for viewers, falls back to safe mode with a banner "This home design could not be shown: <reason>. [Edit] [Use Room]". A single failing block shows an error frame, the rest renders.
+
+### 6.2 The built-in pack
+
+`otomo/otomo` ships the default theme (the current light and dark tokens) and these designs, all original:
+- **Room** (default): the room block followed by the board block (grid). This is today's home page; nothing changes for existing users, and `update_layout` keeps working on the board.
+- **Mission control** (grid, dark compact theme): agents, screens, delegations, inbox and usage at once, for large or wall displays.
+- **Kanban** (template): threads in columns Needs you · Working · Waiting · Done, agent avatars on the cards.
+- **Terminal** (template, monospace theme): a text UI with ASCII boxes, `>` prompt as the composer, status as `[RUN]`/`[IDLE]`.
+- **Synthwave** (template, theme with background art and a script block that draws the grid horizon).
+- **Pixel party** (template): the example of §5.5 with a pixel theme and a pixel font (OFL).
+
+They are written in the pack format with the same tools users have, are covered by the validation tests, and serve as examples for agents and in the guide.
+
+### 6.3 Validation (server)
+
+`PUT …/files`, `validate`, imports and the agent tools run the same `HomePackValidator`:
+- Manifest against `otomo.pack/v1`; every listed file exists; no files outside the layout of §4.1 (others are warnings and are dropped on import); paths are relative, normalized, without `..`.
+- Themes, designs and block manifests against their JSON Schemas (`Otomo.Server/Home/Schemas/`); references resolve (same pack, dependencies, `otomo/otomo`), else `dependency_missing`.
+- Grid: no overlaps, inside 12 columns, unique IDs, options against each block's option schema.
+- Templates: Fluid parses them; Liquid only in text and attribute values; render against the caller's current home data (errors such as unknown filters are reported with line and column); the sanitizer runs over the source and every element or attribute it removes is a warning in `removed[]` with its line.
+- CSS: parsed and sanitized (§8.1); removed rules and declarations are warnings.
+- Contrast: `foreground`/`background`, `surface-foreground`/`surface`, `primary-foreground`/`primary`, `muted-foreground`/`background` below 4.5:1 are warnings, and errors for a theme with `appWide: true`.
+- Sizes and counts (§4.4, §8.3).
+Errors carry `{ path, line?, column?, code, message }` so an agent can fix them.
+
+### 6.4 Editing (user)
+
+**Settings → Home** (new section after Appearance) and "Customize" on the home page:
+- **Designs**: cards with preview image (or a live thumbnail), pack, author; "Use" (this device class or both), "Preview" (renders it without activating), "Customize" (clone to the local pack and open the editor), "Export", "Delete" for local designs.
+- **Grid editor** (on the home page, like spec 20's Arrange): drag to move, drag the corner to resize, snapping to cells; block picker with search and previews; block settings dialog generated from the option schema; per-block frame and class; Undo/Redo; "Save" writes a new pack version with a change note; phone preview toggle.
+- **Theme editor**: token list with color pickers and live contrast badges, fonts from the pack or built-ins, background image upload (to `assets/`), "Apply to the whole app" when the theme qualifies (§6.7).
+- **Code editor** for templates, CSS and JSON (CodeMirror 6, a new dependency loaded on demand): side-by-side live preview with sample data or live data, the validation panel with errors and removed elements jumping to lines, file tree of the local pack, asset upload.
+- **History**: the pack's versions with change notes and authors (agents by avatar); "Preview" and "Restore" per version.
+- **Packs** tab: installed packs, "Check for updates", "Update" (dry run first), "Uninstall"; "Import pack…" (file or URL, with the preview of §6.9).
+
+### 6.5 Kiosk mode
+
+`/?kiosk` (or "Open as display" in Settings → Home) renders the design full-screen without the rail and without the browser's chrome when the platform allows (`requestFullscreen`; the desktop apps through `NativeBridge.setFullscreen`). The connection indicator and the count of pending input requests stay as a small overlay in a corner; `Esc` leaves kiosk mode. Kiosk mode is per tab and is never set by a design or an agent.
+
+### 6.6 Intents and links
+
+| Intent | Args | What happens |
+|---|---|---|
+| `navigate` | `to`: `agent`, `agent.chat`, `agent.computer`, `agent.profile`, `thread`, `artifact`, `inbox`, `library`, `jobs`, `job`, `knowledge`, `knowledgeBase`, `settings`, plus their IDs | Goes to the route at once. Only these route names, never a raw path. |
+| `compose` | `agent?`, `text` (≤ 4,000 chars), `guests?[]` | Opens the composer (in the page or a sheet) with the text; nothing is sent until the user presses Send. |
+| `openUrl` | `url` (`https:` only) | A host dialog shows the full URL and its domain: "Open link?" [Open] [Cancel]. Opens in a new tab with `noopener,noreferrer`. |
+| `copy` | `text` (≤ 10,000 chars) | Copies to the clipboard after a host toast with "Copy" (clipboard access needs a host gesture). |
+| `notify` | `text` (≤ 200 chars) | A toast labelled with the block's title. At most one per 10 s per block. |
+
+`<otomo-link to="…">` in templates is `navigate`, `<otomo-link href="https://…">` is `openUrl`. Plain `<a href>` is allowed only with `https:` and gets the same dialog. There is no intent that sends a message, answers an approval, starts a job or changes data: a design can lead the user there, never act for them (D70). Inside the home surface, Approve/Deny in the `room` and `inbox` blocks open the unthemed spec 15 approval dialog outside the surface (one more click than today) whenever the active theme has surface CSS or the design is a template, so a design cannot restyle or cover the controls that approve tool calls.
+
+### 6.7 App-wide themes
+
+`appearance.theme` applies a theme's **tokens** to the whole SPA (rail, chat, settings, dialogs), never its CSS or background. Only themes with `appWide: true` that pass the contrast checks qualify; the theme editor shows why one does not. Status and risk colors keep the checked defaults unless the theme sets them and they pass contrast. Native apps get the tokens through the existing appearance path (status bar color from `background`). Safe mode ignores it.
+
+### 6.8 Screens of agent computers
+
+- `screen` blocks in `live` mode use the spec 10 screen stream, view-only (no input; "Take over" opens the agent's computer page). At most 4 live screens at once per tab; more switch to `snapshot`. Live screens pause when the tab is hidden or the block scrolls out of view.
+- `snapshot` mode polls `GET /api/agents/{id}/computer/snapshot` at the block's interval (default 15 s), only while visible.
+- Neither mode starts a sandbox or keeps one awake: the home page is passive (spec 09 §6 reaper). A sleeping computer shows "Asleep" with the last snapshot, dimmed, if one is cached in the tab.
+- Script blocks never receive screen images (no scope for them in `homeApi` 1).
+
+### 6.9 Sharing: export, import, URLs and galleries
+
+- **Export**: a zip of the pack (`<author>-<name>-<version>.otomo-pack.zip`). Exporting from the local pack asks for name, title, author ID, version and license, rewrites references from `local/local#x` to the new key, and includes the chosen designs with the themes, script blocks and assets they use.
+- **Import** always shows a preview first (dry run): title, author, version, items with previews, the data scopes and intents of its script blocks in plain words ("Agent radar can see: your agents and their status, delegations. It can ask to: open pages, fill in the composer."), dependencies found and missing, and "replaces version 1.1.0" for an update. Installing an older version than installed needs "Downgrade". Two packs cannot share a key.
+- **URL import** (`import-url`): `https` URLs of a zip, or `https://github.com/<owner>/<repo>` (the latest release's asset ending in `.otomo-pack.zip`, else the default branch's archive with `pack.json` at the root or in one top folder). The source is kept for **updates**: "Check for updates" re-reads it and compares the manifest version.
+- **Gallery index** (`otomo.gallery/v1`):
+
+```jsonc
+{
+  "schema": "otomo.gallery/v1",
+  "title": "Community packs",
+  "packs": [{
+    "key": "nor0x/synthwave", "title": "Synthwave", "version": "1.2.0", "description": "…",
+    "author": { "id": "nor0x", "name": "…", "url": "…" }, "tags": ["dark", "retro"],
+    "homeApi": 1, "url": "https://…/synthwave-1.2.0.otomo-pack.zip", "sha256": "…",
+    "previews": ["https://…/command-center.webp"], "designs": ["Command center"], "blocks": ["Agent radar"],
+    "updatedAt": "2026-12-01T00:00:00Z"
+  }]
+}
+```
+
+  The Gallery tab lists the entries of the configured indexes with their previews (images loaded by the server and served through `GET /api/home/gallery/previews/{hash}`, so the browser never contacts the gallery host); "Install" is a URL import with the entry's `sha256`, which must match. A community index is a Git repository with this file and a review process; it is not part of otomo (§11).
+- **Workspace package** (spec 20 §6.5): the local pack and the installed packs (as their zips) travel in `home/`, and the `home` preference with the user's other preferences. Installed packs import as installed; their source is kept.
+- **Sharing a link**: a design reference such as `nor0x/synthwave#command-center` plus its pack URL is enough for another user or an agent to install and use it (`install_home_pack` then `set_home_design`).
+
+### 6.10 Agent tools
+
+Workspace-control tools (spec 17 §5.3, `ToolSource.Workspace`), offered to agents with `WorkspaceControl.Enabled` and to users on `/mcp`. Approval rules follow D71.
+
+| Tool | Arguments | Approval | Result |
+|---|---|---|---|
+| `get_home` | — | none (read) | active designs (home and phone), designs and themes by pack, the catalog summary (block names and one line each, scopes, intents), limits, and "Load the skill `home-design` for the format" |
+| `read_home_files` | `pack?` (default local), `paths[]` or `design` | none | file contents (text) and the file list with sizes |
+| `validate_home_files` | `files: { path: content \| null }` | none | `{ valid, errors, warnings, removed }` as §6.3, against the local pack with these changes |
+| `write_home_files` | `files`, `changeNote` | none while no changed file belongs to the active design or its theme (D71); otherwise approval with preview | new version number, warnings; validation errors as a tool error |
+| `edit_home_file` | `path`, `edits: [{ oldText, newText }]`, `changeNote` | as `write_home_files` | as `write_home_files`; each `oldText` must occur once |
+| `upload_home_asset` | `path` (under `assets/`), `fileId` (a sandbox or artifact file, spec 14) | as `write_home_files` | asset path |
+| `set_home_design` | `design` (ref), `device?` (`all`/`phone`) | always | the new `home` preference |
+| `install_home_pack` | `url`, `sha256?` | always; the card shows the import preview | the pack key and its designs |
+
+- **Approval preview** (D34, kind `homeDesign`): the card renders the design before and after side by side in two scaled, non-interactive home surfaces with live data, with the changed files and their diff behind a disclosure; for `install_home_pack`, the import preview.
+- Agents never see the `appearance.theme` switch, cannot delete packs, cannot enter kiosk mode, and cannot write installed or built-in packs (they clone with `write_home_files` into the local pack by reading the files first; the `home-design` skill explains this).
+- **Skill `home-design`** (built-in, spec 12): when to use which layout kind; the file layout; the theme tokens; the block catalog with options; the home data model; template rules (Liquid only in text and attribute values, the allow-list, `style` with custom properties); the block protocol with a complete minimal script block; design guidance (contrast, reduced motion, phone layout, performance budgets, no copyrighted names, characters or art); a workflow: read → write a draft → validate → fix → ask the user to look (preview link `/?preview=<ref>`) → `set_home_design` when the user agrees. Its examples are the built-in designs.
+
+## 7. UI
+
+- **Home page**: the active design in the home surface. A small "Customize" button (pencil, top right, hidden in kiosk mode) opens a menu: Arrange (grid designs), Edit code (template designs, local pack), Change design, Theme, Open as display. Designs of other packs show "Customize" which clones first ("This design is from Synthwave by nor0x. Make your own copy to change it.").
+- **Preview**: `/?preview=<ref>[&version=n]` renders any design with a bar "Previewing <title> [Use this design] [Edit] [Close]"; agents link users here.
+- **Settings → Home**: Designs, Themes, Packs, Gallery (when indexes exist) tabs (§6.4). Settings → Appearance gains "Theme" (default or an app-wide theme) next to theme mode and accent; picking a theme disables the accent picker with a note.
+- **Command palette**: "Change home design…", "Safe mode", "Open home as display".
+- **Approval card** for `homeDesign` previews (§6.10).
+- Accessibility: built-in blocks keep their roles and labels under any theme; designs get the axe check in the editor's validation panel (contrast of rendered text, missing `alt`), shown as warnings. Reduced motion (OS setting or `appearance.avatarMotion: still`) adds `animation: none !important; transition: none !important` inside the surface and sends `reducedMotion` to script blocks.
+- All UI strings through `t()`; design content is the author's and is not translated.
+
+## 8. Configuration & security
+
+Designs are untrusted content (D16): they may come from the internet or from an agent that read a malicious page. The model (D70):
+
+### 8.1 CSS
+
+- Parsed and re-serialized by the server (`HtmlSanitizer`, new NuGet dependency, MIT, which brings `AngleSharp.Css`), never passed through as text. Removed: `@import`, `@namespace`, `@charset`, `@font-face` (fonts only through theme tokens), `url()` except `asset:` paths (rewritten to `/api/home/assets/{sha256}`; native apps load them per D60), `expression()`, `-moz-binding`, `behavior`, `image-set` with external URLs, and selectors that reach outside the surface.
+- Scoping: every selector is prefixed with `[data-home-surface]`; `:root`, `html` and `body` map to the surface itself. The client applies the server's sanitized CSS only.
+- `position: fixed` and `z-index` are allowed: `contain: paint` and `isolation: isolate` keep them inside the surface (§6.1). Pointer-event and opacity tricks cannot reach the rail or dialogs, which are outside it; approval controls leave the surface (§6.6).
+
+### 8.2 HTML in templates
+
+- One allow-list (`src/Otomo.Server/Home/template-allowlist.json`, also bundled in the SPA) configures `HtmlSanitizer` on the server and DOMPurify in the client: structural and text elements (`div`, `span`, `section`, `header`, `footer`, `main`, `nav`, `aside`, `article`, `h1`–`h6`, `p`, `ul`, `ol`, `li`, `dl`, `dt`, `dd`, `table` elements, `figure`, `figcaption`, `blockquote`, `pre`, `code`, `kbd`, `samp`, `small`, `strong`, `em`, `b`, `i`, `u`, `s`, `mark`, `sub`, `sup`, `br`, `hr`, `time`, `abbr`, `details`, `summary`, `progress`, `meter`, `img`, `picture`, `source` (`asset:` only), a safe SVG subset without `foreignObject`, `use` to external documents, `animate` on `href`, or event attributes), `a` (`https:` only, §6.6), `otomo-block`, `otomo-link`.
+- Attributes: `class`, `id` (prefixed per surface to avoid clashes with the app), `style` (sanitized as CSS), `title`, `role`, `aria-*`, `data-*`, `alt`, `width`, `height`, `datetime`, `value`, `max`, `min`, `open`, `colspan`, `rowspan`, `src` and `srcset` (`asset:` only), and the options of `otomo-block`. No `on*`, no `form`, `input`, `button`, `iframe`, `object`, `embed`, `script`, `style` elements, `meta`, `link`, `base`, `template` or `slot`.
+- Liquid output is HTML-escaped; the rendered DOM is sanitized again in the browser before it is inserted.
+
+### 8.3 Assets
+
+Images (`png`, `jpeg`, `webp`, `gif`, `avif`, `svg`) and fonts (`woff2`) only, detected by content, ≤ 5 MB each; ≤ 25 MB per pack (unpacked), ≤ 2,000 files. SVG assets are served with the passive-content CSP and used only through `<img>` or CSS, where they cannot run scripts.
+
+### 8.4 Downloads
+
+`import-url`, gallery indexes and preview images use the server's outgoing HTTP client with the SSRF guard of `web_fetch` (spec 06: `https` only, no private, loopback or link-local addresses after DNS resolution, redirects re-checked), a 30 s timeout and the size limit. Zips are read with path checks (no absolute paths, no `..`, no links) and a ratio limit against zip bombs. The server never runs or renders anything it downloads.
+
+### 8.5 Script blocks
+
+Their sandbox (§5.6) gives them no cookies, no storage of the app's origin, no network, no popups and no navigation. What they can learn is the scopes their manifest declares, shown before install; what they can cause is the intents of §6.6, of which only `navigate` acts without a dialog. Residual risks, documented in `docs/security.md`: a block can render misleading content inside its own frame, and can spend CPU (a frame that blocks the main thread for more than 2 s, measured by the host's long-task observer, is unloaded with an error frame and "Reload block").
+
+### 8.6 Agents
+
+Writing designs is workspace control: only agents with `WorkspaceControl.Enabled`. What reaches the user's screen without approval is limited to drafts the user opens on purpose, rendered under the same sanitizing (D71). Everything else asks.
+
+## 9. Tasks
+
+| ID | Task | Acceptance criteria |
+|---|---|---|
+| HD-01 | This spec, D70–D72, glossary section, README row, cross-references from specs 17 and 20 | Docs merged |
+| HD-02 | Pack storage: `HomePack`, `HomePackVersion`, migrations for both providers, the built-in pack from embedded files, the local pack on first use, manifest and item JSON Schemas, the read, write, version, restore, clone and delete endpoints of §5.1, `home.pack.updated`, retention; OpenAPI and client regenerated | Integration tests: write → new version, `If-Match` conflict, restore, clone copies theme and blocks, built-in and installed packs read-only, delete falls back the preference; `./scripts/ef.sh check` clean |
+| HD-03 | `HomePackValidator`: schemas, references, grid rules, Fluid parse and render, the shared allow-list with `HtmlSanitizer`, CSS sanitizing and scoping, contrast, sizes; `validate` endpoint | Unit tests with valid and invalid fixtures per rule (each removed element and CSS construct of §8.1–8.2 has a fixture); errors carry path, line and column |
+| HD-04 | Home data: `HomeDataDto`, `GET /api/home/data` with scopes, `GET /api/home/catalog`, the computer snapshot endpoint (sandboxd `GET /v1/screen/snapshot`) | Integration tests: scopes, no secret fields (a test walks the DTO), snapshot does not wake a suspended sandbox |
+| HD-05 | SPA host: the `home` preference, the home surface with tokens, background, fonts and scoped CSS, the grid renderer with phone stack, safe mode, the error fallback, `?preview`; the Room design reproducing today's home with the `room` and `board` blocks | Component tests; Playwright: the existing home and board tests pass unchanged on Room; a design's `position: fixed` element stays inside the surface; `?safe` ignores a broken design |
+| HD-06 | Built-in blocks of §5.4 (the spec 20 widgets wrapped, plus `agents`, `agent`, `agent-avatar`, `greeting`, `composer`, `prompts`, `thread`, `threads` with kanban, `screen` with budget and visibility, `delegations`, `knowledge-base`, `clock`, `image`, `link`) and the live home data client | Component test per block; Playwright with the fake provider: a running agent appears in `agents` and `delegations`; a fifth live screen falls back to snapshots |
+| HD-07 | Template mode: liquidjs with the filters, the client sanitizer with the shared allow-list, `<otomo-block>`/`<otomo-link>` mounting, morphing re-render, intents and the external-link dialog, the approval rule of §6.6 | Conformance fixtures rendered by Fluid and liquidjs give the same HTML; Playwright: a template with `<script>`, `onclick` and `javascript:` renders without them; Approve in a templated room opens the unthemed dialog; a block survives a data update with its state |
+| HD-08 | Script blocks: frame endpoint with inlining and CSP, the SDK, the host side of the protocol, scopes, intents, assets, storage, the long-task guard | Playwright: a fixture block receives only its declared scopes, `fetch` fails inside it, an undeclared intent is refused, `compose` only prefills; works in the browser and in the Linux desktop app headless test |
+| HD-09 | Editors: Settings → Home (designs, themes, packs), grid editor, theme editor with contrast, code editor with live preview and validation panel, history with restore, clone to customize, kiosk mode | Playwright: customize Room → move and resize a block → save → reload shows it; restore version 1; theme editor blocks "whole app" below 4.5:1 |
+| HD-10 | Sharing: export (with local-pack rewrite), import with dry-run preview, URL and GitHub import with SSRF guard, updates, uninstall, workspace package integration | Integration tests: export → import on a fresh server round trip; zip with `..` refused; private address refused; checksum mismatch refused; workspace export carries packs and the preference |
+| HD-11 | Agent tools of §6.10 with D71's approval rule, the `homeDesign` approval preview, the `home-design` skill | Tests with the fake provider: a draft write needs no approval, a write to the active design and `set_home_design` ask, invalid files return a tool error with paths, an agent cannot write an installed pack |
+| HD-12 | App-wide themes (`appearance.theme`), Settings → Appearance, native status bar color | Playwright: an app-wide theme recolors the chat; a theme failing contrast is not offered |
+| HD-13 | Gallery: `Otomo:Home:GalleryIndexes`, index reading and caching, preview proxy, the Gallery tab with install | Integration test against a fixture index; the browser makes no request to the index host (Playwright network log) |
+| HD-14 | Built-in designs of §6.2, preview images, `docs/guides/home-designs.md` (format, examples, SDK, sharing), `docs/security.md` | Every built-in design validates with no errors or warnings; axe passes on each in light and dark where `scheme` allows; Playwright screenshot per design for review |
+
+## 10. Tests
+
+- Validator fixtures per rule (HD-03) and Liquid conformance fixtures shared by Fluid and liquidjs (HD-07).
+- A sanitizer corpus of known XSS vectors (OWASP cheat sheet, mutation XSS cases for DOMPurify) run through both sanitizers.
+- E2E: each built-in design renders with fake-provider data; a fixture pack with a script block exercises every protocol message.
+- Security tests: CSS that tries `url(https://…)`, attribute-selector exfiltration with external URLs, `@import`, overlays over the rail; templates with every forbidden element; script blocks trying `fetch`, `WebSocket`, `window.open`, `top.location`, form submission.
+
+## 11. Open questions / later
+
+- **A community gallery** repository with review rules and CI that validates packs with `otomo-server validate-pack` (a CLI around `HomePackValidator`).
+- **Screenshots for agents**: a `snapshot_home` tool that renders a design to an image (headless Chromium in a sandbox with the `full` image, or the server) so agents can see what they made.
+- **Template partials** (`render` with pack snippets) and shared block libraries in `homeApi` 2.
+- **Sounds and ambient audio** in themes, opt-in per device.
+- **Avatar skins**: themes that dress avatomo faces (frames, palettes, pixelation) without replacing the face (D65).
+- **More pages**: designs for agent profiles or a per-agent home.
+- **Per-user designs in multi-user workspaces**: today packs belong to the workspace and the `home` preference picks one per user.
+- **Acting intents** (start a job, run a prompt) with a host confirmation, once there is demand and a clear consent design.

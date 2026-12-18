@@ -152,5 +152,5 @@ Clarifications made while implementing spec 20. None changes the behavior above 
 ## 11. Open questions / later
 
 - Per-device preferences (e.g. different layout on mobile).
-- Custom widgets defined by agents as small HTML artifacts rendered in sandboxed iframes.
-- Theme packs.
+- Custom widgets defined by agents as small HTML artifacts rendered in sandboxed iframes. → Spec 26 (script blocks).
+- Theme packs. → Spec 26 (themes and packs).
