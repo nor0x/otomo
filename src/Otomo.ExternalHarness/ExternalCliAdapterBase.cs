@@ -1,0 +1,157 @@
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using Otomo.Core;
+using Otomo.Sandbox;
+using Otomo.Sandbox.Contracts;
+
+namespace Otomo.ExternalHarness;
+
+/// <summary>What both adapters share: the status check, line parsing and shell quoting.</summary>
+public abstract partial class ExternalCliAdapterBase : IExternalCliAdapter
+{
+    /// <summary>Where the CLI is installed (on the volume, so it survives rebuilds; spec 08 §5).</summary>
+    public const string InstallPrefix = "$HOME/.local";
+
+    /// <summary>The name of the install process, so its output can be read back by name.</summary>
+    public const string InstallProcessName = "otomo-cli-install";
+
+    /// <summary>Runs, and the CLI's own files for them, live here.</summary>
+    public const string RunRoot = "~/.otomo/cli";
+
+    public abstract ExternalCliKind Kind { get; }
+
+    public abstract CliInstallSpec Install { get; }
+
+    public async Task<CliStatus> GetStatusAsync(ISandboxSession sandbox, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(sandbox);
+        var result = await sandbox.ExecAsync(new ExecRequest
+        {
+            Command = $"command -v {Install.Binary} >/dev/null 2>&1 && {Install.Binary} --version",
+            TimeoutSeconds = 60,
+            MaxOutputBytes = 4096,
+        }, ct);
+        var installed = result.ExitCode == 0;
+        var version = installed ? VersionPattern().Match(result.Stdout) is { Success: true } m ? m.Value : result.Stdout.Trim() : null;
+        if (version is { Length: > 64 })
+        {
+            version = version[..64];
+        }
+        var signedIn = false;
+        foreach (var path in Install.CredentialPaths)
+        {
+            // Existence only: the file is never read, copied or returned (spec 08 §3, §8).
+            try
+            {
+                var stat = await sandbox.StatAsync(path, ct);
+                if (stat.Type is FileTypes.File or FileTypes.Symlink)
+                {
+                    signedIn = true;
+                    break;
+                }
+            }
+            catch (OtomoException ex) when (ex.StatusCode == 404 || ex.ErrorCode is "file_not_found" or "not_found")
+            {
+                // Not there.
+            }
+        }
+        return new CliStatus(installed, string.IsNullOrEmpty(version) ? null : version, signedIn);
+    }
+
+    /// <summary>The install command (npm into <see cref="InstallPrefix"/>), pinned to <paramref name="version"/> when given.</summary>
+    public string InstallCommand(string? version) =>
+        $"npm install -g --no-audit --no-fund --prefix \"{InstallPrefix}\" {Quote(Install.NpmPackage + "@" + (string.IsNullOrWhiteSpace(version) ? "latest" : version))}";
+
+    public abstract ProcessStartSpec BuildStart(ExternalRunContext ctx);
+
+    public abstract IReadOnlyList<CliFile> BuildFiles(ExternalRunContext ctx);
+
+    public abstract IReadOnlyList<string> ResumeCommand(string? sessionId);
+
+    public async IAsyncEnumerable<CliEvent> ParseAsync(Stream stdout, [EnumeratorCancellation] CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(stdout);
+        var lines = new LineSplitter();
+        var buffer = new byte[16 * 1024];
+        int read;
+        while ((read = await stdout.ReadAsync(buffer, ct)) > 0)
+        {
+            foreach (var line in lines.Push(buffer.AsSpan(0, read)))
+            {
+                yield return CliEvent.FromLine(line.Bytes);
+            }
+        }
+        if (lines.Rest().Length > 0)
+        {
+            yield return CliEvent.FromLine(lines.Rest());
+        }
+    }
+
+    public abstract void Map(CliEvent evt, ExternalMappingContext map);
+
+    /// <summary>A shell command line: each word single-quoted (spec 09 processes run <c>bash -lc</c>).</summary>
+    public static string ShellLine(IEnumerable<string> words) => string.Join(' ', words.Select(Quote));
+
+    public static string Quote(string word)
+    {
+        ArgumentNullException.ThrowIfNull(word);
+        return word.Length > 0 && SafeWord().IsMatch(word) ? word : "'" + word.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
+    }
+
+    /// <summary>The run's folder as an absolute path in the sandbox.</summary>
+    public static string RunDirectory(Guid runId) => $"{SandboxdApi.HomePath}/.otomo/cli/{runId:N}";
+
+    /// <summary>The process environment: the API key under each of the CLI's variables, and nothing else secret.</summary>
+    protected Dictionary<string, string> Environment(ExternalRunContext ctx)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        var env = new Dictionary<string, string>(StringComparer.Ordinal) { ["OTOMO_RUN_ID"] = ctx.RunId.ToString() };
+        if (ctx.Config.Auth == ExternalCliAuth.ApiKey && !string.IsNullOrEmpty(ctx.ApiKey))
+        {
+            foreach (var name in Install.ApiKeyEnv)
+            {
+                env[name] = ctx.ApiKey;
+            }
+        }
+        return env;
+    }
+
+    [GeneratedRegex(@"\d+\.\d+\.\d+[0-9A-Za-z.+-]*")]
+    private static partial Regex VersionPattern();
+
+    [GeneratedRegex(@"^[A-Za-z0-9_@%+=:,./-]+$")]
+    private static partial Regex SafeWord();
+}
+
+/// <summary>Splits bytes into complete lines and keeps the incomplete rest; tracks how many bytes the complete lines used.</summary>
+public sealed class LineSplitter
+{
+    private readonly List<byte> _rest = [];
+
+    /// <summary>A complete line (without its newline) and the bytes it took, newline included.</summary>
+    public readonly record struct Line(byte[] Bytes, int Length);
+
+    public IEnumerable<Line> Push(ReadOnlySpan<byte> data)
+    {
+        var lines = new List<Line>();
+        var start = 0;
+        for (var i = 0; i < data.Length; i++)
+        {
+            if (data[i] != (byte)'\n')
+            {
+                continue;
+            }
+            _rest.AddRange(data[start..i].ToArray());
+            lines.Add(new Line([.. _rest], _rest.Count + 1));
+            _rest.Clear();
+            start = i + 1;
+        }
+        _rest.AddRange(data[start..].ToArray());
+        return lines;
+    }
+
+    public byte[] Rest() => _rest.ToArray();
+
+    public static string Decode(byte[] bytes) => Encoding.UTF8.GetString(bytes);
+}

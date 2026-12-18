@@ -90,7 +90,8 @@ src/
   Otomo.Mcp/                     MCP client manager and otomo's own MCP server
   Otomo.Server/                  ASP.NET Core composition: endpoints, hub, hosted services (library)
   Otomo.Server.Host/             `otomo-server` executable (thin Program.cs)
-  Otomo.App.Shared/              MAUI class library shared by all app heads (web host, bridge, embedded server manager)
+  Otomo.App.Shared/              MAUI class library (net11.0) shared by all app heads: app, page, web host, bridge,
+                                 embedded server manager, platform service interfaces; BuildSpa copies the SPA in
   Otomo.App/                     MAUI head: Windows, iOS, Android
   Otomo.App.MacOS/               MAUI head: macOS (AppKit backend from maui-labs)
   Otomo.App.Linux/               MAUI head: Linux (GTK4 backend from maui-labs)
@@ -133,13 +134,16 @@ flowchart BT
   Server --> ExtH
   Host[Otomo.Server.Host] --> Server
   Sandboxd[Otomo.Sandboxd]:::standalone
-  App[Otomo.App.* heads] -.bundles.-> Host
+  AppShared[Otomo.App.Shared]:::standalone
+  AppHeads[Otomo.App · Otomo.App.MacOS · Otomo.App.Linux] --> AppShared
+  AppHeads -.desktop packages bundle the binary.-> Host
   classDef standalone stroke-dasharray: 4 4
 ```
 
 - `Otomo.Core` depends only on `Microsoft.Extensions.AI.Abstractions`, `Microsoft.Extensions.Identity.Stores` (for `User : IdentityUser<Guid>`, spec 02) and the BCL. It holds the entities from spec 02 and cross-cutting interfaces (`IBlobStore`, `ISecretStore`, `IWorkspaceContext`, `IEventPublisher`). Area-specific contracts (`ISandboxProvider`, `IKnowledgeService`, ...) live in their area's project.
 - The rules are enforced by `ProjectReferenceRulesTests` in `Otomo.Core.Tests`.
 - `Otomo.Durable` is a generic library: it must not reference `Otomo.Core`. Otomo-specific task definitions live in `Otomo.Runtime`.
+- The app projects reference only `Otomo.App.Shared`, which references no other otomo project. They never reference the server's projects: desktop packages bundle the `otomo-server` binary (D2, spec 21 NA-06). They are in their own solution, `otomo.apps.slnx`, because `Otomo.App` and `Otomo.App.MacOS` need the MAUI workloads; `otomo.slnx` builds with the plain SDK (spec 21 §9.1).
 - `Otomo.Sandboxd` shares no code with the server except a small contracts file linked as source (`src/Otomo.Sandbox/Contracts/SandboxdContracts.cs`), so it stays AOT-friendly and tiny.
 
 ## 4. Process model

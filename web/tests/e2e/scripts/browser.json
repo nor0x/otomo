@@ -1,0 +1,13 @@
+{
+	"description": "BR-06: opens a page and takes a screenshot with the browser tools, then answers.",
+	"turns": [
+		{
+			"text": ["Looking at the page."],
+			"toolCalls": [
+				{ "name": "browser_navigate", "arguments": { "url": "https://example.com/" } },
+				{ "name": "browser_screenshot", "arguments": {} }
+			]
+		},
+		{ "text": ["The page is open."] }
+	]
+}

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
 
 // Spec 04 MP-10: add an OpenAI-compatible connection pointing at the mock provider, test it, see its models.
 // Runs after 01-shell, which created the owner account.

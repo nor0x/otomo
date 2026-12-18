@@ -29,6 +29,9 @@ public static class ThreadDocs
     /// <summary>Set once a title task was started for the thread.</summary>
     public const string TitleRequested = "thread.titleRequested";
 
+    /// <summary>Allow patterns remembered with "Approve for this thread" (spec 15 §6.3): <c>ThreadApprovalsDoc</c>.</summary>
+    public const string Approvals = "thread.approvals";
+
     /// <summary>
     /// Doc in the agent's scope that maps the request ID of "create a thread and submit" to the thread it created, so the
     /// request stays idempotent (spec 06 §5.1).
@@ -43,8 +46,13 @@ public sealed record InboxDoc(List<Guid> EntryIds);
 
 public sealed record QueueDoc(List<QueuedRun> Items);
 
-/// <summary>A message waiting for the active run to end. Its run row exists with status <c>Queued</c>.</summary>
-public sealed record QueuedRun(Guid RunId, Guid SubmissionId, Guid EntryId, RunOrigin Origin, Guid? UserId, Guid? ParentRunId);
+/// <summary>
+/// A message waiting for the active run to end. Its run row exists with status <c>Queued</c>. A job's run keeps its parent
+/// task, job run and output type override until it starts (D26).
+/// </summary>
+public sealed record QueuedRun(
+    Guid RunId, Guid SubmissionId, Guid EntryId, RunOrigin Origin, Guid? UserId, Guid? ParentRunId,
+    Guid? ParentTaskId = null, Guid? JobRunId = null, Guid? OutputTypeId = null);
 
 public enum PlanItemStatus { Pending, InProgress, Done }
 
@@ -102,6 +110,15 @@ public sealed record ThreadSubmission
     public Guid RunId { get; init; }
     public Guid? UserId { get; init; }
     public Guid? ParentRunId { get; init; }
+
+    /// <summary>The task the run's task is a child of: the job run task of a job's run (D26).</summary>
+    public Guid? ParentTaskId { get; init; }
+
+    /// <summary>The job run this run belongs to (<c>Run.JobRunId</c>).</summary>
+    public Guid? JobRunId { get; init; }
+
+    /// <summary>A job's output type override: the run uses it instead of the agent's (spec 16 §6.4).</summary>
+    public Guid? OutputTypeId { get; init; }
 
     public JsonObject ToJson() => (JsonObject)JsonSerializer.SerializeToNode(this, OtomoJson.Options)!;
 

@@ -129,6 +129,12 @@ public sealed class RunEndpointTests
 
         var failed = (await client.GetFromJsonAsync<CursorPage<RunDto>>($"/api/agents/{agentId}/runs?status=Failed", OtomoJson.Options, Ct))!;
         failed.Items.Select(r => r.Id).ShouldBe([ids[1]]);
+
+        // The thread filter (the chat's trace panel, spec 18 OB-07).
+        var other = await CreateThreadAsync(client, agentId);
+        var inThread = (await client.GetFromJsonAsync<CursorPage<RunDto>>($"/api/agents/{agentId}/runs?threadId={thread.Id}", OtomoJson.Options, Ct))!;
+        inThread.Items.Select(r => r.Id).ShouldBe([ids[2], ids[1], ids[0]]);
+        (await client.GetFromJsonAsync<CursorPage<RunDto>>($"/api/agents/{agentId}/runs?threadId={other.Id}", OtomoJson.Options, Ct))!.Items.ShouldBeEmpty();
         await (await client.GetAsync($"/api/agents/{Guid.CreateVersion7()}/runs", Ct)).ShouldBeProblemAsync(HttpStatusCode.NotFound, "agent_not_found");
         await (await client.GetAsync($"/api/runs/{Guid.CreateVersion7()}", Ct)).ShouldBeProblemAsync(HttpStatusCode.NotFound, "run_not_found");
     }

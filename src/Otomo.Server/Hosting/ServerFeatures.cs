@@ -1,3 +1,4 @@
+using Otomo.Sandbox;
 using Otomo.Server.Endpoints;
 
 namespace Otomo.Server.Hosting;
@@ -13,22 +14,30 @@ public static class ServerFeatures
     public const string Disabled = "disabled";
     public const string Unavailable = "unavailable";
 
-    public static FeaturesDto For(OtomoServerOptions options)
+    /// <summary>
+    /// <paramref name="engine"/>: the container engine's last known state (spec 09 §6.1). <paramref name="extraction"/>:
+    /// document extraction (xberg) loads on this platform, which knowledge needs (spec 11 KN-02).
+    /// </summary>
+    public static FeaturesDto For(OtomoServerOptions options, EngineStatus engine, bool extraction)
     {
         ArgumentNullException.ThrowIfNull(options);
-        // Sandbox and browser report "available" once spec 09 and 10 implement them.
-        var sandbox = string.Equals(options.Sandbox.Provider, "None", StringComparison.OrdinalIgnoreCase) ? Disabled : Unavailable;
+        ArgumentNullException.ThrowIfNull(engine);
+        var sandbox = string.Equals(options.Sandbox.Provider, "None", StringComparison.OrdinalIgnoreCase) ? Disabled
+            : engine.IsAvailable ? Available
+            : Unavailable;
         return new FeaturesDto(
             Sandbox: sandbox,
+            // The browser runs in the sandbox (spec 10); whether an agent's image has one shows when its sandbox runs.
             Browser: sandbox,
-            Knowledge: Unavailable,
-            Skills: Unavailable,
-            Mcp: Unavailable,
-            OutputTypes: Unavailable,
-            ExternalCli: Unavailable,
-            Approvals: Unavailable,
-            Delegation: Unavailable);
+            Knowledge: extraction ? Available : Unavailable,
+            Skills: Available,
+            Mcp: Available,
+            OutputTypes: Available,
+            // External CLI agents run their CLI in the agent's sandbox (spec 08).
+            ExternalCli: sandbox,
+            Approvals: Available,
+            Delegation: Available);
     }
 
-    public static bool SandboxAvailable(OtomoServerOptions options) => For(options).Sandbox == Available;
+    public static bool SandboxAvailable(OtomoServerOptions options, EngineStatus engine) => For(options, engine, extraction: false).Sandbox == Available;
 }

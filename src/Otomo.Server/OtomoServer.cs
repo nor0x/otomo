@@ -15,17 +15,27 @@ using Otomo.Core.Abstractions;
 using Otomo.Core.Entities;
 using Otomo.Durable;
 using Otomo.Durable.EntityFrameworkCore;
+using Otomo.ExternalHarness;
+using Otomo.Mcp;
 using Otomo.Persistence;
+using Otomo.Persistence.Startup;
 using Otomo.Providers;
+using Otomo.Runtime;
+using Otomo.Runtime.Skills;
 using Otomo.Server.Agents;
 using Otomo.Server.Api;
 using Otomo.Server.Auth;
 using Otomo.Server.Endpoints;
 using Otomo.Server.Hosting;
+using Otomo.Server.Knowledge;
+using Otomo.Server.Mcp;
+using Otomo.Server.Notifications;
+using Otomo.Server.Observability;
 using Otomo.Server.Providers;
 using Otomo.Server.Realtime;
 using Otomo.Server.Runtime;
-using Otomo.Runtime;
+using Otomo.Server.Sandboxes;
+using Otomo.Server.Skills;
 using Scalar.AspNetCore;
 
 namespace Otomo.Server;
@@ -54,6 +64,8 @@ public static class OtomoServer
         var builder = WebApplication.CreateBuilder(args);
         CommandLine.Apply(builder.Configuration, args, host);
         builder.WebHost.UseUrls((builder.Configuration["Otomo:Urls"] ?? new OtomoServerOptions().Urls).Split(';'));
+        builder.AddOtomoLogging(writeFiles: !IsGeneratingOpenApiDocument);
+        builder.AddOtomoTelemetry();
         AddServices(builder);
         return builder;
     }
@@ -61,7 +73,15 @@ public static class OtomoServer
     private static void AddServices(WebApplicationBuilder builder)
     {
         var services = builder.Services;
-        services.AddOptions<OtomoServerOptions>().Bind(builder.Configuration.GetSection(OtomoServerOptions.Section)).ValidateOnStart();
+        services.AddOptions<OtomoServerOptions>().Bind(builder.Configuration.GetSection(OtomoServerOptions.Section))
+            // An empty value (e.g. `OTOMO__AUTH__SETUPTOKEN=` from a compose file) means "not set", never "the empty token".
+            .PostConfigure(o =>
+            {
+                o.Auth.SetupToken = string.IsNullOrWhiteSpace(o.Auth.SetupToken) ? null : o.Auth.SetupToken;
+                // D53: a server archive serves its bundled SPA unless a SPA root is configured (empty: no UI).
+                o.SpaRoot ??= OtomoServerOptions.DefaultSpaRoot(o.Mode, AppContext.BaseDirectory);
+            })
+            .ValidateOnStart();
         services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(30));
         services.ConfigureHttpJsonOptions(o =>
         {
@@ -82,8 +102,86 @@ public static class OtomoServer
         services.AddOtomoProviders(builder.Configuration);
         services.AddScoped<IProviderStore, EfProviderStore>();
         services.AddScoped<AgentService>();
+        services.AddScoped<Otomo.Runtime.Inputs.IApprovalRuleStore, ApprovalRuleStore>();
         services.AddScoped<AgentPackageService>();
+        services.AddScoped<SkillService>();
+        services.AddScoped<McpServerService>();
+        services.AddSingleton<McpServerStatus>();
+        services.AddSingleton<McpOAuthService>();
+        services.AddSingleton<IMcpClientPool>(sp =>
+        {
+            var pool = new McpClientPool(sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<McpServerStatus>(), sp.GetRequiredService<Microsoft.Extensions.Logging.ILoggerFactory>());
+            // Stdio sessions live in the sandbox: they close when it stops (spec 13 §6.2).
+            if (sp.GetService<SandboxManager>() is { } sandboxes)
+            {
+                sandboxes.StatusChanged += e =>
+                {
+                    if (e.Status is Core.SandboxStatus.Stopped or Core.SandboxStatus.Suspended or Core.SandboxStatus.Failed or Core.SandboxStatus.Deleting)
+                    {
+                        _ = pool.CloseAgentAsync(e.AgentId);
+                    }
+                };
+            }
+            return pool;
+        });
+        services.AddScoped<McpConnectionFactory>();
+        services.AddScoped<IMcpConnectionFactory>(sp => sp.GetRequiredService<McpConnectionFactory>());
+        services.AddHttpClient(McpOAuthService.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(60));
+        services.AddScoped<McpDiscoveryService>();
+        // otomo's own MCP server (spec 13 §6.5): users at /mcp, agents through the sandbox host bridge.
+        services.AddSingleton<Otomo.Sandbox.Bridge.IBridgeRoute, McpBridgeRoute>();
+        services.AddSingleton<Otomo.Sandbox.Bridge.IBridgeRoute, Artifacts.PublishBridgeRoute>();
+        services.AddMcpServer().WithHttpTransport(o =>
+        {
+            o.Stateless = true;
+            o.ConfigureSessionOptions = (http, options, _) =>
+            {
+                var user = http.User.GetUserId() ?? throw Core.OtomoException.Forbidden("unauthorized", "Sign in to use otomo's MCP server.");
+                OtomoMcpServer.Configure(options, new OtomoMcpCaller.User(user));
+                return Task.CompletedTask;
+            };
+        });
+        services.AddScoped<ISeedContributor, BuiltInSkillSeed>();
+        services.AddScoped<ISkillContent>(sp => sp.GetRequiredService<SkillService>());
+
+        // Output types and artifacts (spec 14)
+        services.AddScoped<Outputs.OutputTypeService>();
+        services.AddScoped<Artifacts.ArtifactService>();
+        services.AddScoped<Otomo.Runtime.Outputs.IOutputTemplateContent, Outputs.OutputTemplateContent>();
+        services.AddScoped<ISeedContributor, Outputs.BuiltInOutputTypeSeed>();
+        services.AddScoped<Otomo.Runtime.Artifacts.IArtifactStore, Artifacts.EfArtifactStore>();
+        services.AddOptions<Otomo.Runtime.Artifacts.ArtifactOptions>().Bind(builder.Configuration.GetSection(Otomo.Runtime.Artifacts.ArtifactOptions.Section));
         services.AddScoped<AgentTemplates>();
+
+        // Jobs (spec 16)
+        services.AddScoped<Jobs.JobManagementService>();
+        services.AddScoped<Jobs.IJobScheduler, Jobs.JobScheduler>();
+
+        // Settings & customization (spec 20)
+        services.AddScoped<Workspaces.WorkspaceSettingsService>();
+        services.AddScoped<Preferences.PreferenceService>();
+        services.AddScoped<SlashCommands.SlashCommandService>();
+        services.AddScoped<Workspaces.WorkspacePackageService>();
+        services.AddSingleton<About.AboutService>();
+        services.AddScoped<RunTraceService>();
+        services.AddScoped<UsageReportService>();
+        services.AddScoped<LogQueryService>();
+        services.AddSingleton<ServerUptime>();
+        services.AddScoped<DiagnosticsService>();
+        services.AddScoped<Secrets.SecretService>();
+        services.AddSingleton<Backups.BackupService>();
+        services.AddHostedService<Backups.BackupWorker>();
+        services.AddSingleton<Backups.BackupScheduler>();
+        services.AddHostedService(sp => sp.GetRequiredService<Backups.BackupScheduler>());
+        services.AddSingleton<Auth.Reauthentication>();
+        services.AddScoped<Otomo.Runtime.Jobs.IJobStore, Jobs.EfJobStore>();
+        services.AddOptions<Otomo.Runtime.Jobs.JobOptions>().Bind(builder.Configuration.GetSection(Otomo.Runtime.Jobs.JobOptions.Section));
+
+        // Sandboxes (spec 09)
+        services.AddOtomoSandboxes(builder.Configuration);
+
+        // Knowledge (spec 11)
+        services.AddOtomoKnowledge(builder.Configuration);
 
         // API conventions
         services.AddProblemDetails(o => o.CustomizeProblemDetails = Problems.Customize);
@@ -113,6 +211,7 @@ public static class OtomoServer
                 o.Lockout.MaxFailedAccessAttempts = 10;
                 o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
                 o.User.RequireUniqueEmail = false; // the embedded owner has no email
+                o.Stores.SchemaVersion = IdentitySchemaVersions.Version3; // passkeys (spec 03 API-11)
             })
             .AddEntityFrameworkStores<OtomoDbContext>()
             .AddSignInManager();
@@ -137,9 +236,21 @@ public static class OtomoServer
             o.Events.OnRedirectToLogin = context => { context.Response.StatusCode = StatusCodes.Status401Unauthorized; return Task.CompletedTask; };
             o.Events.OnRedirectToAccessDenied = context => { context.Response.StatusCode = StatusCodes.Status403Forbidden; return Task.CompletedTask; };
         });
+        // Keep the fresh-authentication time (D35) when the security stamp check re-creates the cookie's principal.
+        services.Configure<SecurityStampValidatorOptions>(o => o.OnRefreshingPrincipal = context =>
+        {
+            if (context.CurrentPrincipal?.FindFirst(Auth.Reauthentication.ConfirmedAtClaim) is { } confirmed
+                && context.NewPrincipal?.Identity is System.Security.Claims.ClaimsIdentity identity)
+            {
+                identity.AddClaim(new System.Security.Claims.Claim(confirmed.Type, confirmed.Value));
+            }
+            return Task.CompletedTask;
+        });
         services.AddAuthorizationBuilder()
             .SetFallbackPolicy(new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
         services.AddSingleton<SetupState>();
+        services.AddSingleton<OperatorConsole>();
+        services.AddSingleton<SpaContentSecurityPolicy>();
         services.AddSingleton<PairingService>();
 
         // Realtime
@@ -154,6 +265,18 @@ public static class OtomoServer
         if (!IsGeneratingOpenApiDocument)
         {
             services.AddHostedService<StartupService>();
+        }
+
+        // Logs in the database (spec 18 OB-02). The writer starts early, so it stops late and stores the last events.
+        // The sink itself is always registered: DiagnosticsService needs it, and in Development the host validates every
+        // service on build, also while `dotnet build` generates openapi.json. Only then is it kept out of the pipeline.
+        services.AddOptions<OtomoLoggingOptions>().Bind(builder.Configuration.GetSection(OtomoLoggingOptions.Section));
+        services.AddSingleton<DatabaseLogSink>();
+        if (!IsGeneratingOpenApiDocument)
+        {
+            services.AddSingleton<Serilog.Core.ILogEventSink>(sp => sp.GetRequiredService<DatabaseLogSink>());
+            services.AddHostedService<DatabaseLogWriter>();
+            services.AddHostedService<RetentionService>();
         }
 
         // Durable harness (spec 07), after StartupService so the database is migrated before the scheduler starts.
@@ -174,30 +297,52 @@ public static class OtomoServer
         services.AddScoped<IRuntimeStore, EfRuntimeStore>();
         services.AddScoped<IProjectionHandler<OtomoDbContext>, RuntimeProjectionHandler>();
         services.AddScoped<ThreadService>();
+        // External CLI agents (spec 08): adapters, status checks, install and the terminals that start a command.
+        services.AddOtomoExternalHarness();
+        services.AddSingleton<TerminalLaunches>();
+        // Orchestration (spec 17)
+        services.AddScoped<Orchestration.DelegationDirectory>();
+        services.AddScoped<Otomo.Runtime.Tools.IToolProvider, Orchestration.DelegationToolProvider>();
+        services.AddSingleton<Otomo.Runtime.Tools.IToolProvider, Orchestration.WorkspaceControlToolProvider>();
         services.AddSingleton<AgentStatusChanges>();
         services.AddSingleton<AgentStatusBroadcaster>();
         services.AddSingleton<IOutboxListener>(sp => sp.GetRequiredService<AgentStatusBroadcaster>());
+
+        // Notifications (spec 15 §6.5): settings, Web Push, webhook channels, presence and the dispatcher.
+        services.Configure<NotificationOptions>(builder.Configuration.GetSection(NotificationOptions.Section));
+        services.AddHttpClient(NotificationSender.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(15));
+        services.AddSingleton<PresenceTracker>();
+        services.AddSingleton<VapidKeyStore>();
+        services.AddScoped<NotificationSettingsStore>();
+        services.AddScoped<NotificationSender>();
+        services.AddSingleton<NotificationDispatcher>();
+        services.AddSingleton<IOutboxListener>(sp => sp.GetRequiredService<NotificationDispatcher>());
         if (IsGeneratingOpenApiDocument)
         {
             return;
         }
         services.AddHostedService(sp => sp.GetRequiredService<EventBroadcaster>());
         services.AddHostedService(sp => sp.GetRequiredService<AgentStatusBroadcaster>());
+        services.AddHostedService(sp => sp.GetRequiredService<NotificationDispatcher>());
         services.AddHostedService<ParentProcessWatcher>();
         services.AddHostedService<BlobGarbageCollectionService>();
         services.AddHostedService<ModelCatalogRefreshService>();
+        services.AddOtomoSandboxWorkers();
     }
 
     public static WebApplication Build(WebApplicationBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
         var app = builder.Build();
+        _ = app.Services.GetRequiredService<ServerUptime>(); // uptime counts from here
         var options = app.Services.GetRequiredService<IOptions<OtomoServerOptions>>().Value;
 
-        if (options.Proxy.Trusted)
+        // Embedded mode never honors X-Forwarded-*: the embedded token is accepted only from loopback clients (D47).
+        if (options.Proxy.Trusted && options.Mode != OtomoHostMode.Embedded)
         {
             app.UseForwardedHeaders();
         }
+        app.UseOtomoSecurityHeaders();
         app.UseExceptionHandler();
         app.UseStatusCodePages();
         if (!string.IsNullOrWhiteSpace(options.SpaRoot))
@@ -224,12 +369,36 @@ public static class OtomoServer
 
         app.MapMetaEndpoints();
         app.MapAuthEndpoints();
+        app.MapPasskeyEndpoints();
         app.MapDeviceEndpoints();
         app.MapFileEndpoints();
         app.MapProviderEndpoints();
         app.MapAgentEndpoints();
+        app.MapExternalCliEndpoints();
         app.MapThreadEndpoints();
         app.MapRunEndpoints();
+        app.MapUsageEndpoints();
+        app.MapLogEndpoints();
+        app.MapWorkspaceEndpoints();
+        app.MapPreferenceEndpoints();
+        app.MapSlashCommandEndpoints();
+        app.MapSecretEndpoints();
+        app.MapBackupEndpoints();
+        app.MapAboutEndpoints();
+        app.MapInputRequestEndpoints();
+        app.MapApprovalTestEndpoints();
+        app.MapSkillEndpoints();
+        app.MapKnowledgeEndpoints();
+        app.MapOutputTypeEndpoints();
+        app.MapJobEndpoints();
+        app.MapWebhookEndpoints();
+        app.MapArtifactEndpoints();
+        app.MapMcpServerEndpoints();
+        app.MapMcp("/mcp");
+        app.MapNotificationEndpoints();
+        app.MapNotificationSettingsEndpoints();
+        app.MapSandboxTemplateEndpoints();
+        app.MapSandboxEndpoints();
         app.MapDiagnosticsEndpoints();
         app.MapInternalEndpoints();
         app.MapHub<EventsHub>(EventsHub.Path, o => o.Transports = HttpTransportType.WebSockets);
@@ -247,6 +416,7 @@ public static class OtomoServer
         return token.StartsWith(OtomoAuth.EmbeddedTokenPrefix, StringComparison.Ordinal) ? OtomoAuth.EmbeddedScheme : OtomoAuth.DeviceScheme;
     }
 
-    private static bool IsAllowedOrigin(string origin, string[]? configured) =>
+    /// <summary>Native app origins and <c>Otomo:Cors:AllowedOrigins</c> (also used for WebSocket origin checks).</summary>
+    internal static bool IsAllowedOrigin(string origin, string[]? configured) =>
         NativeOrigins.Concat(configured ?? []).Contains(origin.TrimEnd('/'), StringComparer.OrdinalIgnoreCase);
 }

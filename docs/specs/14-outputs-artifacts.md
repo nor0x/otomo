@@ -131,16 +131,37 @@ For Docx/Xlsx/Pptx versions: if the agent's sandbox has the `office-convert` cap
 
 | ID | Task | Acceptance criteria |
 |---|---|---|
-| OT-01 | `OutputType` CRUD + copy + template upload; seed built-ins | Built-ins present after first start; read-only enforced |
-| OT-02 | Contract section in the context builder incl. template path | Context golden tests per kind |
-| OT-03 | `publish_artifact` tool (paths and content variants, versions, exclusions, limits, idempotency) | Tool tests with fake sandbox; same tool call rerun creates no duplicate |
-| OT-04 | `IOutputValidator` for Message and Artifact delivery incl. JSON schema and Vega-Lite schema | Unit tests per kind; feedback strings stable |
-| OT-05 | Hook validator into `RunTask.finish` with retries and auto-publish | Test: first answer lacks the json block → feedback → second answer passes |
-| OT-06 | Template sync to sandboxes | Template appears at `~/.otomo/templates/<slug>/` before a run |
-| OT-07 | Preview task with LibreOffice conversion | Docker test: docx → PDF preview stored |
-| OT-08 | Artifact endpoints incl. CSP headers and to-knowledge | Integration tests; HTML file response has CSP sandbox |
-| OT-09 | Renderers + artifact panel + gallery | Playwright with fixture artifacts of every kind |
-| OT-10 | Output type editor UI | Playwright: create a custom Json type with a schema, attach to an agent |
+| OT-01 ✅ | `OutputType` CRUD + copy + template upload; seed built-ins | Built-ins present after first start; read-only enforced |
+| OT-02 ✅ | Contract section in the context builder incl. template path | Context golden tests per kind |
+| OT-03 ✅ | `publish_artifact` tool (paths and content variants, versions, exclusions, limits, idempotency) | Tool tests with fake sandbox; same tool call rerun creates no duplicate |
+| OT-04 ✅ | `IOutputValidator` for Message and Artifact delivery incl. JSON schema and Vega-Lite schema | Unit tests per kind; feedback strings stable |
+| OT-05 ✅ | Hook validator into `RunTask.finish` with retries and auto-publish | Test: first answer lacks the json block → feedback → second answer passes |
+| OT-06 ✅ | Template sync to sandboxes | Template appears at `~/.otomo/templates/<slug>/` before a run |
+| OT-07 ✅ | Preview task with LibreOffice conversion | Docker test: docx → PDF preview stored |
+| OT-08 ✅ | Artifact endpoints incl. CSP headers and to-knowledge | Integration tests; HTML file response has CSP sandbox |
+| OT-09 ✅ | Renderers + artifact panel + gallery | Playwright with fixture artifacts of every kind |
+| OT-10 ✅ | Output type editor UI | Playwright: create a custom Json type with a schema, attach to an agent |
+
+### 9.1 Implementation notes
+
+Clarifications made while implementing M5. None changes the behavior above unless it names a decision.
+
+- **Vega-Lite v6 (D21, proposed).** The current Vega-Lite release is v6, so the Chart output type, the bundled schema (`vega-lite-v6.schema.json`) and the web renderer use v6 where this spec says v5. vega-embed 7.5.0, vega 6.4.2 and vega-lite 6.5.0 are pinned; pdf.js is pdfjs-dist 6.5.438. Both load lazily.
+- **Paths.** `publish_artifact` accepts paths relative to the workspace (`report.docx`, `workspace/report.docx`, `~/workspace/report.docx`, `./report.docx`) or absolute below `/home/agent/workspace`. `..`, absolute paths elsewhere and links that leave the workspace are refused. Files are read only through the sandbox session; the tar stream is treated as hostile (traversal, links, size and file-count bombs). `.git`, `node_modules`, `.venv` and `__pycache__` are left out.
+- **Skills.** The output type's `SkillId` joins the run's skills (deduplicated), so the skill's instructions and files are there without being in the agent config.
+- **Templates.** A zip with a single top-level folder has that folder stripped, so its files land directly in `~/.otomo/templates/<slug>/`. Uploading or removing a template changes the output type, so both take `If-Match`; removal is `DELETE /api/output-types/{id}/template`.
+- **Contract preview.** `POST /api/output-types/contract-preview { type, outputTypeId? }` renders the "Output contract" section of an unsaved draft with the context builder's renderer and stores nothing. With `outputTypeId` the stored type's id and template fill in `{{template.path}}`. The editor and the agent editor's Output section use it for the "preview of the final prompt section" (§7, spec 05 §7).
+- **Which kinds need a sandbox.** The agent requirements follow spec 05 §4 (Pdf, Docx, Xlsx, Pptx, and Code with a template). The table in §5.1 also lists Html and Code: their contract asks for files, and `publish_artifact` with `paths` needs the sandbox, but an Html page can be published with `content` without one. Spec 05 is not changed.
+- **Retries** are 0–5 (`validation.maxRetries`). The notices are `output_invalid` (feedback sent, another try), `output_invalid_final` (retries used up; the run ends with the last answer) and `output_publish_failed` (auto-publish failed; the answer stays).
+- **Auto-publish** adds a new version to the thread's latest artifact of the same output type, or creates one. It is memoized like the tool, so a rerun of `finish` creates no duplicate.
+- **Validator feedback** is schema-side text only: locations keep only array indices, and keywords whose messages name the instance's own properties or values are dropped, so the model never gets artifact content back as instructions (D16).
+- **Preview task.** `otomo.artifact.preview` runs at priority 300 (after run and tool tasks) in the agent's sandbox; the server never runs LibreOffice.
+- **Artifact endpoints.** `PATCH /api/artifacts/{id}` (title, description, pinned) has no ETag, like threads: the fields are independent and last write wins. `POST …/archive` and `POST …/unarchive` toggle archiving; delete needs the artifact to be archived first. The list is sorted by `UpdatedAt` (newest first) with a cursor. Events: `artifact.published`, `artifact.updated` and `artifact.deleted` go to the workspace topic and, for artifacts of a thread, also to the thread topic.
+- **To knowledge** copies the chosen file of the version into the knowledge base as a document with `SourceKind = Artifact` (the artifact can be deleted later without breaking the document).
+- **HTML and SVG.** The files endpoint sends `Content-Security-Policy: sandbox allow-scripts` and `X-Content-Type-Options: nosniff`; the UI uses `<iframe sandbox="allow-scripts">` without `allow-same-origin`. Because the frame has an opaque origin, the browser sends no session cookie (SameSite=Lax) for its subresources, so relative CSS, scripts and images of a multi-file HTML artifact fail with 401; a single self-contained `index.html` (what the contract asks for) works. Native clients that use a bearer token load the HTML with `fetch` and show it with `srcdoc`. This is the same open limitation as port previews (spec 09 §9.1); the same capability-URL fix is proposed for both.
+- **Renderers.** Json is a collapsible tree that never renders values as HTML. Charts run vega-embed with `ast: true` (expression interpreter, no `eval`), `actions: false`, and a loader that allows only files of the same version and http(s) links. Pdf renders at most 50 pages. Text over 2 MB is offered as a download.
+- **Tests.** The Docker tests (`SandboxDockerServerTests`, `ArtifactPreviewDockerTests`) share a collection and run on the system clock (`OtomoAppFactory.UseSystemClock`): the sandbox health wait uses `TimeProvider` and never advanced on the fake clock.
+- **Repository.** The root `.gitignore` rule `artifacts/` (for `scripts/publish-sandboxd.sh` output) is anchored to `/artifacts/`; unanchored it hid `web/src/lib/artifacts`, the artifact components and `tests/fixtures/artifacts` from git and from Tailwind's class detection.
 
 ## 10. Tests
 

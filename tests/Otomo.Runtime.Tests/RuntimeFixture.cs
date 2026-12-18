@@ -11,6 +11,7 @@ using Otomo.Core.Entities;
 using Otomo.Durable;
 using Otomo.Providers;
 using Otomo.Providers.Fake;
+using Otomo.Runtime.Approvals;
 using Otomo.Runtime.Projections;
 using Otomo.TestKit;
 
@@ -29,9 +30,17 @@ internal sealed class RuntimeFixture : IAsyncDisposable
     private readonly ServiceProvider _services;
 
     public RuntimeFixture(Action<IServiceCollection>? configure = null, Action<RuntimeOptions>? options = null)
+        : this(null, configure, options)
     {
-        Clock = TestClock.Create();
-        Storage = new InMemoryDurableStorage(Clock, ApplyProjections);
+    }
+
+    private RuntimeFixture(RuntimeFixture? previous, Action<IServiceCollection>? configure, Action<RuntimeOptions>? options)
+    {
+        Clock = previous?.Clock ?? TestClock.Create();
+        Store = previous?.Store ?? new();
+        Models = previous?.Models ?? new();
+        Projections = previous?.Projections ?? new();
+        Storage = previous?.Storage ?? new InMemoryDurableStorage(Clock, ApplyProjections);
         var services = new ServiceCollection();
         services.AddLogging(b => b.SetMinimumLevel(LogLevel.Warning));
         services.AddSingleton<TimeProvider>(Clock);
@@ -46,6 +55,8 @@ internal sealed class RuntimeFixture : IAsyncDisposable
             o.AutoStart = false;
         });
         services.AddOtomoRuntime(options);
+        // Approvals have their own tests (spec 15); the other runtime tests run every call.
+        services.AddSingleton<IApprovalGate, AllowAllApprovalGate>();
         configure?.Invoke(services);
         _services = services.BuildServiceProvider();
         Harness = _services.GetRequiredService<DurableHarness>();
@@ -54,14 +65,20 @@ internal sealed class RuntimeFixture : IAsyncDisposable
     public FakeTimeProvider Clock { get; }
     public InMemoryDurableStorage Storage { get; }
     public DurableHarness Harness { get; }
-    public FakeRuntimeStore Store { get; } = new();
-    public FakeModels Models { get; } = new();
-    public ConcurrentQueue<object> Projections { get; } = new();
+    public FakeRuntimeStore Store { get; }
+    public FakeModels Models { get; }
+    public ConcurrentQueue<object> Projections { get; }
     public IServiceProvider Services => _services;
 
     public static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public Task StartAsync() => Harness.ResumeAsync(Ct);
+
+    /// <summary>
+    /// Another process on the same storage, store, models and clock: for crash tests, after this fixture's harness died.
+    /// Its own services come from <paramref name="configure"/>.
+    /// </summary>
+    public RuntimeFixture Restart(Action<IServiceCollection>? configure = null, Action<RuntimeOptions>? options = null) => new(this, configure, options);
 
     /// <summary>A native agent with the given config (primary model <see cref="Primary"/> unless set).</summary>
     public Agent CreateAgent(AgentConfig? config = null, string name = "Helper")
@@ -152,6 +169,31 @@ internal sealed class RuntimeFixture : IAsyncDisposable
                 case ThreadActivity a when Store.Threads.TryGetValue(a.ThreadId, out var thread):
                     thread.LastEntryAt = a.At;
                     break;
+                case ExternalSessionSaved e when Store.Threads.TryGetValue(e.ThreadId, out var thread):
+                    thread.ExternalSessionId = e.SessionId;
+                    break;
+                case InputRequestCreated c:
+                    Store.InputRequests[c.InputRequestId] = new InputRequest
+                    {
+                        Id = c.InputRequestId,
+                        AgentId = c.AgentId,
+                        ThreadId = c.ThreadId,
+                        RunId = c.RunId,
+                        ToolCallId = c.ToolCallId,
+                        Kind = c.Kind,
+                        Status = InputRequestStatus.Pending,
+                        Payload = c.Payload,
+                        CreatedAt = Clock.GetUtcNow(),
+                        ExpiresAt = c.ExpiresAt,
+                        DurableTaskId = c.DurableTaskId,
+                    };
+                    break;
+                case InputRequestResolved r when Store.InputRequests.TryGetValue(r.InputRequestId, out var request) && request.Status == InputRequestStatus.Pending:
+                    request.Status = r.Status;
+                    request.Response = r.Response;
+                    request.AnsweredByUserId = r.AnsweredByUserId;
+                    request.AnsweredAt = r.At;
+                    break;
             }
         }
     }
@@ -185,9 +227,48 @@ internal sealed class FakeRuntimeStore : IRuntimeStore
     public Task<IReadOnlyList<KnowledgeBase>> GetKnowledgeBasesAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<KnowledgeBase>>([]);
 
-    public Task<IReadOnlyList<Skill>> GetSkillsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) => Task.FromResult<IReadOnlyList<Skill>>([]);
+    public ConcurrentDictionary<Guid, KnowledgeDocument> KnowledgeDocuments { get; } = new();
+
+    public Task<IReadOnlyList<KnowledgeDocument>> ListKnowledgeDocumentsAsync(Guid knowledgeBaseId, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<KnowledgeDocument>>([.. KnowledgeDocuments.Values.Where(d => d.KnowledgeBaseId == knowledgeBaseId).OrderBy(d => d.CreatedAt)]);
+
+    public Task<KnowledgeDocument?> GetKnowledgeDocumentAsync(Guid documentId, CancellationToken ct) =>
+        Task.FromResult(KnowledgeDocuments.GetValueOrDefault(documentId));
+
+    public ConcurrentDictionary<Guid, Skill> Skills { get; } = new();
+
+    public Task<IReadOnlyList<Skill>> GetSkillsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Skill>>([.. Skills.Values.Where(s => ids.Contains(s.Id) && s.Enabled).OrderBy(s => s.Name, StringComparer.Ordinal)]);
 
     public Task<OutputType?> GetOutputTypeAsync(Guid id, CancellationToken ct) => Task.FromResult<OutputType?>(null);
+
+    public ConcurrentDictionary<Guid, McpServer> McpServers { get; } = new();
+
+    public Task<IReadOnlyList<McpServer>> GetMcpServersAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<McpServer>>([.. McpServers.Values.Where(s => ids.Contains(s.Id)).OrderBy(s => s.Name, StringComparer.Ordinal)]);
+
+    public ConcurrentDictionary<Guid, InputRequest> InputRequests { get; } = new();
+
+    public Task<InputRequest?> GetInputRequestAsync(Guid id, CancellationToken ct) =>
+        Task.FromResult(InputRequests.TryGetValue(id, out var r) ? Copy(r) : null);
+
+    private static InputRequest Copy(InputRequest r) => new()
+    {
+        Id = r.Id,
+        AgentId = r.AgentId,
+        ThreadId = r.ThreadId,
+        RunId = r.RunId,
+        ToolCallId = r.ToolCallId,
+        Kind = r.Kind,
+        Status = r.Status,
+        Payload = r.Payload,
+        Response = r.Response,
+        AnsweredByUserId = r.AnsweredByUserId,
+        CreatedAt = r.CreatedAt,
+        ExpiresAt = r.ExpiresAt,
+        AnsweredAt = r.AnsweredAt,
+        DurableTaskId = r.DurableTaskId,
+    };
 }
 
 /// <summary>Scripted chat clients per model ID, and their catalog entries.</summary>

@@ -15,10 +15,10 @@ public sealed record ThreadChanged(Guid ThreadId, string? Title = null, bool? Pi
 /// <summary>An entry was appended to the thread (sets <c>LastEntryAt</c>).</summary>
 public sealed record ThreadActivity(Guid ThreadId, DateTimeOffset At);
 
-public sealed record RunCreated(Guid RunId, Guid AgentId, Guid AgentVersionId, Guid ThreadId, Guid SubmissionId, RunOrigin Origin, Guid? ParentRunId);
+public sealed record RunCreated(Guid RunId, Guid AgentId, Guid AgentVersionId, Guid ThreadId, Guid SubmissionId, RunOrigin Origin, Guid? ParentRunId, Guid? JobRunId = null);
 
 /// <summary>The run task's <c>start</c> phase ran: status <c>Running</c>, one more active run for the agent.</summary>
-public sealed record RunStarted(Guid RunId, Guid AgentVersionId, DateTimeOffset At);
+public sealed record RunStarted(Guid RunId, Guid AgentVersionId, DateTimeOffset At, string? TraceId = null);
 
 /// <summary>A non-terminal status change (<c>Running</c> ↔ <c>WaitingForInput</c>).</summary>
 public sealed record RunStatusChanged(Guid RunId, RunStatus Status);
@@ -64,3 +64,35 @@ public sealed record NotificationRequested(Guid NotificationId, NotificationKind
 
 /// <summary>A generated title; applied only while the thread has no title (the user's own title wins).</summary>
 public sealed record ThreadTitleGenerated(Guid ThreadId, string Title);
+
+/// <summary>A new pending input request (spec 15): one more pending input for the agent; an approval also marks its tool call.</summary>
+public sealed record InputRequestCreated(
+    Guid InputRequestId,
+    Guid AgentId,
+    Guid ThreadId,
+    Guid RunId,
+    Guid? ToolCallId,
+    InputRequestKind Kind,
+    JsonElement Payload,
+    DateTimeOffset? ExpiresAt,
+    Guid? DurableTaskId);
+
+/// <summary>A pending request was answered, expired or cancelled; applied only while it is still pending.</summary>
+public sealed record InputRequestResolved(Guid InputRequestId, InputRequestStatus Status, JsonElement? Response, Guid? AnsweredByUserId, DateTimeOffset At);
+
+/// <summary>An external CLI reported its session ID (spec 08 §3): <c>AgentThread.ExternalSessionId</c>, used to resume it.</summary>
+public sealed record ExternalSessionSaved(Guid ThreadId, string SessionId);
+
+/// <summary>
+/// An external CLI run's usage (spec 08 §6.2 <c>finish</c>): a <c>UsageRecord</c> with <c>Purpose = Chat</c>, no connection
+/// (<c>Guid.Empty</c>) and <c>ModelId = "&lt;cli&gt;:&lt;model&gt;"</c>; the cost is what the CLI reported, or zero.
+/// </summary>
+public sealed record ExternalUsageRecorded(
+    Guid RunId,
+    Guid AgentId,
+    Guid? StepId,
+    string ModelId,
+    long InputTokens,
+    long OutputTokens,
+    long CachedInputTokens,
+    long CostMicroUsd);

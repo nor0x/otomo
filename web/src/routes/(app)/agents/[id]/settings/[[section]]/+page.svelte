@@ -15,9 +15,17 @@
 	import SectionGeneral from '#lib/components/agents/section-general.svelte';
 	import SectionInstructions from '#lib/components/agents/section-instructions.svelte';
 	import SectionModel from '#lib/components/agents/section-model.svelte';
+	import SectionHarness from '#lib/components/agents/section-harness.svelte';
 	import SectionTools from '#lib/components/agents/section-tools.svelte';
+	import SectionSandbox from '#lib/components/agents/section-sandbox.svelte';
+	import SectionSkills from '#lib/components/agents/section-skills.svelte';
+	import SectionMcp from '#lib/components/agents/section-mcp.svelte';
+	import SectionKnowledge from '#lib/components/agents/section-knowledge.svelte';
+	import SectionOutput from '#lib/components/agents/section-output.svelte';
 	import SectionLimits from '#lib/components/agents/section-limits.svelte';
+	import SectionDelegation from '#lib/components/agents/section-delegation.svelte';
 	import SectionHistory from '#lib/components/agents/section-history.svelte';
+	import SectionJobs from '#lib/components/agents/section-jobs.svelte';
 	import { refreshAgentsOnEvents } from '#lib/components/agents/agent-events.ts';
 	import {
 		cloneConfig,
@@ -319,19 +327,59 @@
 				<SectionInstructions bind:config={draft.config} agentName={draft.name} issues={allErrors} />
 			{:else if section === 'model'}
 				<SectionModel bind:config={draft.config} errors={allErrors} {warnings} />
+			{:else if section === 'harness'}
+				<SectionHarness
+					bind:config={draft.config}
+					agentId={agent.id}
+					savedExternal={agent.currentVersion.config.harness.kind === 'ExternalCli'}
+					errors={allErrors}
+					{warnings}
+				/>
 			{:else if section === 'tools'}
 				<SectionTools
 					bind:config={draft.config}
+					agentId={agent.id}
 					sandboxAvailable={visible.includes('sandbox')}
+					approvals={session.meta?.features.approvals === 'available'}
+					errors={allErrors}
+					{warnings}
+				/>
+			{:else if section === 'skills'}
+				<SectionSkills bind:config={draft.config} errors={allErrors} {warnings} />
+			{:else if section === 'mcp'}
+				<SectionMcp
+					bind:config={draft.config}
+					approvals={session.meta?.features.approvals === 'available'}
+					errors={allErrors}
+					{warnings}
+				/>
+			{:else if section === 'knowledge'}
+				<SectionKnowledge bind:config={draft.config} errors={allErrors} {warnings} />
+			{:else if section === 'output'}
+				<SectionOutput bind:config={draft.config} errors={allErrors} {warnings} />
+			{:else if section === 'sandbox'}
+				<SectionSandbox
+					bind:config={draft.config}
+					agentId={agent.id}
+					savedEnabled={agent.currentVersion.config.sandbox.enabled}
+					errors={allErrors}
+					{warnings}
+				/>
+			{:else if section === 'delegation'}
+				<SectionDelegation
+					bind:config={draft.config}
+					agentId={agent.id}
 					errors={allErrors}
 					{warnings}
 				/>
 			{:else if section === 'limits'}
 				<SectionLimits bind:config={draft.config} errors={allErrors} />
+			{:else if section === 'jobs'}
+				<SectionJobs agentId={agent.id} />
 			{:else if section === 'history'}
 				<SectionHistory {agent} {dirty} onrestored={apply} />
 			{/if}
-			{#if section !== 'history' && warnings.length}
+			{#if section !== 'history' && section !== 'jobs' && warnings.length}
 				<details class="rounded-md border p-3 text-sm">
 					<summary class="cursor-pointer font-medium">
 						{t('agents.editor.warnings')} ({warnings.length})

@@ -3,13 +3,14 @@ using Microsoft.AspNetCore.Identity;
 namespace Otomo.Core.Entities;
 
 /// <summary>Table <c>workspaces</c>. Not a <see cref="WorkspaceEntity"/>.</summary>
-public class Workspace : ICreatedAt
+public class Workspace : ICreatedAt, IConcurrencyStamped
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
     public string Name { get; set; } = "My workspace";
     public string Slug { get; set; } = "default";
     public WorkspaceSettings Settings { get; set; } = new();
     public DateTimeOffset CreatedAt { get; set; }
+    public int ConcurrencyStamp { get; set; }
 }
 
 /// <summary>Table <c>users</c>: an ASP.NET Core Identity user.</summary>
@@ -49,9 +50,10 @@ public class Device : WorkspaceEntity
 }
 
 /// <summary>Table <c>user_preferences</c>; unique (WorkspaceId, UserId, Key).</summary>
-public class UserPreference : WorkspaceEntity
+public class UserPreference : WorkspaceEntity, IConcurrencyStamped
 {
     public Guid UserId { get; set; }
     public string Key { get; set; } = "";
     public System.Text.Json.JsonElement Value { get; set; }
+    public int ConcurrencyStamp { get; set; }
 }

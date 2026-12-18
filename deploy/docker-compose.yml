@@ -1,0 +1,56 @@
+# otomo with Docker Compose (spec 22 §5.2, DP-02). Copy .env.example to .env next to this file, fill it in, then:
+#   docker compose up -d                      # SQLite in the otomo-data volume
+#   docker compose --profile postgres up -d   # with PostgreSQL (also set the database variables in .env)
+# Security: the server gets the Docker socket to run sandboxes, which is root-equivalent on this host (docs/security.md,
+# T4). Run otomo on a dedicated VM or host.
+name: otomo
+
+services:
+  otomo:
+    image: ${OTOMO_IMAGE:-ghcr.io/nor0x/otomo-server:latest}
+    restart: unless-stopped
+    # Published on loopback only: expose it through a reverse proxy or Tailscale (`tailscale serve --bg 8080`), not directly.
+    ports: ["127.0.0.1:${OTOMO_PORT:-8080}:8080"]
+    volumes:
+      - otomo-data:/var/lib/otomo
+      # Sandboxes (spec 09). The server detects that it runs in a container and reaches sandboxd over per-sandbox
+      # networks (ContainerNetwork mode, spec 09 §6.4); no sandbox port is published on the host.
+      - /var/run/docker.sock:/var/run/docker.sock
+    # The group that owns the Docker socket on the host (`stat -c %g /var/run/docker.sock`); the server runs as uid 10001.
+    group_add: ["${DOCKER_GID:?Set DOCKER_GID in .env (stat -c %g /var/run/docker.sock)}"]
+    environment:
+      OTOMO__PUBLICBASEURL: ${OTOMO_PUBLIC_BASE_URL:-}
+      # Empty means a token is generated at startup and printed in `docker compose logs otomo`.
+      OTOMO__AUTH__SETUPTOKEN: ${OTOMO_SETUP_TOKEN:-}
+      # true behind a reverse proxy that sets X-Forwarded-* (Caddy, nginx); keep false with `tailscale serve`.
+      OTOMO__PROXY__TRUSTED: ${OTOMO_PROXY_TRUSTED:-false}
+      OTOMO__DATABASE__PROVIDER: ${OTOMO_DATABASE_PROVIDER:-Sqlite}
+      OTOMO__DATABASE__CONNECTIONSTRING: ${OTOMO_DATABASE_CONNECTIONSTRING:-}
+      # Image of the built-in sandbox template. Empty keeps the image's default: otomo-sandbox-full with the same tag as
+      # the server (spec 22 §5.4). Set it only for a mirror or a custom image.
+      OTOMO__SANDBOX__BASEIMAGE: ${OTOMO_SANDBOX_IMAGE:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false
+    # The server drains running work for up to 30 s on SIGTERM (spec 03 §6).
+    stop_grace_period: 40s
+
+  postgres: # optional: docker compose --profile postgres up -d
+    profiles: ["postgres"]
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    volumes: [pg-data:/var/lib/postgresql/data]
+    environment:
+      POSTGRES_DB: otomo
+      POSTGRES_USER: otomo
+      POSTGRES_PASSWORD: ${PG_PASSWORD:-}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U otomo -d otomo"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  otomo-data: {}
+  pg-data: {}

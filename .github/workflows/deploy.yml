@@ -1,0 +1,136 @@
+# Deploys otomo-server to a VM with docker compose over SSH and smoke tests it, as a reusable workflow (spec 22 §5.5):
+# staging.yml deploys `edge` to the `staging` environment (DP-05), release.yml a release to `production` (DP-06, D51),
+# which its environment's required reviewers approve first.
+#
+# The environment (inputs.environment) holds secrets and variables named with inputs.prefix (STAGING or PRODUCTION):
+#   secrets   <PREFIX>_SSH_HOST         [user@]host of the VM
+#             <PREFIX>_SSH_KEY          private key of a deploy user that may run docker on the VM
+#             <PREFIX>_LOGIN_EMAIL      an otomo account on the server (created once by hand)
+#             <PREFIX>_LOGIN_PASSWORD
+#   variables <PREFIX>_SSH_KNOWN_HOSTS  the VM's host key line(s) (`ssh-keyscan -t ed25519 <host>`, checked by hand)
+#             <PREFIX>_DEPLOY_DIR       folder on the VM with .env (default: otomo, relative to the deploy user's home)
+#             <PREFIX>_PORT             OTOMO_PORT in that .env (default: 8080)
+#             <PREFIX>_URL              optional; shown as the environment URL
+# The workflow copies deploy/docker-compose.yml to the VM and runs it with OTOMO_IMAGE set to
+# ghcr.io/<owner>/otomo-server:<image-tag>; the VM's .env should name the same tag (edge for staging, latest for
+# production), so a restart by hand runs the same image.
+# Actions are pinned by commit SHA (DP-10); everything else is the ssh CLI.
+name: Deploy
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: The GitHub environment (staging or production).
+        type: string
+        required: true
+      prefix:
+        description: Prefix of the environment's secret and variable names (STAGING or PRODUCTION).
+        type: string
+        required: true
+      image-tag:
+        description: Tag of ghcr.io/<owner>/otomo-server to deploy (edge, or a release version).
+        type: string
+        required: true
+      commit:
+        description: The commit the image was built from (full SHA); /api/about must report it.
+        type: string
+        required: true
+      expected-version:
+        description: The version /api/meta must report (M.m.p); empty reads Directory.Build.props at the commit.
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy to ${{ inputs.environment }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ vars[format('{0}_URL', inputs.prefix)] }}
+    env:
+      COMMIT: ${{ inputs.commit }}
+      IMAGE_TAG: ${{ inputs.image-tag }}
+      EXPECTED_VERSION: ${{ inputs.expected-version }}
+      SSH_HOST: ${{ secrets[format('{0}_SSH_HOST', inputs.prefix)] }}
+      DEPLOY_DIR: ${{ vars[format('{0}_DEPLOY_DIR', inputs.prefix)] || 'otomo' }}
+      REMOTE_PORT: ${{ vars[format('{0}_PORT', inputs.prefix)] || '8080' }}
+      PREFIX: ${{ inputs.prefix }}
+      TARGET_ENV: ${{ inputs.environment }}
+      LOCAL_PORT: '18080'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+      - name: SSH key and known hosts
+        env:
+          SSH_KEY: ${{ secrets[format('{0}_SSH_KEY', inputs.prefix)] }}
+          KNOWN_HOSTS: ${{ vars[format('{0}_SSH_KNOWN_HOSTS', inputs.prefix)] }}
+        run: |
+          if [ -z "$SSH_HOST" ] || [ -z "$SSH_KEY" ] || [ -z "$KNOWN_HOSTS" ]; then
+            echo "::error::Set ${PREFIX}_SSH_HOST, ${PREFIX}_SSH_KEY (secrets) and ${PREFIX}_SSH_KNOWN_HOSTS (variable) on the $TARGET_ENV environment."
+            exit 1
+          fi
+          install -d -m 0700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy
+          chmod 0600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\n' 'Host target' "  HostName ${SSH_HOST#*@}" "  IdentityFile ~/.ssh/deploy" \
+            '  IdentitiesOnly yes' '  StrictHostKeyChecking yes' '  BatchMode yes' '  ServerAliveInterval 15' > ~/.ssh/config
+          if [[ "$SSH_HOST" == *@* ]]; then printf '  User %s\n' "${SSH_HOST%%@*}" >> ~/.ssh/config; fi
+      - name: docker compose pull && up
+        run: |
+          [[ "$IMAGE_TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || { echo "::error::not an image tag: $IMAGE_TAG"; exit 1; }
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/otomo-server:$IMAGE_TAG"
+          ssh target "mkdir -p '$DEPLOY_DIR' && test -f '$DEPLOY_DIR/.env'" || {
+            echo "::error::$DEPLOY_DIR/.env is missing on the VM (copy deploy/.env.example and fill it in)."
+            exit 1
+          }
+          scp deploy/docker-compose.yml "target:$DEPLOY_DIR/docker-compose.yml"
+          ssh target "cd '$DEPLOY_DIR' && export OTOMO_IMAGE='$image' && docker compose pull otomo && docker compose up -d --remove-orphans"
+      # The server listens on the VM's loopback only; the smoke tests reach it through an SSH tunnel, so the login
+      # password never appears on a remote command line.
+      - name: Smoke test (/health/ready, /api/meta version, login, deployed commit)
+        env:
+          LOGIN_EMAIL: ${{ secrets[format('{0}_LOGIN_EMAIL', inputs.prefix)] }}
+          LOGIN_PASSWORD: ${{ secrets[format('{0}_LOGIN_PASSWORD', inputs.prefix)] }}
+        run: |
+          ssh -f -N -o ExitOnForwardFailure=yes -L "$LOCAL_PORT:127.0.0.1:$REMOTE_PORT" target
+          base="http://127.0.0.1:$LOCAL_PORT"
+          for i in $(seq 1 90); do
+            if curl -fs -o /dev/null "$base/health/ready"; then break; fi
+            sleep 2
+          done
+          curl -fsS "$base/health/ready"; echo
+
+          expected="${EXPECTED_VERSION:-$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)}"
+          expected="${expected%%-*}"
+          meta="$(curl -fsS "$base/api/meta")"
+          version="$(printf '%s' "$meta" | jq -r .serverVersion)"
+          if [ "$version" != "$expected" ]; then
+            echo "::error::/api/meta reports $version, expected $expected"
+            exit 1
+          fi
+
+          jar="$(mktemp)"
+          jq -n --arg e "$LOGIN_EMAIL" --arg p "$LOGIN_PASSWORD" '{email: $e, password: $p, rememberMe: false}' |
+            curl -fsS -c "$jar" -o /dev/null -H 'Content-Type: application/json' -H 'X-Otomo-Client: deploy-smoke' \
+              --data @- "$base/api/auth/login" || { echo "::error::Login with the ${PREFIX} credentials failed"; exit 1; }
+          commit="$(curl -fsS -b "$jar" -H 'X-Otomo-Client: deploy-smoke' "$base/api/about" | jq -r .commit)"
+          rm -f "$jar"
+          if [ "$commit" != "${COMMIT::12}" ]; then
+            echo "::error::$TARGET_ENV runs commit $commit, expected ${COMMIT::12}"
+            exit 1
+          fi
+          {
+            echo "### Deployed to $TARGET_ENV"
+            echo "- version: \`$version\`, commit: \`$commit\`"
+            echo "- image: \`ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/otomo-server:$IMAGE_TAG\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Server logs on failure
+        if: failure()
+        run: ssh target "cd '$DEPLOY_DIR' && docker compose logs --no-color --tail 200 otomo" || true

@@ -1,0 +1,59 @@
+<Project>
+
+  <!--
+    Imported by every app head (spec 21 §5.1): one identity for all platforms. The application ID is final (D45): it is
+    the GTK application ID and D-Bus name, the desktop entry's and icon's name, the Android package name, the Apple
+    bundle IDs and the MSIX identity, none of which can change once a build is published.
+  -->
+  <PropertyGroup>
+    <ApplicationId>io.otomo.app</ApplicationId>
+    <ApplicationTitle>otomo</ApplicationTitle>
+  </PropertyGroup>
+
+  <!--
+    Version numbers (D46), computed from Version (Directory.Build.props; the release workflow sets it from the tag,
+    spec 22 §5.4): `M.m.p` or `M.m.p-<label>.<n>`, optionally with `+<build metadata>`; M ≤ 999, m and p ≤ 99, n ≤ 98.
+    ApplicationDisplayVersion is `M.m.p` (Apple's short version and MSIX take digits only); ApplicationVersion, the
+    version code (Android versionCode, CFBundleVersion), is ((M×100+m)×100+p)×100+s with s = 99 for a release and n for
+    a prerelease, so every release orders after its prereleases. OtomoCheckAppVersion stops a build with another form.
+  -->
+  <PropertyGroup>
+    <_OtomoVersionPattern>^(\d{1,3})\.(\d{1,2})\.(\d{1,2})(?:-[0-9A-Za-z-]+\.(\d{1,2}))?(?:\+[0-9A-Za-z.-]+)?$</_OtomoVersionPattern>
+    <_OtomoVersionValid>$([System.Text.RegularExpressions.Regex]::IsMatch('$(Version)', '$(_OtomoVersionPattern)'))</_OtomoVersionValid>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(_OtomoVersionValid)' == 'True'">
+    <_OtomoVersionMajor>$([System.Text.RegularExpressions.Regex]::Replace('$(Version)', '$(_OtomoVersionPattern)', '$1'))</_OtomoVersionMajor>
+    <_OtomoVersionMinor>$([System.Text.RegularExpressions.Regex]::Replace('$(Version)', '$(_OtomoVersionPattern)', '$2'))</_OtomoVersionMinor>
+    <_OtomoVersionPatch>$([System.Text.RegularExpressions.Regex]::Replace('$(Version)', '$(_OtomoVersionPattern)', '$3'))</_OtomoVersionPatch>
+    <_OtomoVersionPrerelease>$([System.Text.RegularExpressions.Regex]::Replace('$(Version)', '$(_OtomoVersionPattern)', '$4'))</_OtomoVersionPrerelease>
+    <_OtomoVersionStage>99</_OtomoVersionStage>
+    <_OtomoVersionStage Condition="'$(_OtomoVersionPrerelease)' != ''">$(_OtomoVersionPrerelease)</_OtomoVersionStage>
+    <_OtomoVersionValid Condition="'$(_OtomoVersionPrerelease)' != '' and $(_OtomoVersionPrerelease) &gt; 98">False</_OtomoVersionValid>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(_OtomoVersionValid)' == 'True'">
+    <ApplicationDisplayVersion>$([System.Int32]::Parse($(_OtomoVersionMajor))).$([System.Int32]::Parse($(_OtomoVersionMinor))).$([System.Int32]::Parse($(_OtomoVersionPatch)))</ApplicationDisplayVersion>
+    <ApplicationVersion>$([MSBuild]::Add($([MSBuild]::Multiply($([MSBuild]::Add($([MSBuild]::Multiply($([MSBuild]::Add($([MSBuild]::Multiply($(_OtomoVersionMajor), 100)), $(_OtomoVersionMinor))), 100)), $(_OtomoVersionPatch))), 100)), $(_OtomoVersionStage)))</ApplicationVersion>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(_OtomoVersionValid)' != 'True'">
+    <ApplicationDisplayVersion>0.0.0</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+  </PropertyGroup>
+
+  <Target Name="OtomoCheckAppVersion" BeforeTargets="BeforeBuild;Restore">
+    <Error Condition="'$(_OtomoVersionValid)' != 'True'"
+           Text="Version '$(Version)' cannot give the app's version numbers (D46): use M.m.p or M.m.p-&lt;label&gt;.&lt;n&gt; (optionally +&lt;metadata&gt;) with M ≤ 999, m and p ≤ 99 and n ≤ 98." />
+  </Target>
+
+  <!--
+    Debug builds only: where the app finds otomo-server when it has none under server/<rid>/ (a build, not a publish):
+    the Debug output of src/Otomo.Server.Host, built separately (`dotnet build src/Otomo.Server.Host`). A path, never a
+    project reference (D2). EmbeddedServerLocator reads it; release builds have no such fallback (spec 21 §9.1).
+  -->
+  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
+    <AssemblyMetadata Include="OtomoDevServerDirectory" Value="$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', 'Otomo.Server.Host', 'bin', 'Debug', 'net11.0'))" />
+  </ItemGroup>
+
+  <!-- A desktop head published for a runtime ID bundles otomo-server under server/<rid>/ (NA-06, D40). -->
+  <Import Project="BundleServer.targets" />
+
+</Project>

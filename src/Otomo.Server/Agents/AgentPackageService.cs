@@ -1,9 +1,10 @@
-using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Otomo.Core;
 using Otomo.Core.Agents;
 using Otomo.Core.Entities;
 using Otomo.Persistence;
+using Otomo.Server.Outputs;
+using Otomo.Server.Skills;
 
 namespace Otomo.Server.Agents;
 
@@ -18,11 +19,12 @@ public sealed record AgentImportOptions(
 public sealed record AgentImportResult(Agent Agent, IReadOnlyList<string> Warnings);
 
 /// <summary>
-/// Exports agents as packages and imports packages by resolving names (spec 05 §5.2). Embedded skills, output types and
-/// sandbox templates are matched by name to existing items; creating them from the package belongs to the specs that
-/// own those items (09, 12, 14) and is skipped with a warning until then.
+/// Exports agents as packages and imports packages by resolving names (spec 05 §5.2). Skills are matched by name; an
+/// embedded skill that does not exist here is imported (spec 12), and so is an embedded output type (spec 14). Sandbox
+/// templates are matched by name to existing items; creating them from the package belongs to spec 09 and is skipped
+/// with a warning until then.
 /// </summary>
-public sealed class AgentPackageService(OtomoDbContext db, AgentService agents)
+public sealed class AgentPackageService(OtomoDbContext db, AgentService agents, SkillService skillService, OutputTypeService outputTypes)
 {
     // Export
 
@@ -64,7 +66,12 @@ public sealed class AgentPackageService(OtomoDbContext db, AgentService agents)
                 Kind = config.Harness.Kind,
                 ExternalCli = cli is null ? null : new ExternalCliYaml
                 {
-                    Cli = cli.Cli, Model = cli.Model, CliVersion = cli.CliVersion, Auth = cli.Auth, PermissionMode = cli.PermissionMode, ExtraArgs = [.. cli.ExtraArgs],
+                    Cli = cli.Cli,
+                    Model = cli.Model,
+                    CliVersion = cli.CliVersion,
+                    Auth = cli.Auth,
+                    PermissionMode = cli.PermissionMode,
+                    ExtraArgs = [.. cli.ExtraArgs],
                 },
             },
             Tools = new ToolsYaml { EnabledBuiltins = [.. config.Tools.EnabledBuiltins], Overrides = new(config.Tools.Overrides) },
@@ -73,7 +80,9 @@ public sealed class AgentPackageService(OtomoDbContext db, AgentService agents)
                 .Select(m => new McpYaml { Name = mcpNames[m.McpServerId], AllowedTools = m.AllowedTools?.ToList() })],
             Knowledge = new KnowledgeYaml
             {
-                AutoRetrieve = config.Knowledge.AutoRetrieve, AutoRetrieveTopK = config.Knowledge.AutoRetrieveTopK, AllowWrite = config.Knowledge.AllowWrite,
+                AutoRetrieve = config.Knowledge.AutoRetrieve,
+                AutoRetrieveTopK = config.Knowledge.AutoRetrieveTopK,
+                AllowWrite = config.Knowledge.AllowWrite,
             },
             OutputType = outputType?.Name,
             Sandbox = new SandboxYaml
@@ -82,20 +91,27 @@ public sealed class AgentPackageService(OtomoDbContext db, AgentService agents)
                 Template = template?.Name,
                 Resources = new ResourcesYaml
                 {
-                    CpuLimit = config.Sandbox.Resources.CpuLimit, MemoryMb = config.Sandbox.Resources.MemoryMb,
-                    DiskGb = config.Sandbox.Resources.DiskGb, PidsLimit = config.Sandbox.Resources.PidsLimit,
+                    CpuLimit = config.Sandbox.Resources.CpuLimit,
+                    MemoryMb = config.Sandbox.Resources.MemoryMb,
+                    DiskGb = config.Sandbox.Resources.DiskGb,
+                    PidsLimit = config.Sandbox.Resources.PidsLimit,
                 },
                 IdleSuspendMinutes = config.Sandbox.IdleSuspendMinutes,
             },
             Browser = new BrowserYaml { Mode = config.Browser.Mode },
             Approval = new ApprovalYaml
             {
-                Mode = config.Approval.Mode, Allow = [.. config.Approval.Allow], Block = [.. config.Approval.Block],
-                AutoApproverModel = Model(config.Approval.AutoApproverModel), TimeoutMinutes = config.Approval.TimeoutMinutes,
+                Mode = config.Approval.Mode,
+                Allow = [.. config.Approval.Allow],
+                Block = [.. config.Approval.Block],
+                AutoApproverModel = Model(config.Approval.AutoApproverModel),
+                TimeoutMinutes = config.Approval.TimeoutMinutes,
             },
             Context = new ContextYaml
             {
-                CompactAtPercent = config.Context.CompactAtPercent, KeepRecentTurns = config.Context.KeepRecentTurns, MaxToolResultChars = config.Context.MaxToolResultChars,
+                CompactAtPercent = config.Context.CompactAtPercent,
+                KeepRecentTurns = config.Context.KeepRecentTurns,
+                MaxToolResultChars = config.Context.MaxToolResultChars,
             },
             Limits = new LimitsYaml { MaxSteps = config.Limits.MaxSteps, MaxDurationMinutes = config.Limits.MaxDurationMinutes, MaxCostUsd = config.Limits.MaxCostUsd },
             Delegation = new DelegationYaml { Enabled = config.Delegation.Enabled, AllowedAgents = [.. delegateSlugs.Order(StringComparer.Ordinal)], MaxDepth = config.Delegation.MaxDepth },
@@ -106,10 +122,11 @@ public sealed class AgentPackageService(OtomoDbContext db, AgentService agents)
         var embeddedSkills = new Dictionary<string, Dictionary<string, byte[]>>(StringComparer.Ordinal);
         if (includeSkills)
         {
-            // Skill packages arrive with spec 12; SKILL.md carries the skill's name, description and instructions.
+            // Built-in skills exist on every server; the others travel with all their files.
             foreach (var skill in skills.Where(s => s.Source != SkillSource.BuiltIn))
             {
-                embeddedSkills[skill.Name] = new(StringComparer.Ordinal) { ["SKILL.md"] = Encoding.UTF8.GetBytes(skill.SkillMd) };
+                var archive = await skillService.ReadArchiveAsync(skill, ct);
+                embeddedSkills[skill.Name] = archive.Files.ToDictionary(f => f.Key, f => f.Value.Content, StringComparer.Ordinal);
             }
         }
         return new AgentPackage
@@ -123,8 +140,13 @@ public sealed class AgentPackageService(OtomoDbContext db, AgentService agents)
             SandboxTemplate = includeTemplate && template is { IsBuiltIn: false }
                 ? new SandboxTemplateYaml
                 {
-                    Name = template.Name, Description = template.Description, BaseImage = template.BaseImage, DockerfileFragment = template.DockerfileFragment,
-                    SetupScript = template.SetupScript, StartupScript = template.StartupScript, EnvVars = new(template.EnvVars),
+                    Name = template.Name,
+                    Description = template.Description,
+                    BaseImage = template.BaseImage,
+                    DockerfileFragment = template.DockerfileFragment,
+                    SetupScript = template.SetupScript,
+                    StartupScript = template.StartupScript,
+                    EnvVars = new(template.EnvVars),
                     Repos = [.. template.Repos.Select(r => new RepoYaml { Url = r.Url, Branch = r.Branch, Path = r.Path })],
                 }
                 : null,
@@ -137,6 +159,40 @@ public sealed class AgentPackageService(OtomoDbContext db, AgentService agents)
     {
         ArgumentNullException.ThrowIfNull(package);
         ArgumentNullException.ThrowIfNull(options);
+        var m = package.Manifest;
+        var (config, warnings) = await BuildConfigAsync(package, ct);
+
+        var name = options.Name ?? m.Name;
+        // A name chosen at import time (templates, renamed imports) names the slug too; otherwise the package's slug is kept.
+        var slugBase = options.Name is null && m.Slug is { } s && AgentService.IsValidSlug(s) ? s : AgentService.Slugify(name);
+        var slug = options.Slug is not null
+            ? await agents.RequireFreeSlugAsync(options.Slug, null, ct)
+            : await agents.UniqueSlugAsync(slugBase, null, ct);
+        var appearance = options.Appearance
+            ?? new AgentAppearance { Emoji = m.Appearance?.Emoji ?? new AgentAppearance().Emoji, Color = m.Appearance?.Color ?? new AgentAppearance().Color };
+        var agent = await agents.CreateAsync(new AgentDraft(
+            name, slug, options.Description ?? m.Description ?? "", appearance, config, options.SourceTemplateKey,
+            options.SourceTemplateKey is null ? "Imported from a package" : $"Created from template {options.SourceTemplateKey}"), ct);
+        return new AgentImportResult(agent, warnings);
+    }
+
+    /// <summary>
+    /// Saves the package's configuration as a new version of an existing agent (spec 20 §6.5, workspace import with
+    /// <c>overwrite=true</c>); names are resolved as for a new agent. Name, slug and appearance stay.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> UpdateFromPackageAsync(Agent agent, AgentPackage package, string changeNote, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(agent);
+        ArgumentNullException.ThrowIfNull(package);
+        var (config, warnings) = await BuildConfigAsync(package, ct);
+        agent.Description = package.Manifest.Description ?? agent.Description;
+        await agents.SaveConfigAsync(agent, config, changeNote, ct);
+        return warnings;
+    }
+
+    /// <summary>The package's configuration with its names resolved here, validated (<c>422</c> on errors), and the warnings.</summary>
+    private async Task<(AgentConfig Config, List<string> Warnings)> BuildConfigAsync(AgentPackage package, CancellationToken ct)
+    {
         var m = package.Manifest;
         var warnings = new List<string>();
         var defaults = new AgentConfig();
@@ -164,11 +220,16 @@ public sealed class AgentPackageService(OtomoDbContext db, AgentService agents)
                     warnings.Add($"Skill '{skillName}' already exists here; the existing skill is used instead of the embedded one.");
                 }
             }
+            else if (package.Skills.TryGetValue(skillName, out var embedded))
+            {
+                if (await ImportSkillAsync(skillName, embedded, warnings, ct) is { } imported)
+                {
+                    skillIds.Add(imported);
+                }
+            }
             else
             {
-                warnings.Add(package.Skills.ContainsKey(skillName)
-                    ? $"Skill '{skillName}' is embedded in the package, but this server cannot import skills yet; it was left out."
-                    : $"Skill '{skillName}' does not exist here; it was left out.");
+                warnings.Add($"Skill '{skillName}' does not exist here; it was left out.");
             }
         }
 
@@ -190,11 +251,13 @@ public sealed class AgentPackageService(OtomoDbContext db, AgentService agents)
         if (!string.IsNullOrWhiteSpace(m.OutputType))
         {
             outputTypeId = await db.OutputTypes.AsNoTracking().Where(o => o.Name == m.OutputType).Select(o => (Guid?)o.Id).FirstOrDefaultAsync(ct);
-            if (outputTypeId is null)
+            if (outputTypeId is null && package.OutputType is { } embedded && embedded.Name == m.OutputType)
             {
-                warnings.Add(package.OutputType?.Name == m.OutputType
-                    ? $"Output type '{m.OutputType}' is embedded in the package, but this server cannot import output types yet; none is set."
-                    : $"Output type '{m.OutputType}' does not exist here; none is set.");
+                outputTypeId = await ImportOutputTypeAsync(embedded, warnings, ct);
+            }
+            else if (outputTypeId is null)
+            {
+                warnings.Add($"Output type '{m.OutputType}' does not exist here; none is set.");
             }
             else if (package.OutputType?.Name == m.OutputType)
             {
@@ -239,7 +302,12 @@ public sealed class AgentPackageService(OtomoDbContext db, AgentService agents)
             }
             cli = new ExternalCliConfig
             {
-                Cli = c.Cli, Model = c.Model, CliVersion = c.CliVersion, Auth = auth, PermissionMode = c.PermissionMode, ExtraArgs = [.. c.ExtraArgs ?? []],
+                Cli = c.Cli,
+                Model = c.Model,
+                CliVersion = c.CliVersion,
+                Auth = auth,
+                PermissionMode = c.PermissionMode,
+                ExtraArgs = [.. c.ExtraArgs ?? []],
             };
         }
 
@@ -317,22 +385,33 @@ public sealed class AgentPackageService(OtomoDbContext db, AgentService agents)
         var validation = await agents.ValidateAsync(config, ct);
         validation.ThrowIfInvalid();
         warnings.AddRange(validation.Warnings.Select(w => w.Message));
-
-        var name = options.Name ?? m.Name;
-        // A name chosen at import time (templates, renamed imports) names the slug too; otherwise the package's slug is kept.
-        var slugBase = options.Name is null && m.Slug is { } s && AgentService.IsValidSlug(s) ? s : AgentService.Slugify(name);
-        var slug = options.Slug is not null
-            ? await agents.RequireFreeSlugAsync(options.Slug, null, ct)
-            : await agents.UniqueSlugAsync(slugBase, null, ct);
-        var appearance = options.Appearance
-            ?? new AgentAppearance { Emoji = m.Appearance?.Emoji ?? new AgentAppearance().Emoji, Color = m.Appearance?.Color ?? new AgentAppearance().Color };
-        var agent = await agents.CreateAsync(new AgentDraft(
-            name, slug, options.Description ?? m.Description ?? "", appearance, config, options.SourceTemplateKey,
-            options.SourceTemplateKey is null ? "Imported from a package" : $"Created from template {options.SourceTemplateKey}"), ct);
-        return new AgentImportResult(agent, warnings);
+        return (config, warnings);
     }
 
     /// <summary>The first enabled connection of the kind that lists the model; null (workspace default) with a warning otherwise.</summary>
+    /// <summary>Imports a skill embedded in a package (untrusted: validated like any upload); scripts become executable.</summary>
+    private async Task<Guid?> ImportSkillAsync(string name, Dictionary<string, byte[]> files, List<string> warnings, CancellationToken ct)
+    {
+        try
+        {
+            var archive = SkillArchive.FromFiles(files.ToDictionary(
+                f => f.Key, f => new SkillArchiveFile(f.Value, f.Key.StartsWith("scripts/", StringComparison.Ordinal)), StringComparer.Ordinal));
+            if (archive.Name != name)
+            {
+                warnings.Add($"Skill '{name}' in the package is named '{archive.Name}' in its SKILL.md; it was left out.");
+                return null;
+            }
+            var skill = await skillService.StoreAsync(archive, SkillSource.Uploaded, replace: false, ct);
+            warnings.Add($"Skill '{name}' was imported from the package.");
+            return skill.Id;
+        }
+        catch (OtomoException ex) when (ex.ErrorCode == "invalid_skill")
+        {
+            warnings.Add($"Skill '{name}' in the package is not valid ({ex.Message}); it was left out.");
+            return null;
+        }
+    }
+
     private async Task<ModelRef?> ResolveModelAsync(ModelRefYaml? model, string what, List<string> warnings, CancellationToken ct)
     {
         if (model is null || string.IsNullOrWhiteSpace(model.ModelId))
@@ -353,5 +432,27 @@ public sealed class AgentPackageService(OtomoDbContext db, AgentService agents)
             ? $"No {model.ProviderKind} connection here offers {model.ModelId}; the agent uses the workspace default model."
             : $"No {model.ProviderKind} connection here offers the {what} {model.ModelId}; it was left out.");
         return null;
+    }
+
+    /// <summary>Creates an embedded custom output type (with the default validation for its kind); a broken one is skipped with a warning.</summary>
+    private async Task<Guid?> ImportOutputTypeAsync(OutputTypeYaml embedded, List<string> warnings, CancellationToken ct)
+    {
+        try
+        {
+            var validation = new OutputValidation
+            {
+                Delivery = Core.Outputs.OutputKinds.NeedsArtifactDelivery(embedded.Kind) || embedded.Kind == OutputKind.Custom ? OutputDelivery.Artifact : OutputDelivery.Message,
+                ValidateJsonSchema = embedded.Kind == OutputKind.Json && !string.IsNullOrWhiteSpace(embedded.JsonSchema),
+            };
+            var created = await outputTypes.CreateAsync(
+                new OutputTypeSettings(embedded.Name, embedded.Kind, embedded.Description, embedded.Contract, embedded.JsonSchema, null, validation), ct);
+            warnings.Add($"Output type '{embedded.Name}' was imported from the package.");
+            return created.Id;
+        }
+        catch (OtomoException ex)
+        {
+            warnings.Add($"Output type '{embedded.Name}' could not be imported ({ex.Message}); none is set.");
+            return null;
+        }
     }
 }

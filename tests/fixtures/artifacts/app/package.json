@@ -1,0 +1,5 @@
+{
+	"name": "counter",
+	"private": true,
+	"scripts": { "dev": "vite" }
+}

@@ -1,0 +1,9 @@
+{
+	"description": "JB-07: the answer of a scheduled job's run.",
+	"turns": [
+		{
+			"text": ["Here is the morning brief: ", "all quiet."],
+			"usage": { "inputTokens": 120, "outputTokens": 12 }
+		}
+	]
+}

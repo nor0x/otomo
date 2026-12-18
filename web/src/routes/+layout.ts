@@ -3,7 +3,7 @@ import { goto } from '$app/navigation';
 import { ApiError } from '#lib/api/errors.ts';
 import { api, configureApi, unwrap } from '#lib/api/client.ts';
 import { getBridge } from '#lib/native/index.ts';
-import { guardRedirect } from '#lib/session-guard.ts';
+import { guardRedirect, isRemoteProfile, unauthorizedNativeRoute } from '#lib/session-guard.ts';
 import { session } from '#lib/state/session.svelte.ts';
 import type { LayoutLoad } from './$types';
 
@@ -11,16 +11,25 @@ export const ssr = false;
 export const prerender = false;
 
 let configured = false;
+/** The active native profile; the app reloads the page when it changes (spec 21 §9.1 NA-07). */
+let profileId: string | null = null;
 
 async function configure(): Promise<boolean> {
 	if (configured) return true;
 	const bridge = getBridge();
 	const connection = await bridge.getConnection();
 	if (bridge.isNative && !connection.baseUrl) return false;
+	profileId = connection.profileId;
 	configureApi(
 		{ baseUrl: connection.baseUrl, token: connection.token, client: bridge.platform },
 		{
 			onUnauthorized: () => {
+				// Native: the server refused the device token (revoked, or reset); there is no password login (spec 19 §5.3).
+				if (bridge.isNative) {
+					if (location.pathname !== '/connect')
+						void goto(unauthorizedNativeRoute, { invalidateAll: true });
+					return;
+				}
 				const next = location.pathname + location.search;
 				void goto(`/login?next=${encodeURIComponent(next)}`, { invalidateAll: true });
 			}
@@ -63,7 +72,15 @@ export const load: LayoutLoad = async ({ url, untrack }) => {
 	session.meta = meta;
 	session.me = me;
 
-	const target = guardRedirect(pathname, search, meta, me);
+	const native = getBridge().isNative;
+	const target = guardRedirect(
+		pathname,
+		search,
+		meta,
+		me,
+		native,
+		native && isRemoteProfile(profileId)
+	);
 	if (target && target !== pathname + search) redirect(307, target);
 	return { meta, me };
 };

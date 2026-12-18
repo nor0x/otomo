@@ -50,7 +50,16 @@ public sealed class AgentConfigTests
             Harness = new HarnessConfig
             {
                 Kind = HarnessKind.ExternalCli,
-                ExternalCli = new ExternalCliConfig { Cli = ExternalCliKind.Codex, ExtraArgs = ["--fast"], Auth = ExternalCliAuth.ApiKey, ApiKeySecretId = Guid.CreateVersion7() },
+                ExternalCli = new ExternalCliConfig
+                {
+                    Cli = ExternalCliKind.Codex,
+                    Model = "gpt-x-codex",
+                    CliVersion = "0.177.4",
+                    ExtraArgs = ["--fast"],
+                    Auth = ExternalCliAuth.ApiKey,
+                    ApiKeySecretId = Guid.CreateVersion7(),
+                    PermissionMode = ExternalPermissionMode.BypassAll,
+                },
             },
             Tools = new ToolSettings { EnabledBuiltins = ["shell", "web_fetch"], Overrides = new() { ["shell"] = ToolApprovalOverride.AlwaysAsk } },
             SkillIds = [Guid.CreateVersion7()],
@@ -72,6 +81,16 @@ public sealed class AgentConfigTests
         JsonSerializer.Serialize(back, OtomoJson.Options).ShouldBe(json);
         json.ShouldContain("\"reasoningEffort\":\"High\"");
         json.ShouldContain("\"mode\":\"Headful\"");
+        json.ShouldContain("\"permissionMode\":\"BypassAll\"");
+        back.Harness.ExternalCli.ShouldBe(config.Harness.ExternalCli, new ExternalCliComparer());
+    }
+
+    private sealed class ExternalCliComparer : IEqualityComparer<ExternalCliConfig?>
+    {
+        public bool Equals(ExternalCliConfig? x, ExternalCliConfig? y) =>
+            x is not null && y is not null && (x with { ExtraArgs = [] }) == (y with { ExtraArgs = [] }) && x.ExtraArgs.SequenceEqual(y.ExtraArgs);
+
+        public int GetHashCode(ExternalCliConfig? obj) => 0;
     }
 
     [Fact]

@@ -5,6 +5,8 @@ export class ApiError extends Error {
 	readonly title: string;
 	readonly detail: string | undefined;
 	readonly errors: Record<string, string[]>;
+	/** The field a validation error is about (`Details["field"]` on the server), if any. */
+	readonly field: string | undefined;
 
 	constructor(init: {
 		status: number;
@@ -12,6 +14,7 @@ export class ApiError extends Error {
 		title: string;
 		detail?: string;
 		errors?: Record<string, string[]>;
+		field?: string;
 	}) {
 		super(init.detail ?? init.title);
 		this.name = 'ApiError';
@@ -20,6 +23,7 @@ export class ApiError extends Error {
 		this.title = init.title;
 		this.detail = init.detail;
 		this.errors = init.errors ?? {};
+		this.field = init.field;
 	}
 }
 
@@ -59,7 +63,8 @@ export function toApiError(status: number, body: unknown, statusText = ''): ApiE
 					: (fallbackCodes[status] ?? 'http_error'),
 			title: typeof body.title === 'string' ? body.title : statusText || `HTTP ${status}`,
 			detail: typeof body.detail === 'string' ? body.detail : undefined,
-			errors: stringArrays(body.errors)
+			errors: stringArrays(body.errors),
+			field: typeof body.field === 'string' ? body.field : undefined
 		});
 	}
 	return new ApiError({

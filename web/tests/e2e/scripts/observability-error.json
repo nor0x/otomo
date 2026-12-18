@@ -1,0 +1,4 @@
+{
+	"description": "Spec 18 OB-07: the model refuses the key, so the run fails and logs why.",
+	"turns": [{ "error": { "kind": "AuthFailed", "message": "Scripted: the key was refused" } }]
+}

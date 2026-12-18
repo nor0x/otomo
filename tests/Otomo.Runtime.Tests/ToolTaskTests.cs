@@ -16,9 +16,9 @@ public sealed class ToolTaskTests
         { "type": "object", "properties": { "count": { "type": "integer", "minimum": 1 } }, "required": ["count"], "additionalProperties": false }
         """;
 
-    private sealed class FixedGate(ApprovalDecision decision) : IApprovalGate
+    private sealed class FixedGate(GateDecision decision) : IApprovalGate
     {
-        public ValueTask<ApprovalDecision> EvaluateAsync(ApprovalRequest request, CancellationToken ct) => ValueTask.FromResult(decision);
+        public Task<GateDecision> EvaluateAsync(ApprovalContext ctx, CancellationToken ct) => Task.FromResult(decision);
     }
 
     private static async Task<(RuntimeFixture F, Guid Thread, Guid Run)> RunAsync(IAgentTool[] tools, object args, string name, Action<IServiceCollection>? more = null, Action<Otomo.Runtime.RuntimeOptions>? options = null)
@@ -72,24 +72,18 @@ public sealed class ToolTaskTests
     }
 
     [Fact]
-    public async Task A_denied_call_is_not_executed_and_an_ask_is_unavailable_until_input_requests_exist()
+    public async Task A_denied_call_is_not_executed()
     {
         var executed = 0;
         var tool = new TestTool("act", (_, _) => { Interlocked.Increment(ref executed); return ValueTask.FromResult(ToolResult.Text("x")); });
 
-        var (f, thread, run) = await RunAsync([tool], new { }, "act", s => s.AddSingleton<IApprovalGate>(new FixedGate(new ApprovalDecision.Deny("blocked by policy"))));
+        var (f, thread, run) = await RunAsync([tool], new { }, "act", s => s.AddSingleton<IApprovalGate>(new FixedGate(new GateDecision.Deny("blocked by policy"))));
         await using (f)
         {
             var denied = await ResultAsync(f, thread, run);
             denied.Status.ShouldBe(ToolResultStatus.Denied);
             denied.Content.Single().Text!.ShouldContain("blocked by policy");
             f.Projected<ToolCallChanged>().Last().Status.ShouldBe(ToolCallStatus.Denied);
-        }
-
-        var (g, thread2, run2) = await RunAsync([tool], new { }, "act", s => s.AddSingleton<IApprovalGate>(new FixedGate(new ApprovalDecision.Ask("run act"))));
-        await using (g)
-        {
-            (await ResultAsync(g, thread2, run2)).Content.Single().Text.ShouldStartWith("Error (approval_unavailable):");
         }
         executed.ShouldBe(0);
     }

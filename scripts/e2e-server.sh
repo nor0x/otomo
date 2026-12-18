@@ -5,6 +5,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 PORT="${OTOMO_E2E_PORT:-5290}"
 MOCK_PORT="${OTOMO_E2E_MOCK_PORT:-5291}"
+MCP_PORT="${OTOMO_E2E_MCP_PORT:-5292}"
 DATA="$(mktemp -d -t otomo-e2e-XXXXXX)"
 PIDS=()
 cleanup() {
@@ -21,16 +22,22 @@ if [[ "${OTOMO_E2E_SKIP_BUILD:-0}" != "1" ]]; then
   dotnet build tests/Otomo.MockProvider --nologo -v quiet
 fi
 
-# An OpenAI-compatible mock provider the tests connect to (spec 04 MP-10).
-dotnet run --project tests/Otomo.MockProvider --no-build --no-launch-profile -- "http://127.0.0.1:$MOCK_PORT" &
+# An OpenAI-compatible mock provider the tests connect to (spec 04 MP-10), plus the HTTP MCP fixture (spec 13 MC-09).
+dotnet run --project tests/Otomo.MockProvider --no-build --no-launch-profile -- "http://127.0.0.1:$MOCK_PORT" "$MCP_PORT" &
 PIDS+=($!)
 
 export ASPNETCORE_ENVIRONMENT=Development
 export OTOMO__DATADIR="$DATA"
 export OTOMO__URLS="http://127.0.0.1:$PORT"
 export OTOMO__SPAROOT="$ROOT/web/build"
-export OTOMO__SANDBOX__PROVIDER=None
+# The fake sandbox engine (spec 09 §9.1): sandboxes, terminals and files without Docker. Testing only.
+export OTOMO__SANDBOX__PROVIDER=Docker
+export OTOMO__TESTING__ENABLEFAKESANDBOX=true
+# Claude Code and Codex in the fake sandbox, replaying these transcripts (spec 08 EH-10); no vendor account is used.
+export OTOMO__TESTING__FAKECLIDIR="$ROOT/tests/fixtures/fake-cli/e2e"
 export OTOMO__TESTING__ENABLEFAKEPROVIDER=true
+# Scripted models of the Fake provider: one per file, named after it (spec 19 §10).
+export OTOMO__TESTING__FAKESCRIPTSDIR="$ROOT/web/tests/e2e/scripts"
 # Every e2e file signs in; the production limit (a few per minute) would lock the later ones out.
 export OTOMO__AUTH__RATELIMITPERMINUTE=100
 dotnet run --project src/Otomo.Server.Host --no-build --no-launch-profile &

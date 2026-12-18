@@ -12,7 +12,9 @@ using Otomo.Durable;
 using Otomo.Persistence;
 using Otomo.Runtime;
 using Otomo.Runtime.Projections;
+using Otomo.Runtime.Threads;
 using Otomo.Server.Api;
+using Otomo.Server.Observability;
 using Otomo.Server.Runtime;
 
 namespace Otomo.Server.Endpoints;
@@ -78,6 +80,7 @@ internal static class RunEndpoints
     {
         var runs = app.MapGroup("/api/runs").WithTags("Runs");
         runs.MapGet("/{id:guid}", GetAsync).WithName("Runs_Get").ProducesProblem(StatusCodes.Status404NotFound);
+        runs.MapGet("/{id:guid}/trace", GetTraceAsync).WithName("Runs_GetTrace").ProducesProblem(StatusCodes.Status404NotFound);
         runs.MapPost("/{id:guid}/cancel", CancelAsync).WithValidation().WithName("Runs_Cancel")
             .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
         runs.MapPost("/{id:guid}/retry", RetryAsync).WithValidation().WithName("Runs_Retry")
@@ -94,6 +97,10 @@ internal static class RunEndpoints
         return TypedResults.Ok(ToDto(run, steps, calls));
     }
 
+    /// <summary>The run's trace (spec 18 OB-04): its steps, model calls, tool calls, waits, restarts and errors.</summary>
+    private static async Task<Ok<RunTraceDto>> GetTraceAsync(Guid id, RunTraceService traces, CancellationToken ct) =>
+        TypedResults.Ok(await traces.GetAsync(id, ct));
+
     /// <summary>Cancels a running run (its task and tools), or takes a queued one off the thread's queue.</summary>
     private static async Task<Accepted> CancelAsync(
         Guid id, CancelRunRequest? request, OtomoDbContext db, DurableHarness harness, IDurableStorage storage, TimeProvider time, CancellationToken ct)
@@ -106,8 +113,22 @@ internal static class RunEndpoints
         var reason = string.IsNullOrWhiteSpace(request?.Reason) ? "Cancelled by the user." : request.Reason.Trim();
         if (await harness.GetTaskAsync(id, ct) is null)
         {
-            await CancelQueuedAsync(run, harness, storage, time, ct);
-            return TypedResults.Accepted((string?)null);
+            if (await QueuedRuns.CancelAsync(harness, storage, time, run.ThreadId, run.Id, run.AgentId, ct))
+            {
+                return TypedResults.Accepted((string?)null);
+            }
+            if (await harness.GetTaskAsync(id, ct) is null)
+            {
+                // Neither queued nor started: end the stale row.
+                var now = time.GetUtcNow();
+                await harness.CommitAsync(tx =>
+                {
+                    tx.Project(new RunFinished(run.Id, RunStatus.Cancelled, now, null, null, 0, 0, 0, 0, 0));
+                    ThreadEvents.EmitRunStatus(tx, new RunStatusEventData(run.Id, run.ThreadId, run.AgentId, RunStatus.Cancelled));
+                }, ct);
+                return TypedResults.Accepted((string?)null);
+            }
+            // It started at the same moment: cancel its task.
         }
         return await harness.CancelTaskAsync(id, reason, ct) switch
         {
@@ -115,30 +136,6 @@ internal static class RunEndpoints
             CancelResult.AlreadyTerminal => throw OtomoException.Conflict("run_finished", "The run has already ended."),
             _ => throw OtomoException.NotFound("run_not_found", "The run does not exist."),
         };
-    }
-
-    private static async Task CancelQueuedAsync(Run run, DurableHarness harness, IDurableStorage storage, TimeProvider time, CancellationToken ct)
-    {
-        for (var attempt = 1; ; attempt++)
-        {
-            var doc = await storage.GetStateDocAsync(run.ThreadId, ThreadDocs.Queue, ct);
-            var items = doc is null ? [] : EntryJson.Read<QueueDoc>(doc.Value)?.Items ?? [];
-            var now = time.GetUtcNow();
-            try
-            {
-                await harness.CommitAsync(tx =>
-                {
-                    tx.SetStateDoc(run.ThreadId, ThreadDocs.Queue, new QueueDoc([.. items.Where(i => i.RunId != run.Id)]), doc?.Version ?? 0);
-                    tx.Project(new RunFinished(run.Id, RunStatus.Cancelled, now, null, null, 0, 0, 0, 0, 0));
-                    ThreadEvents.EmitRunStatus(tx, new RunStatusEventData(run.Id, run.ThreadId, run.AgentId, RunStatus.Cancelled));
-                }, ct);
-                return;
-            }
-            catch (DurableCommitException ex) when (ex.Failure == CommitFailure.StateDocConflict && attempt < 3)
-            {
-                // The queue changed at the same moment; read it again.
-            }
-        }
     }
 
     /// <summary>Submits the user message that started the run again, queued behind any active run.</summary>
@@ -159,11 +156,15 @@ internal static class RunEndpoints
     }
 
     private static async Task<Ok<CursorPage<RunDto>>> ListAsync(
-        Guid agentId, RunStatus? status, int? limit, string? cursor, OtomoDbContext db, ThreadService threads, CancellationToken ct)
+        Guid agentId, RunStatus? status, Guid? threadId, int? limit, string? cursor, OtomoDbContext db, ThreadService threads, CancellationToken ct)
     {
         var page = PageRequest.From(limit, cursor);
         await threads.RequireAgentAsync(agentId, ct);
         var query = db.Runs.AsNoTracking().Where(r => r.AgentId == agentId);
+        if (threadId is { } thread)
+        {
+            query = query.Where(r => r.ThreadId == thread);
+        }
         if (status is { } s)
         {
             query = query.Where(r => r.Status == s);

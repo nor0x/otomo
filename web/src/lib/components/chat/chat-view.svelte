@@ -1,0 +1,373 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { CornerLeftUp, MessageSquare, Upload } from '@lucide/svelte';
+	import { toast } from 'svelte-sonner';
+	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
+	import { goto } from '$app/navigation';
+	import { listAgents, queryKeys } from '#lib/api/agents.ts';
+	import type { Schemas } from '#lib/api/client.ts';
+	import { ApiError } from '#lib/api/errors.ts';
+	import {
+		cancelRun,
+		submitNewThread,
+		submitToThread,
+		updateThread,
+		type InputRequestPayload,
+		type SubmissionMode
+	} from '#lib/api/threads.ts';
+	import AgentAvatar from '#lib/components/agents/agent-avatar.svelte';
+	import EmptyState from '#lib/components/common/empty-state.svelte';
+	import { useHub } from '#lib/realtime/hub.svelte.ts';
+	import { listArtifacts } from '#lib/api/artifacts.ts';
+	import {
+		listSlashCommands,
+		slashCommandEvent,
+		slashCommandQueryKeys
+	} from '#lib/api/slash-commands.ts';
+	import { preferences } from '#lib/state/preferences.svelte.ts';
+	import { shell } from '#lib/state/shell.svelte.ts';
+	import { ThreadStore } from '#lib/state/thread.svelte.ts';
+	import { t } from '#lib/i18n/t.ts';
+	import { newRequestId } from '#lib/utils.ts';
+	import { AttachmentQueue } from './attachments.svelte.ts';
+	import { buildItems } from './chat-items.ts';
+	import type { SlashCommand } from './composer-menu.ts';
+	import ChatHeader from './chat-header.svelte';
+	import Composer from './composer.svelte';
+	import MessageList from './message-list.svelte';
+	import PlanChecklist from './plan-checklist.svelte';
+	import RunStatusLine from './run-status-line.svelte';
+	import ThreadActions from './thread-actions.svelte';
+	import ThreadTitle from './thread-title.svelte';
+
+	// One chat (spec 19 §6.3): an existing thread, or a new one that is created with the first message.
+
+	type AgentInfo = {
+		id: string;
+		name: string;
+		appearance: Schemas['AgentAppearance'];
+		status: Schemas['AgentStatus'];
+		harnessKind?: Schemas['HarnessKind'];
+	};
+
+	let {
+		agentId,
+		threadId,
+		agent,
+		modelId = null
+	}: {
+		agentId: string;
+		threadId: string | null;
+		agent: AgentInfo | null;
+		/** The agent's primary model, for the header badge; null = workspace default. */
+		modelId?: string | null;
+	} = $props();
+
+	const hub = useHub();
+	// The page keys this view by thread, so the store lives as long as the view.
+	// svelte-ignore state_referenced_locally
+	const store = threadId ? new ThreadStore(threadId, hub) : null;
+
+	let liveStatus = $state<Schemas['AgentStatus'] | null>(null);
+	let announcement = $state('');
+	let urgentAnnouncement = $state('');
+	let stick = $state(true);
+	/** `/plan` shows the plan also when no run is active. */
+	let planPinned = $state(false);
+	let dragDepth = $state(0);
+	let renaming = $state(false);
+
+	const queryClient = useQueryClient();
+
+	const attachments = new AttachmentQueue();
+	const agentsQuery = createQuery(() => ({
+		queryKey: queryKeys.agents(false),
+		queryFn: () => listAgents(false)
+	}));
+
+	// The user's own slash commands for this agent's chats (spec 20 §6.3), refreshed when one changes.
+	const commandsQuery = createQuery(() => ({
+		queryKey: slashCommandQueryKeys.list(agentId),
+		queryFn: () => listSlashCommands(agentId)
+	}));
+	const userCommands = $derived((commandsQuery.data ?? []).filter((c) => c.enabled));
+
+	const items = $derived(store ? buildItems(store.entries, store.toolCalls) : []);
+	const running = $derived(!!store?.activeRun);
+
+	onMount(() => {
+		void store?.start();
+		// Chat preference (spec 20): on wide screens, a chat with artifacts opens with the artifacts panel.
+		if (
+			store &&
+			preferences.chat.rightPanelDefault === 'artifacts' &&
+			window.matchMedia('(min-width: 1024px)').matches
+		) {
+			const id = store.threadId;
+			listArtifacts({ threadId: id }, undefined, 1)
+				.then((page) => {
+					if (page.items.length > 0 && !shell.rightPanelOpen) shell.openArtifacts(id);
+				})
+				.catch(() => {});
+		}
+		// Presence (spec 15 §6.5): no external notification for the thread on screen; a hidden tab is not viewing it.
+		const present = () =>
+			hub.setPresence(store && document.visibilityState === 'visible' ? store.threadId : null);
+		present();
+		document.addEventListener('visibilitychange', present);
+		const offStatus = hub.on<{ agentId: string; status: Schemas['AgentStatus'] }>(
+			'agent.status',
+			(event) => {
+				if (event.data.agentId === agentId) liveStatus = event.data.status;
+			}
+		);
+		const offCommands = hub.on(
+			slashCommandEvent,
+			() => void queryClient.invalidateQueries({ queryKey: slashCommandQueryKeys.all })
+		);
+		return () => {
+			offStatus();
+			offCommands();
+			document.removeEventListener('visibilitychange', present);
+			hub.setPresence(null);
+			store?.dispose();
+		};
+	});
+
+	// Announce finished answers to screen readers (spec 19 §6.6).
+	let sealedAnswers = -1;
+	$effect(() => {
+		if (!store || store.loading) return;
+		const count = store.entries.filter(
+			(e) => e.type === 'assistant.message' && e.state === 'Sealed'
+		).length;
+		if (sealedAnswers >= 0 && count > sealedAnswers)
+			announcement = t('chat.announce.reply', { agent: agent?.name ?? '' });
+		sealedAnswers = count;
+	});
+
+	// Announce new approval requests and questions at once (spec 19 §6.6): they stop the agent until answered.
+	let knownInputs: Set<number> | null = null;
+	$effect(() => {
+		if (!store || store.loading) return;
+		const pending = store.pendingInputs;
+		const fresh = knownInputs ? pending.filter((e) => !knownInputs!.has(e.seq)) : [];
+		knownInputs = new Set(pending.map((e) => e.seq));
+		const latest = fresh.at(-1);
+		if (!latest) return;
+		const kind = (latest.payload as InputRequestPayload).kind;
+		urgentAnnouncement = t(
+			kind === 'Approval' ? 'chat.announce.approval' : 'chat.announce.question',
+			{ agent: agent?.name ?? '' }
+		);
+	});
+
+	async function send({
+		text,
+		mode,
+		attachments: fileIds
+	}: {
+		text: string;
+		mode: SubmissionMode;
+		attachments: string[];
+	}): Promise<boolean> {
+		try {
+			if (store) {
+				await submitToThread(store.threadId, {
+					requestId: newRequestId(),
+					text,
+					attachments: fileIds,
+					mode: running ? mode : undefined
+				});
+				stick = true;
+			} else {
+				const created = await submitNewThread(agentId, {
+					requestId: newRequestId(),
+					text,
+					attachments: fileIds
+				});
+				void queryClient.invalidateQueries({ queryKey: ['threads', agentId] });
+				await goto(`/agents/${agentId}/threads/${created.threadId}`, { replaceState: true });
+			}
+			return true;
+		} catch (error) {
+			toast.error(error instanceof ApiError ? error.title : t('chat.composer.sendFailed'));
+			return false;
+		}
+	}
+
+	function command(cmd: SlashCommand) {
+		switch (cmd.name) {
+			case 'new':
+				void goto(`/agents/${agentId}/threads/new`);
+				break;
+			case 'stop':
+				if (store?.activeRun) void stop();
+				else toast.info(t('chat.command.nothingToStop'));
+				break;
+			case 'plan':
+				if (store?.plan?.items.length) planPinned = !planPinned;
+				else toast.info(t('chat.command.noPlan'));
+				break;
+			case 'settings':
+				void goto(`/agents/${agentId}/settings`);
+				break;
+			case 'terminal':
+			case 'files':
+				shell.openSandbox(agentId, cmd.name);
+				break;
+			case 'artifacts':
+				shell.openArtifacts(store?.threadId ?? null);
+				break;
+			case 'trace':
+				shell.openTrace(agentId, store?.threadId ?? null);
+				break;
+		}
+	}
+
+	async function rename(title: string): Promise<boolean> {
+		const thread = store?.thread;
+		if (!thread) return false;
+		try {
+			// Last writer wins: threads have no ETag (spec 06 §9.1).
+			const updated = await updateThread(thread.id, { title });
+			thread.title = updated.title;
+			void queryClient.invalidateQueries({ queryKey: ['threads', agentId] });
+			return true;
+		} catch (error) {
+			toast.error(error instanceof ApiError ? error.title : String(error));
+			return false;
+		}
+	}
+
+	const hasFiles = (event: DragEvent) => event.dataTransfer?.types.includes('Files') ?? false;
+
+	async function stop() {
+		const run = store?.activeRun;
+		if (!run) return;
+		try {
+			await cancelRun(run.id);
+		} catch (error) {
+			toast.error(error instanceof ApiError ? error.title : t('chat.composer.stopFailed'));
+		}
+	}
+</script>
+
+<div
+	class="relative flex h-full min-h-0 flex-col"
+	data-testid="chat"
+	role="region"
+	aria-label={t('chat.region')}
+	ondragenter={(event) => {
+		if (hasFiles(event)) dragDepth++;
+	}}
+	ondragleave={(event) => {
+		if (hasFiles(event)) dragDepth = Math.max(0, dragDepth - 1);
+	}}
+	ondragover={(event) => {
+		if (hasFiles(event)) event.preventDefault();
+	}}
+	ondrop={(event) => {
+		if (!hasFiles(event)) return;
+		event.preventDefault();
+		dragDepth = 0;
+		attachments.add(Array.from(event.dataTransfer?.files ?? []));
+	}}
+>
+	{#if dragDepth > 0}
+		<div
+			class="pointer-events-none absolute inset-2 z-30 flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-primary bg-background/80 text-sm font-medium"
+			data-testid="drop-overlay"
+		>
+			<Upload class="size-6 text-primary" />
+			{t('chat.attachments.drop')}
+		</div>
+	{/if}
+	<ChatHeader
+		{agent}
+		status={liveStatus ?? agent?.status ?? null}
+		title={store?.thread?.title ?? (store ? '' : t('chat.newThread'))}
+		titleSlot={store?.thread ? titleSlot : undefined}
+		{actions}
+	/>
+	{#if store?.thread?.parent}
+		{@const parent = store.thread.parent}
+		<nav
+			aria-label={t('chat.breadcrumb.label')}
+			class="flex min-w-0 items-center gap-1.5 border-b bg-muted/30 px-3 py-1.5 text-xs text-muted-foreground sm:px-4"
+			data-testid="thread-breadcrumb"
+		>
+			<CornerLeftUp class="size-3.5 shrink-0" />
+			<span class="shrink-0">{t('chat.breadcrumb.from')}</span>
+			<a
+				href="/agents/{parent.agentId}/threads/{parent.threadId}"
+				class="min-w-0 truncate font-medium text-foreground hover:underline"
+			>
+				{parent.agentName} · {parent.title || t('inbox.untitled')}
+			</a>
+		</nav>
+	{/if}
+	{#snippet titleSlot()}
+		<ThreadTitle title={store?.thread?.title ?? ''} bind:editing={renaming} onsave={rename} />
+	{/snippet}
+	{#snippet actions()}
+		<ThreadActions
+			{agentId}
+			agentName={agent?.name ?? ''}
+			externalCli={agent?.harnessKind === 'ExternalCli'}
+			{modelId}
+			{store}
+			onrename={() => (renaming = true)}
+		/>
+	{/snippet}
+
+	{#if store?.error}
+		<EmptyState
+			icon={MessageSquare}
+			title={store.error.status === 404 ? t('chat.notFound') : t('chat.loadFailed')}
+			body={store.error.status === 404 ? undefined : store.error.title}
+		/>
+	{:else if store}
+		<MessageList
+			bind:stick
+			{items}
+			hasOlder={store.hasOlder}
+			loadingOlder={store.loadingOlder}
+			onloadolder={() => store.loadOlder()}
+		>
+			{#snippet top()}
+				{#if store.plan && (store.activeRun || planPinned) && store.plan.items.length}
+					<PlanChecklist plan={store.plan} />
+				{/if}
+			{/snippet}
+			{#snippet bottom()}
+				{#if store.activeRun}
+					<RunStatusLine run={store.activeRun} {items} entries={store.entries} />
+				{/if}
+			{/snippet}
+		</MessageList>
+	{:else}
+		<div class="flex min-h-0 flex-1 flex-col justify-center overflow-y-auto">
+			<EmptyState
+				title={t('chat.empty.title', { agent: agent?.name ?? '' })}
+				body={t('chat.empty.body')}
+			>
+				{#if agent}<AgentAvatar appearance={agent.appearance} size="lg" />{/if}
+			</EmptyState>
+		</div>
+	{/if}
+
+	<Composer
+		{running}
+		{attachments}
+		agents={agentsQuery.data ?? []}
+		commands={userCommands}
+		agentName={agent?.name ?? ''}
+		disabled={!!store?.error}
+		onsend={send}
+		onstop={stop}
+		oncommand={command}
+	/>
+	<div class="sr-only" aria-live="polite">{announcement}</div>
+	<div class="sr-only" aria-live="assertive" aria-atomic="true">{urgentAnnouncement}</div>
+</div>

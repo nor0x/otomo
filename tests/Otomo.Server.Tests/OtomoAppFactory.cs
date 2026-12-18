@@ -1,4 +1,6 @@
+using System.Net;
 using System.Net.Http.Headers;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,6 +30,12 @@ public sealed class OtomoAppFactory : WebApplicationFactory<Program>
     /// <summary>Starts at the real current time so cookie lifetimes behave normally.</summary>
     public FakeTimeProvider Clock { get; } = new(DateTimeOffset.UtcNow);
 
+    /// <summary>
+    /// Registers the system clock instead of <see cref="Clock"/>. For tests against a real container engine: its waits
+    /// (sandboxd health, retries) use <see cref="TimeProvider"/> delays that the fake clock never ends.
+    /// </summary>
+    public bool UseSystemClock { get; set; }
+
     public string DataDir => _dataDir;
 
     /// <summary>Extra service registrations, set before the first client is created.</summary>
@@ -38,8 +46,7 @@ public sealed class OtomoAppFactory : WebApplicationFactory<Program>
         builder.UseEnvironment("Development");
         builder.UseSetting("Otomo:DataDir", _dataDir);
         builder.UseSetting("Otomo:Sandbox:Provider", "None");
-        builder.UseSetting("Logging:LogLevel:Default", "Warning");
-        builder.UseSetting("Logging:LogLevel:Otomo", "Warning");
+        builder.UseSetting("Serilog:MinimumLevel:Default", "Warning");
         foreach (var (key, value) in Settings)
         {
             builder.UseSetting(key, value);
@@ -47,9 +54,31 @@ public sealed class OtomoAppFactory : WebApplicationFactory<Program>
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<TimeProvider>();
-            services.AddSingleton<TimeProvider>(Clock);
+            services.AddSingleton(UseSystemClock ? TimeProvider.System : Clock);
+            services.AddSingleton<IStartupFilter, RemoteAddressStartupFilter>();
             ExtraServices?.Invoke(services);
         });
+    }
+
+    /// <summary>
+    /// The test server sets no remote address. Requests count as coming from <c>127.0.0.1</c>, like the desktop app's,
+    /// unless they carry <see cref="RemoteAddressHeader"/> (the address of a client on another machine, D47).
+    /// </summary>
+    public const string RemoteAddressHeader = "X-Test-Remote-Address";
+
+    private sealed class RemoteAddressStartupFilter : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use((context, nextMiddleware) =>
+            {
+                context.Connection.RemoteIpAddress = context.Request.Headers.TryGetValue(RemoteAddressHeader, out var value)
+                    ? IPAddress.Parse(value.ToString())
+                    : context.Connection.RemoteIpAddress ?? IPAddress.Loopback;
+                return nextMiddleware(context);
+            });
+            next(app);
+        };
     }
 
     /// <summary>A client that sends the CSRF header, like the SPA and the native apps.</summary>

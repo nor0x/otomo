@@ -1,0 +1,13 @@
+- generic [active] [ref=e1]:
+  - navigation "Main" [ref=e2]:
+    - button "Inbox" [ref=e3]
+    - button "Settings" [ref=e4]
+  - main [ref=e5]:
+    - heading "Inbox" [level=1] [ref=e6]
+    - list [ref=e7]:
+      - listitem [ref=e8]: Write report
+    - generic [ref=e9]:
+      - text: New task
+      - textbox "New task" [ref=e10]
+    - button "Add task" [ref=e11]
+    - button "Load more" [ref=e12]

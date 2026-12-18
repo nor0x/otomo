@@ -106,6 +106,7 @@ export type SectionId =
 	| 'sandbox'
 	| 'delegation'
 	| 'limits'
+	| 'jobs'
 	| 'history';
 
 export const sections: { id: SectionId; feature?: keyof Features }[] = [
@@ -121,6 +122,7 @@ export const sections: { id: SectionId; feature?: keyof Features }[] = [
 	{ id: 'sandbox', feature: 'sandbox' },
 	{ id: 'delegation', feature: 'delegation' },
 	{ id: 'limits' },
+	{ id: 'jobs' },
 	{ id: 'history' }
 ];
 
@@ -386,7 +388,7 @@ export function listTemplates(): Promise<AgentTemplate[]> {
 	return unwrap(api.GET('/api/agent-templates'));
 }
 
-function authHeaders(): Headers {
+export function authHeaders(): Headers {
 	const connection = getConnection();
 	const headers = new Headers({ 'X-Otomo-Client': connection.client });
 	if (connection.token) headers.set('Authorization', `Bearer ${connection.token}`);
@@ -419,4 +421,22 @@ export async function importAgent(file: File): Promise<Schemas['ImportAgentResul
 	});
 	if (!response.ok) throw await readApiError(response);
 	return (await response.json()) as Schemas['ImportAgentResultDto'];
+}
+
+// Approvals (spec 15 §7): the pattern tester.
+
+export type ApprovalTestResult = Schemas['ApprovalTestResult'];
+export type ApprovalMode = Schemas['ApprovalMode'];
+export type ToolApprovalOverride = Schemas['ToolApprovalOverride'];
+
+export const approvalModes: ApprovalMode[] = ['Ask', 'Auto', 'Never'];
+
+/** How the agent's policy (or the unsaved `config`) decides a call; the auto-approver is never called. */
+export function testApproval(
+	agentId: string,
+	body: { tool: string; arguments?: unknown; config?: AgentConfig }
+): Promise<ApprovalTestResult> {
+	return unwrap(
+		api.POST('/api/agents/{id}/approval-test', { params: { path: { id: agentId } }, body })
+	);
 }

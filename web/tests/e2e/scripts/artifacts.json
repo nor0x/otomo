@@ -1,0 +1,109 @@
+{
+	"description": "OT-09: publishes one fixture artifact of every kind (tests/fixtures/artifacts) plus one from content, then answers.",
+	"turns": [
+		{
+			"text": ["Publishing the deliverables."],
+			"toolCalls": [
+				{
+					"name": "publish_artifact",
+					"arguments": {
+						"title": "Quarterly notes",
+						"kind": "markdown",
+						"paths": ["artifacts/notes.md"]
+					}
+				},
+				{
+					"name": "publish_artifact",
+					"arguments": {
+						"title": "Counter app",
+						"kind": "code",
+						"paths": ["artifacts/app"]
+					}
+				},
+				{
+					"name": "publish_artifact",
+					"arguments": {
+						"title": "Sales chart",
+						"kind": "chart",
+						"paths": ["artifacts/chart.vl.json"]
+					}
+				},
+				{
+					"name": "publish_artifact",
+					"arguments": {
+						"title": "Landing page",
+						"kind": "html",
+						"paths": ["artifacts/page.html"]
+					}
+				},
+				{
+					"name": "publish_artifact",
+					"arguments": {
+						"title": "Report PDF",
+						"kind": "pdf",
+						"paths": ["artifacts/report.pdf"]
+					}
+				},
+				{
+					"name": "publish_artifact",
+					"arguments": {
+						"title": "Report document",
+						"kind": "docx",
+						"paths": ["artifacts/report.docx"]
+					}
+				},
+				{
+					"name": "publish_artifact",
+					"arguments": {
+						"title": "Sales sheet",
+						"kind": "xlsx",
+						"paths": ["artifacts/sheet.xlsx"]
+					}
+				},
+				{
+					"name": "publish_artifact",
+					"arguments": {
+						"title": "Sales deck",
+						"kind": "pptx",
+						"paths": ["artifacts/deck.pptx"]
+					}
+				},
+				{
+					"name": "publish_artifact",
+					"arguments": {
+						"title": "Order data",
+						"kind": "json",
+						"paths": ["artifacts/data.json"]
+					}
+				},
+				{
+					"name": "publish_artifact",
+					"arguments": {
+						"title": "Logo",
+						"kind": "custom",
+						"paths": ["artifacts/logo.png"]
+					}
+				},
+				{
+					"name": "publish_artifact",
+					"arguments": {
+						"title": "Inline summary",
+						"kind": "markdown",
+						"content": "# Inline summary\n\nPublished from `content`, not from a file."
+					}
+				}
+			],
+			"usage": {
+				"inputTokens": 200,
+				"outputTokens": 80
+			}
+		},
+		{
+			"text": ["All eleven artifacts are published."],
+			"usage": {
+				"inputTokens": 400,
+				"outputTokens": 20
+			}
+		}
+	]
+}

@@ -9,6 +9,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Otomo.Runtime/Otomo.Runtime.csproj" />
+    <ProjectReference Include="../../src/Otomo.ExternalHarness/Otomo.ExternalHarness.csproj" />
     <ProjectReference Include="../Otomo.TestKit/Otomo.TestKit.csproj" />
   </ItemGroup>
 </Project>

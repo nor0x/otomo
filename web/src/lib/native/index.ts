@@ -21,10 +21,15 @@ export function getBridge(): NativeBridge {
 				document,
 				navigator,
 				Notification: 'Notification' in window ? window.Notification : undefined,
+				pushSupported: 'PushManager' in window,
+				publicKeyCredential:
+					'PublicKeyCredential' in window ? window.PublicKeyCredential : undefined,
+				secureContext: window.isSecureContext,
 				upload: uploadFile,
 				navigate: (route) => void goto(route)
 			});
 	return bridge;
 }
 
-export type { NativeBridge } from './bridge.ts';
+export type { NativeBridge, NativeBridgeErrorCode, PushState } from './bridge.ts';
+export { NativeBridgeError } from './bridge.ts';

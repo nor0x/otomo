@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- otomo app icon for Linux (hicolor, named by the application ID; spec 21 NA-10, D45): the same mark as
+       src/Otomo.App.Shared/Resources/AppIcon on a rounded square. -->
+  <rect x="16" y="16" width="224" height="224" rx="48" fill="#3665E4"/>
+  <circle cx="128" cy="128" r="54" fill="none" stroke="#FFFFFF" stroke-width="23"/>
+</svg>

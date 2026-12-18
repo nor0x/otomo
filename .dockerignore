@@ -1,0 +1,31 @@
+# Build context of the server image (Dockerfile at the repository root, spec 22 DP-01).
+# The sandbox images have their own Dockerfile.dockerignore next to their Dockerfiles.
+# Allow-list: only what the image build reads is sent to the builder; everything else (tests, fixtures, local data,
+# worktrees under .claude/, mockups/, secrets in .env files) never enters the context.
+*
+
+!global.json
+!Directory.Build.props
+!Directory.Packages.props
+!.editorconfig
+!src/
+!sandbox/skills/
+!web/
+
+# Never needed, even inside allowed folders
+**/bin/
+**/obj/
+**/node_modules/
+**/TestResults/
+**/test-results/
+**/playwright-report/
+**/.svelte-kit/
+**/.env
+**/.env.*
+**/*.user
+**/appsettings.*.local.json
+src/Otomo.App/
+src/Otomo.App.*/
+src/Otomo.Server.Host/backups/
+web/build/
+web/tests/

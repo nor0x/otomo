@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expectAccessible } from './axe.ts';
+import { expect, test, type Page } from './fixtures.ts';
 
 // One server per run (see playwright.config.ts): tests run in order and share its owner account.
 test.describe.configure({ mode: 'serial' });
@@ -16,6 +17,8 @@ async function signIn(page: Page) {
 test('setup → sign out → login → overview', async ({ page }) => {
 	await page.goto('/agents');
 	await expect(page).toHaveURL(/\/setup$/);
+	// Only a fresh server shows the setup page, so its accessibility check (spec 19 UI-14) runs here.
+	await expectAccessible(page, '/setup');
 
 	await page.getByLabel('Your name').fill(owner.name);
 	await page.getByLabel('Email').fill(owner.email);
@@ -23,6 +26,10 @@ test('setup → sign out → login → overview', async ({ page }) => {
 	await page.getByLabel('Repeat password').fill(owner.password);
 	await page.getByRole('button', { name: 'Create account' }).click();
 
+	// A fresh workspace opens the onboarding wizard (spec 19 UI-13; walked through in 09-onboarding).
+	await expect(page).toHaveURL(/\/onboarding$/);
+	await expect(page.getByTestId('onboarding-step')).toHaveAttribute('data-step', '1');
+	await page.getByRole('link', { name: 'Skip for now' }).click();
 	await expect(page).toHaveURL(/\/$/);
 	await expect(page.getByTestId('greeting')).toHaveText(`Hello, ${owner.name}`);
 	await expect(page.getByTestId('connection-indicator').first()).toHaveAttribute(
@@ -104,12 +111,21 @@ test('command palette navigates and deep links load the app', async ({ page }) =
 test('appearance: dark theme and accent apply everywhere', async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 800 });
 	await signIn(page);
-	await page.goto('/settings');
+	await page.goto('/settings/appearance');
 
 	await page.getByTestId('theme-dark').click();
 	await expect(page.locator('html')).toHaveClass(/dark/);
 	await page.getByTestId('accent-green').click();
 	await expect(page.locator('html')).toHaveCSS('--accent-hue', '150');
+	// Appearance is saved on the server (spec 20): wait for the save before reloading.
+	await expect
+		.poll(async () => {
+			const saved = await page.request.get('/api/preferences/appearance', {
+				headers: { 'X-Otomo-Client': 'web' }
+			});
+			return ((await saved.json()) as { value: { accent?: string } }).value.accent;
+		})
+		.toBe('green');
 
 	await page.reload();
 	await expect(page.locator('html')).toHaveClass(/dark/);

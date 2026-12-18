@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Task app</title></head>
+<body>
+  <nav aria-label="Main">
+    <button type="button" data-view="inbox">Inbox</button>
+    <button type="button" data-view="settings">Settings</button>
+  </nav>
+  <main id="view"></main>
+  <script>
+    const views = {
+      inbox: () => `<h1>Inbox</h1>
+        <ul id="tasks"><li>Write report</li></ul>
+        <label>New task <input id="new-task"></label>
+        <button type="button" id="add">Add task</button>
+        <button type="button" id="load">Load more</button>`,
+      settings: () => `<h1>Settings</h1>
+        <label><input type="checkbox" id="dark"> Dark mode</label>`,
+    };
+    function show(name) {
+      history.pushState({ name }, '', '#' + name);
+      document.title = 'Task app – ' + name;
+      document.getElementById('view').innerHTML = views[name]();
+      if (name === 'inbox') {
+        document.getElementById('add').onclick = () => {
+          const input = document.getElementById('new-task');
+          const li = document.createElement('li');
+          li.textContent = input.value;
+          document.getElementById('tasks').append(li);
+          input.value = '';
+        };
+        document.getElementById('load').onclick = () => setTimeout(() => {
+          const li = document.createElement('li');
+          li.textContent = 'Loaded later';
+          document.getElementById('tasks').append(li);
+        }, 300);
+      }
+    }
+    document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => show(b.dataset.view)));
+    show('inbox');
+  </script>
+</body>
+</html>

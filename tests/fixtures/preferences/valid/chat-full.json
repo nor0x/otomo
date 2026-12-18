@@ -1,0 +1,1 @@
+{ "key": "chat", "value": { "enterToSend": false, "showReasoning": "hidden", "toolCards": "detailed", "defaultSubmitMode": "queue", "rightPanelDefault": "artifacts" } }

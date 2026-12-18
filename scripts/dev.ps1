@@ -59,7 +59,7 @@ if ($dockerOk -and (Test-Path 'sandbox/images/base/Dockerfile') -and (Test-Path 
     if ($RebuildSandbox -or $LASTEXITCODE -ne 0) {
         Write-Host 'Building sandbox images'
         & docker build -t otomo-sandbox-base:dev sandbox/images/base
-        & docker build -t otomo-sandbox-full:dev --build-arg BASE_IMAGE=otomo-sandbox-base:dev sandbox/images/full
+        & docker build -f sandbox/images/full/Dockerfile -t otomo-sandbox-full:dev --build-arg BASE_IMAGE=otomo-sandbox-base:dev .
     }
     $env:OTOMO__SANDBOX__BASEIMAGE = 'otomo-sandbox-full:dev'
 }
