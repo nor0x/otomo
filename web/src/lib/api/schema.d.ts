@@ -2922,6 +2922,15 @@ export interface components {
             mode: string;
             licenses: components["schemas"]["ThirdPartyPackageDto"][];
         };
+        /** @description A guest turn that runs or waits right now (spec 23 §5.1). */
+        ActiveGuestTurnDto: {
+            /** Format: uuid */
+            agentId: string;
+            /** Format: uuid */
+            runId: string;
+            /** Format: uuid */
+            guestThreadId: string;
+        };
         AddKnowledgeTextRequest: {
             title: string;
             markdown: string;
@@ -5318,6 +5327,8 @@ export interface components {
             /** Format: uuid */
             parentThreadId?: null | string;
             parent?: null | components["schemas"]["ThreadParentDto"];
+            guests?: null | components["schemas"]["ThreadGuestDto"][];
+            activeGuestTurns?: null | components["schemas"]["ActiveGuestTurnDto"][];
         };
         ThreadDto: {
             /** Format: uuid */
@@ -5336,10 +5347,29 @@ export interface components {
             createdAt: string;
             /** Format: uuid */
             parentThreadId?: null | string;
+            /** Format: uuid */
+            parentAgentId?: null | string;
+        };
+        /** @description A guest of a host thread (spec 23 §5.1). */
+        ThreadGuestDto: {
+            /** Format: uuid */
+            agentId: string;
+            name: string;
+            slug: string;
+            avatarSeed: string;
+            /** Format: uuid */
+            guestThreadId: string;
+            /** Format: int32 */
+            turnCount: number;
+            /** Format: date-time */
+            lastTurnAt: null | string;
         };
         /** @enum {unknown} */
         ThreadOrigin: "User" | "Job" | "Delegation" | "Webhook" | "Mention";
-        /** @description The thread a delegation came from (spec 17 §7: the child thread's breadcrumb). */
+        /**
+         * @description The thread a delegation or a mention came from (spec 17 §7, spec 23 §5.1: the child thread's breadcrumb); `origin` is
+         *     the child thread's (`Delegation` or `Mention`).
+         */
         ThreadParentDto: {
             /** Format: uuid */
             threadId: string;
@@ -5348,6 +5378,7 @@ export interface components {
             agentId: string;
             agentName: string;
             agentSlug: string;
+            origin?: null | components["schemas"]["ThreadOrigin"];
         };
         /**
          * @description A message for a thread: `steer` reaches the active run before its next model call, `queue` waits for it to end.
@@ -8166,6 +8197,7 @@ export interface operations {
                 archived?: boolean;
                 limit?: number;
                 cursor?: string;
+                role?: string;
             };
             header?: never;
             path: {

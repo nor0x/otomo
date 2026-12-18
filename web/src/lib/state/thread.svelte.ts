@@ -173,7 +173,10 @@ export class ThreadStore {
 			),
 			this.#hub.on<ToolCallStatusData>(
 				'toolCall.status',
-				handle((d, e) => this.#onToolStatus(d, e))
+				// A guest turn card's run topic carries another thread's tool calls (spec 23 §7.6).
+				handle((d, e) => {
+					if (!e.topic?.startsWith('run:')) this.#onToolStatus(d, e);
+				})
 			),
 			this.#hub.on<ToolCallProgressData>(
 				'toolCall.progress',
@@ -359,6 +362,9 @@ export class ThreadStore {
 		for (let seq = from + 1; seq < data.seq && !gap; seq++) gap = !this.#find(seq);
 		this.#merge(toEntry(data.entry));
 		if (gap) void this.#fetchAfter(from);
+		// The detail lists the guests and their active turns (spec 23 §7.6).
+		if (data.entry.type === 'guest.turn' || data.entry.type === 'guest.message')
+			this.#refreshDetail(this.#detailDelay);
 	}
 
 	#onUpdated(data: EntryEventData): void {
