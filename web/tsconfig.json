@@ -12,6 +12,7 @@
 		"prettier.config.js",
 		"eslint.config.js",
 		"playwright.config.ts",
+		"playwright.demo.config.ts",
 		"tests"
 	],
 	"exclude": ["node_modules", "src/lib/home/sdk/**/*.js"]

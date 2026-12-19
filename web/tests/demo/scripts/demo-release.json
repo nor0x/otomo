@@ -1,0 +1,29 @@
+{
+	"description": "Demo: Mira checks staging, then asks to deploy to production (an approval).",
+	"turns": [
+		{
+			"text": [
+				"Staging has been green for 40 minutes and the smoke tests pass. Rolling out v2.14.0 to production."
+			],
+			"toolCalls": [
+				{
+					"name": "shell",
+					"arguments": {
+						"command": "./scripts/deploy.sh production v2.14.0"
+					}
+				}
+			],
+			"usage": {
+				"inputTokens": 18400,
+				"outputTokens": 320
+			}
+		},
+		{
+			"text": ["v2.14.0 is live in production."],
+			"usage": {
+				"inputTokens": 19100,
+				"outputTokens": 40
+			}
+		}
+	]
+}

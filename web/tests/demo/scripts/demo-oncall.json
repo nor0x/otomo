@@ -1,0 +1,27 @@
+{
+	"description": "Demo: Rhea reads the latency dashboard (a local endpoint that never answers, so she stays at work).",
+	"turns": [
+		{
+			"text": ["p95 latency on the API gateway went up after 14:00. Checking the dashboard."],
+			"toolCalls": [
+				{
+					"name": "web_fetch",
+					"arguments": {
+						"url": "http://localhost:3000/d/api-gateway?from=now-6h&var-route=checkout"
+					}
+				}
+			],
+			"usage": {
+				"inputTokens": 6400,
+				"outputTokens": 90
+			}
+		},
+		{
+			"text": ["The spike lines up with the cache eviction at 14:02; it has recovered."],
+			"usage": {
+				"inputTokens": 8100,
+				"outputTokens": 60
+			}
+		}
+	]
+}

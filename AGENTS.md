@@ -35,6 +35,7 @@ dotnet build otomo.slnx          # must have zero warnings
 dotnet test otomo.slnx           # all .NET tests (Docker/PostgreSQL tests skip without Docker)
 npm --prefix web run check && npm --prefix web run lint && npm --prefix web test
 npm --prefix web run test:e2e         # Playwright against a server with the fake model provider
+npm --prefix web run screenshots      # the readme's screenshot (docs/images/room.png) with demo agents
 ./scripts/gen-api.sh             # regenerate OpenAPI + TypeScript client after API changes
 ./scripts/ef.sh add <Name>       # add a migration for SQLite and PostgreSQL
 ./scripts/ef.sh check            # no pending model changes

@@ -37,8 +37,8 @@ export OTOMO__TESTING__ENABLEFAKESANDBOX=true
 # Claude Code and Codex in the fake sandbox, replaying these transcripts (spec 08 EH-10); no vendor account is used.
 export OTOMO__TESTING__FAKECLIDIR="$ROOT/tests/fixtures/fake-cli/e2e"
 export OTOMO__TESTING__ENABLEFAKEPROVIDER=true
-# Scripted models of the Fake provider: one per file, named after it (spec 19 §10).
-export OTOMO__TESTING__FAKESCRIPTSDIR="$ROOT/web/tests/e2e/scripts"
+# Scripted models of the Fake provider: one per file, named after it (spec 19 §10). The demo screenshots use their own.
+export OTOMO__TESTING__FAKESCRIPTSDIR="${OTOMO_E2E_SCRIPTS_DIR:-$ROOT/web/tests/e2e/scripts}"
 # Every e2e file signs in; the production limit (a few per minute) would lock the later ones out.
 export OTOMO__AUTH__RATELIMITPERMINUTE=100
 # A gallery index (spec 26 HD-13): the server reads https://<host>/<path> from the fixture folder, never the network.

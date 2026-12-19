@@ -1,0 +1,29 @@
+{
+	"description": "Demo: Nora publishes the release notes.",
+	"turns": [
+		{
+			"text": ["Drafting the release notes from the merged pull requests."],
+			"toolCalls": [
+				{
+					"name": "publish_artifact",
+					"arguments": {
+						"title": "Release notes v2.14",
+						"kind": "markdown",
+						"content": "# v2.14\n\n- **Shared notebooks**: invite people to a notebook and edit together.\n- **Faster search**: results in under 100 ms for most workspaces.\n- Fixed: exports to PDF lost page breaks.\n"
+					}
+				}
+			],
+			"usage": {
+				"inputTokens": 11200,
+				"outputTokens": 640
+			}
+		},
+		{
+			"text": ["The release notes for v2.14 are ready for review."],
+			"usage": {
+				"inputTokens": 11900,
+				"outputTokens": 30
+			}
+		}
+	]
+}

@@ -1,0 +1,44 @@
+{
+	"description": "Demo: Juno asks how to answer a refund request outside the policy.",
+	"turns": [
+		{
+			"text": ["I drafted replies for 11 of 12 new tickets. One needs your call."],
+			"toolCalls": [
+				{
+					"name": "ask_user",
+					"arguments": {
+						"question": "Lena (Pro plan) asks for a refund 41 days after purchase; our policy says 30. How should I reply?",
+						"options": [
+							{
+								"id": "refund",
+								"label": "Refund in full",
+								"description": "She has been a customer for 3 years"
+							},
+							{
+								"id": "credit",
+								"label": "Offer 2 months of credit"
+							},
+							{
+								"id": "decline",
+								"label": "Decline politely",
+								"description": "Point to the 30-day policy"
+							}
+						],
+						"allowFreeText": true
+					}
+				}
+			],
+			"usage": {
+				"inputTokens": 9200,
+				"outputTokens": 260
+			}
+		},
+		{
+			"text": ["Sent. I added a note to her account."],
+			"usage": {
+				"inputTokens": 9800,
+				"outputTokens": 30
+			}
+		}
+	]
+}

@@ -20,6 +20,7 @@
 		"format": "prettier --write .",
 		"test": "vitest run && npm run test:browser-service",
 		"test:e2e": "playwright test",
+		"screenshots": "playwright test --config playwright.demo.config.ts",
 		"gen:api": "openapi-typescript src/lib/api/openapi.json -o src/lib/api/schema.d.ts",
 		"test:browser-service": "node tests/browser-service/run.mjs"
 	},

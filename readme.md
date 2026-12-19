@@ -7,9 +7,7 @@
 
 **A self-hosted workspace for many AI agents.** Each agent gets its own computer, knowledge, skills, tools and way of working. You see them all in one place: chat with them, answer their questions, approve their actions, schedule their work, and collect what they produce. It runs on a VPS, in the cloud, or as a desktop app, and you can reach it from your phone.
 
-![The otomo room: Mira waits for approval to deploy, Juno asks how to answer a refund request, Theo and Rhea are working, Kai and Nora are around; below, the board with upcoming jobs and a pinned chart](docs/images/room.png)
-
-> **Status: pre-release.** The server, the web UI and every agent feature (milestones M0–M8 and M10) are built and tested. Milestone M9 is in progress: the native apps (the Linux desktop app works and updates itself; Windows, macOS, iOS and Android are not verified on real devices yet) and the release pipeline. There is no tagged release and no published image yet, so for now you build otomo from source; the [quick start](#quick-start-on-a-vps) shows how. Progress per spec: [`docs/specs/README.md`](docs/specs/README.md).
+![The otomo room: Mira waits for approval to deploy v2.14 to production and Juno asks how to answer a refund request; Rhea reads the latency dashboard and Theo researches competitor pricing; Kai and Nora are around; below, the board with upcoming jobs, the release notes and the weekly signups chart](docs/images/room.png)
 
 ## What each agent has
 
@@ -37,6 +35,7 @@
 - An artifact panel and a library for everything agents produce, plus knowledge and skills.
 - Agents can check on and delegate to other agents, and — if you allow it — customize the workspace itself (create agents, jobs, skills, dashboard widgets), always with your approval.
 - A customizable board of widgets below the room, an inbox, custom slash commands, themes, passkeys, backups, and settings for everything.
+- Home designs: pick another look for the home page (Mission control, Kanban, Terminal, Synthwave, Pixel party, the isometric Realm) or build your own from templates and sandboxed script blocks, and share them as packs ([guide](docs/guides/home-designs.md)).
 - Updates: the server tells you when a new release is out (it never updates itself), and the desktop app updates itself.
 
 ## Get started
@@ -45,46 +44,27 @@
 
 A fresh Ubuntu 24.04 or Debian 13 VM with 2 CPUs, 4 GB of memory and 30 GB of disk, reachable over SSH. otomo gets the host's Docker socket to start sandboxes, which is root-equivalent on that host, so give it a VM of its own ([security model](docs/security.md)).
 
-On the VPS, install Docker and let your user run it (log out and back in afterwards):
+On the VPS, as a user with `sudo`:
 
 ```bash
-curl -fsSL https://get.docker.com | sh && sudo usermod -aG docker $USER
+curl -fsSL https://raw.githubusercontent.com/nor0x/otomo/main/scripts/install.sh | bash
 ```
 
-Get the code and build the server image and the sandbox images (until the first release is published; this takes a while, the sandbox image is about 4.3 GB):
+The [install script](scripts/install.sh) installs Docker if it is missing (it asks first), puts the compose file and a private `.env` into `~/otomo`, pulls the latest release (or builds the images from source while there is none), starts otomo on `127.0.0.1:8080`, waits until it is healthy and prints the setup token. Options go after `bash -s --`: `--postgres` for PostgreSQL instead of SQLite, `--version <x.y.z>`, `--edge` for the image built from `main`, `--port`, `--dir`; `--help` lists them. Run it again to update; it keeps your `.env`.
 
-```bash
-git clone https://github.com/nor0x/otomo.git && cd otomo
-```
-```bash
-docker build -t otomo-server:dev . && docker buildx bake -f sandbox/images/docker-bake.hcl --load
-```
-
-Configure and start it:
-
-```bash
-cd deploy && cp .env.example .env && chmod 600 .env
-```
-```bash
-sed -i -e "s/^DOCKER_GID=.*/DOCKER_GID=$(stat -c %g /var/run/docker.sock)/" -e "s|^OTOMO_IMAGE=.*|OTOMO_IMAGE=otomo-server:dev|" .env
-```
-```bash
-docker compose up -d && sleep 30 && docker compose logs otomo | grep "setup token"
-```
-
-otomo listens on `127.0.0.1:8080` only. From your own computer, open a tunnel:
+otomo listens on `127.0.0.1` only. From your own computer, open a tunnel:
 
 ```bash
 ssh -L 8080:127.0.0.1:8080 <user>@<your-vps>
 ```
 
-Open <http://localhost:8080>, enter the setup token, create your account, add a model provider in **Settings → Model providers**, and create your first agent. For a permanent address with HTTPS, put [Tailscale](docs/guides/deploy-tailscale.md) or [Caddy](docs/guides/deploy-caddy.md) in front of it; the full walkthrough, updates and uninstalling are in [deploy-compose.md](docs/guides/deploy-compose.md).
+Open <http://localhost:8080>, enter the setup token, create your account, add a model provider in **Settings → Model providers**, and create your first agent. For a permanent address with HTTPS, put [Tailscale](docs/guides/deploy-tailscale.md) or [Caddy](docs/guides/deploy-caddy.md) in front of it. The same steps by hand, updates and uninstalling are in [deploy-compose.md](docs/guides/deploy-compose.md).
 
 ### Other ways to run it
 
 | | |
 |---|---|
-| [Docker Compose on a VPS](docs/guides/deploy-compose.md) | The full guide for the quick start above, with release images once they are published |
+| [Docker Compose on a VPS](docs/guides/deploy-compose.md) | The quick start above, step by step by hand |
 | [Bare metal with systemd](docs/guides/deploy-bare-metal.md) | The self-contained `otomo-server` as a service, without Compose |
 | [Desktop app](docs/guides/deploy-desktop.md) | otomo on your own computer, with its own local server ([installing the apps](docs/guides/installing-apps.md)) |
 | [PostgreSQL](docs/guides/deploy-postgres.md) | Instead of the default SQLite |
@@ -110,8 +90,9 @@ Help me install otomo, a self-hosted workspace for AI agents: https://github.com
 3. Check the machine: OS and architecture, CPUs, memory and free disk (at least 2 CPUs, 4 GB, 30 GB), Docker
    Engine with the compose plugin, and whether my user can run docker. Tell me what is missing and ask before
    you install system packages or change system settings.
-4. Look at https://github.com/nor0x/otomo/releases. If there is no release yet, build the images from the
-   checkout as the readme's "Quick start on a VPS" shows; otherwise use the release images and pin the version.
+4. For Docker Compose, read scripts/install.sh and use it (it follows deploy-compose.md and asks before it installs
+   Docker); pass --postgres if I want PostgreSQL. It pins the latest release from
+   https://github.com/nor0x/otomo/releases, or builds the images from source while there is none.
 5. Safety:
    - otomo gets the Docker socket, which is root-equivalent. Tell me if this machine runs other services and
      recommend a dedicated VM.
@@ -183,11 +164,3 @@ Before you change code, read [`AGENTS.md`](AGENTS.md): how specs are implemented
 | [`docs/guides/release-checklist.md`](docs/guides/release-checklist.md) | Security checklist before every release |
 | [`docs/notes/original-ideas.md`](docs/notes/original-ideas.md) | The original idea list |
 | [`avatomo/readme.md`](avatomo/readme.md) | avatomo, the avatar library behind every agent's face, its playground and the logo explorations |
-
-## Inspiration
-
-- [Rakazo](https://github.com/elie222/rakazo) — agents with their own computers, memory and routines; runtime vs. computer separation.
-- [AgentsInTheCloud](https://github.com/lucasmeijer/AgentsInTheCloud) — container-per-workspace sandboxes with an in-container gateway; official CLIs as agent types.
-- [pi durable](https://github.com/earendil-works/pi/tree/main/packages/durable) — durable execution model for agent runs.
-- [LiteGraph](https://github.com/litegraphdb/litegraph) and [xberg](https://github.com/xberg-io/xberg) — knowledge storage and document extraction.
-- [maui-labs](https://github.com/dotnet/maui-labs) — macOS AppKit and Linux GTK4 backends for .NET MAUI.

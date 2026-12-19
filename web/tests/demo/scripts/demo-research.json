@@ -1,0 +1,27 @@
+{
+	"description": "Demo: Theo searches for competitor pricing (a local endpoint that never answers, so he stays at work).",
+	"turns": [
+		{
+			"text": ["Looking for current pricing of note-taking apps with AI features."],
+			"toolCalls": [
+				{
+					"name": "web_fetch",
+					"arguments": {
+						"url": "http://localhost:8888/search?q=note-taking+app+AI+pricing+2027"
+					}
+				}
+			],
+			"usage": {
+				"inputTokens": 5200,
+				"outputTokens": 80
+			}
+		},
+		{
+			"text": ["Found 9 apps; the comparison table is ready."],
+			"usage": {
+				"inputTokens": 12000,
+				"outputTokens": 400
+			}
+		}
+	]
+}
