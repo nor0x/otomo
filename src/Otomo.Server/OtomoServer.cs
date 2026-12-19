@@ -163,7 +163,15 @@ public static class OtomoServer
         services.AddScoped<Preferences.PreferenceService>();
         services.AddScoped<SlashCommands.SlashCommandService>();
         services.AddScoped<Home.HomePackService>();
-        services.AddSingleton<Home.IHomePackFetcher, Home.PublicHomePackFetcher>();
+        if (builder.Configuration[Home.DirectoryHomePackFetcher.ConfigKey] is { Length: > 0 } homeFetchDir)
+        {
+            services.AddSingleton<Home.IHomePackFetcher>(new Home.DirectoryHomePackFetcher(homeFetchDir));
+        }
+        else
+        {
+            services.AddSingleton<Home.IHomePackFetcher, Home.PublicHomePackFetcher>();
+        }
+        services.AddSingleton<Home.HomeGallery>();
         services.AddSingleton<Home.HomePackDownloader>();
         services.AddScoped<Home.HomeDataService>();
         services.AddScoped<Workspaces.WorkspacePackageService>();

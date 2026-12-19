@@ -9,6 +9,8 @@
 		cloneDesign,
 		deletePack,
 		exportPack,
+		galleryQueryKeys,
+		getGallery,
 		getPack,
 		listPacks,
 		localPackKey,
@@ -22,6 +24,7 @@
 	} from '#lib/api/home-packs.ts';
 	import PackHistory from '#lib/components/home-editor/pack-history.svelte';
 	import HomePackExport from './home-pack-export.svelte';
+	import HomeGallery from './home-gallery.svelte';
 	import HomePackImport from './home-pack-import.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Card from '#lib/components/ui/card.svelte';
@@ -39,7 +42,7 @@
 	// Settings → Home (spec 26 §6.4, §6.9): the designs of every pack with Use, Preview and Customize (a local copy
 	// opened in the editor), the themes, and the packs with their history, export, updates and uninstall, and import.
 
-	type Tab = 'designs' | 'themes' | 'packs';
+	type Tab = 'designs' | 'themes' | 'packs' | 'gallery';
 	let tab = $state<Tab>('designs');
 
 	const queryClient = useQueryClient();
@@ -191,7 +194,16 @@
 		Installed: 'settings.home.kind.installed'
 	};
 	let historyOf = $state<string | null>(null);
-	const tabs: Tab[] = ['designs', 'themes', 'packs'];
+	// The Gallery tab only when the server has gallery indexes (spec 26 §5.2).
+	const gallery = createQuery(() => ({
+		queryKey: galleryQueryKeys.first,
+		queryFn: () => getGallery({})
+	}));
+	const tabs = $derived<Tab[]>(
+		(gallery.data?.indexes.length ?? 0) > 0
+			? ['designs', 'themes', 'packs', 'gallery']
+			: ['designs', 'themes', 'packs']
+	);
 
 	// Sharing (spec 26 §6.9)
 	let importRequest = $state<PackOrigin | null>(null);
@@ -287,6 +299,8 @@
 			<p class="text-sm text-muted-foreground">{t('common.loading')}</p>
 		{:else if packs.isError}
 			<p class="text-sm text-destructive" role="alert">{packs.error.message}</p>
+		{:else if tab === 'gallery'}
+			<HomeGallery />
 		{:else if tab === 'designs'}
 			<ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-testid="home-designs">
 				{#each designs as { pack, item } (item.ref)}
@@ -441,7 +455,11 @@
 									{#if pack.updateAvailable || latest[pack.id]}
 										<Button
 											size="sm"
-											onclick={() => (importRequest = { url: sourceUrl })}
+											onclick={() =>
+												(importRequest =
+													pack.source?.kind === 'gallery' && pack.source.indexUrl
+														? { gallery: { indexUrl: pack.source.indexUrl, key: pack.key } }
+														: { url: sourceUrl })}
 											data-testid="home-pack-update"
 										>
 											{latest[pack.id]

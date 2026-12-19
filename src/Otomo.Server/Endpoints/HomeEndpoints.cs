@@ -64,6 +64,14 @@ internal static class HomeEndpoints
         var home = app.MapGroup("/api/home").WithTags("Home");
         home.MapGet("/catalog", () => TypedResults.Ok(HomeCatalog.Catalog)).WithName("Home_Catalog");
         home.MapGet("/app-themes", AppThemesAsync).WithName("Home_ListAppThemes");
+        home.MapGet("/gallery", GalleryAsync).WithName("Home_Gallery").ProducesProblem(StatusCodes.Status400BadRequest);
+        home.MapGet("/gallery/previews/{hash:regex(^[0-9a-f]{{64}}$)}", GalleryPreviewAsync).WithName("Home_GalleryPreview")
+            .Produces(StatusCodes.Status200OK, contentType: "image/webp").ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status502BadGateway);
+        home.MapPost("/gallery/install", GalleryInstallAsync).WithName("Home_InstallGalleryPack")
+            .Produces<HomePackImportPreviewDto>().Produces<HomePackDto>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status422UnprocessableEntity);
         home.MapGet("/data", DataAsync).WithName("Home_Data").ProducesProblem(StatusCodes.Status400BadRequest);
         home.MapGet("/assets/{sha256:regex(^[0-9a-f]{{64}}$)}", AssetAsync).WithName("Home_GetAsset")
             .Produces(StatusCodes.Status200OK, contentType: "application/octet-stream").ProducesProblem(StatusCodes.Status404NotFound);
@@ -329,6 +337,39 @@ internal static class HomeEndpoints
             request.DryRun, request.Downgrade, user, service, ct);
     }
 
+    /// <summary>The Gallery tab (spec 26 §6.9): entries of the configured indexes, read by the server and cached an hour.</summary>
+    private static async Task<Ok<HomeGalleryDto>> GalleryAsync(
+        string? q, string? tag, string? cursor, int? limit, HomeGallery gallery, HomePackService service, CancellationToken ct) =>
+        TypedResults.Ok(await gallery.PageAsync(q, tag, cursor, limit, await service.InstalledVersionsAsync(ct), ct));
+
+    /// <summary>A preview image of a gallery entry, loaded by the server so the browser never contacts the gallery host.</summary>
+    private static async Task<IResult> GalleryPreviewAsync(string hash, HttpContext http, HomeGallery gallery, CancellationToken ct)
+    {
+        var (bytes, type) = await gallery.PreviewAsync(hash, ct);
+        http.Response.Headers.CacheControl = "private, max-age=3600";
+        http.Response.Headers.XContentTypeOptions = "nosniff";
+        return TypedResults.Bytes(bytes, type);
+    }
+
+    /// <summary>"Install" in the Gallery tab: a URL import of the entry's zip that must match the entry's SHA-256.</summary>
+    private static async Task<Results<Ok<HomePackImportPreviewDto>, Created<HomePackDto>>> GalleryInstallAsync(
+        InstallHomeGalleryPackRequest request, ClaimsPrincipal user, HomePackService service, HomePackDownloader downloader, HomeGallery gallery,
+        CancellationToken ct)
+    {
+        var indexUrl = gallery.RequireIndex(request.IndexUrl ?? "");
+        var entry = await gallery.EntryAsync(indexUrl, request.Key ?? "", ct)
+            ?? throw OtomoException.NotFound("gallery_entry_not_found", $"The gallery has no pack {request.Key}.");
+        var download = await downloader.DownloadAsync(entry.Url, ct);
+        var (files, sha) = await service.ReadZipAsync(download.Zip, entry.Sha256, ct);
+        var preview = await service.PreviewImportAsync(files, sha, download.Zip.Length, ct);
+        if (preview.Key != entry.Key)
+        {
+            throw OtomoException.Validation("pack_key_changed", $"The gallery lists {entry.Key}, but the zip has the pack {preview.Key}.");
+        }
+        return await ImportFilesAsync(files, new HomePackSource("gallery", entry.Url, indexUrl, sha), download.Zip.Length,
+            request.DryRun, request.Downgrade, user, service, ct);
+    }
+
     private static async Task<Results<Ok<HomePackImportPreviewDto>, Created<HomePackDto>>> ImportFilesAsync(
         IReadOnlyDictionary<string, byte[]> files, HomePackSource source, long size, bool? dryRun, bool? downgrade,
         ClaimsPrincipal user, HomePackService service, CancellationToken ct)
@@ -343,9 +384,15 @@ internal static class HomeEndpoints
 
     /// <summary>"Check for updates": reads the pack's source again and compares the manifest version.</summary>
     private static async Task<Ok<HomePackUpdateDto>> CheckUpdateAsync(
-        Guid id, HomePackService service, HomePackDownloader downloader, CancellationToken ct)
+        Guid id, HomePackService service, HomePackDownloader downloader, HomeGallery gallery, CancellationToken ct)
     {
         var pack = await service.InstalledFromUrlAsync(id, ct);
+        if (pack.Source is { Kind: "gallery", IndexUrl: { Length: > 0 } indexUrl })
+        {
+            // A gallery pack's update is the index's entry: its URL names one version's zip.
+            var entry = await gallery.EntryAsync(indexUrl, pack.Key, ct);
+            return TypedResults.Ok(service.RecordLatest(pack, entry?.Version));
+        }
         var download = await downloader.DownloadAsync(pack.Source!.Url!, ct);
         var (files, sha) = await service.ReadZipAsync(download.Zip, null, ct);
         var preview = await service.PreviewImportAsync(files, sha, download.Zip.Length, ct);

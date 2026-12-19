@@ -385,6 +385,11 @@ public sealed partial class HomePackService
         return pack;
     }
 
+    /// <summary>The installed packs' keys and versions, for the gallery's "Installed" and "Update".</summary>
+    public async Task<IReadOnlyDictionary<string, string>> InstalledVersionsAsync(CancellationToken ct) =>
+        await db.HomePacks.AsNoTracking().Where(p => p.Kind == HomePackKind.Installed)
+            .ToDictionaryAsync(p => p.Key, p => p.Version, StringComparer.Ordinal, ct);
+
     /// <summary>Remembers the version found at a pack's source, so the pack reports <c>updateAvailable</c>.</summary>
     public HomePackUpdateDto RecordLatest(HomePack pack, string? latest)
     {

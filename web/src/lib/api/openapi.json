@@ -5599,6 +5599,201 @@
         }
       }
     },
+    "/api/home/gallery": {
+      "get": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_Gallery",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeGalleryDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/home/gallery/previews/{hash}": {
+      "get": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_GalleryPreview",
+        "parameters": [
+          {
+            "name": "hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/home/gallery/install": {
+      "post": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_InstallGalleryPack",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstallHomeGalleryPackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomePackImportPreviewDto"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomePackDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/home/data": {
       "get": {
         "tags": [
@@ -17028,6 +17223,197 @@
         },
         "description": "A delegation is the child run another agent's `delegate_to_agent` started: `id` is that run. `mode`\nis `wait` or `async`; `state` is `queued`, `running`, `waiting`, `succeeded`,\n`failed` or `cancelled`."
       },
+      "HomeGalleryAuthorDto": {
+        "required": [
+          "id",
+          "name",
+          "url"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "HomeGalleryDto": {
+        "required": [
+          "items",
+          "nextCursor",
+          "indexes",
+          "tags"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeGalleryEntryDto"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "indexes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeGalleryIndexDto"
+            }
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "description": "A page of the gallery (spec 26 §6.9): entries of every configured index, with the indexes' state."
+      },
+      "HomeGalleryEntryDto": {
+        "required": [
+          "indexUrl",
+          "key",
+          "title",
+          "version",
+          "description",
+          "author",
+          "tags",
+          "homeApi",
+          "supported",
+          "url",
+          "sha256",
+          "previews",
+          "designs",
+          "blocks",
+          "updatedAt",
+          "installedVersion",
+          "updateAvailable"
+        ],
+        "type": "object",
+        "properties": {
+          "indexUrl": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "author": {
+            "$ref": "#/components/schemas/HomeGalleryAuthorDto"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "homeApi": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "supported": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "previews": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "designs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "blocks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "installedVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "updateAvailable": {
+            "type": "boolean"
+          }
+        },
+        "description": "A gallery entry; `previews` are paths of the server's preview proxy, never the gallery host's URLs."
+      },
+      "HomeGalleryIndexDto": {
+        "required": [
+          "url",
+          "title",
+          "count",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "A configured index: its title, how many entries it has, and why it could not be read."
+      },
       "HomeImportBlockDto": {
         "required": [
           "name",
@@ -18537,6 +18923,36 @@
           "Expired",
           "Cancelled"
         ]
+      },
+      "InstallHomeGalleryPackRequest": {
+        "required": [
+          "indexUrl",
+          "key",
+          "dryRun",
+          "downgrade"
+        ],
+        "type": "object",
+        "properties": {
+          "indexUrl": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "dryRun": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "downgrade": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        },
+        "description": "Installs (or previews, `dryRun`) the pack of a gallery entry: a URL import with the entry's SHA-256."
       },
       "JobConcurrencyPolicy": {
         "enum": [

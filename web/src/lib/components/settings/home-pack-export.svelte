@@ -122,6 +122,7 @@
 					<label class="flex items-center gap-2 text-sm">
 						<input
 							type="checkbox"
+							value={design.name}
 							checked={chosen.includes(design.name)}
 							onchange={(event: Event & { currentTarget: HTMLInputElement }) =>
 								toggle(design.name, event.currentTarget.checked)}

@@ -1497,6 +1497,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/home/gallery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Home_Gallery"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/gallery/previews/{hash}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Home_GalleryPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/gallery/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Home_InstallGalleryPack"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/home/data": {
         parameters: {
             query?: never;
@@ -4336,6 +4384,48 @@ export interface components {
             /** Format: date-time */
             endedAt: null | string;
         };
+        HomeGalleryAuthorDto: {
+            id: string;
+            name: null | string;
+            url: null | string;
+        };
+        /** @description A page of the gallery (spec 26 §6.9): entries of every configured index, with the indexes' state. */
+        HomeGalleryDto: {
+            items: components["schemas"]["HomeGalleryEntryDto"][];
+            nextCursor: null | string;
+            indexes: components["schemas"]["HomeGalleryIndexDto"][];
+            tags: string[];
+        };
+        /** @description A gallery entry; `previews` are paths of the server's preview proxy, never the gallery host's URLs. */
+        HomeGalleryEntryDto: {
+            indexUrl: string;
+            key: string;
+            title: string;
+            version: string;
+            description: null | string;
+            author: components["schemas"]["HomeGalleryAuthorDto"];
+            tags: string[];
+            /** Format: int32 */
+            homeApi: number;
+            supported: boolean;
+            url: string;
+            sha256: string;
+            previews: string[];
+            designs: string[];
+            blocks: string[];
+            /** Format: date-time */
+            updatedAt: null | string;
+            installedVersion: null | string;
+            updateAvailable: boolean;
+        };
+        /** @description A configured index: its title, how many entries it has, and why it could not be read. */
+        HomeGalleryIndexDto: {
+            url: string;
+            title: null | string;
+            /** Format: int32 */
+            count: number;
+            error: null | string;
+        };
         /** @description A script block of a pack to import: what it can see and ask for (shown before installing). */
         HomeImportBlockDto: {
             name: string;
@@ -4754,6 +4844,13 @@ export interface components {
         InputRequestKind: "Question" | "Approval";
         /** @enum {unknown} */
         InputRequestStatus: "Pending" | "Answered" | "Expired" | "Cancelled";
+        /** @description Installs (or previews, `dryRun`) the pack of a gallery entry: a URL import with the entry's SHA-256. */
+        InstallHomeGalleryPackRequest: {
+            indexUrl: string;
+            key: string;
+            dryRun: null | boolean;
+            downgrade: null | boolean;
+        };
         /** @enum {unknown} */
         JobConcurrencyPolicy: "Skip" | "Queue" | "Allow";
         JobDto: {
@@ -10817,6 +10914,156 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HomeAppThemeDto"][];
+                };
+            };
+        };
+    };
+    Home_Gallery: {
+        parameters: {
+            query?: {
+                q?: string;
+                tag?: string;
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeGalleryDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_GalleryPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                hash: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_InstallGalleryPack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstallHomeGalleryPackRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomePackImportPreviewDto"];
+                };
+            };
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomePackDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };

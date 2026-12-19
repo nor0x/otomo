@@ -179,8 +179,11 @@ export async function exportPack(id: string, options?: PackExportOptions): Promi
 	saveBlob(result.data, /filename="?([^";]+)"?/.exec(disposition)?.[1] ?? 'pack.otomo-pack.zip');
 }
 
-/** Where a pack comes from: an uploaded zip or a URL (an https zip or a GitHub repository). */
-export type PackOrigin = { file: File } | { url: string; sha256?: string };
+/** Where a pack comes from: an uploaded zip, a URL (an https zip or a GitHub repository) or a gallery entry. */
+export type PackOrigin =
+	| { file: File }
+	| { url: string; sha256?: string }
+	| { gallery: { indexUrl: string; key: string } };
 
 /** Previews (`dryRun`) or installs a pack; an older version than installed needs `downgrade`. */
 export async function importPack(
@@ -195,6 +198,19 @@ export async function importPack(
 	origin: PackOrigin,
 	options: { dryRun: boolean; downgrade?: boolean }
 ): Promise<PackImportPreview | Pack> {
+	if ('gallery' in origin) {
+		// The server downloads the entry's zip and checks it against the index's SHA-256.
+		const body = {
+			...origin.gallery,
+			dryRun: options.dryRun,
+			downgrade: options.downgrade ?? false
+		};
+		const result = await api.POST('/api/home/gallery/install', { body });
+		if (!result.response.ok || !result.data) {
+			throw toApiError(result.response.status, result.error, result.response.statusText);
+		}
+		return result.data;
+	}
 	if ('url' in origin) {
 		const body = {
 			url: origin.url,
@@ -236,4 +252,37 @@ export async function deletePack(id: string): Promise<void> {
 	if (!result.response.ok) {
 		throw toApiError(result.response.status, result.error, result.response.statusText);
 	}
+}
+
+// Gallery (spec 26 §6.9)
+
+export type Gallery = Schemas['HomeGalleryDto'];
+export type GalleryEntry = Schemas['HomeGalleryEntryDto'];
+
+export const galleryQueryKeys = {
+	all: ['home', 'gallery'] as const,
+	/** The first page without filters: whether the server has gallery indexes. */
+	first: ['home', 'gallery', 'first'] as const,
+	/** The Gallery tab's pages (an infinite query). */
+	pages: (q: string, tag: string | null) => ['home', 'gallery', 'pages', q, tag] as const
+};
+
+/** A page of the configured gallery indexes' entries, read by the server (the browser never contacts the gallery). */
+export function getGallery(query: {
+	q?: string;
+	tag?: string | null;
+	cursor?: string;
+}): Promise<Gallery> {
+	return unwrap(
+		api.GET('/api/home/gallery', {
+			params: {
+				query: {
+					q: query.q || undefined,
+					tag: query.tag ?? undefined,
+					cursor: query.cursor,
+					limit: 24
+				}
+			}
+		})
+	);
 }

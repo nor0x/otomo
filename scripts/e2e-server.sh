@@ -41,6 +41,9 @@ export OTOMO__TESTING__ENABLEFAKEPROVIDER=true
 export OTOMO__TESTING__FAKESCRIPTSDIR="$ROOT/web/tests/e2e/scripts"
 # Every e2e file signs in; the production limit (a few per minute) would lock the later ones out.
 export OTOMO__AUTH__RATELIMITPERMINUTE=100
+# A gallery index (spec 26 HD-13): the server reads https://<host>/<path> from the fixture folder, never the network.
+export OTOMO__TESTING__HOMEFETCHDIR="$ROOT/tests/fixtures/home-gallery"
+export OTOMO__HOME__GALLERYINDEXES__0="https://gallery.test/index.json"
 # The server update notice (spec 25 SU-05) reads the mock's releases list, never GitHub.
 export OTOMO__UPDATES__RELEASESURL="http://127.0.0.1:$MOCK_PORT/github/releases"
 dotnet run --project src/Otomo.Server.Host --no-build --no-launch-profile &

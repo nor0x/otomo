@@ -26,7 +26,8 @@ test('home sharing: export the local pack, preview and install the zip, uninstal
 	await dialog.getByLabel('Title').fill('Shared room');
 	await expect(dialog.getByLabel('Pack name')).toHaveValue('shared-room');
 	await dialog.getByLabel('Author ID').fill('e2e');
-	await dialog.getByRole('checkbox').first().check();
+	// Earlier tests may have added designs to the local pack: export only the copy made here.
+	await dialog.locator(`input[type="checkbox"][value="${design}"]`).check();
 	await expectAccessible(page, 'home pack export');
 	const downloaded = page.waitForEvent('download');
 	await dialog.getByTestId('home-pack-export-download').click();

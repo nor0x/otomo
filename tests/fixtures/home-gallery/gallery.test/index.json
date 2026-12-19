@@ -1,0 +1,50 @@
+{
+  "schema": "otomo.gallery/v1",
+  "title": "E2E gallery",
+  "packs": [
+    {
+      "key": "e2e-gallery/aurora",
+      "title": "Aurora",
+      "version": "1.0.0",
+      "description": "Northern lights over the room.",
+      "author": {
+        "id": "e2e-gallery",
+        "name": "Gallery fixture"
+      },
+      "tags": [
+        "dark",
+        "calm"
+      ],
+      "homeApi": 1,
+      "url": "https://gallery.test/packs/aurora-1.0.0.otomo-pack.zip",
+      "sha256": "d40373e750d667bbcf10d15ceef0586a90bcc7184e160f6a58e77fdea1d19767",
+      "previews": [
+        "https://cdn.gallery.test/aurora-wall.png"
+      ],
+      "designs": [
+        "Aurora wall"
+      ],
+      "blocks": [],
+      "updatedAt": "2026-12-01T00:00:00Z"
+    },
+    {
+      "key": "e2e-gallery/future",
+      "title": "From the future",
+      "version": "3.0.0",
+      "description": "Needs a newer otomo.",
+      "author": {
+        "id": "e2e-gallery"
+      },
+      "tags": [
+        "light"
+      ],
+      "homeApi": 99,
+      "url": "https://gallery.test/packs/future.otomo-pack.zip",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "previews": [],
+      "designs": [
+        "Later"
+      ]
+    }
+  ]
+}
