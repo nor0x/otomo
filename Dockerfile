@@ -14,7 +14,10 @@ ARG DOTNET_ASPNET_IMAGE=mcr.microsoft.com/dotnet/aspnet:11.0
 
 # --- 1. the SPA ------------------------------------------------------------------------------------------------------
 FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS web
+# OPENUI_TELEMETRY_DISABLED, DO_NOT_TRACK: no install telemetry from @openuidev/lang-core (spec 27 §8)
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
+    OPENUI_TELEMETRY_DISABLED=1 \
+    DO_NOT_TRACK=1 \
     npm_config_audit=false \
     npm_config_fund=false \
     npm_config_update_notifier=false

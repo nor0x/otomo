@@ -136,17 +136,18 @@ The library is defined once in the SPA (`web/src/lib/openui/library/`): `schema.
 
 | Component | Arguments | Notes |
 |---|---|---|
-| `Form` | `name`, `children[]` | Groups fields; actions inside carry the form's state. |
-| `Input` | `name`, `label`, `type? "text"\|"email"\|"url"\|"number"\|"date"`, `placeholder?`, `$value?`, `rules?` | No `password` or `file` type (§8). |
-| `TextArea` | `name`, `label`, `placeholder?`, `$value?`, `rules?` | |
-| `Select` | `name`, `label`, `options: Option[]`, `$value?`, `multiple?`, `rules?` | |
-| `Option` | `value`, `label` | |
-| `RadioGroup` | `name`, `label`, `options: Option[]`, `$value?`, `rules?` | |
-| `Checkbox` / `Switch` | `name`, `label`, `$value?` | |
-| `Slider` | `name`, `label`, `min`, `max`, `step?`, `$value?` | |
-| `DatePicker` | `name`, `label`, `$value?`, `rules?` | |
+| `Form` | `name`, `buttons: Button \| Buttons`, `fields[]` | Groups fields; the buttons' actions carry the form's state. |
+| `FormControl` | `label`, `field`, `hint?` | The label of one field. |
+| `Input` | `name`, `placeholder?`, `type? "text"\|"email"\|"url"\|"number"\|"date"`, `rules?`, `$value?` | No `password` or `file` type (§8). |
+| `TextArea` | `name`, `placeholder?`, `rules?`, `$value?` | |
+| `Select` | `name`, `items: SelectItem[]`, `placeholder?`, `rules?`, `$value?` | |
+| `SelectItem` | `value`, `label` | Also the items of `RadioGroup`. |
+| `RadioGroup` | `name`, `items: SelectItem[]`, `rules?`, `$value?` | |
+| `CheckBox` / `Switch` | `name`, `label`, `$value?` | |
+| `Slider` | `name`, `min`, `max`, `step?`, `$value?` | |
+| `DatePicker` | `name`, `rules?`, `$value?` | |
 
-`rules` is OpenUI's validation object (`required`, `email`, `url`, `numeric`, `minLength`, `maxLength`, `min`, `max`, `pattern`).
+`rules` (`Rules` in the signatures) is OpenUI's validation object (`required`, `email`, `url`, `numeric`, `minLength`, `maxLength`, `min`, `max`, `pattern`). The form components follow the argument order of OpenUI's own library (`Form(name, buttons, fields)`, `FormControl(label, field)`, `Input(name, placeholder, type, rules, value)`, `Select(name, items, placeholder, rules, value)`), because the prompt section lang-core generates teaches forms with exactly those calls.
 
 **Actions and controls**
 
@@ -181,7 +182,7 @@ The library is defined once in the SPA (`web/src/lib/openui/library/`): `schema.
 
 ### 5.1 `openui` blocks in messages
 
-- A block is a fenced code block whose info string is exactly `openui` (optionally followed by attributes the renderer ignores). Fence extraction follows OpenUI Lang 1.x §1.2. Blocks tagged `openui-js`, which that section says are scripts, are **never run**: otomo renders them as plain code (D75).
+- A block is a fenced code block whose info string is `openui` or `openui-lang` (the tag of OpenUI's own inline mode), optionally followed by attributes the renderer ignores. The prompt asks for `openui`. Fence extraction follows OpenUI Lang 1.x §1.2. Blocks tagged `openui-js`, which that section says are scripts, are **never run**: otomo renders them as plain code (D75).
 - A message may mix markdown and blocks. Each block is an independent program with its own state.
 - Programs in messages may use every component, function and action, and the `home.*` query tools; the `file` query tool is for artifacts only.
 
@@ -191,7 +192,8 @@ The library is defined once in the SPA (`web/src/lib/openui/library/`): `schema.
   - `src/Otomo.OpenUi/Library/otomo.spec.json` (the `LibrarySpec`),
   - `src/Otomo.Runtime/Prompts/openui.md` (the prompt text of `generateSystemPrompt` with otomo's options: `toolCalls` on with only the query tools of §5.6, `bindings` on, `builtinFunctions` on, no edit mode, a short `preamble` and three `examples`, and `additionalRules` that say there are no mutations, that UI text is shown to the user as is, and that a UI is for structure and interaction while prose stays markdown).
 - `./scripts/gen-api.sh` runs it too. `gen:openui -- --check` fails when the checked-in files differ from what it would write; CI runs it.
-- Both files are embedded resources. The prompt is at most 4,000 tokens (`o200k_base`); a test enforces it.
+- Both files are embedded resources. The prompt is at most 6,000 tokens (`o200k_base`; 5,104 with library version 1); a test enforces it.
+- lang-core's prompt is written for hosts with mutations and agent-side tools. The generator removes what otomo does not offer (D77): the Mutation section and its example and rule, the "Data Workflow" section (it tells the model to call the query tools itself, which agents cannot), and Mutation in the tool lines, and it replaces "use realistic mock data" with "never invent data". Each edit must match exactly once, so a change upstream fails the generator instead of passing silently.
 - **Context builder** (spec 06 §5.5): a section **"Interactive UI"** with `openui.md` follows the output contract when `AgentConfig.Ui.Inline` is on or the output type's kind is `openui`. The section is part of the stable prefix. For external CLI agents (spec 08) the same text is appended to the instructions file.
 - **Preamble** (`Prompts/preamble.md`, spec 06 §5.5): one paragraph on `<ui_action>` (§6.4), always present, because a thread can hold UI actions from an earlier agent version.
 
@@ -237,7 +239,7 @@ public interface IOpenUiValidator
 
 ```json
 { "question": "Where should I send the report?",
-  "ui": "root = Form(\"dest\", [email, when, submit])\nemail = Input(\"email\", \"Email\", \"email\", null, null, {required: true})\nwhen = DatePicker(\"when\", \"Send on\")\nsubmit = Button(\"Send\", @ToAssistant(\"Send it\"))",
+  "ui": "root = Form(\"dest\", submit, [email, when])\nemail = FormControl(\"Email\", Input(\"email\", \"you@example.com\", \"email\", {required: true}))\nwhen = FormControl(\"Send on\", DatePicker(\"when\"))\nsubmit = Button(\"Send\", @ToAssistant(\"Send it\"))",
   "timeoutMinutes": null }
 ```
 
@@ -251,7 +253,7 @@ A program's `toolProvider` is otomo's, never an MCP client (D77). Tools:
 
 | Tool | Args | Result | Where |
 |---|---|---|---|
-| `home.<scope>` | `{}` | that scope of `HomeDataDto` (spec 26 §5.3): `agents`, `inbox`, `threads`, `delegations`, `jobs`, `artifacts`, `knowledge`, `usage`, `now`, `user`, `workspace` | messages, questions, artifacts |
+| `home.<scope>` | `{}` | `{ <scope>: … }`, that scope of `HomeDataDto` (spec 26 §5.3), for the scopes `agents`, `inbox`, `threads`, `jobs`, `artifacts` and `usage` (each costs prompt tokens; more can be added within the library version) | messages, questions, artifacts |
 | `file` | `{ path }` | an artifact data file: JSON as parsed, CSV as `{ rows: object[] }` (header row = keys, values typed as number when they parse) | artifacts only |
 
 - `home.*` uses the home data client of spec 26 (one request per scope set, live through the same events, refetched at most every 2 s). Programs therefore see only what the home page sees: no secrets, no message content beyond previews.
@@ -358,7 +360,7 @@ Every acting control needs a real click or key press; nothing fires on render, o
 | UIs that act for the user | There are no mutations and no acting custom actions (D77). `@ToAssistant` sends a visible message only on a click. On the home page it only prefills (D70). |
 | Collecting secrets in forms | No `password` or `file` inputs (`forbidden-input-type`). The UI section tells agents to point users to Settings for keys and passwords. Form values are ordinary message content: they are stored in the transcript and sent to the model. |
 | Denial of service | The limits of §4.4; the renderer yields between chunks; queries are rate-limited and pause while hidden. |
-| Supply chain and privacy | `@openuidev/lang-core` and `@openuidev/svelte-lang` are pinned exactly. lang-core's postinstall telemetry is turned off everywhere otomo installs packages: `scripts/dev.sh`, `scripts/*` that run `npm ci`, CI workflows and the `Dockerfile` set `OPENUI_TELEMETRY_DISABLED=1` and `DO_NOT_TRACK=1`; runtime telemetry (`OPENUI_RUNTIME_TELEMETRY_ENABLED`) is never set. A test asserts the built bundle contains no telemetry host of lang-core (OU-03). Both packages appear in `third-party-licenses.json`. |
+| Supply chain and privacy | `@openuidev/lang-core` and `@openuidev/svelte-lang` are pinned exactly. lang-core's postinstall telemetry is turned off where otomo installs packages: `scripts/dev.sh`, the CI and release workflows and the `Dockerfile` set `OPENUI_TELEMETRY_DISABLED=1` and `DO_NOT_TRACK=1`, and current npm versions do not run the install script at all until it is approved. Its runtime telemetry is opt-in (`OPENUI_RUNTIME_TELEMETRY_ENABLED`, never set) and never runs in a browser or worker; the generator sets the opt-outs itself. The code is in the bundle, so OU-05 checks in Playwright that rendering programs sends no request to any host but otomo's. Both packages appear in `third-party-licenses.json`. |
 
 No new configuration keys: the limits are constants in `OpenUiLimits` (C#) and `limits.ts` (SPA), kept equal by a test that reads both.
 
@@ -367,15 +369,19 @@ No new configuration keys: the limits are constants in `OpenUiLimits` (C#) and `
 | ID | Task | Acceptance criteria |
 |---|---|---|
 | OU-01 ✅ | This spec, D75–D77, glossary section, README row, cross-references from specs 06, 14 and 15 | Docs merged |
-| OU-02 | Library and generator: `web/src/lib/openui/library/schema.ts` with every component, function, action and query tool of §4.3 and §5.6; `gen-openui.ts`, `npm run gen:openui` with `--check`, called from `gen-api.sh` and CI; `otomo.spec.json` and `openui.md` checked in; packages pinned; telemetry off everywhere of §8; license list; the upstream fixtures vendored in `tests/fixtures/openui/1.0/` with `SOURCE.md` (§5.3) | `gen:openui -- --check` passes in CI; a test fails when an argument is removed or reordered without a version change; the prompt is ≤ 4,000 tokens; `npm ci` in CI shows no telemetry request (the env vars are set in every job) |
-| OU-03 | Svelte components and `OpenUiBlock`: every component of §4.3 on `components/ui`, the Renderer wrapper, limits, error card, source menu, state persistence (§6.2), the tool provider (§5.6) | Component test per component (props, `$value` binding, a11y names); lang-core's `streaming`, `state` and `evaluation` fixture cases (vendored, §5.3) pass through `OpenUiBlock`; a bundle check finds no telemetry host |
+| OU-02 ✅ | Library and generator: `web/src/lib/openui/library/schema.ts` with every component, function, action and query tool of §4.3 and §5.6; `gen-openui.ts`, `npm run gen:openui` with `--check`, called from `gen-api.sh` and CI; `otomo.spec.json` and `openui.md` checked in; packages pinned; telemetry off everywhere of §8; license list; the upstream fixtures vendored in `tests/fixtures/openui/1.0/` with `SOURCE.md` (§5.3) | `gen:openui -- --check` passes in CI; a test fails when an argument is removed or reordered without a version change; the prompt is ≤ 6,000 tokens; the opt-outs are set in every workflow that installs packages |
+| OU-03 | Svelte components and `OpenUiBlock`: every component of §4.3 on `components/ui`, the Renderer wrapper, limits, error card, source menu, state persistence (§6.2), the tool provider (§5.6) | Component test per component (props, `$value` binding, a11y names); lang-core's `streaming`, `state` and `evaluation` fixture cases (vendored, §5.3) pass through `OpenUiBlock` |
 | OU-04 | `Otomo.OpenUi`: fence extraction, parser, library checks, limits and otomo rules, `IOpenUiValidator`, feedback formatting; the cross-check file of §10 | Every `grammar`, `entry` and `errors` fixture passes; unit tests per otomo error code; a fuzz test (random truncations of the fixture inputs) never throws; feedback contains no string literal from the program |
-| OU-05 | Chat rendering: the markdown renderer mounts `OpenUiBlock` for `openui` fences, streaming with `isStreaming`, aborted entries, guest messages; `openui-js` as code | Playwright with the fake provider: a streamed block grows without flicker and its query runs only after the stream ends; an `openui-js` block shows as code; the page works under the production CSP (no CSP violation reported); XSS strings in `Text`, `Heading`, `Table` cells and `Image.src` render inert |
+| OU-05 | Chat rendering: the markdown renderer mounts `OpenUiBlock` for `openui` fences, streaming with `isStreaming`, aborted entries, guest messages; `openui-js` as code | Playwright with the fake provider: a streamed block grows without flicker and its query runs only after the stream ends; an `openui-js` block shows as code; the page works under the production CSP (no CSP violation reported); rendering sends no request to another host; XSS strings in `Text`, `Heading`, `Table` cells and `Image.src` render inert |
 | OU-06 | Actions and UI action messages: `UiActionPayload`, the messages endpoint check, queueing during a run, transcript bubble, context builder `<ui_action>`, the preamble paragraph, `@OpenUrl`/`@Navigate`/`@Compose`/`@Copy` through the spec 26 host helpers | Playwright: a button click sends one message marked as a UI action, a double click sends one; a form with an invalid field sends nothing; context golden test for `<ui_action>`; `422 ui_source_invalid` for a block index that does not exist; `@OpenUrl("javascript:…")` is refused |
 | OU-07 | Context and validation: `AgentConfig.Ui`, the "Interactive UI" section and its conditions, external CLI instructions, `finish` repair loop with `ui_invalid`, `RunState.UiRepairAttempts`; agent editor switch and token estimate | Context golden tests with and without `Ui.Inline`; fake-provider test: the first final answer has an unknown component → `ui_invalid` notice with feedback → the second passes; with `MaxRepairs = 0` the run completes with the invalid block |
 | OU-08 | Artifacts: `OutputKind.OpenUi`, `publish_artifact` for `openui` with validation, the "Interactive UI" built-in output type with auto-publish, the renderer with `file` queries and `@Download`, chat card preview, gallery filter, widget and home block rule, "Save as artifact" endpoint and menu item | Tool tests: invalid program → tool error and no artifact; folder with `data/sales.csv` renders a table from `Query("file", …)`; Playwright: save an inline block as an artifact, open it in the panel; in the home `artifact` widget `@ToAssistant` only prefills the composer |
 | OU-09 | `ask_user` with `ui`: tool args and validation, `InputRequestPayload.Ui`, the question card and inbox detail, the answer endpoint for `ui` answers | Tool test: invalid `ui` fails without creating a request; Playwright: submit a question form → the tool result carries the form state and the run continues; an answer without `ui` to a UI question is `422` |
 | OU-10 | Docs and polish: `docs/guides/generative-ui.md` (what agents can render, turning it on, the library reference generated from `schema.ts`, security), `docs/security.md`, axe on a fixture program with every component in light and dark, the readme's feature list | Guide merged; axe passes on the fixture page; the library reference in the guide is generated and checked by `gen:openui -- --check` |
+
+### 9.1 Implementation notes
+
+- **OU-02.** The library lives in `web/src/lib/openui/library/`: `schema.ts` (definitions), `build.ts` (the library spec and the prompt, with the edits of §5.2), `compat.ts` (the D75 check, which follows `$ref`s so a type moved into `$defs` is not a change). `scripts/gen-openui.ts` runs with Node's type stripping and refuses an incompatible change before writing. The checked-in spec has `id`, `version`, `langVersion`, `root`, `components`, `functions`, `actions`, `tools` (names) and `schema` (lang-core's JSON Schema). Validation rules are one named type (`Rules`) so the signatures do not repeat it. `@openuidev/lang-core` 1.3.1 and `@openuidev/svelte-lang` 1.3.0 are pinned exactly; zod 4 is their peer. The fixtures are at upstream commit `5aee5a8` (`tests/fixtures/openui/SOURCE.md`); their expected trees are evaluated (functions applied), so the C# side of OU-04 needs a small evaluator for literals and the built-in functions, not only a parser.
 
 ## 10. Tests
 

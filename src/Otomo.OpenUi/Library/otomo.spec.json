@@ -1,0 +1,1537 @@
+{
+	"id": "otomo",
+	"version": 1,
+	"langVersion": "1.0",
+	"root": "Stack",
+	"components": {
+		"Stack": {
+			"signature": "Stack(children: any[], direction?: \"column\" | \"row\", gap?: \"sm\" | \"md\" | \"lg\")",
+			"description": "Root and general container; rows wrap on narrow screens"
+		},
+		"Card": {
+			"signature": "Card(children: any[], title?: string, description?: string)",
+			"description": "A framed group with an optional title"
+		},
+		"Grid": {
+			"signature": "Grid(children: any[], columns?: number)",
+			"description": "Equal columns (1–4); one column on phones"
+		},
+		"Tabs": {
+			"signature": "Tabs(tabs: Tab[])",
+			"description": "Tabbed sections"
+		},
+		"Tab": {
+			"signature": "Tab(label: string, children: any[])",
+			"description": "One tab of Tabs"
+		},
+		"Accordion": {
+			"signature": "Accordion(items: AccordionItem[])",
+			"description": "Collapsible sections"
+		},
+		"AccordionItem": {
+			"signature": "AccordionItem(title: string, children: any[], open?: boolean)",
+			"description": "One collapsible section of Accordion"
+		},
+		"Separator": {
+			"signature": "Separator()",
+			"description": "A horizontal rule"
+		},
+		"Heading": {
+			"signature": "Heading(text: string, level?: number)",
+			"description": "A heading, level 1–4"
+		},
+		"Text": {
+			"signature": "Text(markdown: string, variant?: \"body\" | \"muted\" | \"small\")",
+			"description": "GitHub-flavored markdown text"
+		},
+		"Callout": {
+			"signature": "Callout(text: string, tone?: \"info\" | \"success\" | \"warning\" | \"danger\", title?: string)",
+			"description": "A highlighted note"
+		},
+		"Badge": {
+			"signature": "Badge(text: string, tone?: \"info\" | \"success\" | \"warning\" | \"danger\")",
+			"description": "A small label"
+		},
+		"Code": {
+			"signature": "Code(code: string, language?: string)",
+			"description": "A code block with highlighting"
+		},
+		"Image": {
+			"signature": "Image(src: string, alt: string, caption?: string)",
+			"description": "An image from otomo (/api/… URLs, data: URLs, or data/… files of an artifact)"
+		},
+		"AgentChip": {
+			"signature": "AgentChip(slug: string)",
+			"description": "An agent's avatar and name, by slug"
+		},
+		"Table": {
+			"signature": "Table(columns: Column[], rows: any[], caption?: string)",
+			"description": "A sortable table; rows are arrays or objects (at most 1,000)"
+		},
+		"Column": {
+			"signature": "Column(key: string, label: string, format?: \"text\" | \"number\" | \"currency\" | \"percent\" | \"date\" | \"datetime\", align?: \"left\" | \"center\" | \"right\")",
+			"description": "A Table column: key is the field of an object row (or the index of an array row)"
+		},
+		"List": {
+			"signature": "List(items: ListItem[], ordered?: boolean)",
+			"description": "A list of items"
+		},
+		"ListItem": {
+			"signature": "ListItem(title: string, description?: string, trailing?: string)",
+			"description": "One List entry"
+		},
+		"Stat": {
+			"signature": "Stat(label: string, value: string | number, delta?: string, trend?: \"up\" | \"down\" | \"flat\", help?: string)",
+			"description": "A key figure with an optional change"
+		},
+		"Progress": {
+			"signature": "Progress(value: number, max?: number, label?: string)",
+			"description": "A progress bar"
+		},
+		"Steps": {
+			"signature": "Steps(items: Step[])",
+			"description": "A sequence of steps with status"
+		},
+		"Step": {
+			"signature": "Step(title: string, status?: \"pending\" | \"active\" | \"done\" | \"error\", description?: string)",
+			"description": "One Steps entry"
+		},
+		"BarChart": {
+			"signature": "BarChart(labels: string[], series: Series[], stacked?: boolean, horizontal?: boolean)",
+			"description": "Bars per label, one bar group per series"
+		},
+		"LineChart": {
+			"signature": "LineChart(labels: string[], series: Series[], area?: boolean)",
+			"description": "Lines over labels (e.g. dates), one line per series"
+		},
+		"PieChart": {
+			"signature": "PieChart(labels: string[], values: number[], donut?: boolean)",
+			"description": "Shares of a whole"
+		},
+		"ScatterChart": {
+			"signature": "ScatterChart(points: {x: number, y: number, label?: string}[], xLabel?: string, yLabel?: string)",
+			"description": "Points with x and y"
+		},
+		"Series": {
+			"signature": "Series(name: string, values: number[])",
+			"description": "One named series of numbers for BarChart and LineChart"
+		},
+		"VegaLite": {
+			"signature": "VegaLite(spec: Record<string, any>)",
+			"description": "Any other chart as a Vega-Lite v6 spec with inline data"
+		},
+		"Form": {
+			"signature": "Form(name: string, buttons: Button | Buttons, fields: any[])",
+			"description": "Groups fields; the buttons inside send the field values with their action"
+		},
+		"FormControl": {
+			"signature": "FormControl(label: string, field: any, hint?: string)",
+			"description": "A label (and hint) for one field"
+		},
+		"Input": {
+			"signature": "Input(name: string, placeholder?: string, type?: \"text\" | \"email\" | \"url\" | \"number\" | \"date\", rules?: Rules, value?: $binding<string>)",
+			"description": "A one-line text field (no passwords)"
+		},
+		"TextArea": {
+			"signature": "TextArea(name: string, placeholder?: string, rules?: Rules, value?: $binding<string>)",
+			"description": "A multi-line text field"
+		},
+		"Select": {
+			"signature": "Select(name: string, items: SelectItem[], placeholder?: string, rules?: Rules, value?: $binding<string>)",
+			"description": "A dropdown"
+		},
+		"SelectItem": {
+			"signature": "SelectItem(value: string, label: string)",
+			"description": "One option of Select or RadioGroup"
+		},
+		"RadioGroup": {
+			"signature": "RadioGroup(name: string, items: SelectItem[], rules?: Rules, value?: $binding<string>)",
+			"description": "One choice from a few options"
+		},
+		"CheckBox": {
+			"signature": "CheckBox(name: string, label: string, value?: $binding<boolean>)",
+			"description": "A checkbox"
+		},
+		"Switch": {
+			"signature": "Switch(name: string, label: string, value?: $binding<boolean>)",
+			"description": "An on/off switch"
+		},
+		"Slider": {
+			"signature": "Slider(name: string, min: number, max: number, step?: number, value?: $binding<number>)",
+			"description": "A number in a range"
+		},
+		"DatePicker": {
+			"signature": "DatePicker(name: string, rules?: Rules, value?: $binding<string>)",
+			"description": "A date (YYYY-MM-DD)"
+		},
+		"Button": {
+			"signature": "Button(label: string, action?: ActionExpression, variant?: \"primary\" | \"secondary\" | \"ghost\" | \"danger\", disabled?: boolean)",
+			"description": "A button; without an action it sends its label to you"
+		},
+		"Buttons": {
+			"signature": "Buttons(children: Button[])",
+			"description": "A row of buttons"
+		},
+		"FollowUps": {
+			"signature": "FollowUps(prompts: string[])",
+			"description": "Suggested next prompts; a click sends that prompt to you"
+		}
+	},
+	"functions": {
+		"Format": {
+			"signature": "Format(value: any, format: \"text\" | \"number\" | \"currency\" | \"percent\" | \"date\" | \"datetime\") → string",
+			"description": "Formats a value in the user's locale"
+		}
+	},
+	"actions": {
+		"Navigate": {
+			"signature": "Navigate(route: string, id?: string)",
+			"description": "Opens a page of otomo: agent, thread, artifact, inbox, library, jobs, job, knowledge, settings"
+		},
+		"Compose": {
+			"signature": "Compose(text: string)",
+			"description": "Puts text into the user's message box; the user sends it"
+		},
+		"Copy": {
+			"signature": "Copy(text: string)",
+			"description": "Copies text to the clipboard"
+		},
+		"Download": {
+			"signature": "Download(path: string)",
+			"description": "Downloads a data/… file of this artifact (artifacts only)"
+		}
+	},
+	"tools": [
+		{
+			"name": "home.agents"
+		},
+		{
+			"name": "home.inbox"
+		},
+		{
+			"name": "home.threads"
+		},
+		{
+			"name": "home.jobs"
+		},
+		{
+			"name": "home.artifacts"
+		},
+		{
+			"name": "home.usage"
+		},
+		{
+			"name": "file"
+		}
+	],
+	"schema": {
+		"$schema": "https://json-schema.org/draft/2020-12/schema",
+		"type": "object",
+		"properties": {
+			"Stack": {
+				"$ref": "#/$defs/Stack"
+			},
+			"Card": {
+				"$ref": "#/$defs/Card"
+			},
+			"Grid": {
+				"$ref": "#/$defs/Grid"
+			},
+			"Tabs": {
+				"$ref": "#/$defs/Tabs"
+			},
+			"Tab": {
+				"$ref": "#/$defs/Tab"
+			},
+			"Accordion": {
+				"$ref": "#/$defs/Accordion"
+			},
+			"AccordionItem": {
+				"$ref": "#/$defs/AccordionItem"
+			},
+			"Separator": {
+				"$ref": "#/$defs/Separator"
+			},
+			"Heading": {
+				"$ref": "#/$defs/Heading"
+			},
+			"Text": {
+				"$ref": "#/$defs/Text"
+			},
+			"Callout": {
+				"$ref": "#/$defs/Callout"
+			},
+			"Badge": {
+				"$ref": "#/$defs/Badge"
+			},
+			"Code": {
+				"$ref": "#/$defs/Code"
+			},
+			"Image": {
+				"$ref": "#/$defs/Image"
+			},
+			"AgentChip": {
+				"$ref": "#/$defs/AgentChip"
+			},
+			"Table": {
+				"$ref": "#/$defs/Table"
+			},
+			"Column": {
+				"$ref": "#/$defs/Column"
+			},
+			"List": {
+				"$ref": "#/$defs/List"
+			},
+			"ListItem": {
+				"$ref": "#/$defs/ListItem"
+			},
+			"Stat": {
+				"$ref": "#/$defs/Stat"
+			},
+			"Progress": {
+				"$ref": "#/$defs/Progress"
+			},
+			"Steps": {
+				"$ref": "#/$defs/Steps"
+			},
+			"Step": {
+				"$ref": "#/$defs/Step"
+			},
+			"BarChart": {
+				"$ref": "#/$defs/BarChart"
+			},
+			"LineChart": {
+				"$ref": "#/$defs/LineChart"
+			},
+			"PieChart": {
+				"$ref": "#/$defs/PieChart"
+			},
+			"ScatterChart": {
+				"$ref": "#/$defs/ScatterChart"
+			},
+			"Series": {
+				"$ref": "#/$defs/Series"
+			},
+			"VegaLite": {
+				"$ref": "#/$defs/VegaLite"
+			},
+			"Form": {
+				"$ref": "#/$defs/Form"
+			},
+			"FormControl": {
+				"$ref": "#/$defs/FormControl"
+			},
+			"Input": {
+				"$ref": "#/$defs/Input"
+			},
+			"TextArea": {
+				"$ref": "#/$defs/TextArea"
+			},
+			"Select": {
+				"$ref": "#/$defs/Select"
+			},
+			"SelectItem": {
+				"$ref": "#/$defs/SelectItem"
+			},
+			"RadioGroup": {
+				"$ref": "#/$defs/RadioGroup"
+			},
+			"CheckBox": {
+				"$ref": "#/$defs/CheckBox"
+			},
+			"Switch": {
+				"$ref": "#/$defs/Switch"
+			},
+			"Slider": {
+				"$ref": "#/$defs/Slider"
+			},
+			"DatePicker": {
+				"$ref": "#/$defs/DatePicker"
+			},
+			"Button": {
+				"$ref": "#/$defs/Button"
+			},
+			"Buttons": {
+				"$ref": "#/$defs/Buttons"
+			},
+			"FollowUps": {
+				"$ref": "#/$defs/FollowUps"
+			}
+		},
+		"required": [
+			"Stack",
+			"Card",
+			"Grid",
+			"Tabs",
+			"Tab",
+			"Accordion",
+			"AccordionItem",
+			"Separator",
+			"Heading",
+			"Text",
+			"Callout",
+			"Badge",
+			"Code",
+			"Image",
+			"AgentChip",
+			"Table",
+			"Column",
+			"List",
+			"ListItem",
+			"Stat",
+			"Progress",
+			"Steps",
+			"Step",
+			"BarChart",
+			"LineChart",
+			"PieChart",
+			"ScatterChart",
+			"Series",
+			"VegaLite",
+			"Form",
+			"FormControl",
+			"Input",
+			"TextArea",
+			"Select",
+			"SelectItem",
+			"RadioGroup",
+			"CheckBox",
+			"Switch",
+			"Slider",
+			"DatePicker",
+			"Button",
+			"Buttons",
+			"FollowUps"
+		],
+		"additionalProperties": false,
+		"$defs": {
+			"Stack": {
+				"type": "object",
+				"properties": {
+					"children": {
+						"type": "array",
+						"items": {}
+					},
+					"direction": {
+						"type": "string",
+						"enum": [
+							"column",
+							"row"
+						]
+					},
+					"gap": {
+						"type": "string",
+						"enum": [
+							"sm",
+							"md",
+							"lg"
+						]
+					}
+				},
+				"required": [
+					"children"
+				],
+				"additionalProperties": false,
+				"description": "Root and general container; rows wrap on narrow screens"
+			},
+			"Card": {
+				"type": "object",
+				"properties": {
+					"children": {
+						"type": "array",
+						"items": {}
+					},
+					"title": {
+						"type": "string"
+					},
+					"description": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"children"
+				],
+				"additionalProperties": false,
+				"description": "A framed group with an optional title"
+			},
+			"Grid": {
+				"type": "object",
+				"properties": {
+					"children": {
+						"type": "array",
+						"items": {}
+					},
+					"columns": {
+						"type": "number"
+					}
+				},
+				"required": [
+					"children"
+				],
+				"additionalProperties": false,
+				"description": "Equal columns (1–4); one column on phones"
+			},
+			"Tabs": {
+				"type": "object",
+				"properties": {
+					"tabs": {
+						"type": "array",
+						"items": {
+							"$ref": "#/$defs/Tab"
+						}
+					}
+				},
+				"required": [
+					"tabs"
+				],
+				"additionalProperties": false,
+				"description": "Tabbed sections"
+			},
+			"Tab": {
+				"type": "object",
+				"properties": {
+					"label": {
+						"type": "string"
+					},
+					"children": {
+						"type": "array",
+						"items": {}
+					}
+				},
+				"required": [
+					"label",
+					"children"
+				],
+				"additionalProperties": false,
+				"description": "One tab of Tabs"
+			},
+			"Accordion": {
+				"type": "object",
+				"properties": {
+					"items": {
+						"type": "array",
+						"items": {
+							"$ref": "#/$defs/AccordionItem"
+						}
+					}
+				},
+				"required": [
+					"items"
+				],
+				"additionalProperties": false,
+				"description": "Collapsible sections"
+			},
+			"AccordionItem": {
+				"type": "object",
+				"properties": {
+					"title": {
+						"type": "string"
+					},
+					"children": {
+						"type": "array",
+						"items": {}
+					},
+					"open": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"title",
+					"children"
+				],
+				"additionalProperties": false,
+				"description": "One collapsible section of Accordion"
+			},
+			"Separator": {
+				"type": "object",
+				"properties": {},
+				"additionalProperties": false,
+				"description": "A horizontal rule"
+			},
+			"Heading": {
+				"type": "object",
+				"properties": {
+					"text": {
+						"type": "string"
+					},
+					"level": {
+						"type": "number"
+					}
+				},
+				"required": [
+					"text"
+				],
+				"additionalProperties": false,
+				"description": "A heading, level 1–4"
+			},
+			"Text": {
+				"type": "object",
+				"properties": {
+					"markdown": {
+						"type": "string"
+					},
+					"variant": {
+						"type": "string",
+						"enum": [
+							"body",
+							"muted",
+							"small"
+						]
+					}
+				},
+				"required": [
+					"markdown"
+				],
+				"additionalProperties": false,
+				"description": "GitHub-flavored markdown text"
+			},
+			"Callout": {
+				"type": "object",
+				"properties": {
+					"text": {
+						"type": "string"
+					},
+					"tone": {
+						"type": "string",
+						"enum": [
+							"info",
+							"success",
+							"warning",
+							"danger"
+						]
+					},
+					"title": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"text"
+				],
+				"additionalProperties": false,
+				"description": "A highlighted note"
+			},
+			"Badge": {
+				"type": "object",
+				"properties": {
+					"text": {
+						"type": "string"
+					},
+					"tone": {
+						"type": "string",
+						"enum": [
+							"info",
+							"success",
+							"warning",
+							"danger"
+						]
+					}
+				},
+				"required": [
+					"text"
+				],
+				"additionalProperties": false,
+				"description": "A small label"
+			},
+			"Code": {
+				"type": "object",
+				"properties": {
+					"code": {
+						"type": "string"
+					},
+					"language": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"code"
+				],
+				"additionalProperties": false,
+				"description": "A code block with highlighting"
+			},
+			"Image": {
+				"type": "object",
+				"properties": {
+					"src": {
+						"type": "string"
+					},
+					"alt": {
+						"type": "string"
+					},
+					"caption": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"src",
+					"alt"
+				],
+				"additionalProperties": false,
+				"description": "An image from otomo (/api/… URLs, data: URLs, or data/… files of an artifact)"
+			},
+			"AgentChip": {
+				"type": "object",
+				"properties": {
+					"slug": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"slug"
+				],
+				"additionalProperties": false,
+				"description": "An agent's avatar and name, by slug"
+			},
+			"Table": {
+				"type": "object",
+				"properties": {
+					"columns": {
+						"type": "array",
+						"items": {
+							"$ref": "#/$defs/Column"
+						}
+					},
+					"rows": {
+						"type": "array",
+						"items": {}
+					},
+					"caption": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"columns",
+					"rows"
+				],
+				"additionalProperties": false,
+				"description": "A sortable table; rows are arrays or objects (at most 1,000)"
+			},
+			"Column": {
+				"type": "object",
+				"properties": {
+					"key": {
+						"type": "string"
+					},
+					"label": {
+						"type": "string"
+					},
+					"format": {
+						"type": "string",
+						"enum": [
+							"text",
+							"number",
+							"currency",
+							"percent",
+							"date",
+							"datetime"
+						]
+					},
+					"align": {
+						"type": "string",
+						"enum": [
+							"left",
+							"center",
+							"right"
+						]
+					}
+				},
+				"required": [
+					"key",
+					"label"
+				],
+				"additionalProperties": false,
+				"description": "A Table column: key is the field of an object row (or the index of an array row)"
+			},
+			"List": {
+				"type": "object",
+				"properties": {
+					"items": {
+						"type": "array",
+						"items": {
+							"$ref": "#/$defs/ListItem"
+						}
+					},
+					"ordered": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"items"
+				],
+				"additionalProperties": false,
+				"description": "A list of items"
+			},
+			"ListItem": {
+				"type": "object",
+				"properties": {
+					"title": {
+						"type": "string"
+					},
+					"description": {
+						"type": "string"
+					},
+					"trailing": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"title"
+				],
+				"additionalProperties": false,
+				"description": "One List entry"
+			},
+			"Stat": {
+				"type": "object",
+				"properties": {
+					"label": {
+						"type": "string"
+					},
+					"value": {
+						"type": [
+							"string",
+							"number"
+						]
+					},
+					"delta": {
+						"type": "string"
+					},
+					"trend": {
+						"type": "string",
+						"enum": [
+							"up",
+							"down",
+							"flat"
+						]
+					},
+					"help": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"label",
+					"value"
+				],
+				"additionalProperties": false,
+				"description": "A key figure with an optional change"
+			},
+			"Progress": {
+				"type": "object",
+				"properties": {
+					"value": {
+						"type": "number"
+					},
+					"max": {
+						"type": "number"
+					},
+					"label": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"value"
+				],
+				"additionalProperties": false,
+				"description": "A progress bar"
+			},
+			"Steps": {
+				"type": "object",
+				"properties": {
+					"items": {
+						"type": "array",
+						"items": {
+							"$ref": "#/$defs/Step"
+						}
+					}
+				},
+				"required": [
+					"items"
+				],
+				"additionalProperties": false,
+				"description": "A sequence of steps with status"
+			},
+			"Step": {
+				"type": "object",
+				"properties": {
+					"title": {
+						"type": "string"
+					},
+					"status": {
+						"type": "string",
+						"enum": [
+							"pending",
+							"active",
+							"done",
+							"error"
+						]
+					},
+					"description": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"title"
+				],
+				"additionalProperties": false,
+				"description": "One Steps entry"
+			},
+			"BarChart": {
+				"type": "object",
+				"properties": {
+					"labels": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"series": {
+						"type": "array",
+						"items": {
+							"$ref": "#/$defs/Series"
+						}
+					},
+					"stacked": {
+						"type": "boolean"
+					},
+					"horizontal": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"labels",
+					"series"
+				],
+				"additionalProperties": false,
+				"description": "Bars per label, one bar group per series"
+			},
+			"Series": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"values": {
+						"type": "array",
+						"items": {
+							"type": "number"
+						}
+					}
+				},
+				"required": [
+					"name",
+					"values"
+				],
+				"additionalProperties": false,
+				"description": "One named series of numbers for BarChart and LineChart"
+			},
+			"LineChart": {
+				"type": "object",
+				"properties": {
+					"labels": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"series": {
+						"type": "array",
+						"items": {
+							"$ref": "#/$defs/Series"
+						}
+					},
+					"area": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"labels",
+					"series"
+				],
+				"additionalProperties": false,
+				"description": "Lines over labels (e.g. dates), one line per series"
+			},
+			"PieChart": {
+				"type": "object",
+				"properties": {
+					"labels": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					},
+					"values": {
+						"type": "array",
+						"items": {
+							"type": "number"
+						}
+					},
+					"donut": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"labels",
+					"values"
+				],
+				"additionalProperties": false,
+				"description": "Shares of a whole"
+			},
+			"ScatterChart": {
+				"type": "object",
+				"properties": {
+					"points": {
+						"type": "array",
+						"items": {
+							"type": "object",
+							"properties": {
+								"x": {
+									"type": "number"
+								},
+								"y": {
+									"type": "number"
+								},
+								"label": {
+									"type": "string"
+								}
+							},
+							"required": [
+								"x",
+								"y"
+							],
+							"additionalProperties": false
+						}
+					},
+					"xLabel": {
+						"type": "string"
+					},
+					"yLabel": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"points"
+				],
+				"additionalProperties": false,
+				"description": "Points with x and y"
+			},
+			"VegaLite": {
+				"type": "object",
+				"properties": {
+					"spec": {
+						"type": "object",
+						"propertyNames": {
+							"type": "string"
+						},
+						"additionalProperties": {}
+					}
+				},
+				"required": [
+					"spec"
+				],
+				"additionalProperties": false,
+				"description": "Any other chart as a Vega-Lite v6 spec with inline data"
+			},
+			"Form": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"buttons": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/Button"
+							},
+							{
+								"$ref": "#/$defs/Buttons"
+							}
+						]
+					},
+					"fields": {
+						"type": "array",
+						"items": {}
+					}
+				},
+				"required": [
+					"name",
+					"buttons",
+					"fields"
+				],
+				"additionalProperties": false,
+				"description": "Groups fields; the buttons inside send the field values with their action"
+			},
+			"Button": {
+				"type": "object",
+				"properties": {
+					"label": {
+						"type": "string"
+					},
+					"action": {
+						"$ref": "#/$defs/ActionExpression"
+					},
+					"variant": {
+						"type": "string",
+						"enum": [
+							"primary",
+							"secondary",
+							"ghost",
+							"danger"
+						]
+					},
+					"disabled": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"label"
+				],
+				"additionalProperties": false,
+				"description": "A button; without an action it sends its label to you"
+			},
+			"ActionExpression": {
+				"anyOf": [
+					{
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"const": "open_url"
+							},
+							"url": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"type",
+							"url"
+						],
+						"additionalProperties": false
+					},
+					{
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"const": "continue_conversation"
+							},
+							"context": {
+								"type": "string"
+							}
+						},
+						"required": [
+							"type"
+						],
+						"additionalProperties": false
+					},
+					{
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string"
+							},
+							"params": {
+								"type": "object",
+								"propertyNames": {
+									"type": "string"
+								},
+								"additionalProperties": {}
+							}
+						},
+						"required": [
+							"type"
+						],
+						"additionalProperties": false
+					}
+				]
+			},
+			"Buttons": {
+				"type": "object",
+				"properties": {
+					"children": {
+						"type": "array",
+						"items": {
+							"$ref": "#/$defs/Button"
+						}
+					}
+				},
+				"required": [
+					"children"
+				],
+				"additionalProperties": false,
+				"description": "A row of buttons"
+			},
+			"FormControl": {
+				"type": "object",
+				"properties": {
+					"label": {
+						"type": "string"
+					},
+					"field": {},
+					"hint": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"label",
+					"field"
+				],
+				"additionalProperties": false,
+				"description": "A label (and hint) for one field"
+			},
+			"Input": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"placeholder": {
+						"type": "string"
+					},
+					"type": {
+						"type": "string",
+						"enum": [
+							"text",
+							"email",
+							"url",
+							"number",
+							"date"
+						]
+					},
+					"rules": {
+						"$ref": "#/$defs/Rules"
+					},
+					"value": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"name"
+				],
+				"additionalProperties": false,
+				"description": "A one-line text field (no passwords)"
+			},
+			"Rules": {
+				"type": "object",
+				"properties": {
+					"required": {
+						"type": "boolean"
+					},
+					"email": {
+						"type": "boolean"
+					},
+					"url": {
+						"type": "boolean"
+					},
+					"numeric": {
+						"type": "boolean"
+					},
+					"minLength": {
+						"type": "number"
+					},
+					"maxLength": {
+						"type": "number"
+					},
+					"min": {
+						"type": "number"
+					},
+					"max": {
+						"type": "number"
+					},
+					"pattern": {
+						"type": "string"
+					}
+				},
+				"additionalProperties": false
+			},
+			"TextArea": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"placeholder": {
+						"type": "string"
+					},
+					"rules": {
+						"$ref": "#/$defs/Rules"
+					},
+					"value": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"name"
+				],
+				"additionalProperties": false,
+				"description": "A multi-line text field"
+			},
+			"Select": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"items": {
+						"type": "array",
+						"items": {
+							"$ref": "#/$defs/SelectItem"
+						}
+					},
+					"placeholder": {
+						"type": "string"
+					},
+					"rules": {
+						"$ref": "#/$defs/Rules"
+					},
+					"value": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"name",
+					"items"
+				],
+				"additionalProperties": false,
+				"description": "A dropdown"
+			},
+			"SelectItem": {
+				"type": "object",
+				"properties": {
+					"value": {
+						"type": "string"
+					},
+					"label": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"value",
+					"label"
+				],
+				"additionalProperties": false,
+				"description": "One option of Select or RadioGroup"
+			},
+			"RadioGroup": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"items": {
+						"type": "array",
+						"items": {
+							"$ref": "#/$defs/SelectItem"
+						}
+					},
+					"rules": {
+						"$ref": "#/$defs/Rules"
+					},
+					"value": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"name",
+					"items"
+				],
+				"additionalProperties": false,
+				"description": "One choice from a few options"
+			},
+			"CheckBox": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"label": {
+						"type": "string"
+					},
+					"value": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"name",
+					"label"
+				],
+				"additionalProperties": false,
+				"description": "A checkbox"
+			},
+			"Switch": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"label": {
+						"type": "string"
+					},
+					"value": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"name",
+					"label"
+				],
+				"additionalProperties": false,
+				"description": "An on/off switch"
+			},
+			"Slider": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"min": {
+						"type": "number"
+					},
+					"max": {
+						"type": "number"
+					},
+					"step": {
+						"type": "number"
+					},
+					"value": {
+						"type": "number"
+					}
+				},
+				"required": [
+					"name",
+					"min",
+					"max"
+				],
+				"additionalProperties": false,
+				"description": "A number in a range"
+			},
+			"DatePicker": {
+				"type": "object",
+				"properties": {
+					"name": {
+						"type": "string"
+					},
+					"rules": {
+						"$ref": "#/$defs/Rules"
+					},
+					"value": {
+						"type": "string"
+					}
+				},
+				"required": [
+					"name"
+				],
+				"additionalProperties": false,
+				"description": "A date (YYYY-MM-DD)"
+			},
+			"FollowUps": {
+				"type": "object",
+				"properties": {
+					"prompts": {
+						"type": "array",
+						"items": {
+							"type": "string"
+						}
+					}
+				},
+				"required": [
+					"prompts"
+				],
+				"additionalProperties": false,
+				"description": "Suggested next prompts; a click sends that prompt to you"
+			}
+		},
+		"functions": {
+			"Format": {
+				"description": "Formats a value in the user's locale",
+				"params": {
+					"type": "object",
+					"properties": {
+						"value": {},
+						"format": {
+							"type": "string",
+							"enum": [
+								"text",
+								"number",
+								"currency",
+								"percent",
+								"date",
+								"datetime"
+							]
+						}
+					},
+					"required": [
+						"value",
+						"format"
+					],
+					"additionalProperties": false
+				},
+				"returns": {
+					"type": "string"
+				}
+			}
+		},
+		"actions": {
+			"Navigate": {
+				"description": "Opens a page of otomo: agent, thread, artifact, inbox, library, jobs, job, knowledge, settings",
+				"params": {
+					"type": "object",
+					"properties": {
+						"route": {
+							"type": "string"
+						},
+						"id": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"route"
+					],
+					"additionalProperties": false
+				}
+			},
+			"Compose": {
+				"description": "Puts text into the user's message box; the user sends it",
+				"params": {
+					"type": "object",
+					"properties": {
+						"text": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"text"
+					],
+					"additionalProperties": false
+				}
+			},
+			"Copy": {
+				"description": "Copies text to the clipboard",
+				"params": {
+					"type": "object",
+					"properties": {
+						"text": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"text"
+					],
+					"additionalProperties": false
+				}
+			},
+			"Download": {
+				"description": "Downloads a data/… file of this artifact (artifacts only)",
+				"params": {
+					"type": "object",
+					"properties": {
+						"path": {
+							"type": "string"
+						}
+					},
+					"required": [
+						"path"
+					],
+					"additionalProperties": false
+				}
+			}
+		}
+	}
+}
