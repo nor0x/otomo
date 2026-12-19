@@ -1,0 +1,21 @@
+<main class="px">
+<header class="hud">
+  <h1>{{ user.greeting }}, {{ user.name }}</h1>
+  <otomo-block type="clock" format="HH:mm" frame="none" class="hud-clock"></otomo-block>
+</header>
+<ol class="party">
+  {% for agent in agents limit: 6 %}
+  <li class="slot status-{{ agent.status | downcase }}">
+    <otomo-block type="agent-avatar" agent="{{ agent.id }}" size="72" frame="none"></otomo-block>
+    <p class="name"><strong>{{ agent.name }}</strong> <small>Lv. {{ agent.stats.threads }}</small></p>
+    <div class="bar" role="meter" aria-label="Runs today" aria-valuemin="0" aria-valuemax="10" aria-valuenow="{{ agent.stats.runsToday | at_most: 10 }}" style="--fill: {{ agent.stats.runsToday | times: 10 | at_most: 100 }}%"></div>
+    <p class="doing">{{ agent.activity | default: "Resting" }}</p>
+    <otomo-link to="agent" agent="{{ agent.id }}" class="talk">Talk</otomo-link>
+  </li>
+  {% else %}
+  <li class="slot empty">Press start: create your first agent.</li>
+  {% endfor %}
+</ol>
+{% if inbox.count > 0 %}<otomo-link to="inbox" class="alert">! {{ inbox.count }} waiting</otomo-link>{% endif %}
+<otomo-block type="composer" placeholder="What should the party do?" frame="none" class="quest"></otomo-block>
+</main>

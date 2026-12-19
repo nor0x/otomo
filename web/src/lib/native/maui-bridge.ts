@@ -22,6 +22,7 @@ export type NativeMethod =
 	| 'scanQrCode'
 	| 'notify'
 	| 'setBadgeCount'
+	| 'setThemeColor'
 	| 'pickAndUploadFiles'
 	| 'share'
 	| 'openExternal'
@@ -95,6 +96,7 @@ export function createMauiBridge(host: NativeHost): NativeBridge {
 		scanQrCode: async () => (await call<string | null>('scanQrCode')) ?? null,
 		notify: ({ title, body, route }) => done('notify', { title, body, route: route ?? null }),
 		setBadgeCount: (count) => done('setBadgeCount', { count }),
+		setThemeColor: ({ color, dark }) => done('setThemeColor', { color, dark }),
 		// The app shows local notifications while connected; remote native push is later work (spec 15 §11).
 		pushState: () => Promise.resolve('unsupported'),
 		subscribePush: () => Promise.resolve(null),

@@ -73,15 +73,22 @@ public static class EffectiveSkills
         ArgumentNullException.ThrowIfNull(config);
         if (config.OutputTypeId is not { } outputTypeId)
         {
-            return config.SkillIds;
+            return IdsOf(config, null);
         }
         var output = await store.GetOutputTypeAsync(outputTypeId, ct);
         return IdsOf(config, output);
     }
 
+    /// <summary>
+    /// The agent's skills, the output type's skill, and for agents with workspace control the built-in
+    /// <c>home-design</c> skill their home tools refer to (spec 26 §6.10).
+    /// </summary>
     public static Guid[] IdsOf(AgentConfig config, OutputType? output)
     {
         ArgumentNullException.ThrowIfNull(config);
-        return output?.SkillId is { } skillId && !config.SkillIds.Contains(skillId) ? [.. config.SkillIds, skillId] : config.SkillIds;
+        var ids = output?.SkillId is { } skillId && !config.SkillIds.Contains(skillId) ? [.. config.SkillIds, skillId] : config.SkillIds;
+        return config.WorkspaceControl.Enabled && !ids.Contains(HomeDesignSkill) ? [.. ids, HomeDesignSkill] : ids;
     }
+
+    private static Guid HomeDesignSkill => WellKnownIds.BuiltInSkills["home-design"];
 }

@@ -1,0 +1,90 @@
+{
+  "$comment": "The built-in blocks of spec 26 §5.4 with the JSON Schema of their options. Every block also takes title, frame and class. Agent references are '@slug' or an ID.",
+  "blocks": [
+    { "name": "room", "title": "Room", "description": "The room: agents grouped as Needs you, Working, Around and Resting.", "data": ["agents", "inbox"],
+      "options": { "type": "object", "additionalProperties": false, "properties": {
+        "groups": { "type": "array", "uniqueItems": true, "items": { "enum": ["needsYou", "working", "around", "resting"] } },
+        "composer": { "type": "boolean" },
+        "avatarSize": { "type": "integer", "minimum": 24, "maximum": 128 } } } },
+    { "name": "board", "title": "Board", "description": "The widget board of the layout preference (spec 20), with its own Arrange mode.", "data": [],
+      "options": { "type": "object", "additionalProperties": false } },
+    { "name": "agents", "title": "Agents", "description": "Agents as a grid, list or row of avatars.", "data": ["agents"],
+      "options": { "type": "object", "additionalProperties": false, "properties": {
+        "agents": { "type": "array", "maxItems": 200, "items": { "$ref": "#/$defs/agentRef" } },
+        "group": { "enum": ["needsYou", "working", "around", "resting"] },
+        "view": { "enum": ["grid", "list", "row"] },
+        "show": { "type": "array", "uniqueItems": true, "items": { "enum": ["activity", "stats", "description"] } } } } },
+    { "name": "agent", "title": "Agent", "description": "One agent: avatar, name, status, activity and actions.", "data": ["agents"],
+      "options": { "type": "object", "additionalProperties": false, "required": ["agent"], "properties": {
+        "agent": { "$ref": "#/$defs/agentRef" },
+        "size": { "type": "integer", "minimum": 24, "maximum": 256 },
+        "actions": { "type": "array", "uniqueItems": true, "items": { "enum": ["chat", "newThread", "profile", "computer"] } } } } },
+    { "name": "agent-avatar", "title": "Agent avatar", "description": "An agent's living avatar alone.", "data": ["agents"],
+      "options": { "type": "object", "additionalProperties": false, "required": ["agent"], "properties": {
+        "agent": { "$ref": "#/$defs/agentRef" },
+        "size": { "type": "integer", "minimum": 24, "maximum": 256 },
+        "expression": { "type": "string", "maxLength": 40 } } } },
+    { "name": "greeting", "title": "Greeting", "description": "\"Good evening, Sam\" and the date.", "data": ["user", "now"],
+      "options": { "type": "object", "additionalProperties": false, "properties": { "format": { "type": "string", "maxLength": 40 } } } },
+    { "name": "composer", "title": "Composer", "description": "The crew composer: message one agent or mention several.", "data": ["agents"],
+      "options": { "type": "object", "additionalProperties": false, "properties": {
+        "agent": { "$ref": "#/$defs/agentRef" }, "placeholder": { "type": "string", "maxLength": 200 } } } },
+    { "name": "quick-prompt", "title": "Quick prompt", "description": "A composer that starts a thread on one agent.", "data": ["agents"],
+      "options": { "type": "object", "additionalProperties": false, "required": ["agent"], "properties": {
+        "agent": { "$ref": "#/$defs/agentRef" }, "placeholder": { "type": "string", "maxLength": 200 } } } },
+    { "name": "prompts", "title": "Prompts", "description": "Buttons for slash commands; a click fills in the composer.", "data": ["prompts"],
+      "options": { "type": "object", "additionalProperties": false, "properties": {
+        "prompts": { "type": "array", "maxItems": 50, "items": { "type": "string", "maxLength": 40 } },
+        "agent": { "$ref": "#/$defs/agentRef" } } } },
+    { "name": "thread", "title": "Thread", "description": "A live, read-only view of one thread.", "data": ["threads"],
+      "options": { "type": "object", "additionalProperties": false, "properties": {
+        "thread": { "$ref": "#/$defs/id" }, "agent": { "$ref": "#/$defs/agentRef" }, "latest": { "type": "boolean" },
+        "maxMessages": { "type": "integer", "minimum": 1, "maximum": 100 } } } },
+    { "name": "threads", "title": "Threads", "description": "Recent threads as a list or as kanban columns by state.", "data": ["threads"],
+      "options": { "type": "object", "additionalProperties": false, "properties": {
+        "view": { "enum": ["list", "kanban"] }, "agent": { "$ref": "#/$defs/agentRef" },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 50 } } } },
+    { "name": "screen", "title": "Screen", "description": "An agent computer's screen, live or as snapshots.", "data": ["agents"],
+      "options": { "type": "object", "additionalProperties": false, "required": ["agent"], "properties": {
+        "agent": { "$ref": "#/$defs/agentRef" }, "mode": { "enum": ["live", "snapshot"] },
+        "interval": { "type": "integer", "minimum": 5, "maximum": 300 } } } },
+    { "name": "delegations", "title": "Delegations", "description": "Who works for whom: avatars joined by lines.", "data": ["agents", "delegations"],
+      "options": { "type": "object", "additionalProperties": false, "properties": {
+        "scope": { "enum": ["active", "24h"] }, "layout": { "enum": ["graph", "list"] } } } },
+    { "name": "knowledge-base", "title": "Knowledge base", "description": "A knowledge base: stats, recent documents and search.", "data": ["knowledge"],
+      "options": { "type": "object", "additionalProperties": false, "required": ["base"], "properties": {
+        "base": { "type": "string", "maxLength": 100 }, "search": { "type": "boolean" } } } },
+    { "name": "inbox", "title": "Inbox", "description": "Pending input requests.", "data": ["inbox"],
+      "options": { "type": "object", "additionalProperties": false } },
+    { "name": "running-now", "title": "Running now", "description": "Active runs.", "data": ["agents"],
+      "options": { "type": "object", "additionalProperties": false } },
+    { "name": "upcoming-jobs", "title": "Upcoming jobs", "description": "The next scheduled job runs.", "data": ["jobs"],
+      "options": { "type": "object", "additionalProperties": false } },
+    { "name": "job-status", "title": "Job status", "description": "The last runs of one job.", "data": ["jobs"],
+      "options": { "type": "object", "additionalProperties": false, "required": ["jobId"], "properties": { "jobId": { "$ref": "#/$defs/id" } } } },
+    { "name": "usage", "title": "Usage", "description": "Tokens and cost.", "data": ["usage"],
+      "options": { "type": "object", "additionalProperties": false, "properties": { "range": { "enum": ["24h", "7d", "30d"] } } } },
+    { "name": "pinned-artifacts", "title": "Pinned artifacts", "description": "Pinned artifacts.", "data": ["artifacts"],
+      "options": { "type": "object", "additionalProperties": false, "properties": { "limit": { "type": "integer", "minimum": 1, "maximum": 24 } } } },
+    { "name": "artifact", "title": "Artifact", "description": "The latest version of one artifact.", "data": ["artifacts"],
+      "options": { "type": "object", "additionalProperties": false, "required": ["artifactId"], "properties": { "artifactId": { "$ref": "#/$defs/id" } } } },
+    { "name": "markdown", "title": "Note", "description": "A markdown note.", "data": [],
+      "options": { "type": "object", "additionalProperties": false, "properties": { "content": { "type": "string", "maxLength": 20000 } } } },
+    { "name": "clock", "title": "Clock", "description": "The time, optionally with a second time zone.", "data": ["now"],
+      "options": { "type": "object", "additionalProperties": false, "properties": {
+        "format": { "type": "string", "maxLength": 40 }, "timeZone": { "type": "string", "maxLength": 64 } } } },
+    { "name": "image", "title": "Image", "description": "An image of the pack.", "data": [],
+      "options": { "type": "object", "additionalProperties": false, "required": ["src"], "properties": {
+        "src": { "type": "string", "maxLength": 200, "pattern": "^asset:assets/" }, "fit": { "enum": ["cover", "contain", "fill", "none"] },
+        "alt": { "type": "string", "maxLength": 200 } } } },
+    { "name": "link", "title": "Link", "description": "A button that goes to a page of the app.", "data": [],
+      "options": { "type": "object", "additionalProperties": false, "required": ["to"], "properties": {
+        "to": { "$ref": "#/$defs/route" }, "label": { "type": "string", "maxLength": 100 }, "icon": { "type": "string", "maxLength": 40 },
+        "agent": { "$ref": "#/$defs/agentRef" }, "id": { "type": "string", "maxLength": 64 } } } }
+  ],
+  "$defs": {
+    "agentRef": { "type": "string", "maxLength": 64, "pattern": "^(@[a-z0-9][a-z0-9-]{0,63}|[0-9a-fA-F-]{36})$" },
+    "id": { "type": "string", "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$" },
+    "route": { "enum": ["agent", "agent.chat", "agent.computer", "agent.profile", "thread", "artifact", "inbox", "library", "jobs", "job", "knowledge", "knowledgeBase", "settings"] }
+  }
+}

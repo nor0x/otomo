@@ -166,6 +166,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agents/{id}/computer/snapshot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Agents_ComputerSnapshot"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/about": {
         parameters: {
             query?: never;
@@ -1252,6 +1268,374 @@ export interface paths {
         put: operations["SlashCommands_Update"];
         post?: never;
         delete: operations["SlashCommands_Delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/packs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Home_ListPacks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/packs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Home_GetPack"];
+        put?: never;
+        post?: never;
+        delete: operations["Home_DeletePack"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/packs/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Home_ListPackVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/packs/{id}/versions/{version}/files/{path}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Home_GetPackFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/packs/{id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["Home_WritePackFiles"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/packs/{id}/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Home_ValidatePack"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/packs/{id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Home_PreviewDesign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/packs/{id}/versions/{number}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Home_RestorePackVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/packs/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Home_ExportPack"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/packs/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Home_ImportPack"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/packs/import-url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Home_ImportPackFromUrl"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/packs/{id}/check-update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Home_CheckPackUpdate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Home_Catalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/app-themes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Home_ListAppThemes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/gallery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Home_Gallery"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/gallery/previews/{hash}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Home_GalleryPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/gallery/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Home_InstallGalleryPack"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Home_Data"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/assets/{sha256}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Home_GetAsset"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/blocks/{packId}/{version}/{name}/frame": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Home_GetBlockFrame"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/block-storage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Home_GetBlockStorage"];
+        put: operations["Home_SetBlockStorage"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/designs/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Home_ResolveDesign"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/designs/clone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Home_CloneDesign"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3458,6 +3842,17 @@ export interface components {
         CliProcessStartedDto: {
             processId: string;
         };
+        /** @description Copies a design into the local pack; `newName` defaults to the design's name. */
+        CloneHomeDesignRequest: {
+            ref: string;
+            newName: null | string;
+        };
+        /** @description The copied design's reference and the local pack version that holds it. */
+        CloneHomeDesignResultDto: {
+            ref: string;
+            /** Format: int32 */
+            version: number;
+        };
         /** @description Spec 23 §6.7: whether the agent's system prompt lists its colleagues (other mentionable agents). */
         ColleaguesConfig: {
             enabled?: boolean;
@@ -3545,6 +3940,11 @@ export interface components {
         /** @description A page of a list (spec 03 §5.2): `{ items, nextCursor }`. */
         CursorPageOfDurableTaskDto: {
             items: components["schemas"]["DurableTaskDto"][];
+            nextCursor: null | string;
+        };
+        /** @description A page of a list (spec 03 §5.2): `{ items, nextCursor }`. */
+        CursorPageOfHomePackSummaryDto: {
+            items: components["schemas"]["HomePackSummaryDto"][];
             nextCursor: null | string;
         };
         /** @description A page of a list (spec 03 §5.2): `{ items, nextCursor }`. */
@@ -3827,7 +4227,7 @@ export interface components {
             createdAt: string;
         };
         /** @enum {unknown} */
-        FileOrigin: "ChatUpload" | "ToolOutput" | "Artifact" | "Knowledge" | "Skill" | "Avatar" | "OutputTemplate";
+        FileOrigin: "ChatUpload" | "ToolOutput" | "Artifact" | "Knowledge" | "Skill" | "Avatar" | "OutputTemplate" | "HomePack";
         /** @description Spec 11 §4. */
         GraphExtractionSettings: {
             enabled?: boolean;
@@ -3847,6 +4247,529 @@ export interface components {
         };
         /** @enum {unknown} */
         HarnessKind: "Native" | "ExternalCli";
+        /** @description An agent in rail order; `group` is the room's (spec 23): `needsYou`, `working`, `around` or `resting`. */
+        HomeAgentDto: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            description: string;
+            status: components["schemas"]["AgentStatus"];
+            group: string;
+            activity: null | string;
+            /** Format: date-time */
+            activitySince: null | string;
+            /** Format: date-time */
+            lastActiveAt: null | string;
+            avatarSeed: string;
+            /** Format: int32 */
+            pending: number;
+            delegatingTo: string[];
+            hasComputer: boolean;
+            screen: string;
+            stats: components["schemas"]["HomeAgentStatsDto"];
+        };
+        /** @description Today is the workspace's local day. */
+        HomeAgentStatsDto: {
+            /** Format: int32 */
+            threads: number;
+            /** Format: int32 */
+            runsToday: number;
+            /** Format: int64 */
+            tokensToday: number;
+            /** Format: double */
+            costToday: number;
+        };
+        HomeAgentUsageDto: {
+            /** Format: uuid */
+            agentId: string;
+            /** Format: int64 */
+            tokens: number;
+            /** Format: double */
+            cost: number;
+        };
+        /**
+         * @description A theme the user may apply to the whole app (spec 26 §6.7): `appWide` and without contrast errors. `theme`
+         *     holds the tokens as the SPA applies them; status and risk colors below 3:1 against the background are left out, so
+         *     they keep the defaults. Its background and CSS are never applied outside the home surface.
+         */
+        HomeAppThemeDto: {
+            ref: string;
+            title: string;
+            packKey: string;
+            packTitle: string;
+            theme: components["schemas"]["HomeResolvedThemeDto"];
+        };
+        HomeArtifactDto: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            kind: components["schemas"]["OutputKind"];
+            /** Format: uuid */
+            agentId: string;
+            /** Format: date-time */
+            updatedAt: string;
+            thumbnailUrl: null | string;
+        };
+        HomeArtifactsDto: {
+            pinned: components["schemas"]["HomeArtifactDto"][];
+            recent: components["schemas"]["HomeArtifactDto"][];
+        };
+        /** @description A script block's stored value for the current user; `null` when it stored nothing. */
+        HomeBlockStorageDto: {
+            value: null | components["schemas"]["JsonElement"];
+        };
+        /** @description A built-in block (spec 26 §5.4): name, title, what it shows, the data scopes it reads and its option schema. */
+        HomeCatalogBlockDto: {
+            name: string;
+            title: string;
+            description: string;
+            data: string[];
+            options: components["schemas"]["JsonElement"];
+        };
+        /**
+         * @description What designs can use (spec 26 §5.1): `homeApi`, the built-in blocks, theme tokens and font names, the Liquid
+         *     tags and filters, the home data scopes and their JSON Schema, the template allow-list (§8.2) and sample home data for previews.
+         */
+        HomeCatalogDto: {
+            /** Format: int32 */
+            homeApi: number;
+            blocks: components["schemas"]["HomeCatalogBlockDto"][];
+            tokens: components["schemas"]["HomeTokenDto"][];
+            fonts: string[];
+            tags: string[];
+            filters: string[];
+            scopes: string[];
+            dataSchema: components["schemas"]["JsonElement"];
+            allowList: components["schemas"]["JsonElement"];
+            sampleData: components["schemas"]["JsonElement"];
+        };
+        /**
+         * @description The home data of `homeApi` 1 (spec 26 §5.3): one model for templates, script blocks and the validator. Each
+         *     property is a scope; a scope the caller did not ask for is null. Values that otomo does not record are null too
+         *     (spec 26 §9.1 lists them).
+         */
+        HomeDataDto: {
+            user: null | components["schemas"]["HomeUserDto"];
+            workspace: null | components["schemas"]["HomeWorkspaceDto"];
+            /** Format: date-time */
+            now: null | string;
+            agents: null | components["schemas"]["HomeAgentDto"][];
+            inbox: null | components["schemas"]["HomeInboxDto"];
+            threads: null | components["schemas"]["HomeThreadsDto"];
+            delegations: null | components["schemas"]["HomeDelegationDto"][];
+            jobs: null | components["schemas"]["HomeJobsDto"];
+            artifacts: null | components["schemas"]["HomeArtifactsDto"];
+            knowledge: null | components["schemas"]["HomeKnowledgeDto"];
+            prompts: null | components["schemas"]["HomePromptDto"][];
+            usage: null | components["schemas"]["HomeUsageDto"];
+        };
+        /**
+         * @description A delegation is the child run another agent's `delegate_to_agent` started: `id` is that run. `mode`
+         *     is `wait` or `async`; `state` is `queued`, `running`, `waiting`, `succeeded`,
+         *     `failed` or `cancelled`.
+         */
+        HomeDelegationDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            fromAgentId: string;
+            /** Format: uuid */
+            toAgentId: string;
+            mode: string;
+            state: string;
+            task: string;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            endedAt: null | string;
+        };
+        HomeGalleryAuthorDto: {
+            id: string;
+            name: null | string;
+            url: null | string;
+        };
+        /** @description A page of the gallery (spec 26 §6.9): entries of every configured index, with the indexes' state. */
+        HomeGalleryDto: {
+            items: components["schemas"]["HomeGalleryEntryDto"][];
+            nextCursor: null | string;
+            indexes: components["schemas"]["HomeGalleryIndexDto"][];
+            tags: string[];
+        };
+        /** @description A gallery entry; `previews` are paths of the server's preview proxy, never the gallery host's URLs. */
+        HomeGalleryEntryDto: {
+            indexUrl: string;
+            key: string;
+            title: string;
+            version: string;
+            description: null | string;
+            author: components["schemas"]["HomeGalleryAuthorDto"];
+            tags: string[];
+            /** Format: int32 */
+            homeApi: number;
+            supported: boolean;
+            url: string;
+            sha256: string;
+            previews: string[];
+            designs: string[];
+            blocks: string[];
+            /** Format: date-time */
+            updatedAt: null | string;
+            installedVersion: null | string;
+            updateAvailable: boolean;
+        };
+        /** @description A configured index: its title, how many entries it has, and why it could not be read. */
+        HomeGalleryIndexDto: {
+            url: string;
+            title: null | string;
+            /** Format: int32 */
+            count: number;
+            error: null | string;
+        };
+        /** @description A script block of a pack to import: what it can see and ask for (shown before installing). */
+        HomeImportBlockDto: {
+            name: string;
+            title: string;
+            data: string[];
+            intents: string[];
+            storage: boolean;
+        };
+        /** @description A dependency of a pack to import and the installed version, if any. */
+        HomeImportDependencyDto: {
+            key: string;
+            range: string;
+            installedVersion: null | string;
+        };
+        /** @description An item of a pack to import, with its preview image as a data URL when it has a small one. */
+        HomeImportItemDto: {
+            kind: string;
+            name: string;
+            title: string;
+            previewDataUrl: null | string;
+        };
+        HomeInboxDto: {
+            /** Format: int32 */
+            count: number;
+            items: components["schemas"]["HomeInboxItemDto"][];
+        };
+        /** @description `kind` is `approval` or `question`. */
+        HomeInboxItemDto: {
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            /** Format: uuid */
+            agentId: string;
+            summary: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        HomeJobRunDto: {
+            /** Format: uuid */
+            jobId: string;
+            state: components["schemas"]["JobRunStatus"];
+            /** Format: date-time */
+            endedAt: null | string;
+        };
+        HomeJobsDto: {
+            upcoming: components["schemas"]["HomeUpcomingJobDto"][];
+            recent: components["schemas"]["HomeJobRunDto"][];
+        };
+        HomeKnowledgeBaseDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int32 */
+            documents: number;
+            /** Format: int64 */
+            entities: null | number;
+            /** Format: date-time */
+            updatedAt: string;
+            agentIds: string[];
+        };
+        HomeKnowledgeDto: {
+            bases: components["schemas"]["HomeKnowledgeBaseDto"][];
+        };
+        /** @description A pack with its manifest, items and files; the ETag is its concurrency stamp. */
+        HomePackDto: {
+            /** Format: uuid */
+            id: string;
+            key: string;
+            kind: components["schemas"]["HomePackKind"];
+            title: string;
+            author: string;
+            version: string;
+            /** Format: int32 */
+            currentVersion: number;
+            manifest: components["schemas"]["JsonElement"];
+            items: components["schemas"]["HomePackItemDto"][];
+            files: components["schemas"]["HomePackFileDto"][];
+            updateAvailable: boolean;
+            source: null | components["schemas"]["HomePackSource"];
+            /** Format: date-time */
+            updatedAt: null | string;
+        };
+        /** @description A file of a pack version. */
+        HomePackFileDto: {
+            path: string;
+            mediaType: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            sha256: string;
+        };
+        /**
+         * @description The dry run of an import (spec 26 §6.9): what would be installed, and what it replaces. `Replaces` is the
+         *     installed version of the same key; `Downgrade` says the import is older (installing needs `downgrade`).
+         */
+        HomePackImportPreviewDto: {
+            key: string;
+            title: string;
+            version: string;
+            description: null | string;
+            authorName: null | string;
+            license: null | string;
+            homepage: null | string;
+            items: components["schemas"]["HomeImportItemDto"][];
+            blocks: components["schemas"]["HomeImportBlockDto"][];
+            dependencies: components["schemas"]["HomeImportDependencyDto"][];
+            replaces: null | string;
+            downgrade: boolean;
+            validation: components["schemas"]["HomePackValidationDto"];
+            sha256: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            /** Format: int32 */
+            fileCount: number;
+        };
+        /** @description A problem found in a pack (spec 26 §6.3): the file (and JSON pointer after '#'), a code and a message. */
+        HomePackIssue: {
+            path: string;
+            code: string;
+            message: string;
+            /** Format: int32 */
+            line?: null | number;
+            /** Format: int32 */
+            column?: null | number;
+        };
+        /** @description A theme, design or script block of a pack, with its reference and preview URL. */
+        HomePackItemDto: {
+            kind: string;
+            name: string;
+            ref: string;
+            title: string;
+            file: string;
+            previewUrl: null | string;
+        };
+        /**
+         * @description Where a home pack comes from (spec 26 §3): shipped with the server, the workspace's own, or imported.
+         * @enum {unknown}
+         */
+        HomePackKind: "BuiltIn" | "Local" | "Installed";
+        /** @description Where an installed home pack was imported from, kept for updates (spec 26 §6.9). */
+        HomePackSource: {
+            kind: string;
+            url: null | string;
+            indexUrl: null | string;
+            sha256: string;
+        };
+        /** @description A pack in the list (spec 26 §5.1). */
+        HomePackSummaryDto: {
+            /** Format: uuid */
+            id: string;
+            key: string;
+            kind: components["schemas"]["HomePackKind"];
+            title: string;
+            author: string;
+            version: string;
+            /** Format: int32 */
+            currentVersion: number;
+            /** Format: int32 */
+            themes: number;
+            /** Format: int32 */
+            designs: number;
+            /** Format: int32 */
+            blocks: number;
+            tags: string[];
+            /** Format: date-time */
+            updatedAt: null | string;
+        };
+        /** @description The result of "Check for updates": the installed version and the one at the pack's source. */
+        HomePackUpdateDto: {
+            current: string;
+            latest: null | string;
+            updateAvailable: boolean;
+        };
+        /** @description What checking a pack with changes found (spec 26 §6.3); nothing is saved. */
+        HomePackValidationDto: {
+            valid: boolean;
+            errors: components["schemas"]["HomePackIssue"][];
+            warnings: components["schemas"]["HomePackIssue"][];
+            removed: components["schemas"]["HomePackIssue"][];
+        };
+        /** @description A saved version of a pack. */
+        HomePackVersionDto: {
+            /** Format: int32 */
+            number: number;
+            changeNote: null | string;
+            /** Format: uuid */
+            createdByUserId: null | string;
+            /** Format: uuid */
+            createdByAgentId: null | string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int32 */
+            fileCount: number;
+            /** Format: int64 */
+            sizeBytes: number;
+        };
+        /** @description The version a write saved, the warnings found and what the sanitizers remove from templates and CSS. */
+        HomePackWriteResultDto: {
+            /** Format: int32 */
+            version: number;
+            warnings: components["schemas"]["HomePackIssue"][];
+            removed: components["schemas"]["HomePackIssue"][];
+        };
+        HomePromptDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description: string;
+            /** Format: uuid */
+            agentId: null | string;
+        };
+        /** @description The theme's background; `image` is an asset URL. */
+        HomeResolvedBackgroundDto: {
+            image: null | string;
+            size: null | string;
+            position: null | string;
+            repeat: boolean;
+            overlay: null | string;
+        };
+        /**
+         * @description A design ready for the home surface (spec 26 §6.1): the design document, its theme's tokens per color scheme with
+         *     `asset:` fonts turned into font families, the background, and the theme's and design's CSS as the server
+         *     sanitized and scoped them (§8.1). The client applies only this CSS, never a pack's CSS file. `assets` maps the
+         *     design pack's `assets/` files to their URLs, for the `image` block and template `asset:` sources; `options` are the values the user set for a template's options;
+         *     `scriptBlocks` are the script blocks the design uses, by the type it writes (§5.6).
+         */
+        HomeResolvedDesignDto: {
+            ref: string;
+            /** Format: uuid */
+            packId: string;
+            packKey: string;
+            packKind: components["schemas"]["HomePackKind"];
+            /** Format: int32 */
+            version: number;
+            title: string;
+            description: null | string;
+            layout: components["schemas"]["JsonElement"];
+            template: null | string;
+            options: null | components["schemas"]["JsonElement"];
+            theme: null | components["schemas"]["HomeResolvedThemeDto"];
+            css: string;
+            assets: {
+                [key: string]: string;
+            };
+            scriptBlocks: {
+                [key: string]: components["schemas"]["HomeResolvedScriptBlockDto"];
+            };
+            removed: components["schemas"]["HomePackIssue"][];
+        };
+        /** @description A font of the pack: the family name the tokens use and the URL of its `woff2` file. */
+        HomeResolvedFontDto: {
+            family: string;
+            url: string;
+        };
+        /**
+         * @description A script block a design uses (spec 26 §4.5, §5.6), as the host needs it: its manifest's data scopes, intents,
+         *     storage and background, the URL of its frame document and the URLs of its pack's assets. `type` is the block
+         *     type as the design writes it (`script:radar` or `script:nor0x/synthwave#radar`).
+         */
+        HomeResolvedScriptBlockDto: {
+            type: string;
+            ref: string;
+            title: string;
+            data: string[];
+            intents: string[];
+            storage: boolean;
+            background: string;
+            frameUrl: string;
+            assets: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * @description A theme as the surface applies it. `scheme` is `light`, `dark` or `both`; `light` and
+         *     `dark` hold the tokens for each (a single-scheme theme fills the one it has). Font tokens are a built-in font
+         *     name or the family of an entry of `fonts`.
+         */
+        HomeResolvedThemeDto: {
+            ref: string;
+            title: string;
+            scheme: string;
+            light: null | {
+                [key: string]: string;
+            };
+            dark: null | {
+                [key: string]: string;
+            };
+            background: null | components["schemas"]["HomeResolvedBackgroundDto"];
+            fonts: components["schemas"]["HomeResolvedFontDto"][];
+            appWide: boolean;
+        };
+        /** @description `state` is `running`, `waiting`, `idle` or `failed`. */
+        HomeThreadDto: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            /** Format: uuid */
+            agentId: string;
+            guestIds: string[];
+            state: string;
+            /** Format: date-time */
+            updatedAt: string;
+            lastMessagePreview: null | string;
+        };
+        HomeThreadsDto: {
+            recent: components["schemas"]["HomeThreadDto"][];
+        };
+        /** @description A theme token (spec 26 §4.3); `kind` is `color`, `length`, `font` or `shadow`. */
+        HomeTokenDto: {
+            name: string;
+            kind: string;
+        };
+        HomeUpcomingJobDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: uuid */
+            agentId: string;
+            /** Format: date-time */
+            nextRunAt: string;
+        };
+        HomeUsageDto: {
+            today: components["schemas"]["HomeUsageTotalsDto"];
+            week: components["schemas"]["HomeUsageTotalsDto"];
+            byAgent: components["schemas"]["HomeAgentUsageDto"][];
+        };
+        /** @description Tokens are input plus output; cost is in `currency` (otomo records USD). */
+        HomeUsageTotalsDto: {
+            /** Format: int64 */
+            tokens: number;
+            /** Format: double */
+            cost: number;
+            currency: string;
+        };
+        /** @description `partOfDay` is `morning`, `afternoon`, `evening` or `night` in `timeZone`. */
+        HomeUserDto: {
+            name: string;
+            partOfDay: string;
+            greeting: string;
+            locale: string;
+            timeZone: string;
+        };
+        HomeWorkspaceDto: {
+            name: string;
+        };
         HttpValidationProblemDetails: {
             type?: null | string;
             title?: null | string;
@@ -3869,6 +4792,13 @@ export interface components {
             /** Format: uuid */
             agentId: string;
             warnings: string[];
+        };
+        /** @description `POST /api/home/packs/import-url`: an https zip URL or a GitHub repository. */
+        ImportHomePackUrlRequest: {
+            url: string;
+            sha256: null | string;
+            dryRun: null | boolean;
+            downgrade: null | boolean;
         };
         InputRequestCountDto: {
             /** Format: int32 */
@@ -3914,6 +4844,13 @@ export interface components {
         InputRequestKind: "Question" | "Approval";
         /** @enum {unknown} */
         InputRequestStatus: "Pending" | "Answered" | "Expired" | "Cancelled";
+        /** @description Installs (or previews, `dryRun`) the pack of a gallery entry: a URL import with the entry's SHA-256. */
+        InstallHomeGalleryPackRequest: {
+            indexUrl: string;
+            key: string;
+            dryRun: null | boolean;
+            downgrade: null | boolean;
+        };
         /** @enum {unknown} */
         JobConcurrencyPolicy: "Skip" | "Queue" | "Allow";
         JobDto: {
@@ -5192,6 +6129,10 @@ export interface components {
         SetAgentEnabledRequest: {
             enabled: boolean;
         };
+        /** @description A value for a script block to store: JSON of at most 64 KB. */
+        SetHomeBlockStorageRequest: {
+            value: null | components["schemas"]["JsonElement"];
+        };
         SetJobEnabledRequest: {
             enabled: boolean;
         };
@@ -5738,6 +6679,14 @@ export interface components {
             jobs: components["schemas"]["WorkspaceJobsDto"];
             sandboxEngine: components["schemas"]["SandboxEngineDto"];
         };
+        /**
+         * @description Changes to the local pack: path → text (a JSON string), `{ "base64": "…" }` for binary files, or
+         *     `null` to delete. `pack.json` is kept by the server.
+         */
+        WriteHomeFilesRequest: {
+            files: Record<string, never>;
+            changeNote: null | string;
+        };
     };
     responses: never;
     parameters: never;
@@ -6116,6 +7065,35 @@ export interface operations {
             };
             /** @description Unsupported Media Type */
             415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Agents_ComputerSnapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9236,6 +10214,1118 @@ export interface operations {
             };
             /** @description Precondition Required */
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_ListPacks: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CursorPageOfHomePackSummaryDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_GetPack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomePackDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_DeletePack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_ListPackVersions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomePackVersionDto"][];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_GetPackFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                version: string;
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_WritePackFiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WriteHomeFilesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomePackWriteResultDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_ValidatePack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WriteHomeFilesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomePackValidationDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_PreviewDesign: {
+        parameters: {
+            query: {
+                design: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WriteHomeFilesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeResolvedDesignDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_RestorePackVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomePackWriteResultDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_ExportPack: {
+        parameters: {
+            query?: {
+                name?: string;
+                title?: string;
+                author?: string;
+                version?: string;
+                license?: string;
+                description?: string;
+                items?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_ImportPack: {
+        parameters: {
+            query?: {
+                dryRun?: boolean;
+                downgrade?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["IFormFile"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomePackImportPreviewDto"];
+                };
+            };
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomePackDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_ImportPackFromUrl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportHomePackUrlRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomePackImportPreviewDto"];
+                };
+            };
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomePackDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_CheckPackUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomePackUpdateDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_Catalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeCatalogDto"];
+                };
+            };
+        };
+    };
+    Home_ListAppThemes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeAppThemeDto"][];
+                };
+            };
+        };
+    };
+    Home_Gallery: {
+        parameters: {
+            query?: {
+                q?: string;
+                tag?: string;
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeGalleryDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_GalleryPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                hash: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_InstallGalleryPack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstallHomeGalleryPackRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomePackImportPreviewDto"];
+                };
+            };
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomePackDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_Data: {
+        parameters: {
+            query?: {
+                scopes?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeDataDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_GetAsset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sha256: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_GetBlockFrame: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                packId: string;
+                version: number;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_GetBlockStorage: {
+        parameters: {
+            query: {
+                instance: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeBlockStorageDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_SetBlockStorage: {
+        parameters: {
+            query: {
+                instance: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetHomeBlockStorageRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_ResolveDesign: {
+        parameters: {
+            query: {
+                ref: string;
+                version?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeResolvedDesignDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_CloneDesign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloneHomeDesignRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloneHomeDesignResultDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

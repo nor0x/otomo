@@ -1,0 +1,6 @@
+{
+  "title": "Realm",
+  "description": "Your agents as heroes on a floating isle: the forge, the library, scrying mirrors, ravens and a quest board, with a party, quest log and chronicle around it.",
+  "theme": "realm",
+  "layout": { "kind": "template", "template": "designs/realm.liquid", "css": "designs/realm.css" }
+}

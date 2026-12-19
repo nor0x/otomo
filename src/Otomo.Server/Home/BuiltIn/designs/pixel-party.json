@@ -1,0 +1,6 @@
+{
+  "title": "Pixel party",
+  "description": "Your agents as a party of heroes with levels and energy bars, in the Otomo Pixel font.",
+  "theme": "pixel",
+  "layout": { "kind": "template", "template": "designs/pixel-party.liquid", "css": "designs/pixel-party.css" }
+}

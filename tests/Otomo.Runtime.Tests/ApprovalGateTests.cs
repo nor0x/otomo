@@ -86,6 +86,25 @@ public sealed class ApprovalGateTests
     // Rule 2: workspace-control tools always ask agents
 
     [Theory]
+    [InlineData(ApprovalMode.Ask)]
+    [InlineData(ApprovalMode.Never)]
+    public async Task Rule2_a_call_the_tool_exempts_runs_unless_blocked_or_set_to_always_ask(ApprovalMode mode)
+    {
+        // D71: an agent's home drafts need no approval; the block list and an explicit "always ask" still hold.
+        var (gate, approver) = Gate();
+        var draft = Tool("write_home_files", ToolRisk.Write, ToolSource.Workspace);
+        var policy = new ApprovalPolicy { Mode = mode };
+        var allowed = await gate.EvaluateAsync(Context(draft, null, policy) with { Exemption = "Drafts need no approval." }, Ct);
+        allowed.ShouldBeOfType<GateDecision.Allow>().Reason.ShouldBe("Drafts need no approval.");
+        (await gate.EvaluateAsync(Context(draft, null, policy), Ct)).ShouldBeOfType<GateDecision.Ask>().Reason.ShouldContain("Workspace-control");
+        var alwaysAsk = Context(draft, null, policy, overrides: new() { ["write_home_files"] = ToolApprovalOverride.AlwaysAsk });
+        (await gate.EvaluateAsync(alwaysAsk with { Exemption = "Drafts need no approval." }, Ct)).ShouldBeOfType<GateDecision.Ask>();
+        (await gate.EvaluateAsync(Context(draft, null, policy with { Block = ["write_home_*"] }) with { Exemption = "Drafts need no approval." }, Ct))
+            .ShouldBeOfType<GateDecision.Deny>();
+        approver.Calls.ShouldBe(0);
+    }
+
+    [Theory]
     [InlineData(ApprovalMode.Never)]
     [InlineData(ApprovalMode.Auto)]
     public async Task Rule2_workspace_tools_ask_agents_even_when_allowed_or_never_asking(ApprovalMode mode)

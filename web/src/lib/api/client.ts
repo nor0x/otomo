@@ -62,6 +62,22 @@ let connection: ApiConnection = { baseUrl: '', token: null, client: 'web' };
 /** The typed client for the active server. Reassigned by {@link configureApi}. */
 export let api: Client<paths> = createApi(connection);
 
+/**
+ * The URL a sandboxed frame loads a server document from (spec 14 §9.1, spec 26 §5.6, D73). In the browser it is the
+ * server's URL, which the frame requests with the session cookie. The native apps' pages are on their bundled origin
+ * and hold a bearer token a frame cannot send: their web host answers `/_frame/<path>` with the active server's
+ * document, fetched with the token, under `sandbox allow-scripts`.
+ */
+export function frameUrl(path: string, current: ApiConnection = connection): string {
+	const native =
+		!!current.token &&
+		!!current.baseUrl &&
+		typeof location !== 'undefined' &&
+		URL.canParse(current.baseUrl) &&
+		new URL(current.baseUrl).origin !== location.origin;
+	return native ? `/_frame${path}` : `${current.baseUrl}${path}`;
+}
+
 /** Points the client at a server; called once at startup with the bridge's connection. */
 export function configureApi(next: ApiConnection, handlers: ApiHandlers = {}): void {
 	connection = next;

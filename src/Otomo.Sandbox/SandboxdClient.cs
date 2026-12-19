@@ -218,9 +218,13 @@ public sealed class SandboxdClient : ISandboxSession
         }
     }
 
-    /// <summary>Health checks and the bridge connection are otomo's own traffic: they do not keep a sandbox from going idle.</summary>
-    private static bool IsHousekeeping(string path) =>
-        path.StartsWith("v1/health", StringComparison.Ordinal) || path.StartsWith("v1/bridge", StringComparison.Ordinal);
+    /// <summary>
+    /// Health checks, the bridge connection and screen snapshots (spec 26 §6.8: the home page is passive) are otomo's own
+    /// traffic: they do not keep a sandbox from going idle.
+    /// </summary>
+    internal static bool IsHousekeeping(string path) =>
+        path.StartsWith("v1/health", StringComparison.Ordinal) || path.StartsWith("v1/bridge", StringComparison.Ordinal)
+        || path.StartsWith("v1/screen/snapshot", StringComparison.Ordinal) || path.StartsWith("v1/screen?watch=1", StringComparison.Ordinal);
 
     private async Task<WebSocket> ConnectWebSocketAsync(string path, IReadOnlyList<string> subProtocols, CancellationToken ct)
     {
@@ -350,6 +354,16 @@ public sealed class SandboxdClient : ISandboxSession
             client.PostJsonAsync("v1/browser/download", request, Json.BrowserDownloadRequest, Json.BrowserDownloadResult, ct);
 
         public Task<WebSocket> ConnectScreenAsync(CancellationToken ct) => client.ConnectWebSocketAsync("v1/screen", [], ct);
+
+        public Task<WebSocket> WatchScreenAsync(CancellationToken ct) => client.ConnectWebSocketAsync("v1/screen?watch=1", [], ct);
+
+        public async Task<byte[]> ScreenSnapshotAsync(int maxWidth, CancellationToken ct)
+        {
+            var width = Math.Clamp(maxWidth, 64, 640).ToString(CultureInfo.InvariantCulture);
+            using var response = await client.SendAsync(
+                () => new HttpRequestMessage(HttpMethod.Get, $"v1/screen/snapshot?width={width}"), HttpCompletionOption.ResponseContentRead, ct);
+            return await response.Content.ReadAsByteArrayAsync(ct);
+        }
     }
 
     private static OtomoException Unavailable(Exception ex) =>

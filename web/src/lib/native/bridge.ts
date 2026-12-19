@@ -46,6 +46,12 @@ export interface NativeBridge {
 	scanQrCode(): Promise<string | null>;
 	notify(n: { title: string; body: string; route?: string }): Promise<void>;
 	setBadgeCount(count: number): Promise<void>;
+	/**
+	 * The app's background behind the system bars (spec 26 §6.7): `color` as `#rrggbb` and whether it is dark, so the
+	 * platform draws light or dark bar icons. The browser sets `<meta name="theme-color">`; Android colors the status
+	 * and navigation bars; other apps ignore it.
+	 */
+	setThemeColor(theme: { color: string; dark: boolean }): Promise<void>;
 	/** Web Push for this device (spec 15 §7). */
 	pushState(): Promise<PushState>;
 	/** Asks for permission and subscribes; null if unsupported or refused. */

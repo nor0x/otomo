@@ -88,7 +88,8 @@
 		mcpServer: 'workspacePackage.kind.mcpServer',
 		job: 'workspacePackage.kind.job',
 		slashCommand: 'workspacePackage.kind.slashCommand',
-		preference: 'workspacePackage.kind.preference'
+		preference: 'workspacePackage.kind.preference',
+		homePack: 'workspacePackage.kind.homePack'
 	};
 
 	function kindLabel(kind: string): string {

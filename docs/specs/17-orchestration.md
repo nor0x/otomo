@@ -55,6 +55,7 @@ Available to agents with `WorkspaceControl.Enabled`, and to user identities on `
 | `create_skill`, `update_skill_file` | skills (spec 12) |
 | `list_knowledge_bases`, `create_knowledge_base` | knowledge |
 | `get_layout`, `update_layout` | UI layout (spec 20) |
+| `get_home`, `read_home_files`, `validate_home_files`, `write_home_files`, `edit_home_file`, `upload_home_asset`, `set_home_design`, `install_home_pack` | Home designs (spec 26 §6.10); drafts in the local pack need no approval (D71) |
 | `send_message` | `{ agent, text, threadId? }` — start work on another agent without waiting (like a user message, `Origin = Delegation`) |
 
 Not available to agents at all: secrets, provider connections, devices, deleting anything, changing approval policies of the calling agent itself (`update_agent_config` rejects patches to the caller's own `Approval` and `WorkspaceControl` sections).

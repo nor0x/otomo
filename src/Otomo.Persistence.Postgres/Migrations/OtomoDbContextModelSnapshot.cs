@@ -17,7 +17,7 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261217230313_ThreadGuests";
+    public override string LastMigrationId => "20261218231443_HomeBlockStorage";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -771,6 +771,187 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_files_workspace_id");
 
                 b.ToTable("files");
+            });
+
+        modelBuilder.Entity("Otomo.Core.Entities.HomeBlockStorage", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("created_by_user_id");
+
+                b.Property<string>("Instance")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("instance");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<string>("Value")
+                    .IsRequired()
+                    .HasColumnType("jsonb")
+                    .HasColumnName("value");
+
+                b.Property<Guid>("WorkspaceId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("workspace_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_home_block_storage");
+
+                b.HasIndex("UserId")
+                    .HasDatabaseName("ix_home_block_storage_user_id");
+
+                b.HasIndex("WorkspaceId", "UserId", "Instance")
+                    .IsUnique()
+                    .HasDatabaseName("ix_home_block_storage_workspace_id_user_id_instance");
+
+                b.ToTable("home_block_storage");
+            });
+
+        modelBuilder.Entity("Otomo.Core.Entities.HomePack", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("Author")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("author");
+
+                b.Property<int>("ConcurrencyStamp")
+                    .IsConcurrencyToken()
+                    .HasColumnType("integer")
+                    .HasColumnName("concurrency_stamp");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("created_by_user_id");
+
+                b.Property<int>("CurrentVersionNumber")
+                    .HasColumnType("integer")
+                    .HasColumnName("current_version_number");
+
+                b.Property<string>("Key")
+                    .IsRequired()
+                    .HasMaxLength(81)
+                    .HasColumnType("character varying(81)")
+                    .HasColumnName("key");
+
+                b.Property<string>("Kind")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("kind");
+
+                b.Property<string>("Source")
+                    .HasColumnType("jsonb")
+                    .HasColumnName("source")
+                    .HasAnnotation("Otomo:Json", true);
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("title");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<string>("Version")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("version");
+
+                b.Property<Guid>("WorkspaceId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("workspace_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_home_packs");
+
+                b.HasIndex("WorkspaceId", "Key")
+                    .IsUnique()
+                    .HasDatabaseName("ix_home_packs_workspace_id_key");
+
+                b.ToTable("home_packs");
+            });
+
+        modelBuilder.Entity("Otomo.Core.Entities.HomePackVersion", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<string>("ChangeNote")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("change_note");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<Guid?>("CreatedByAgentId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("created_by_agent_id");
+
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("created_by_user_id");
+
+                b.Property<string>("Files")
+                    .IsRequired()
+                    .HasColumnType("jsonb")
+                    .HasColumnName("files")
+                    .HasAnnotation("Otomo:Json", true);
+
+                b.Property<string>("Manifest")
+                    .IsRequired()
+                    .HasColumnType("jsonb")
+                    .HasColumnName("manifest");
+
+                b.Property<int>("Number")
+                    .HasColumnType("integer")
+                    .HasColumnName("number");
+
+                b.Property<Guid>("PackId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("pack_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_home_pack_versions");
+
+                b.HasIndex("PackId", "Number")
+                    .IsUnique()
+                    .HasDatabaseName("ix_home_pack_versions_pack_id_number");
+
+                b.ToTable("home_pack_versions");
             });
 
         modelBuilder.Entity("Otomo.Core.Entities.InputRequest", b =>
@@ -3496,6 +3677,43 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_files_workspaces_workspace_id");
+            });
+
+        modelBuilder.Entity("Otomo.Core.Entities.HomeBlockStorage", b =>
+            {
+                b.HasOne("Otomo.Core.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_home_block_storage_users_user_id");
+
+                b.HasOne("Otomo.Core.Entities.Workspace", null)
+                    .WithMany()
+                    .HasForeignKey("WorkspaceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_home_block_storage_workspaces_workspace_id");
+            });
+
+        modelBuilder.Entity("Otomo.Core.Entities.HomePack", b =>
+            {
+                b.HasOne("Otomo.Core.Entities.Workspace", null)
+                    .WithMany()
+                    .HasForeignKey("WorkspaceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_home_packs_workspaces_workspace_id");
+            });
+
+        modelBuilder.Entity("Otomo.Core.Entities.HomePackVersion", b =>
+            {
+                b.HasOne("Otomo.Core.Entities.HomePack", null)
+                    .WithMany()
+                    .HasForeignKey("PackId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_home_pack_versions_home_packs_pack_id");
             });
 
         modelBuilder.Entity("Otomo.Core.Entities.InputRequest", b =>

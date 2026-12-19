@@ -26,6 +26,9 @@ namespace Otomo.Server.Orchestration;
 /// </summary>
 public sealed record WorkspaceCaller(Guid? AgentId, Guid? RunId, Guid? ThreadId, Guid? UserId)
 {
+    /// <summary>The agent's tool call, whose approval request holds what the user saw (e.g. a pinned download).</summary>
+    public Guid? ToolCallId { get; init; }
+
     public static WorkspaceCaller ForAgent(Guid agentId, Guid runId, Guid threadId) => new(agentId, runId, threadId, null);
 
     public static WorkspaceCaller ForUser(Guid userId) => new(null, null, null, userId);
@@ -52,7 +55,8 @@ public sealed record WorkspaceCall(IServiceProvider Services, WorkspaceCaller Ca
 
 /// <summary>
 /// A workspace-control tool (spec 17 §5.3). <c>Mutates</c>: it changes the workspace, so a crashed call is not rerun.
-/// <c>Preview</c>: the document before and after the call, for its approval card (D34).
+/// <c>Preview</c>: the document before and after the call, for its approval card (D34). <c>Exempt</c>: the reason a call
+/// of an agent runs without approval, or null when it asks (D71; only the home tools have one).
 /// </summary>
 public sealed record WorkspaceTool(
     string Name,
@@ -62,7 +66,8 @@ public sealed record WorkspaceTool(
     bool Mutates,
     Func<WorkspaceCall, CancellationToken, Task<object>> Run,
     Func<WorkspaceCall, CancellationToken, Task<string>> Summarize,
-    Func<WorkspaceCall, CancellationToken, Task<ApprovalPreview?>>? Preview = null);
+    Func<WorkspaceCall, CancellationToken, Task<ApprovalPreview?>>? Preview = null,
+    Func<WorkspaceCall, CancellationToken, Task<string?>>? Exempt = null);
 
 /// <summary>
 /// The workspace-control tools (spec 17 §5.3): agents with <c>WorkspaceControl.Enabled</c> get them as tools of source
@@ -234,6 +239,7 @@ public static class WorkspaceControl
             }
             """), ToolRisk.Write, true,
             LayoutControl.UpdateAsync, LayoutControl.SummarizeAsync, LayoutControl.PreviewAsync),
+        .. Home.HomeControl.Tools,
     ];
 
     /// <summary>The tools a user gets on <c>/mcp</c> next to spec 13's own (which keep <c>list_agents</c> and <c>send_message</c>).</summary>
@@ -599,11 +605,11 @@ public sealed class WorkspaceControlToolProvider : IToolProvider
 /// approval card shows the full arguments (the patch) and a summary. Calls that change the workspace are not rerun after a
 /// crash (<c>Interrupted</c>).
 /// </summary>
-public sealed class WorkspaceAgentTool(WorkspaceTool tool) : IAgentTool, IApprovalSummary, IApprovalPreview
+public sealed class WorkspaceAgentTool(WorkspaceTool tool) : IAgentTool, IApprovalSummary, IApprovalPreview, IApprovalExemption
 {
     public ToolDescriptor Descriptor { get; } = new(
         tool.Name,
-        tool.Description + " The user approves every call.",
+        tool.Exempt is null ? tool.Description + " The user approves every call." : tool.Description,
         tool.Schema,
         ToolSource.Workspace,
         tool.Risk,
@@ -638,6 +644,13 @@ public sealed class WorkspaceAgentTool(WorkspaceTool tool) : IAgentTool, IApprov
         return tool.Preview is null ? null : await tool.Preview(Call(invocation), ct);
     }
 
+    public async ValueTask<string?> ExemptAsync(ToolInvocation invocation, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(invocation);
+        return tool.Exempt is null ? null : await tool.Exempt(Call(invocation), ct);
+    }
+
     private static WorkspaceCall Call(ToolInvocation invocation) =>
-        new(invocation.Host.Services, WorkspaceCaller.ForAgent(invocation.AgentId, invocation.RunId, invocation.ThreadId), invocation.Arguments);
+        new(invocation.Host.Services, WorkspaceCaller.ForAgent(invocation.AgentId, invocation.RunId, invocation.ThreadId) with { ToolCallId = invocation.ToolCallId },
+            invocation.Arguments);
 }

@@ -162,6 +162,18 @@ public static class OtomoServer
         services.AddScoped<Workspaces.WorkspaceSettingsService>();
         services.AddScoped<Preferences.PreferenceService>();
         services.AddScoped<SlashCommands.SlashCommandService>();
+        services.AddScoped<Home.HomePackService>();
+        if (builder.Configuration[Home.DirectoryHomePackFetcher.ConfigKey] is { Length: > 0 } homeFetchDir)
+        {
+            services.AddSingleton<Home.IHomePackFetcher>(new Home.DirectoryHomePackFetcher(homeFetchDir));
+        }
+        else
+        {
+            services.AddSingleton<Home.IHomePackFetcher, Home.PublicHomePackFetcher>();
+        }
+        services.AddSingleton<Home.HomeGallery>();
+        services.AddSingleton<Home.HomePackDownloader>();
+        services.AddScoped<Home.HomeDataService>();
         services.AddScoped<Workspaces.WorkspacePackageService>();
         services.AddSingleton<About.AboutService>();
         services.AddScoped<RunTraceService>();
@@ -196,7 +208,9 @@ public static class OtomoServer
         services.AddCors(o => o.AddDefaultPolicy(policy => policy
             .SetIsOriginAllowed(origin => IsAllowedOrigin(origin, builder.Configuration.GetSection("Otomo:Cors:AllowedOrigins").Get<string[]>()))
             .AllowAnyHeader()
-            .AllowAnyMethod()));
+            .AllowAnyMethod()
+            // The native apps' pages are another origin: they read ETags for If-Match and file names of downloads.
+            .WithExposedHeaders(Microsoft.Net.Http.Headers.HeaderNames.ETag, Microsoft.Net.Http.Headers.HeaderNames.ContentDisposition)));
         services.Configure<ForwardedHeadersOptions>(o =>
         {
             o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
@@ -387,6 +401,7 @@ public static class OtomoServer
         app.MapWorkspaceEndpoints();
         app.MapPreferenceEndpoints();
         app.MapSlashCommandEndpoints();
+        app.MapHomeEndpoints();
         app.MapSecretEndpoints();
         app.MapBackupEndpoints();
         app.MapAboutEndpoints();

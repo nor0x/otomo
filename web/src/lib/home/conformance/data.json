@@ -1,0 +1,58 @@
+{
+	"user": {
+		"name": "Sam <admin>",
+		"partOfDay": "evening",
+		"greeting": "Good evening",
+		"locale": "en",
+		"timeZone": "UTC"
+	},
+	"workspace": { "name": "Home & Lab" },
+	"now": "2026-12-18T18:30:00Z",
+	"agents": [
+		{
+			"id": "01900000-0000-7000-8000-00000000000a",
+			"slug": "ada",
+			"name": "Ada",
+			"description": "Researcher",
+			"status": "Running",
+			"group": "working",
+			"activity": "Reading \"papers\"",
+			"pending": 0,
+			"hasComputer": true,
+			"screen": "asleep",
+			"stats": { "threads": 12, "runsToday": 7, "tokensToday": 15320, "costToday": 0.4 }
+		},
+		{
+			"id": "01900000-0000-7000-8000-00000000000b",
+			"slug": "kai",
+			"name": "Kai <script>alert(1)</script>",
+			"description": null,
+			"status": "WaitingForInput",
+			"group": "needsYou",
+			"activity": null,
+			"pending": 2,
+			"hasComputer": false,
+			"screen": "none",
+			"stats": { "threads": 3, "runsToday": 0, "tokensToday": 999, "costToday": 0 }
+		},
+		{
+			"id": "01900000-0000-7000-8000-00000000000c",
+			"slug": "mo",
+			"name": "Mo",
+			"description": "Ops",
+			"status": "Idle",
+			"group": "around",
+			"activity": null,
+			"pending": 0,
+			"hasComputer": false,
+			"screen": "none",
+			"stats": { "threads": 0, "runsToday": 2, "tokensToday": 2500000, "costToday": 12.5 }
+		}
+	],
+	"inbox": { "count": 2, "items": [] },
+	"usage": {
+		"today": { "tokens": 1234, "cost": 0.42, "currency": "USD" },
+		"week": { "tokens": 98765, "cost": 3.1, "currency": "EUR" },
+		"byAgent": []
+	}
+}

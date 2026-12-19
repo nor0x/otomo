@@ -100,6 +100,7 @@ export interface NativeBridge {
   scanQrCode(): Promise<string | null>;                 // mobile only; null if unsupported
   notify(n: { title: string; body: string; route?: string }): Promise<void>;
   setBadgeCount(count: number): Promise<void>;
+  setThemeColor(theme: { color: string; dark: boolean }): Promise<void>; // `#rrggbb` behind the system bars (spec 26 §6.7)
   pushState(): Promise<'unsupported' | 'denied' | 'subscribed' | 'unsubscribed'>; // Web Push (spec 15 HL-09)
   subscribePush(vapidPublicKey: string): Promise<PushSubscriptionJSON | null>;     // null if unsupported or refused
   unsubscribePush(): Promise<string | null>;                                       // the removed endpoint

@@ -88,6 +88,17 @@ describe('web bridge', () => {
 		expect(clearAppBadge).toHaveBeenCalledOnce();
 	});
 
+	it('puts the theme color into both theme-color tags', async () => {
+		const metas = [{ content: '#fcfcfc' }, { content: '#0e0f13' }];
+		const querySelectorAll = vi.fn(() => metas);
+		const { env } = environment({
+			document: { createElement: vi.fn(), querySelectorAll } as unknown as Document
+		});
+		await createWebBridge(env).setThemeColor({ color: '#0b1d2a', dark: true });
+		expect(querySelectorAll).toHaveBeenCalledWith('meta[name="theme-color"]');
+		expect(metas.map((m) => m.content)).toEqual(['#0b1d2a', '#0b1d2a']);
+	});
+
 	it('picks files with an input element and uploads each', async () => {
 		const { env, input } = environment();
 		const promise = createWebBridge(env).pickAndUploadFiles({

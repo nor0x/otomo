@@ -1,0 +1,18 @@
+{
+  "title": "Realm map",
+  "description": "Your agents as heroes on an isometric island: they work at the forge, read in the library, scry their computers, send ravens to the agents they delegate to, wait at the quest board for you and rest by the fire. Hover for details, click to go there.",
+  "entry": "index.html",
+  "data": ["agents", "inbox", "delegations", "jobs", "knowledge", "usage"],
+  "intents": ["navigate"],
+  "storage": false,
+  "options": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "sky": { "enum": ["auto", "day", "dusk", "night"] },
+      "names": { "type": "boolean" }
+    }
+  },
+  "minSize": { "w": 6, "h": 6 },
+  "background": "transparent"
+}

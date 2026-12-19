@@ -39,6 +39,63 @@ public sealed partial class ScreenHost(BrowserHost browser, Launcher launcher, I
         "-c:v", "mjpeg", "-q:v", JpegQScale.ToString(CultureInfo.InvariantCulture), "-f", "mpjpeg", "-",
     ];
 
+    /// <summary>Widest snapshot (spec 26 §6.8): home pages show screens small.</summary>
+    public const int MaxSnapshotWidth = 640;
+
+    /// <summary>The ffmpeg arguments of one snapshot: a single frame, scaled down to <paramref name="width"/> at most.</summary>
+    public string[] SnapshotArgs(int width) =>
+    [
+        "ffmpeg", "-loglevel", "error", "-nostdin",
+        "-f", "x11grab", "-draw_mouse", "0", "-video_size", $"{BrowserApi.ScreenWidth}x{BrowserApi.ScreenHeight}", "-i", browser.Display,
+        "-frames:v", "1", "-vf", $"scale='min({width},iw)':-2",
+        "-c:v", "mjpeg", "-q:v", JpegQScale.ToString(CultureInfo.InvariantCulture), "-f", "image2pipe", "-",
+    ];
+
+    /// <summary>
+    /// <c>GET /v1/screen/snapshot?width=</c> (spec 26 HD-04): one JPEG of the display, at most 640 px wide. It never
+    /// starts the display: without one it answers <c>display_unavailable</c> or <c>display_not_running</c>. The server
+    /// does not count it as activity, so watching a screen on the home page lets a sandbox go idle.
+    /// </summary>
+    public async Task SnapshotAsync(HttpContext context)
+    {
+        if (!browser.HasDesktop)
+        {
+            throw SandboxdException.Conflict("display_unavailable", "This sandbox's image has no desktop.");
+        }
+        if (!browser.DisplayRunning)
+        {
+            throw SandboxdException.Conflict("display_not_running", "The display is not running.");
+        }
+        var width = (int)Math.Clamp(Http.QueryLong(context, "width", MaxSnapshotWidth), 64, MaxSnapshotWidth);
+        var ct = context.RequestAborted;
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        var info = launcher.Create(SnapshotArgs(width), null, new Dictionary<string, string> { ["DISPLAY"] = browser.Display });
+        using var process = Process.Start(info) ?? throw new SandboxdException(500, "capture_failed", "ffmpeg did not start.");
+        process.StandardInput.Close();
+        _ = Task.Run(() => DrainAsync(process.StandardError), CancellationToken.None);
+        byte[] jpeg;
+        try
+        {
+            using var buffer = new MemoryStream();
+            await process.StandardOutput.BaseStream.CopyToAsync(buffer, timeout.Token);
+            await process.WaitForExitAsync(timeout.Token);
+            jpeg = buffer.ToArray();
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            Launcher.KillTree(process);
+            throw new SandboxdException(504, "capture_timeout", "The snapshot took too long.");
+        }
+        if (process.ExitCode != 0 || jpeg.Length < 4 || jpeg[0] != 0xFF || jpeg[1] != 0xD8)
+        {
+            throw new SandboxdException(500, "capture_failed", "The display could not be captured.");
+        }
+        context.Response.ContentType = "image/jpeg";
+        context.Response.Headers.CacheControl = "no-store";
+        await context.Response.Body.WriteAsync(jpeg, ct);
+    }
+
     public async Task AcceptAsync(HttpContext context)
     {
         if (!context.WebSockets.IsWebSocketRequest)
@@ -53,6 +110,8 @@ public sealed partial class ScreenHost(BrowserHost browser, Launcher launcher, I
         {
             throw SandboxdException.Conflict("display_not_running", "The display is not running. Start the browser in headful mode first.");
         }
+        // `?watch=1` (spec 26 §6.8): a view-only stream, whose input is dropped.
+        var watchOnly = context.Request.Query["watch"] == "1";
         var ct = context.RequestAborted;
         using var socket = await context.WebSockets.AcceptWebSocketAsync();
         var frames = Subscribe();
@@ -62,7 +121,7 @@ public sealed partial class ScreenHost(BrowserHost browser, Launcher launcher, I
         {
             while (await WebSocketFrames.ReceiveMessageAsync(socket, stop.Token) is { } message)
             {
-                if (message.Type == WebSocketMessageType.Text && message.Data.Length <= MaxInputBytes)
+                if (!watchOnly && message.Type == WebSocketMessageType.Text && message.Data.Length <= MaxInputBytes)
                 {
                     await InjectAsync(message.Data, stop.Token);
                 }
@@ -379,5 +438,9 @@ public sealed partial class ScreenHost(BrowserHost browser, Launcher launcher, I
 
 internal static class ScreenEndpoints
 {
-    public static void Map(RouteGroupBuilder v1) => v1.MapGet("/screen", c => c.Service<ScreenHost>().AcceptAsync(c));
+    public static void Map(RouteGroupBuilder v1)
+    {
+        v1.MapGet("/screen", c => c.Service<ScreenHost>().AcceptAsync(c));
+        v1.MapGet("/screen/snapshot", c => c.Service<ScreenHost>().SnapshotAsync(c));
+    }
 }

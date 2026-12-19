@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://otomo.dev/schemas/home/block.json",
+  "title": "Script block manifest (block.json)",
+  "description": "A block of HTML and JavaScript that runs in a sandboxed frame without network (spec 26 §4.5, §5.6).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["entry"],
+  "properties": {
+    "title": { "type": "string", "maxLength": 100 },
+    "description": { "type": "string", "maxLength": 500 },
+    "entry": { "type": "string", "maxLength": 200, "pattern": "\\.html$", "description": "The block document, relative to the block folder." },
+    "data": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "enum": ["user", "workspace", "now", "agents", "inbox", "threads", "delegations", "jobs", "artifacts", "knowledge", "prompts", "usage"] }
+    },
+    "intents": { "type": "array", "uniqueItems": true, "items": { "enum": ["navigate", "compose", "openUrl", "copy", "notify"] } },
+    "storage": { "type": "boolean" },
+    "options": { "type": "object", "description": "A JSON Schema for the block's options." },
+    "minSize": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "w": { "type": "integer", "minimum": 1, "maximum": 12 }, "h": { "type": "integer", "minimum": 1, "maximum": 24 } }
+    },
+    "background": { "enum": ["transparent", "theme"] }
+  }
+}

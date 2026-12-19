@@ -6,12 +6,6 @@ import HtmlRenderer from './html-renderer.svelte';
 
 // HTML artifacts are untrusted active content (spec 14 §8): the frame is sandboxed with allow-scripts only.
 
-declare global {
-	interface Window {
-		__artifactXss?: number;
-	}
-}
-
 const file = { path: 'site/index.html', mimeType: 'text/html', sizeBytes: 200 };
 const id = '0190aaaa-0000-7000-8000-000000000002';
 
@@ -31,7 +25,6 @@ async function frame(): Promise<HTMLIFrameElement> {
 afterEach(() => {
 	configureApi({ baseUrl: '', token: null, client: 'web' });
 	vi.unstubAllGlobals();
-	delete window.__artifactXss;
 });
 
 describe('HtmlRenderer', () => {
@@ -48,36 +41,20 @@ describe('HtmlRenderer', () => {
 		expect(iframe.getAttribute('referrerpolicy')).toBe('no-referrer');
 	});
 
-	it('with a bearer token passes the page as srcdoc, and its scripts cannot reach otomo', async () => {
-		configureApi({ baseUrl: '', token: 'test-token', client: 'web' });
-		const page = `<script>
-			let reached = false;
-			try { parent.window.__artifactXss = 1; reached = !!parent.document.body; } catch { reached = false; }
-			parent.postMessage({ artifactProbe: true, reached }, '*');
-		</script>`;
-		const fetched: Request[] = [];
-		vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
-			fetched.push(new Request(input, init));
-			return Promise.resolve(new Response(page, { headers: { 'Content-Type': 'text/html' } }));
+	it("with a bearer token (the native apps) loads the page from the host's frame route", async () => {
+		configureApi({ baseUrl: 'http://127.0.0.1:9', token: 'test-token', client: 'web' });
+		const fetched: string[] = [];
+		vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
+			fetched.push(input instanceof Request ? input.url : input.toString());
+			return Promise.reject(new Error('no fetch expected'));
 		});
-		const probe = new Promise<{ reached: boolean }>((resolve) => {
-			window.addEventListener(
-				'message',
-				(event: MessageEvent<{ artifactProbe?: boolean; reached: boolean }>) => {
-					if (event.data?.artifactProbe) resolve(event.data);
-				}
-			);
-		});
-
 		await mount(1);
 		const iframe = await frame();
 		expect(iframe.getAttribute('sandbox')).toBe('allow-scripts');
-		expect(iframe.hasAttribute('src')).toBe(false);
-		expect(iframe.srcdoc).toContain('artifactProbe');
-		expect(fetched[0]?.headers.get('Authorization')).toBe('Bearer test-token');
-
-		const result = await probe;
-		expect(result.reached).toBe(false);
-		expect(window.__artifactXss).toBeUndefined();
+		expect(iframe.hasAttribute('srcdoc')).toBe(false);
+		expect(iframe.getAttribute('src')).toBe(
+			`/_frame/api/artifacts/${id}/versions/1/files/site/index.html`
+		);
+		expect(fetched).toEqual([]);
 	});
 });

@@ -1,0 +1,54 @@
+:root { position: relative; font-family: var(--home-font-body); }
+/* The content stays above the floor, which lies along the bottom where the sun sets. */
+.sw { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 1.5rem; padding: 2rem 1.5rem 15rem; }
+.sw-head { text-align: center; }
+.sw-kicker { margin: 0; color: var(--ring); font-size: 0.8rem; letter-spacing: 0.4em; text-transform: uppercase; }
+.sw-head h1 {
+  margin: 0.25rem 0;
+  font-family: var(--home-font-heading);
+  font-size: clamp(2rem, 5vw, 3.5rem);
+  font-style: italic;
+  font-weight: 800;
+  color: var(--foreground);
+  text-shadow: 0 0 18px var(--primary), 0 2px 0 #00000080;
+}
+.sw-clock { display: inline-block; color: var(--ring); font-size: 1.25rem; }
+.sw-stage {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 1rem;
+  width: min(1100px, 100%);
+  margin: 0 auto;
+}
+.sw-agent {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 1rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #1d0b3ae6;
+  box-shadow: var(--home-shadow);
+  text-align: center;
+}
+.sw-working { border-color: var(--ring); box-shadow: 0 0 22px #3cf2ff55; }
+.sw-needsYou { border-color: var(--status-waiting); }
+.sw-agent h2 { margin: 0.25rem 0 0; font-size: 1.05rem; }
+.sw-agent a { color: var(--foreground); text-decoration: none; }
+.sw-agent a:hover, .sw-agent a:focus-visible { text-decoration: underline; }
+.sw-status { margin: 0; color: var(--ring); font-size: 0.75rem; letter-spacing: 0.15em; text-transform: uppercase; }
+.sw-activity { margin: 0; color: var(--muted-foreground); font-size: 0.85rem; }
+.sw-empty { grid-column: 1 / -1; color: var(--muted-foreground); text-align: center; }
+.sw-alert {
+  align-self: center;
+  padding: 0.4rem 1rem;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 700;
+  text-decoration: none;
+}
+.sw-floor { position: absolute; right: 0; bottom: 0; left: 0; height: 200px; }
+.sw-floor > * { height: 100%; }
+.sw-composer { width: min(900px, 100%); margin: 0 auto; }

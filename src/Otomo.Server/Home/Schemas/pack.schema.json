@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://otomo.dev/schemas/home/pack.json",
+  "title": "Home pack manifest (pack.json)",
+  "description": "A pack of home designs, themes and script blocks (spec 26 §4.1). The key is <author.id>/<name>.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "name", "title", "version", "author", "homeApi"],
+  "properties": {
+    "schema": { "const": "otomo.pack/v1" },
+    "name": { "$ref": "#/$defs/name" },
+    "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "version": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$",
+      "description": "SemVer."
+    },
+    "description": { "type": "string", "maxLength": 500 },
+    "author": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": { "$ref": "#/$defs/name" },
+        "name": { "type": "string", "maxLength": 100 },
+        "url": { "$ref": "#/$defs/httpsUrl" }
+      }
+    },
+    "license": { "type": "string", "maxLength": 64 },
+    "homepage": { "$ref": "#/$defs/httpsUrl" },
+    "homeApi": { "type": "integer", "minimum": 1, "description": "The block protocol, data model and template rules this pack was made for." },
+    "tags": { "type": "array", "maxItems": 10, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z0-9-]{1,30}$" } },
+    "themes": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/item" } },
+    "designs": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/item" } },
+    "blocks": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/item" } },
+    "dependencies": {
+      "type": "object",
+      "maxProperties": 20,
+      "propertyNames": { "pattern": "^[a-z0-9][a-z0-9-]{0,39}/[a-z0-9][a-z0-9-]{0,39}$" },
+      "additionalProperties": { "type": "string", "maxLength": 64, "description": "A SemVer range." }
+    }
+  },
+  "$defs": {
+    "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,39}$" },
+    "httpsUrl": { "type": "string", "maxLength": 500, "pattern": "^https://" },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "file"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "title": { "type": "string", "maxLength": 100 },
+        "file": { "type": "string", "maxLength": 200 },
+        "preview": { "type": "string", "maxLength": 200 }
+      }
+    }
+  }
+}

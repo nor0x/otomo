@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.WebSockets;
 using System.Text;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Otomo.Core;
 using Otomo.Core.Entities;
@@ -170,5 +171,38 @@ public sealed class BrowserScreenTests
         await (await s.Client.PostAsync($"/api/sandboxes/{otherSandbox}/browser/giveback", null, Ct)).ShouldBeProblemAsync(HttpStatusCode.NotFound, "sandbox_not_found");
         s.App.Provider().Session(otherSandbox).Browser.Calls.ShouldBeEmpty();
         s.App.Services.GetRequiredService<Otomo.Runtime.Browser.IBrowserLeaseService>().Get(otherAgent).Driver.ShouldBe(Otomo.Runtime.Browser.BrowserDriver.None);
+    }
+
+    /// <summary>Spec 26 §6.8: the home page's view-only stream never starts the browser or keeps the sandbox awake.</summary>
+    [Fact]
+    public async Task The_home_watch_stream_is_view_only_and_never_starts_or_keeps_a_sandbox_awake()
+    {
+        await using var s = await SetUpAsync();
+        Uri WatchUri() => new(s.App.Server.BaseAddress, $"ws/agents/{s.AgentId}/computer/screen?access_token={s.Token}");
+
+        // Not running: refused, and nothing was started.
+        (await Should.ThrowAsync<Exception>(() => s.App.Server.CreateWebSocketClient().ConnectAsync(WatchUri(), Ct))).Message.ShouldContain("404");
+        s.App.Provider().EnsureCalls.ShouldBe(0);
+
+        // Running without a display: still refused, the browser stays off.
+        await s.App.Manager().GetSessionAsync(s.AgentId, Ct);
+        (await Should.ThrowAsync<Exception>(() => s.App.Server.CreateWebSocketClient().ConnectAsync(WatchUri(), Ct))).Message.ShouldContain("404");
+        s.Browser.Running.ShouldBeFalse();
+
+        await s.Browser.StartAsync(BrowserModes.Headful, Ct);
+        await using (var db = s.App.CreateDbContext())
+        {
+            var before = (await db.Sandboxes.AsNoTracking().FirstAsync(x => x.Id == s.SandboxId, Ct)).LastActiveAt;
+            s.App.Clock.Advance(TimeSpan.FromMinutes(5));
+            using var socket = await s.App.Server.CreateWebSocketClient().ConnectAsync(WatchUri(), Ct);
+            (await ReceiveFrameAsync(socket))[0].ShouldBe(BrowserApi.JpegFrame);
+            s.App.Manager().IsAttached(s.SandboxId).ShouldBeFalse();
+            await SendInputAsync(socket, """{"type":"text","text":"hello"}""");
+            await ReceiveFrameAsync(socket);
+            await ReceiveFrameAsync(socket);
+            s.Browser.ScreenInputs.ShouldBeEmpty();
+            (await db.Sandboxes.AsNoTracking().FirstAsync(x => x.Id == s.SandboxId, Ct)).LastActiveAt.ShouldBe(before);
+            await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, null, Ct);
+        }
     }
 }

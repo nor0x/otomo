@@ -539,6 +539,40 @@
         }
       }
     },
+    "/api/agents/{id}/computer/snapshot": {
+      "get": {
+        "tags": [
+          "Agents"
+        ],
+        "operationId": "Agents_ComputerSnapshot",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/about": {
       "get": {
         "tags": [
@@ -4616,6 +4650,1489 @@
           },
           "428": {
             "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/home/packs": {
+      "get": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_ListPacks",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPageOfHomePackSummaryDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/home/packs/{id}": {
+      "get": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_GetPack",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomePackDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_DeletePack",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/home/packs/{id}/versions": {
+      "get": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_ListPackVersions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HomePackVersionDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/home/packs/{id}/versions/{version}/files/{path}": {
+      "get": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_GetPackFile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/home/packs/{id}/files": {
+      "put": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_WritePackFiles",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WriteHomeFilesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomePackWriteResultDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/home/packs/{id}/validate": {
+      "post": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_ValidatePack",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WriteHomeFilesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomePackValidationDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/home/packs/{id}/preview": {
+      "post": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_PreviewDesign",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "design",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WriteHomeFilesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeResolvedDesignDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/home/packs/{id}/versions/{number}/restore": {
+      "post": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_RestorePackVersion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomePackWriteResultDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/home/packs/{id}/export": {
+      "get": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_ExportPack",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "author",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "license",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "description",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "items",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/home/packs/import": {
+      "post": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_ImportPack",
+        "parameters": [
+          {
+            "name": "dryRun",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "downgrade",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/IFormFile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomePackImportPreviewDto"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomePackDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/home/packs/import-url": {
+      "post": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_ImportPackFromUrl",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportHomePackUrlRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomePackImportPreviewDto"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomePackDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/home/packs/{id}/check-update": {
+      "post": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_CheckPackUpdate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomePackUpdateDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/home/catalog": {
+      "get": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_Catalog",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeCatalogDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/home/app-themes": {
+      "get": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_ListAppThemes",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HomeAppThemeDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/home/gallery": {
+      "get": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_Gallery",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeGalleryDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/home/gallery/previews/{hash}": {
+      "get": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_GalleryPreview",
+        "parameters": [
+          {
+            "name": "hash",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/home/gallery/install": {
+      "post": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_InstallGalleryPack",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstallHomeGalleryPackRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomePackImportPreviewDto"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomePackDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/home/data": {
+      "get": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_Data",
+        "parameters": [
+          {
+            "name": "scopes",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeDataDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/home/assets/{sha256}": {
+      "get": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_GetAsset",
+        "parameters": [
+          {
+            "name": "sha256",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/home/blocks/{packId}/{version}/{name}/frame": {
+      "get": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_GetBlockFrame",
+        "parameters": [
+          {
+            "name": "packId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/home/block-storage": {
+      "get": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_GetBlockStorage",
+        "parameters": [
+          {
+            "name": "instance",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeBlockStorageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_SetBlockStorage",
+        "parameters": [
+          {
+            "name": "instance",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetHomeBlockStorageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/home/designs/resolve": {
+      "get": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_ResolveDesign",
+        "parameters": [
+          {
+            "name": "ref",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeResolvedDesignDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/home/designs/clone": {
+      "post": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_CloneDesign",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloneHomeDesignRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloneHomeDesignResultDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -13632,6 +15149,42 @@
         },
         "description": "The install process that was started (or is already running)."
       },
+      "CloneHomeDesignRequest": {
+        "required": [
+          "ref",
+          "newName"
+        ],
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string"
+          },
+          "newName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "Copies a design into the local pack; `newName` defaults to the design's name."
+      },
+      "CloneHomeDesignResultDto": {
+        "required": [
+          "ref",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "description": "The copied design's reference and the local pack version that holds it."
+      },
       "ColleaguesConfig": {
         "type": "object",
         "properties": {
@@ -14039,6 +15592,28 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/DurableTaskDto"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "A page of a list (spec 03 §5.2): `{ items, nextCursor }`."
+      },
+      "CursorPageOfHomePackSummaryDto": {
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomePackSummaryDto"
             }
           },
           "nextCursor": {
@@ -15053,7 +16628,8 @@
           "Knowledge",
           "Skill",
           "Avatar",
-          "OutputTemplate"
+          "OutputTemplate",
+          "HomePack"
         ]
       },
       "GraphExtractionSettings": {
@@ -15126,6 +16702,1946 @@
           "Native",
           "ExternalCli"
         ]
+      },
+      "HomeAgentDto": {
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "description",
+          "status",
+          "group",
+          "activity",
+          "activitySince",
+          "lastActiveAt",
+          "avatarSeed",
+          "pending",
+          "delegatingTo",
+          "hasComputer",
+          "screen",
+          "stats"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AgentStatus"
+          },
+          "group": {
+            "type": "string"
+          },
+          "activity": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "activitySince": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastActiveAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "avatarSeed": {
+            "type": "string"
+          },
+          "pending": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "delegatingTo": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "hasComputer": {
+            "type": "boolean"
+          },
+          "screen": {
+            "type": "string"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/HomeAgentStatsDto"
+          }
+        },
+        "description": "An agent in rail order; `group` is the room's (spec 23): `needsYou`, `working`, `around` or `resting`."
+      },
+      "HomeAgentStatsDto": {
+        "required": [
+          "threads",
+          "runsToday",
+          "tokensToday",
+          "costToday"
+        ],
+        "type": "object",
+        "properties": {
+          "threads": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "runsToday": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "tokensToday": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "costToday": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "description": "Today is the workspace's local day."
+      },
+      "HomeAgentUsageDto": {
+        "required": [
+          "agentId",
+          "tokens",
+          "cost"
+        ],
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cost": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "HomeAppThemeDto": {
+        "required": [
+          "ref",
+          "title",
+          "packKey",
+          "packTitle",
+          "theme"
+        ],
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "packKey": {
+            "type": "string"
+          },
+          "packTitle": {
+            "type": "string"
+          },
+          "theme": {
+            "$ref": "#/components/schemas/HomeResolvedThemeDto"
+          }
+        },
+        "description": "A theme the user may apply to the whole app (spec 26 §6.7): `appWide` and without contrast errors. `theme`\nholds the tokens as the SPA applies them; status and risk colors below 3:1 against the background are left out, so\nthey keep the defaults. Its background and CSS are never applied outside the home surface."
+      },
+      "HomeArtifactDto": {
+        "required": [
+          "id",
+          "title",
+          "kind",
+          "agentId",
+          "updatedAt",
+          "thumbnailUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/OutputKind"
+          },
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "thumbnailUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "HomeArtifactsDto": {
+        "required": [
+          "pinned",
+          "recent"
+        ],
+        "type": "object",
+        "properties": {
+          "pinned": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeArtifactDto"
+            }
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeArtifactDto"
+            }
+          }
+        }
+      },
+      "HomeBlockStorageDto": {
+        "required": [
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "value": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          }
+        },
+        "description": "A script block's stored value for the current user; `null` when it stored nothing."
+      },
+      "HomeCatalogBlockDto": {
+        "required": [
+          "name",
+          "title",
+          "description",
+          "data",
+          "options"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "options": {
+            "$ref": "#/components/schemas/JsonElement"
+          }
+        },
+        "description": "A built-in block (spec 26 §5.4): name, title, what it shows, the data scopes it reads and its option schema."
+      },
+      "HomeCatalogDto": {
+        "required": [
+          "homeApi",
+          "blocks",
+          "tokens",
+          "fonts",
+          "tags",
+          "filters",
+          "scopes",
+          "dataSchema",
+          "allowList",
+          "sampleData"
+        ],
+        "type": "object",
+        "properties": {
+          "homeApi": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "blocks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeCatalogBlockDto"
+            }
+          },
+          "tokens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeTokenDto"
+            }
+          },
+          "fonts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "filters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dataSchema": {
+            "$ref": "#/components/schemas/JsonElement"
+          },
+          "allowList": {
+            "$ref": "#/components/schemas/JsonElement"
+          },
+          "sampleData": {
+            "$ref": "#/components/schemas/JsonElement"
+          }
+        },
+        "description": "What designs can use (spec 26 §5.1): `homeApi`, the built-in blocks, theme tokens and font names, the Liquid\ntags and filters, the home data scopes and their JSON Schema, the template allow-list (§8.2) and sample home data for previews."
+      },
+      "HomeDataDto": {
+        "required": [
+          "user",
+          "workspace",
+          "now",
+          "agents",
+          "inbox",
+          "threads",
+          "delegations",
+          "jobs",
+          "artifacts",
+          "knowledge",
+          "prompts",
+          "usage"
+        ],
+        "type": "object",
+        "properties": {
+          "user": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HomeUserDto"
+              }
+            ]
+          },
+          "workspace": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HomeWorkspaceDto"
+              }
+            ]
+          },
+          "now": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "agents": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/HomeAgentDto"
+            }
+          },
+          "inbox": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HomeInboxDto"
+              }
+            ]
+          },
+          "threads": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HomeThreadsDto"
+              }
+            ]
+          },
+          "delegations": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/HomeDelegationDto"
+            }
+          },
+          "jobs": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HomeJobsDto"
+              }
+            ]
+          },
+          "artifacts": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HomeArtifactsDto"
+              }
+            ]
+          },
+          "knowledge": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HomeKnowledgeDto"
+              }
+            ]
+          },
+          "prompts": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/HomePromptDto"
+            }
+          },
+          "usage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HomeUsageDto"
+              }
+            ]
+          }
+        },
+        "description": "The home data of `homeApi` 1 (spec 26 §5.3): one model for templates, script blocks and the validator. Each\nproperty is a scope; a scope the caller did not ask for is null. Values that otomo does not record are null too\n(spec 26 §9.1 lists them)."
+      },
+      "HomeDelegationDto": {
+        "required": [
+          "id",
+          "fromAgentId",
+          "toAgentId",
+          "mode",
+          "state",
+          "task",
+          "startedAt",
+          "endedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromAgentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "toAgentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "task": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        },
+        "description": "A delegation is the child run another agent's `delegate_to_agent` started: `id` is that run. `mode`\nis `wait` or `async`; `state` is `queued`, `running`, `waiting`, `succeeded`,\n`failed` or `cancelled`."
+      },
+      "HomeGalleryAuthorDto": {
+        "required": [
+          "id",
+          "name",
+          "url"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "HomeGalleryDto": {
+        "required": [
+          "items",
+          "nextCursor",
+          "indexes",
+          "tags"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeGalleryEntryDto"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "indexes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeGalleryIndexDto"
+            }
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "description": "A page of the gallery (spec 26 §6.9): entries of every configured index, with the indexes' state."
+      },
+      "HomeGalleryEntryDto": {
+        "required": [
+          "indexUrl",
+          "key",
+          "title",
+          "version",
+          "description",
+          "author",
+          "tags",
+          "homeApi",
+          "supported",
+          "url",
+          "sha256",
+          "previews",
+          "designs",
+          "blocks",
+          "updatedAt",
+          "installedVersion",
+          "updateAvailable"
+        ],
+        "type": "object",
+        "properties": {
+          "indexUrl": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "author": {
+            "$ref": "#/components/schemas/HomeGalleryAuthorDto"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "homeApi": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "supported": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "previews": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "designs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "blocks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "installedVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "updateAvailable": {
+            "type": "boolean"
+          }
+        },
+        "description": "A gallery entry; `previews` are paths of the server's preview proxy, never the gallery host's URLs."
+      },
+      "HomeGalleryIndexDto": {
+        "required": [
+          "url",
+          "title",
+          "count",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "A configured index: its title, how many entries it has, and why it could not be read."
+      },
+      "HomeImportBlockDto": {
+        "required": [
+          "name",
+          "title",
+          "data",
+          "intents",
+          "storage"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "intents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "storage": {
+            "type": "boolean"
+          }
+        },
+        "description": "A script block of a pack to import: what it can see and ask for (shown before installing)."
+      },
+      "HomeImportDependencyDto": {
+        "required": [
+          "key",
+          "range",
+          "installedVersion"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "range": {
+            "type": "string"
+          },
+          "installedVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "A dependency of a pack to import and the installed version, if any."
+      },
+      "HomeImportItemDto": {
+        "required": [
+          "kind",
+          "name",
+          "title",
+          "previewDataUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "previewDataUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "An item of a pack to import, with its preview image as a data URL when it has a small one."
+      },
+      "HomeInboxDto": {
+        "required": [
+          "count",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeInboxItemDto"
+            }
+          }
+        }
+      },
+      "HomeInboxItemDto": {
+        "required": [
+          "id",
+          "kind",
+          "agentId",
+          "summary",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "description": "`kind` is `approval` or `question`."
+      },
+      "HomeJobRunDto": {
+        "required": [
+          "jobId",
+          "state",
+          "endedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "state": {
+            "$ref": "#/components/schemas/JobRunStatus"
+          },
+          "endedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "HomeJobsDto": {
+        "required": [
+          "upcoming",
+          "recent"
+        ],
+        "type": "object",
+        "properties": {
+          "upcoming": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeUpcomingJobDto"
+            }
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeJobRunDto"
+            }
+          }
+        }
+      },
+      "HomeKnowledgeBaseDto": {
+        "required": [
+          "id",
+          "name",
+          "documents",
+          "entities",
+          "updatedAt",
+          "agentIds"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "documents": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "entities": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "agentIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "HomeKnowledgeDto": {
+        "required": [
+          "bases"
+        ],
+        "type": "object",
+        "properties": {
+          "bases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeKnowledgeBaseDto"
+            }
+          }
+        }
+      },
+      "HomePackDto": {
+        "required": [
+          "id",
+          "key",
+          "kind",
+          "title",
+          "author",
+          "version",
+          "currentVersion",
+          "manifest",
+          "items",
+          "files",
+          "updateAvailable",
+          "source",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/HomePackKind"
+          },
+          "title": {
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "currentVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "manifest": {
+            "$ref": "#/components/schemas/JsonElement"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomePackItemDto"
+            }
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomePackFileDto"
+            }
+          },
+          "updateAvailable": {
+            "type": "boolean"
+          },
+          "source": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HomePackSource"
+              }
+            ]
+          },
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        },
+        "description": "A pack with its manifest, items and files; the ETag is its concurrency stamp."
+      },
+      "HomePackFileDto": {
+        "required": [
+          "path",
+          "mediaType",
+          "sizeBytes",
+          "sha256"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "mediaType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "description": "A file of a pack version."
+      },
+      "HomePackImportPreviewDto": {
+        "required": [
+          "key",
+          "title",
+          "version",
+          "description",
+          "authorName",
+          "license",
+          "homepage",
+          "items",
+          "blocks",
+          "dependencies",
+          "replaces",
+          "downgrade",
+          "validation",
+          "sha256",
+          "sizeBytes",
+          "fileCount"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "authorName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "license": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "homepage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeImportItemDto"
+            }
+          },
+          "blocks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeImportBlockDto"
+            }
+          },
+          "dependencies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeImportDependencyDto"
+            }
+          },
+          "replaces": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "downgrade": {
+            "type": "boolean"
+          },
+          "validation": {
+            "$ref": "#/components/schemas/HomePackValidationDto"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fileCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "description": "The dry run of an import (spec 26 §6.9): what would be installed, and what it replaces. `Replaces` is the\ninstalled version of the same key; `Downgrade` says the import is older (installing needs `downgrade`)."
+      },
+      "HomePackIssue": {
+        "required": [
+          "path",
+          "code",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "line": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "column": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        },
+        "description": "A problem found in a pack (spec 26 §6.3): the file (and JSON pointer after '#'), a code and a message."
+      },
+      "HomePackItemDto": {
+        "required": [
+          "kind",
+          "name",
+          "ref",
+          "title",
+          "file",
+          "previewUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "previewUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "A theme, design or script block of a pack, with its reference and preview URL."
+      },
+      "HomePackKind": {
+        "enum": [
+          "BuiltIn",
+          "Local",
+          "Installed"
+        ],
+        "description": "Where a home pack comes from (spec 26 §3): shipped with the server, the workspace's own, or imported."
+      },
+      "HomePackSource": {
+        "required": [
+          "kind",
+          "url",
+          "indexUrl",
+          "sha256"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "indexUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "description": "Where an installed home pack was imported from, kept for updates (spec 26 §6.9)."
+      },
+      "HomePackSummaryDto": {
+        "required": [
+          "id",
+          "key",
+          "kind",
+          "title",
+          "author",
+          "version",
+          "currentVersion",
+          "themes",
+          "designs",
+          "blocks",
+          "tags",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/HomePackKind"
+          },
+          "title": {
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "currentVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "themes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "designs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "blocks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "updatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        },
+        "description": "A pack in the list (spec 26 §5.1)."
+      },
+      "HomePackUpdateDto": {
+        "required": [
+          "current",
+          "latest",
+          "updateAvailable"
+        ],
+        "type": "object",
+        "properties": {
+          "current": {
+            "type": "string"
+          },
+          "latest": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "updateAvailable": {
+            "type": "boolean"
+          }
+        },
+        "description": "The result of \"Check for updates\": the installed version and the one at the pack's source."
+      },
+      "HomePackValidationDto": {
+        "required": [
+          "valid",
+          "errors",
+          "warnings",
+          "removed"
+        ],
+        "type": "object",
+        "properties": {
+          "valid": {
+            "type": "boolean"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomePackIssue"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomePackIssue"
+            }
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomePackIssue"
+            }
+          }
+        },
+        "description": "What checking a pack with changes found (spec 26 §6.3); nothing is saved."
+      },
+      "HomePackVersionDto": {
+        "required": [
+          "number",
+          "changeNote",
+          "createdByUserId",
+          "createdByAgentId",
+          "createdAt",
+          "fileCount",
+          "sizeBytes"
+        ],
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "changeNote": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "createdByUserId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "createdByAgentId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "fileCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "description": "A saved version of a pack."
+      },
+      "HomePackWriteResultDto": {
+        "required": [
+          "version",
+          "warnings",
+          "removed"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomePackIssue"
+            }
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomePackIssue"
+            }
+          }
+        },
+        "description": "The version a write saved, the warnings found and what the sanitizers remove from templates and CSS."
+      },
+      "HomePromptDto": {
+        "required": [
+          "id",
+          "name",
+          "description",
+          "agentId"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "agentId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "HomeResolvedBackgroundDto": {
+        "required": [
+          "image",
+          "size",
+          "position",
+          "repeat",
+          "overlay"
+        ],
+        "type": "object",
+        "properties": {
+          "image": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "size": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "position": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "repeat": {
+            "type": "boolean"
+          },
+          "overlay": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "The theme's background; `image` is an asset URL."
+      },
+      "HomeResolvedDesignDto": {
+        "required": [
+          "ref",
+          "packId",
+          "packKey",
+          "packKind",
+          "version",
+          "title",
+          "description",
+          "layout",
+          "template",
+          "options",
+          "theme",
+          "css",
+          "assets",
+          "scriptBlocks",
+          "removed"
+        ],
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string"
+          },
+          "packId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "packKey": {
+            "type": "string"
+          },
+          "packKind": {
+            "$ref": "#/components/schemas/HomePackKind"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "layout": {
+            "$ref": "#/components/schemas/JsonElement"
+          },
+          "template": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "options": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          },
+          "theme": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HomeResolvedThemeDto"
+              }
+            ]
+          },
+          "css": {
+            "type": "string"
+          },
+          "assets": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "scriptBlocks": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/HomeResolvedScriptBlockDto"
+            }
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomePackIssue"
+            }
+          }
+        },
+        "description": "A design ready for the home surface (spec 26 §6.1): the design document, its theme's tokens per color scheme with\n`asset:` fonts turned into font families, the background, and the theme's and design's CSS as the server\nsanitized and scoped them (§8.1). The client applies only this CSS, never a pack's CSS file. `assets` maps the\ndesign pack's `assets/` files to their URLs, for the `image` block and template `asset:` sources; `options` are the values the user set for a template's options;\n`scriptBlocks` are the script blocks the design uses, by the type it writes (§5.6)."
+      },
+      "HomeResolvedFontDto": {
+        "required": [
+          "family",
+          "url"
+        ],
+        "type": "object",
+        "properties": {
+          "family": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "description": "A font of the pack: the family name the tokens use and the URL of its `woff2` file."
+      },
+      "HomeResolvedScriptBlockDto": {
+        "required": [
+          "type",
+          "ref",
+          "title",
+          "data",
+          "intents",
+          "storage",
+          "background",
+          "frameUrl",
+          "assets"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "intents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "storage": {
+            "type": "boolean"
+          },
+          "background": {
+            "type": "string"
+          },
+          "frameUrl": {
+            "type": "string"
+          },
+          "assets": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "description": "A script block a design uses (spec 26 §4.5, §5.6), as the host needs it: its manifest's data scopes, intents,\nstorage and background, the URL of its frame document and the URLs of its pack's assets. `type` is the block\ntype as the design writes it (`script:radar` or `script:nor0x/synthwave#radar`)."
+      },
+      "HomeResolvedThemeDto": {
+        "required": [
+          "ref",
+          "title",
+          "scheme",
+          "light",
+          "dark",
+          "background",
+          "fonts",
+          "appWide"
+        ],
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "scheme": {
+            "type": "string"
+          },
+          "light": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "dark": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "background": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HomeResolvedBackgroundDto"
+              }
+            ]
+          },
+          "fonts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeResolvedFontDto"
+            }
+          },
+          "appWide": {
+            "type": "boolean"
+          }
+        },
+        "description": "A theme as the surface applies it. `scheme` is `light`, `dark` or `both`; `light` and\n`dark` hold the tokens for each (a single-scheme theme fills the one it has). Font tokens are a built-in font\nname or the family of an entry of `fonts`."
+      },
+      "HomeThreadDto": {
+        "required": [
+          "id",
+          "title",
+          "agentId",
+          "guestIds",
+          "state",
+          "updatedAt",
+          "lastMessagePreview"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "guestIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "state": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastMessagePreview": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "`state` is `running`, `waiting`, `idle` or `failed`."
+      },
+      "HomeThreadsDto": {
+        "required": [
+          "recent"
+        ],
+        "type": "object",
+        "properties": {
+          "recent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeThreadDto"
+            }
+          }
+        }
+      },
+      "HomeTokenDto": {
+        "required": [
+          "name",
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          }
+        },
+        "description": "A theme token (spec 26 §4.3); `kind` is `color`, `length`, `font` or `shadow`."
+      },
+      "HomeUpcomingJobDto": {
+        "required": [
+          "id",
+          "name",
+          "agentId",
+          "nextRunAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "nextRunAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "HomeUsageDto": {
+        "required": [
+          "today",
+          "week",
+          "byAgent"
+        ],
+        "type": "object",
+        "properties": {
+          "today": {
+            "$ref": "#/components/schemas/HomeUsageTotalsDto"
+          },
+          "week": {
+            "$ref": "#/components/schemas/HomeUsageTotalsDto"
+          },
+          "byAgent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeAgentUsageDto"
+            }
+          }
+        }
+      },
+      "HomeUsageTotalsDto": {
+        "required": [
+          "tokens",
+          "cost",
+          "currency"
+        ],
+        "type": "object",
+        "properties": {
+          "tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "cost": {
+            "type": "number",
+            "format": "double"
+          },
+          "currency": {
+            "type": "string"
+          }
+        },
+        "description": "Tokens are input plus output; cost is in `currency` (otomo records USD)."
+      },
+      "HomeUserDto": {
+        "required": [
+          "name",
+          "partOfDay",
+          "greeting",
+          "locale",
+          "timeZone"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "partOfDay": {
+            "type": "string"
+          },
+          "greeting": {
+            "type": "string"
+          },
+          "locale": {
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string"
+          }
+        },
+        "description": "`partOfDay` is `morning`, `afternoon`, `evening` or `night` in `timeZone`."
+      },
+      "HomeWorkspaceDto": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
       },
       "HttpValidationProblemDetails": {
         "type": "object",
@@ -15215,6 +18731,39 @@
             }
           }
         }
+      },
+      "ImportHomePackUrlRequest": {
+        "required": [
+          "url",
+          "sha256",
+          "dryRun",
+          "downgrade"
+        ],
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "dryRun": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "downgrade": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        },
+        "description": "`POST /api/home/packs/import-url`: an https zip URL or a GitHub repository."
       },
       "InputRequestCountDto": {
         "required": [
@@ -15374,6 +18923,36 @@
           "Expired",
           "Cancelled"
         ]
+      },
+      "InstallHomeGalleryPackRequest": {
+        "required": [
+          "indexUrl",
+          "key",
+          "dryRun",
+          "downgrade"
+        ],
+        "type": "object",
+        "properties": {
+          "indexUrl": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "dryRun": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "downgrade": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        },
+        "description": "Installs (or previews, `dryRun`) the pack of a gallery entry: a URL import with the entry's SHA-256."
       },
       "JobConcurrencyPolicy": {
         "enum": [
@@ -20155,6 +23734,25 @@
           }
         }
       },
+      "SetHomeBlockStorageRequest": {
+        "required": [
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "value": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonElement"
+              }
+            ]
+          }
+        },
+        "description": "A value for a script block to store: JSON of at most 64 KB."
+      },
       "SetJobEnabledRequest": {
         "required": [
           "enabled"
@@ -22192,6 +25790,25 @@
           }
         },
         "description": "Everything the overview page shows, in one call; events keep it live afterwards (spec 17 §5.1)."
+      },
+      "WriteHomeFilesRequest": {
+        "required": [
+          "files",
+          "changeNote"
+        ],
+        "type": "object",
+        "properties": {
+          "files": {
+            "type": "object"
+          },
+          "changeNote": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "Changes to the local pack: path → text (a JSON string), `{ \"base64\": \"…\" }` for binary files, or\n`null` to delete. `pack.json` is kept by the server."
       }
     }
   },
@@ -22222,6 +25839,9 @@
     },
     {
       "name": "Files"
+    },
+    {
+      "name": "Home"
     },
     {
       "name": "InputRequests"

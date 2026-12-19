@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://otomo.dev/schemas/preferences/home.json",
+  "title": "Home preference",
+  "description": "Which home design the home page shows (spec 26 §4.6). A missing or null designId shows otomo/otomo#room; phoneDesignId replaces it below 640 px.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "designId": { "$ref": "#/$defs/designRef" },
+    "phoneDesignId": { "$ref": "#/$defs/designRef" },
+    "kiosk": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "hideRail": { "type": "boolean" } }
+    }
+  },
+  "$defs": {
+    "designRef": {
+      "type": ["string", "null"],
+      "maxLength": 125,
+      "pattern": "^[a-z0-9][a-z0-9-]{0,39}/[a-z0-9][a-z0-9-]{0,39}#[a-z0-9][a-z0-9-]{0,39}$",
+      "description": "'<author>/<pack>#<design>'."
+    }
+  }
+}

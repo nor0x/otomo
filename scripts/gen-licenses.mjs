@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Generates src/Otomo.Server/About/third-party-licenses.json (spec 20 ST-10): every NuGet package the server and
 // otomo-sandboxd ship with (transitive, from `dotnet list package`) and every npm package bundled into the web UI (the
-// runtime dependencies of web/package.json, resolved through web/package-lock.json), plus the files vendored into the
-// web UI (web/src/lib/vendor/, spec 23 §5.3). License metadata and texts come from the restored packages (the NuGet
-// global packages folder and web/node_modules) and from the vendored files themselves. Node built-ins only.
+// runtime dependencies of web/package.json, resolved through web/package-lock.json), plus the libraries of this
+// repository that the web UI bundles from outside web/ (avatomo/, spec 23 §5.3, D74), listed with the ecosystem
+// `vendored`. License metadata and texts come from the restored packages (the NuGet global packages folder and
+// web/node_modules) and from those libraries' files themselves. Node built-ins only.
 //
 //   node scripts/gen-licenses.mjs           write the file
 //   node scripts/gen-licenses.mjs --check   exit 1 if the file is not up to date (CI)
@@ -169,15 +170,15 @@ function npmPackages() {
 	});
 }
 
-// Vendored files
+// Libraries of this repository bundled into the web UI
 
-/** Libraries copied into the web UI unchanged: the folder and the file whose header names version and license. */
+/** Each library's folder and the file whose header names version and license. */
 const vendored = [
 	{
 		name: 'avatomo',
-		dir: 'web/src/lib/vendor/avatomo',
+		dir: 'avatomo',
 		main: 'avatomo.js',
-		url: 'https://github.com/nor0x/otomo/tree/main/web/src/lib/vendor/avatomo'
+		url: 'https://github.com/nor0x/otomo/tree/main/avatomo'
 	}
 ];
 

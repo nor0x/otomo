@@ -302,6 +302,32 @@ public sealed class FakeSandboxBrowser : ISandboxBrowser
         return DownloadHandler?.Invoke(request) ?? new BrowserDownloadResult($"{SandboxdApi.WorkspacePath}/downloads/file.bin", 3);
     }
 
+    /// <summary>The first frame, while the browser runs headful (the fake's display); else <c>display_not_running</c>.</summary>
+    public Task<byte[]> ScreenSnapshotAsync(int maxWidth, CancellationToken ct)
+    {
+        Calls.Enqueue(("screenSnapshot", maxWidth));
+        if (Failure is { } failure)
+        {
+            throw failure;
+        }
+        return Running && Mode == BrowserModes.Headful
+            ? Task.FromResult(Frames[0])
+            : throw new OtomoException("display_not_running", "The display is not running.", 409);
+    }
+
+    public async Task<WebSocket> WatchScreenAsync(CancellationToken ct)
+    {
+        await EnterAsync("watchScreen", null, ct);
+        if (!Running || Mode != BrowserModes.Headful)
+        {
+            throw new OtomoException("display_not_running", "The display is not running.", 409);
+        }
+        var (client, server) = InMemoryWebSocketPair.Create();
+        Interlocked.Increment(ref _openScreens);
+        _ = Task.Run(() => ServeScreenAsync(server), CancellationToken.None);
+        return client;
+    }
+
     public async Task<WebSocket> ConnectScreenAsync(CancellationToken ct)
     {
         await EnterAsync("screen", null, ct);

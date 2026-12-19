@@ -81,6 +81,12 @@ public sealed record ArtifactFile(string Path, Guid FileId, string MimeType, lon
 
 public sealed record SkillFile(string Path, long SizeBytes, string Sha256);
 
+/// <summary>One file of a home pack version (spec 26 §4.2); the bytes are the <see cref="FileId"/>'s blob.</summary>
+public sealed record HomePackFile(string Path, Guid FileId, string MediaType, long SizeBytes, string Sha256);
+
+/// <summary>Where an installed home pack was imported from, kept for updates (spec 26 §6.9).</summary>
+public sealed record HomePackSource(string Kind, string? Url, string? IndexUrl, string Sha256);
+
 /// <summary>A tool discovered on an MCP server.</summary>
 public sealed record McpToolInfo(string Name, string? Description, JsonElement InputSchema, JsonElement? Annotations);
 

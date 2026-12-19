@@ -137,7 +137,7 @@ if (( SIGNED )); then
   export PATH="$(dirname "$SIGNTOOL"):$PATH"
   vpk_args+=(--signTemplate "signtool.exe sign /q /fd SHA256 /sha1 $THUMBPRINT /tr ${WINDOWS_TIMESTAMP_URL:-http://timestamp.digicert.com} /td SHA256 {{file}}")
 fi
-(cd "$ROOT" && dotnet tool run vpk -- "${vpk_args[@]}")
+(cd "$ROOT" && dotnet tool restore >/dev/null && dotnet tool run vpk -- "${vpk_args[@]}")
 
 setup=("$VPK_OUT"/*-Setup.exe)
 portable=("$VPK_OUT"/*-Portable.zip)

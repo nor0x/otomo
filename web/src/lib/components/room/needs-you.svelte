@@ -9,6 +9,7 @@
 		type QuestionPayload
 	} from '#lib/api/inputs.ts';
 	import Button from '#lib/components/ui/button.svelte';
+	import { approvalGuard } from '#lib/home/guard.ts';
 	import { t } from '#lib/i18n/t.ts';
 
 	// What a "Needs you" agent waits for (spec 23 §7.2): its oldest request in one line, a single approval answered
@@ -39,8 +40,15 @@
 	);
 	let busy = $state(false);
 
+	// In a themed or templated home, the unthemed dialog answers (spec 26 §6.6).
+	const guard = approvalGuard();
+
 	async function answer(decision: 'approve' | 'reject') {
 		if (!oldest) return;
+		if (guard.guarded) {
+			guard.open(oldest, agentName);
+			return;
+		}
 		busy = true;
 		try {
 			await answerInputRequest(

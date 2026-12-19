@@ -1,0 +1,6 @@
+{
+  "title": "Terminal",
+  "description": "A text interface in boxes: your agents as a status table with [RUN] and [IDLE], recent threads as a log, and a > prompt to ask the crew.",
+  "theme": "terminal",
+  "layout": { "kind": "template", "template": "designs/terminal.liquid", "css": "designs/terminal.css" }
+}

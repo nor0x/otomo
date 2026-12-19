@@ -38,6 +38,7 @@ Read first, in this order:
 | 23 | [Agents first: living avatars, the room and mentions](23-agents-first.md) | M10 | 05, 06, 07, 14–17, 19, 20 | `AF` | Done |
 | 24 | [Desktop app updates (Velopack)](24-app-updates.md) | M9 | 19, 21, 22 | `AU` | In progress (AU-01 to AU-03, AU-05 and AU-06 done: the updater, bridge, Updates card and banner, and the Linux AppImage with its feed, whose headless test updates A to B with one click; AU-04's Windows and macOS heads and AU-07's Windows and macOS packaging written but not built yet (CI); the release workflow uploads the Linux feed) |
 | 25 | [Server updates and version compatibility](25-server-updates.md) | M9 | 03, 19, 20, 22, 24 | `SU` | Done |
+| 26 | [Home designs: themes, templates, blocks and packs](26-home-designs.md) | M11 | 10–12, 14–17, 19, 20, 23 | `HD` | Done (HD-01 to HD-14: packs with versions, the validator, home data and the catalog, the home surface with grid and template designs, built-in and script blocks, the editors, sharing with URL, GitHub and gallery imports, agent tools with D71's draft exemption, app-wide themes, and the six built-in designs with the guide. Not verified yet: D73's frame route on macOS, Windows and Android, and the Android status bar color. Open from §7: the editor's axe check and the command palette entries, see §9.1) |
 
 Status values: `Not started` → `In progress` → `Done`. Update the row as work lands, and mark finished tasks in the spec's task table by prefixing their ID with ✅.
 
@@ -58,6 +59,7 @@ Each milestone ends with something usable.
 | **M8 Subscriptions** ✅ | 08 | Claude Code / Codex agents running in sandboxes |
 | **M9 Native & release** | 21; 22 (`DP-01`, `DP-02`, `DP-04`–`DP-09`); 24; 25 | Desktop and mobile apps that update themselves, Docker deployment, staging and release pipelines |
 | **M10 Agents first** ✅ | 23 (`AF-01`–`AF-11`, then `AF-12`–`AF-16`) | The rail and the room, living avatars, agent profiles, the Library; colleagues and @mentions that bring other agents into a conversation |
+| **M11 Home designs** | 26 (`HD-01`–`HD-14`) | A home page shaped by the user and by agents: grid and template designs, themes, script blocks, live screens and delegations, packs to share from files, URLs and galleries |
 
 Within a milestone, implement specs in the order listed, and tasks within a spec in ID order unless a task says otherwise.
 
@@ -111,6 +113,9 @@ flowchart LR
   S24 --> S25[25 Server updates]
   S20 --> S25
   S20 --> S23
+  S23 --> S26[26 Home designs]
+  S14 --> S26
+  S10 --> S26
 ```
 
 ## Traceability: original ideas → specs
@@ -142,7 +147,7 @@ Every bullet of the original idea list ([`docs/notes/original-ideas.md`](../note
 | Agents know about each other; mention agents in chats to bring them in | 23 (colleagues section, mentions and guest turns) |
 | Agents as the center of the UI, each with its own identity (avatomo avatars) | 23, D63–D65 |
 | Can execute stuff in agents' sandboxes | 17 (`exec_in_agent_sandbox`), 09 (terminal, file browser) |
-| Fully customizable to the user, also via agents | 20 (layout, widgets, slash commands, appearance), 17 (workspace-control tools) |
+| Fully customizable to the user, also via agents | 20 (layout, widgets, slash commands, appearance), 17 (workspace-control tools), 26 (home designs, themes, packs, agent design tools) |
 | Shows a list of agents and their status | 17 §7, 19, 23 (rail, room) |
 | Chat interface with terminal fallback, markdown, attachments, slash commands | 19 §6.3, 09 §5.3, 08 §6.6 |
 | Shows artifacts created by agents | 14, 19 |

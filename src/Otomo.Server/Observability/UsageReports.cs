@@ -107,7 +107,8 @@ public sealed class UsageReportService(OtomoDbContext db, TimeProvider time)
     }
 
     /// <summary>The workspace's zone (spec 02 <c>WorkspaceSettings.TimeZone</c>), else the server's, as for cron triggers.</summary>
-    private async Task<TimeZoneInfo> ZoneAsync(CancellationToken ct)
+    /// <summary>The workspace's time zone (spec 16), the server's when none is set.</summary>
+    internal async Task<TimeZoneInfo> ZoneAsync(CancellationToken ct)
     {
         // The settings are read whole: a member of the JSON column in the query would be translated to a JSON path on
         // PostgreSQL, which does not match the camelCase document.

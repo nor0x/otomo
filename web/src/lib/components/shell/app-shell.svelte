@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import type { Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { PanelRight, Search } from '@lucide/svelte';
@@ -19,6 +20,8 @@
 	import RightPanelContent from './right-panel-content.svelte';
 	import ShortcutsDialog from './shortcuts-dialog.svelte';
 	import { handleShortcut } from './shortcuts.ts';
+	import { safeMode } from '#lib/home/safe-mode.svelte.ts';
+	import { kiosk } from '#lib/home/kiosk.svelte.ts';
 
 	let {
 		status,
@@ -43,9 +46,18 @@
 	let main = $state<HTMLElement>();
 
 	function onkeydown(event: KeyboardEvent) {
+		if (kiosk.on && event.key === 'Escape' && !event.defaultPrevented) {
+			kiosk.leave();
+			void goto('/', { replaceState: true });
+			return;
+		}
 		handleShortcut(event, {
 			palette: () => (shell.paletteOpen = !shell.paletteOpen),
-			help: () => (shell.shortcutsOpen = true)
+			help: () => (shell.shortcutsOpen = true),
+			safeMode: () => {
+				safeMode.toggle();
+				if (safeMode.on) void goto('/');
+			}
 		});
 	}
 </script>
@@ -61,8 +73,10 @@
 	{t('shell.skipToContent')}
 </button>
 
-<div class="flex h-dvh overflow-hidden">
+<div class="flex h-dvh overflow-hidden" data-kiosk={kiosk.on || undefined}>
+	<!-- Kiosk mode (spec 26 §6.5) shows the home page alone: no rail, bars or panels. -->
 	<aside
+		hidden={kiosk.on}
 		class={cn('hidden shrink-0 border-r bg-surface sm:block', expanded ? 'w-60' : 'w-18')}
 		data-testid="rail"
 		data-expanded={expanded}
@@ -78,6 +92,7 @@
 
 	<div class="flex min-w-0 flex-1 flex-col">
 		<header
+			hidden={kiosk.on}
 			class="flex items-center gap-2 border-b bg-surface px-3 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:hidden"
 			data-testid="top-bar"
 		>
@@ -103,6 +118,7 @@
 		>
 			<button
 				type="button"
+				hidden={kiosk.on}
 				class="absolute top-3 right-4 z-10 hidden rounded-md p-1.5 text-muted-foreground hover:bg-muted lg:inline-flex"
 				aria-label={t('shell.toggleRightPanel')}
 				aria-pressed={shell.rightPanelOpen}
@@ -113,10 +129,12 @@
 			{@render children()}
 		</main>
 
-		<BottomTabs />
+		{#if !kiosk.on}
+			<BottomTabs />
+		{/if}
 	</div>
 
-	{#if shell.rightPanelOpen && desktop.current}
+	{#if shell.rightPanelOpen && desktop.current && !kiosk.on}
 		<RightPanel />
 	{/if}
 </div>

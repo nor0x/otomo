@@ -73,6 +73,10 @@ function contractHost(connected = false, platform: NativeHost['platform'] = 'lin
 			case 'setBadgeCount':
 				if (!Number.isInteger(a.count) || (a.count as number) < 0) refuse('invalid_argument');
 				return null;
+			case 'setThemeColor':
+				if (!/^#[0-9a-f]{6}$/.test(text(a.color)) || typeof a.dark !== 'boolean')
+					refuse('invalid_argument');
+				return null;
 			case 'pickAndUploadFiles':
 				if (typeof a.multiple !== 'boolean') refuse('invalid_argument');
 				if (
@@ -152,6 +156,7 @@ describe('bridge contract checks', () => {
 			'scanQrCode',
 			'notify',
 			'setBadgeCount',
+			'setThemeColor',
 			'pushState',
 			'subscribePush',
 			'unsubscribePush',

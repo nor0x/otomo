@@ -1,0 +1,45 @@
+{
+	"description": "Spec 26 HD-11: an agent with workspace control drafts a home design (no approval), then asks to show it on the home page.",
+	"turns": [
+		{
+			"text": ["I'll draft a wall for you."],
+			"toolCalls": [
+				{
+					"name": "write_home_files",
+					"arguments": {
+						"files": {
+							"designs/agent-wall.json": "{\n  \"title\": \"Agent wall\",\n  \"layout\": {\n    \"kind\": \"grid\",\n    \"blocks\": [\n      {\n        \"id\": \"hello\",\n        \"type\": \"greeting\",\n        \"x\": 0,\n        \"y\": 0,\n        \"w\": 8,\n        \"h\": 1,\n        \"frame\": \"none\"\n      },\n      {\n        \"id\": \"note\",\n        \"type\": \"markdown\",\n        \"x\": 0,\n        \"y\": 1,\n        \"w\": 6,\n        \"h\": 2,\n        \"options\": {\n          \"content\": \"## Made by an agent\"\n        }\n      }\n    ]\n  }\n}"
+						},
+						"changeNote": "Draft an agent wall"
+					}
+				}
+			],
+			"usage": {
+				"inputTokens": 100,
+				"outputTokens": 40
+			}
+		},
+		{
+			"text": ["Here it is; I'll put it on your home page."],
+			"toolCalls": [
+				{
+					"name": "set_home_design",
+					"arguments": {
+						"design": "local/local#agent-wall"
+					}
+				}
+			],
+			"usage": {
+				"inputTokens": 120,
+				"outputTokens": 20
+			}
+		},
+		{
+			"text": ["Done: your home page shows the agent wall."],
+			"usage": {
+				"inputTokens": 150,
+				"outputTokens": 10
+			}
+		}
+	]
+}

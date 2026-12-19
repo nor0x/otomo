@@ -45,6 +45,8 @@ export interface Appearance {
 	chatWidth: ChatWidth;
 	rightPanelWidth: number;
 	avatarMotion: AvatarMotion;
+	/** A home theme whose tokens apply to the whole app (spec 26 §6.7), or null for the default theme. */
+	appTheme: string | null;
 }
 
 export interface ChatPreferences {
@@ -66,7 +68,8 @@ export const appearanceDefaults: Appearance = {
 	codeTheme: 'github',
 	chatWidth: 'normal',
 	rightPanelWidth: 384,
-	avatarMotion: 'auto'
+	avatarMotion: 'auto',
+	appTheme: null
 };
 
 export const chatDefaults: ChatPreferences = {
@@ -78,6 +81,9 @@ export const chatDefaults: ChatPreferences = {
 };
 
 const chatWidths: Record<ChatWidth, string> = { narrow: '42rem', normal: '48rem', wide: '64rem' };
+
+const themeRefPattern =
+	/^[a-z0-9][a-z0-9-]{0,39}\/[a-z0-9][a-z0-9-]{0,39}#[a-z0-9][a-z0-9-]{0,39}$/;
 
 function pick<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
 	return typeof value === 'string' && (allowed as readonly string[]).includes(value)
@@ -103,7 +109,8 @@ export function normalizeAppearance(value: unknown): Appearance {
 		codeTheme: pick(v.codeTheme, codeThemes, d.codeTheme),
 		chatWidth: pick(v.chatWidth, ['narrow', 'normal', 'wide'], d.chatWidth),
 		rightPanelWidth: int(v.rightPanelWidth, panelWidths.min, panelWidths.max, d.rightPanelWidth),
-		avatarMotion: pick(v.avatarMotion, avatarMotions, d.avatarMotion)
+		avatarMotion: pick(v.avatarMotion, avatarMotions, d.avatarMotion),
+		appTheme: typeof v.appTheme === 'string' && themeRefPattern.test(v.appTheme) ? v.appTheme : null
 	};
 }
 
@@ -160,6 +167,8 @@ export function readLegacyAppearance(
 class Preferences {
 	readonly appearanceDoc: PreferenceDoc<Appearance>;
 	readonly chatDoc: PreferenceDoc<ChatPreferences>;
+	/** The scheme an app theme with one scheme needs (spec 26 §6.7); it wins over `theme` while set. */
+	forcedMode = $state<'light' | 'dark' | null>(null);
 
 	constructor(api?: PreferenceApi) {
 		this.appearanceDoc = new PreferenceDoc('appearance', normalizeAppearance, api);
@@ -240,7 +249,9 @@ class Preferences {
 		root.style.fontSize = a.fontSize === appearanceDefaults.fontSize ? '' : `${a.fontSize}px`;
 		root.dataset.density = a.density;
 		// Until the server's document is here, mode-watcher keeps the theme it cached for the first paint.
-		if (this.appearanceDoc.loaded && userPrefersMode.current !== a.theme) setMode(a.theme);
+		const wanted = this.forcedMode ?? a.theme;
+		if ((this.appearanceDoc.loaded || this.forcedMode) && userPrefersMode.current !== wanted)
+			setMode(wanted);
 		setCodeTheme(a.codeTheme);
 	}
 }

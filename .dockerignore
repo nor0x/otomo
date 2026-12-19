@@ -11,6 +11,7 @@
 !src/
 !sandbox/skills/
 !web/
+!avatomo/avatomo.js
 
 # Never needed, even inside allowed folders
 **/bin/

@@ -1,0 +1,33 @@
+{
+  "title": "Terminal",
+  "description": "Green phosphor on black, square corners and monospace everywhere.",
+  "scheme": "dark",
+  "tokens": {
+    "background": "#0a0d08",
+    "foreground": "#c6f5c1",
+    "muted": "#121a10",
+    "muted-foreground": "#8fc489",
+    "surface": "#0e140c",
+    "surface-foreground": "#c6f5c1",
+    "border": "#2f4a2b",
+    "input": "#2f4a2b",
+    "ring": "#7dff7a",
+    "primary": "#7dff7a",
+    "primary-foreground": "#0a0d08",
+    "accent": "#1a2a17",
+    "accent-foreground": "#c6f5c1",
+    "status-ok": "#7dff7a",
+    "status-running": "#7dff7a",
+    "status-waiting": "#ffd25e",
+    "status-error": "#ff7a6e",
+    "status-idle": "#8fc489",
+    "status-offline": "#6f9a6a",
+    "radius": "0px",
+    "font-body": "jetbrains-mono",
+    "font-heading": "jetbrains-mono",
+    "font-mono": "jetbrains-mono",
+    "shadow": "none"
+  },
+  "css": "themes/terminal.css",
+  "appWide": true
+}

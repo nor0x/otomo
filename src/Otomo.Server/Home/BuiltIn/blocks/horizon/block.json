@@ -1,0 +1,17 @@
+{
+  "title": "Neon horizon",
+  "description": "A perspective grid that scrolls toward you; still when motion is reduced or the block is hidden.",
+  "entry": "index.html",
+  "data": [],
+  "intents": [],
+  "storage": false,
+  "options": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "speed": { "type": "number", "minimum": 0, "maximum": 4 }
+    }
+  },
+  "minSize": { "w": 4, "h": 2 },
+  "background": "transparent"
+}

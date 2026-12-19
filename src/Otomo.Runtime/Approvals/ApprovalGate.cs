@@ -35,6 +35,12 @@ public sealed record ApprovalContext(
     CallerIdentity Caller)
 {
     public IReadOnlyList<string> ThreadAllow { get; init; } = [];
+
+    /// <summary>
+    /// Set when a workspace-control tool says this call needs no approval (<see cref="IApprovalExemption"/>, D71): the
+    /// reason. Only rule 2 is waived.
+    /// </summary>
+    public string? Exemption { get; init; }
 }
 
 /// <summary>The gate's answer. <see cref="Reason"/> is shown to the user; <see cref="Rule"/> names the matching pattern.</summary>
@@ -81,9 +87,16 @@ public sealed class PolicyApprovalGate(IAutoApprover autoApprover, ILogger<Polic
             return new GateDecision.Deny($"Blocked by rule {blocked.Rule}", blocked.Rule);
         }
 
-        // 2. Workspace-control tools (and tools marked AlwaysAsk) always ask when an agent calls them.
+        // 2. Workspace-control tools (and tools marked AlwaysAsk) always ask when an agent calls them, except calls the
+        //    tool exempts (D71: home drafts), which run unless the user set the tool to always ask.
         if (tool.Source == ToolSource.Workspace && ctx.Caller is CallerIdentity.Agent)
         {
+            if (ctx.Exemption is { } exempt)
+            {
+                return ctx.Config.Tools.Overrides.TryGetValue(tool.Name, out var own) && own == ToolApprovalOverride.AlwaysAsk
+                    ? new GateDecision.Ask("Tool setting: always ask before this tool runs.")
+                    : new GateDecision.Allow(exempt);
+            }
             return new GateDecision.Ask("Workspace-control tools always need your approval.");
         }
         if (tool.AlwaysAsk && ctx.Caller is CallerIdentity.Agent)

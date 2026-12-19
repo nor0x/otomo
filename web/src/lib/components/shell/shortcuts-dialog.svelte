@@ -8,7 +8,8 @@
 		typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
 	const shortcuts: Array<{ keys: string[]; label: MessageKey }> = [
 		{ keys: [mod, 'K'], label: 'shortcuts.palette' },
-		{ keys: [mod, '/'], label: 'shortcuts.help' }
+		{ keys: [mod, '/'], label: 'shortcuts.help' },
+		{ keys: [mod, 'Shift', 'H'], label: 'shortcuts.homeSafeMode' }
 	];
 </script>
 

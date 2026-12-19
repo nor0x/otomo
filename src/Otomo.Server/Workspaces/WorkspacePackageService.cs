@@ -6,6 +6,7 @@ using Otomo.Persistence;
 using Otomo.Sandbox;
 using Otomo.Server.Agents;
 using Otomo.Server.Endpoints;
+using Otomo.Server.Home;
 using Otomo.Server.Jobs;
 using Otomo.Server.Mcp;
 using Otomo.Server.Outputs;
@@ -47,6 +48,7 @@ public sealed class WorkspacePackageService(
     JobManagementService jobs,
     SlashCommandService slashCommands,
     PreferenceService preferences,
+    HomePackService homePacks,
     IOptions<SandboxOptions> sandboxOptions)
 {
     // Export
@@ -124,6 +126,15 @@ public sealed class WorkspacePackageService(
                 command.AgentId is { } agentId ? agentSlugs.GetValueOrDefault(agentId) : null, command.Enabled));
         }
 
+        foreach (var (pack, files) in await homePacks.PacksForPackageAsync(ct))
+        {
+            package.HomePacks[pack.Key] = HomePackZip.Write(files);
+            if (pack.Kind == HomePackKind.Installed && pack.Source is { } source)
+            {
+                package.HomePackSources[pack.Key] = source;
+            }
+        }
+
         var jobNames = jobRows.ToDictionary(j => j.Id.ToString(), j => j.Name, StringComparer.OrdinalIgnoreCase);
         var agentRefs = agentSlugs.ToDictionary(a => a.Key.ToString(), a => a.Value, StringComparer.OrdinalIgnoreCase);
         foreach (var key in PreferenceSchemas.Keys)
@@ -191,6 +202,11 @@ public sealed class WorkspacePackageService(
         foreach (var item in package.SlashCommands)
         {
             await run.ItemAsync("slashCommand", item.Name, ct => ImportSlashCommandAsync(run, item, userId, ct), ct);
+        }
+        // Installed packs first: the local pack's designs may use them; the home preference names both.
+        foreach (var (key, zip) in package.HomePacks.OrderBy(p => p.Key == HomeRef.LocalKey).ThenBy(p => p.Key, StringComparer.Ordinal))
+        {
+            await run.ItemAsync("homePack", key, ct => ImportHomePackAsync(run, key, zip, package.HomePackSources.GetValueOrDefault(key), userId, ct), ct);
         }
         foreach (var item in package.Preferences)
         {
@@ -474,6 +490,37 @@ public sealed class WorkspacePackageService(
             {
                 await slashCommands.UpdateAsync(existing, request, ct);
             }
+        }
+        return existing is null ? Outcome.Create() : Outcome.Update();
+    }
+
+    private async Task<Outcome> ImportHomePackAsync(ImportRun run, string key, byte[] zip, HomePackSource? source, Guid userId, CancellationToken ct)
+    {
+        var (files, sha) = await homePacks.ReadZipAsync(zip, null, ct);
+        var actor = new HomeActor(userId, null);
+        if (key == HomeRef.LocalKey)
+        {
+            var (written, kept) = await homePacks.MergeLocalAsync(files, run.Overwrite, run.DryRun, actor, ct);
+            var differ = kept > 0 ? $"{kept} files differ from this workspace's local pack and were kept; import with overwrite to replace them." : null;
+            return written == 0 ? Outcome.Skip(differ) : Outcome.Update(differ is null ? null : [differ]);
+        }
+        var existing = await db.HomePacks.AsNoTracking().FirstOrDefaultAsync(p => p.Key == key, ct);
+        if (existing is not null && !run.Overwrite)
+        {
+            return Outcome.Skip($"Version {existing.Version} is installed.");
+        }
+        var preview = await homePacks.PreviewImportAsync(files, sha, zip.Length, ct);
+        if (preview.Key != key)
+        {
+            return Outcome.Error($"The zip holds the pack {preview.Key}.");
+        }
+        if (!preview.Validation.Valid)
+        {
+            return Outcome.Error(preview.Validation.Errors[0].Message);
+        }
+        if (!run.DryRun)
+        {
+            await homePacks.InstallAsync(files, source ?? new HomePackSource("file", null, null, sha), actor, ct);
         }
         return existing is null ? Outcome.Create() : Outcome.Update();
     }

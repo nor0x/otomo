@@ -213,6 +213,11 @@ public sealed class SandboxImageTests
         await browser.NavigateAsync(new BrowserNavigateRequest { Url = "file:///home/agent/workspace/screen.html" }, Ct);
         await Task.Delay(1000, Ct);
 
+        // Spec 26 HD-04: a single snapshot of the display, scaled down.
+        var snapshot = await browser.ScreenSnapshotAsync(640, Ct);
+        snapshot[..2].ShouldBe(new byte[] { 0xFF, 0xD8 });
+        JpegWidth(snapshot).ShouldBe(640);
+
         using var screen = await browser.ConnectScreenAsync(Ct);
         var frames = 0;
         var buffer = new byte[1024 * 1024];
@@ -318,5 +323,26 @@ public sealed class SandboxImageTests
             dockerfile.ShouldContain($"OTOMO_CAPABILITIES={caps}");
             dockerfile.ShouldContain($"io.otomo.capabilities={caps}");
         }
+    }
+
+    /// <summary>The width in a JPEG's start-of-frame marker.</summary>
+    private static int JpegWidth(byte[] jpeg)
+    {
+        for (var i = 2; i + 8 < jpeg.Length;)
+        {
+            if (jpeg[i] != 0xFF)
+            {
+                i++;
+                continue;
+            }
+            var marker = jpeg[i + 1];
+            var length = (jpeg[i + 2] << 8) | jpeg[i + 3];
+            if (marker is >= 0xC0 and <= 0xC3)
+            {
+                return (jpeg[i + 7] << 8) | jpeg[i + 8];
+            }
+            i += 2 + length;
+        }
+        return -1;
     }
 }

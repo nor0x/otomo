@@ -28,8 +28,9 @@ public static partial class NativeHostScript
     public const string WebKitReplyTransport = "(request) => window.webkit.messageHandlers.otomo.postMessage(request)";
 
     /// <summary>
-    /// The script. It does nothing unless it runs in the top frame of a page on one of <paramref name="allowedOrigins"/>:
-    /// WebKit's allow lists cannot name a port (D37), and the bridge must never reach other pages.
+    /// The script. It does nothing unless it runs in the top frame of a page on one of <paramref name="allowedOrigins"/>,
+    /// outside the frame route <c>/_frame/</c>: WebKit's allow lists cannot name a port (D37), and the bridge must never
+    /// reach other pages.
     /// </summary>
     /// <param name="platform">The platform as <c>NativeBridge.platform</c> names it (spec 19 §5.6).</param>
     /// <param name="version">The app's version (<see cref="OtomoAppVersion.Informational"/>).</param>
@@ -109,7 +110,8 @@ public static partial class NativeHostScript
         (() => {
           'use strict';
           const origins = /*ORIGINS*/;
-          if (window.top !== window || !origins.includes(location.origin) || '__OTOMO_NATIVE__' in window) return;
+          // Never in a frame, and never on the frame route (D73), whose pages are untrusted content.
+          if (window.top !== window || !origins.includes(location.origin) || location.pathname.startsWith('/_frame/') || '__OTOMO_NATIVE__' in window) return;
           const key = /*KEY*/;
           const transport = /*TRANSPORT*/;
           const handlers = new Set();

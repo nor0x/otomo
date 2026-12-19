@@ -73,6 +73,28 @@ public sealed class SandboxdBrowserTests
     }
 
     [Fact]
+    public async Task Screen_snapshots_never_start_a_display_and_are_not_activity()
+    {
+        // Snapshots and the home page's view-only stream are housekeeping, like health checks (spec 26 §6.8).
+        SandboxdClient.IsHousekeeping("v1/screen/snapshot?width=640").ShouldBeTrue();
+        SandboxdClient.IsHousekeeping("v1/screen?watch=1").ShouldBeTrue();
+        SandboxdClient.IsHousekeeping("v1/screen").ShouldBeFalse();
+        await using (var plain = await SandboxdProcess.StartAsync(["shell", "browser"], ct: Ct))
+        {
+            var activity = 0;
+            var client = new SandboxdClient(Guid.CreateVersion7(), plain.BaseUri, plain.Token, () => Interlocked.Increment(ref activity));
+            (await Should.ThrowAsync<OtomoException>(() => client.Browser.ScreenSnapshotAsync(640, Ct))).ErrorCode.ShouldBe("display_unavailable");
+            activity.ShouldBe(0);
+            await client.Browser.StateAsync(Ct);
+            activity.ShouldBe(1);
+        }
+        await using var desktop = await SandboxdProcess.StartAsync(["shell", "browser", "desktop"], ct: Ct);
+        (await Should.ThrowAsync<OtomoException>(() => ClientOf(desktop).Browser.ScreenSnapshotAsync(640, Ct))).ErrorCode.ShouldBe("display_not_running");
+        using var anonymous = new HttpClient { BaseAddress = desktop.BaseUri };
+        (await anonymous.GetAsync("v1/screen/snapshot", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
     public async Task Requests_need_the_token()
     {
         await using var sbd = await SandboxdProcess.StartAsync(["shell", "browser"], ct: Ct);

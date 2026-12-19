@@ -1,0 +1,22 @@
+<main class="sw">
+<header class="sw-head">
+  <p class="sw-kicker">{{ workspace.name }}</p>
+  <h1>{{ user.greeting }}, {{ user.name }}</h1>
+  <otomo-block type="clock" format="HH:mm" frame="none" class="sw-clock"></otomo-block>
+</header>
+<section class="sw-stage" aria-label="Crew">
+  {% for a in agents limit: 8 %}
+  <article class="sw-agent sw-{{ a.group }}">
+    <otomo-block type="agent-avatar" agent="{{ a.id }}" size="96" frame="none"></otomo-block>
+    <h2><otomo-link to="agent" agent="{{ a.id }}">{{ a.name }}</otomo-link></h2>
+    <p class="sw-status">{{ a.status | status_label }}</p>
+    <p class="sw-activity">{{ a.activity | default: "Resting" }}</p>
+  </article>
+  {% else %}
+  <p class="sw-empty">Create an agent to fill the stage.</p>
+  {% endfor %}
+</section>
+{% if inbox.count > 0 %}<otomo-link to="inbox" class="sw-alert">{{ inbox.count }} waiting for you</otomo-link>{% endif %}
+<otomo-block type="composer" placeholder="What should the crew play next?" frame="none" class="sw-composer"></otomo-block>
+</main>
+<div class="sw-floor" aria-hidden="true"><otomo-block type="script:horizon" frame="none"></otomo-block></div>

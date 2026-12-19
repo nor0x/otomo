@@ -927,3 +927,72 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 - **New builds in open tabs.** The SPA polls SvelteKit's `_app/version.json` every 15 minutes besides its checks on focus, shows "Reload" when the build changed, and makes the next navigation a full page load.
 
 **Consequences.** The server makes one outgoing request nobody configured, documented in `docs/security.md`. Releases must keep their `v<SemVer>` tags (D51). Raising `ApiVersion` raises `CLIENT_API_VERSION` in the same commit (a test checks it); raising `MinClientApiVersion` locks out older apps and pages, so it is reserved for changes that would break them.
+
+---
+
+## D70 — Home designs: sanitized templates in the page, scripts only in sandboxed frames, and nothing that acts for the user
+*Status: accepted, 2026-12-18 (spec 26)*
+
+**Context.** Spec 26 lets users and agents shape the home page with any content, arrangement and look, and share the result. Designs come from the internet or from agents that may have read hostile content (D16). The home page shows approvals and runs inside the app's origin, where a script could use the session to do anything the user can.
+
+**Decision.**
+- **Templates** are Liquid with HTML-escaped output, rendered in the page and sanitized against one allow-list on the server (to report) and in the browser (to protect). No scripts, event handlers, forms or frames; Liquid only in text and attribute values; links leave the app only after a host dialog.
+- **CSS** is parsed and re-serialized by the server, scoped to the home surface, and limited to the pack's own assets. The surface contains its painting (`contain: paint`, `isolation`), so a design cannot draw over the rail or dialogs. Only a theme's tokens may apply app-wide, after contrast checks.
+- **Scripts** run only in script blocks: frames with `sandbox="allow-scripts"`, an opaque origin and a CSP without network. They see only the data scopes their manifest declares and ask for intents through a message protocol.
+- **No intent acts for the user.** Designs can navigate, prefill the composer and open links after a dialog. They cannot send messages, answer approvals, start jobs or change data. With a custom theme CSS or a template, approval buttons on the home page open the unthemed approval dialog outside the surface.
+- **The rail, the phone tabs and the connection indicator always show** (except in kiosk mode, which only the user starts), and safe mode is always reachable.
+
+**Consequences.** Some designs are harder to build than with free scripts in the page: a fully interactive world (a pixel-RPG map) is one large script block. One more click to approve from a themed home page. The allow-list and the protocol are versioned by `homeApi`, so packs can say what they need. "Nothing acts for the user" may be lifted later, for example by acting intents that need a one-time approval in a host dialog (spec 26 §11); that would be a new decision.
+
+---
+
+## D71 — Agents write home drafts without approval; anything the user will see or install asks
+*Status: accepted, 2026-12-18 (spec 26)*
+
+**Context.** Spec 17 gates every workspace-control call by an agent with an approval (D16). Designing a home page takes many write–validate–fix rounds; an approval for each would make the feature unusable, while the result is only content that the sanitizing of D70 already constrains.
+
+**Decision.** For agents with `WorkspaceControl.Enabled`: `get_home`, `read_home_files` and `validate_home_files` need no approval; `write_home_files`, `edit_home_file` and `upload_home_asset` need none while no changed file belongs to the user's active designs or their themes. Writing to an active design or its theme, `set_home_design` and `install_home_pack` always ask, with a rendered before/after preview (D34, kind `homeDesign`) or the import preview. Every write is a pack version with the agent as author and can be restored. Agents cannot write built-in or installed packs, delete packs, apply app-wide themes or start kiosk mode.
+
+**Consequences.** This is the first workspace-control write without approval; it is limited to the local pack, which the user sees only by opening a preview or the editor. A misbehaving agent can fill the local pack within its size limits; versions and retention bound that.
+
+---
+
+## D72 — Packs are the format for sharing home customization: a zip with a manifest, installed read-only, shared by file, URL or gallery index
+*Status: accepted, 2026-12-18 (spec 26)*
+
+**Context.** Users should be able to share designs, themes and blocks the way herdr's gallery shares layouts and mods, and agents should be able to install one from a link. A format without a schema makes installs guesswork.
+
+**Decision.** A **pack** (`otomo.pack/v1`) is a zip with `pack.json` (key `<author>/<name>`, SemVer version, `homeApi`, items, dependencies), themes, designs, script blocks, assets (images and `woff2` only) and previews. Installed packs are read-only and updated by installing a newer version from their kept source; changes go to the local pack by cloning. Packs install from a zip, an `https` URL or a GitHub repository (latest release asset, else the default branch), always after a preview that lists what script blocks can see and ask for. Galleries are JSON indexes (`otomo.gallery/v1`) configured per server; otomo ships none and proxies their preview images. Packs travel in the workspace package.
+
+**Consequences.** A community gallery can be a Git repository with an index and CI that validates packs. Cross-pack dependencies are resolved only among installed packs; otomo does not install them on its own.
+
+---
+
+## D73 — The native apps load untrusted frames from their own frame route
+*Status: accepted, 2026-12-19 (the owner's choice for spec 26 HD-08; checked on Linux, the other web views not yet)*
+
+**Context.** Untrusted active content runs in `<iframe sandbox="allow-scripts">` (D16): script blocks of home designs (spec 26 §5.6, D70) and HTML artifacts (spec 14 §8). The browser loads such a frame from the server with the session cookie. A native app holds a bearer token a frame cannot send (D41), so the SPA fetched the document and showed it as `srcdoc`. An `about:srcdoc` frame inherits the policy of the page that made it, and the bundled SPA's `script-src` is `'self'` plus hashes, never `'unsafe-inline'` (D38). In the Linux app WebKitGTK refused every inline script of a script block, so the block never started; HTML artifacts with scripts fail the same way, and their relative files did not load either. The other choice was a short-lived signed URL from the server, loaded directly from the server, with the active server added to the apps' `frame-src`.
+
+**Decision.**
+- Each native web host answers `<bundled origin>/_frame/<server path>` itself (`NativeFrames` in Otomo.App.Shared): it fetches the path from the active server with the bearer token (no redirects, no cookies, at most 32 MB) and answers with the content.
+- Only two kinds of path are served, without a query: `/api/home/blocks/{packId}/{version}/{name}/frame` and `/api/artifacts/{id}/versions/{n}/files/{path}`. Paths with `..`, a backslash or an escaped `.`, `/` or `\` are refused.
+- Every answer's `Content-Security-Policy` starts with `sandbox allow-scripts`, followed by the server's own policies, and it has `X-Content-Type-Options: nosniff`. The content therefore runs in an opaque origin even when a frame lacks the attribute or a page opens the URL. The bridge script does nothing on `/_frame/` paths, as it already does in frames.
+- The SPA loads these frames with `src` from `frameUrl()`: in the browser that is the server's URL, and in the native apps (a token, and the server on another origin) it is `/_frame/<path>`. Neither script blocks nor artifacts use `srcdoc` any more.
+- Linux (`WebKit.URISchemeRequest`) and macOS (`WKURLSchemeHandler`, which skips tasks WebKit stopped) answer once the fetch is done. `HybridWebView` (Android, Windows, iOS) needs the status and headers at once. It answers `200` with the type the path implies and `sandbox allow-scripts`, and the body follows; a refusal comes as a short text.
+- The SPA's policy does not change: `frame-src 'self'` already allows the bundled origin.
+
+**Consequences.** Script blocks and HTML artifacts with scripts work in the apps, and so do an artifact's relative files, which load through the same route. The token stays in the native host and never reaches a frame. A host must keep the allow-list narrow: anything served under `/_frame/` is untrusted. On the `HybridWebView` platforms a refused frame shows its text with status `200`.
+
+---
+
+## D74 — avatomo lives in the repository and the app uses it directly; the vendored copy goes
+*Status: accepted, 2026-12-19 (the owner's choice; replaces the vendoring of D64)*
+
+**Context.** D64 vendored avatomo because it lived only on the owner's machine, unpublished, where CI could not reach it. Its playground and the otomo logo explorations lived there too, out of sight of everyone working on otomo, and the vendored copy had fallen behind (it lacked avatomo's looks: flat, mono and outline).
+
+**Decision.**
+- avatomo's source, its types (`avatomo.d.ts`), playground (`index.html`) and logo explorations (`brand/`) live in `avatomo/` at the repository root, as their own small project with its own `package.json` and `readme.md`. It is not part of the .NET solution or the web package.
+- The web UI imports `avatomo/avatomo.js` directly, still only through `lib/avatars/avatomo.ts`. `web/src/lib/vendor/avatomo/` and `scripts/vendor-avatomo.sh` are removed. The dev server allows `../avatomo`; the server image's build copies `avatomo/avatomo.js` beside `web/`.
+- The rest of D64 stands: faces are stable, and the five-seed snapshot (`lib/avatars/avatomo.spec.ts`) guards them. A change to `avatomo/` that changes a face needs a new decision entry. This change moved the five hashes once: the newer avatomo wraps the body in a group and gives the edge layer `stroke="none"`, and its static IDs hash the look options too. Across 300 seeds and every mood the drawings are otherwise identical, so no face changed.
+
+**Consequences.** A change to avatomo reaches the app in the same commit and is reviewed with it; there is no copy to keep in step. avatomo is still listed in the third-party license list (ecosystem `vendored`, pointing at `avatomo/`). Publishing avatomo to npm later would change only the import in `avatomo.ts`.

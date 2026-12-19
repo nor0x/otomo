@@ -241,6 +241,14 @@
 		}
 	}
 
+	/** Fills an empty box with text the user then sends or edits (the home `compose` intent, spec 26 §6.6). */
+	export async function prefill(value: string) {
+		if (text.trim()) return;
+		text = value;
+		await tick();
+		textarea?.focus();
+	}
+
 	/** Puts `@` (or `@slug `) at the caret and focuses the box; Invite and the reply chip use it. */
 	export async function insertMention(slug = '') {
 		const at = textarea?.selectionStart ?? text.length;

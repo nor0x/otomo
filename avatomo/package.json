@@ -1,0 +1,9 @@
+{
+  "name": "avatomo",
+  "version": "0.1.0",
+  "description": "Reproducible, blobby, living SVG avatars.",
+  "main": "avatomo.js",
+  "types": "avatomo.d.ts",
+  "files": ["avatomo.js", "avatomo.d.ts"],
+  "license": "MIT"
+}

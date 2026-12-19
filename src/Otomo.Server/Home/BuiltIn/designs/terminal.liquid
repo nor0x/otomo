@@ -1,0 +1,49 @@
+<main class="tty">
+  <header class="tty-box">
+    <p class="tty-title">┤ otomo · {{ workspace.name }} ├</p>
+    <p><span class="tty-dim">{{ user.name | downcase | replace: " ", "-" }}@otomo:~$</span> uptime</p>
+    <p>{{ user.greeting | downcase }}. {{ agents.size }} agents, {{ inbox.count }} waiting for you.{% if inbox.count > 0 %} <otomo-link to="inbox">[open inbox]</otomo-link>{% endif %}</p>
+  </header>
+
+  <section class="tty-box" aria-labelledby="tty-agents">
+    <h2 id="tty-agents" class="tty-title">┤ agents ├</h2>
+    <table class="tty-table">
+      <thead><tr><th scope="col">STATE</th><th scope="col">AGENT</th><th scope="col">DOING</th><th scope="col">RUNS</th></tr></thead>
+      <tbody>
+        {% for a in agents %}
+        {% case a.status %}
+          {% when "Running" %}{% assign tag = "RUN" %}{% assign tone = "run" %}
+          {% when "WaitingForInput" %}{% assign tag = "ASK" %}{% assign tone = "ask" %}
+          {% when "Error" %}{% assign tag = "ERR" %}{% assign tone = "err" %}
+          {% when "Disabled" %}{% assign tag = "OFF" %}{% assign tone = "off" %}
+          {% else %}{% assign tag = "IDLE" %}{% assign tone = "idle" %}
+        {% endcase %}
+        <tr>
+          <td class="tty-state tty-{{ tone }}">[{{ tag }}]</td>
+          <td><otomo-link to="agent" agent="{{ a.id }}">{{ a.slug }}</otomo-link></td>
+          <td class="tty-doing">{{ a.activity | default: "-" }}</td>
+          <td>{{ a.stats.runsToday }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4" class="tty-dim">no agents yet</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="tty-box" aria-labelledby="tty-log">
+    <h2 id="tty-log" class="tty-title">┤ log ├</h2>
+    <ol class="tty-log">
+      {% for t in threads.recent limit: 10 %}{% assign a = t.agentId | agent %}
+      <li><time datetime="{{ t.updatedAt }}">{{ t.updatedAt | date: "%H:%M" }}</time> <span class="tty-dim">{{ a.slug | default: "?" }}</span> <span class="tty-{{ t.state }}">{{ t.state }}</span> <otomo-link to="thread" agent="{{ t.agentId }}" thread="{{ t.id }}">{{ t.title | default: "untitled" | truncate: 60 }}</otomo-link></li>
+      {% else %}
+      <li class="tty-dim">-- nothing yet --</li>
+      {% endfor %}
+    </ol>
+  </section>
+
+  <section class="tty-box tty-prompt" aria-label="Prompt">
+    <span class="tty-caret" aria-hidden="true">&gt;</span>
+    <otomo-block type="composer" placeholder="ask the crew_" frame="none"></otomo-block>
+  </section>
+</main>

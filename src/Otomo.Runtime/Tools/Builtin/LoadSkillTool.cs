@@ -13,7 +13,7 @@ public sealed class SkillToolProvider(LoadSkillTool loadSkill, IRuntimeStore? st
     public async ValueTask<IReadOnlyList<IAgentTool>> GetToolsAsync(ToolProviderContext ctx, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(ctx);
-        if (ctx.Config.SkillIds.Length > 0)
+        if (ctx.Config.SkillIds.Length > 0 || ctx.Config.WorkspaceControl.Enabled)
         {
             return [loadSkill];
         }

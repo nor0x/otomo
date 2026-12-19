@@ -18,7 +18,7 @@ internal sealed class BridgeFakes : IDisposable
         Downloader = new ServerFileDownloader(new HttpClient(Server), Platform, NullLogger<ServerFileDownloader>.Instance);
         AppLock = new AppLock(Authenticator, Preferences, Time, NullLogger<AppLock>.Instance);
         AppLock.InitializeAsync(CancellationToken.None).GetAwaiter().GetResult();
-        Target = new NativeBridgeTarget(Connection, Launcher, Profiles, Notifications, Badge, Picker, Uploader, Share, Scanner, Downloader, AppLock, DesktopSettings);
+        Target = new NativeBridgeTarget(Connection, Launcher, Profiles, Notifications, Badge, Picker, Uploader, Share, Scanner, Downloader, AppLock, DesktopSettings, themeColor: ThemeColor);
         Dispatcher = new NativeBridgeDispatcher(Target, NullLogger<NativeBridgeDispatcher>.Instance, AppLock);
     }
 
@@ -33,6 +33,7 @@ internal sealed class BridgeFakes : IDisposable
     public FakeProfiles Profiles { get; } = new();
     public FakeNotifications Notifications { get; } = new();
     public FakeBadge Badge { get; } = new();
+    public FakeThemeColor ThemeColor { get; } = new();
     public FakePicker Picker { get; } = new();
     public FakeServer Server { get; } = new();
     public FakeShare Share { get; } = new();
@@ -109,6 +110,17 @@ internal sealed class BridgeFakes : IDisposable
         public Task ShowAsync(LocalNotification notification, CancellationToken ct)
         {
             Shown.Add(notification);
+            return Task.CompletedTask;
+        }
+    }
+
+    public sealed class FakeThemeColor : IThemeColor
+    {
+        public List<ThemeColor> Colors { get; } = [];
+
+        public Task SetAsync(ThemeColor color, CancellationToken ct)
+        {
+            Colors.Add(color);
             return Task.CompletedTask;
         }
     }

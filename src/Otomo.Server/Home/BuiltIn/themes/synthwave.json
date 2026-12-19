@@ -1,0 +1,38 @@
+{
+  "title": "Synthwave",
+  "description": "A violet night with a striped sun, hot pink and cyan neon.",
+  "scheme": "dark",
+  "tokens": {
+    "background": "#150829",
+    "foreground": "#fbeaff",
+    "muted": "#2a1150",
+    "muted-foreground": "#d4b6f5",
+    "surface": "#1d0b3a",
+    "surface-foreground": "#fbeaff",
+    "border": "#ff4fd866",
+    "input": "#5b2a8f",
+    "ring": "#3cf2ff",
+    "primary": "#ff4fd8",
+    "primary-foreground": "#150829",
+    "accent": "#33155f",
+    "accent-foreground": "#fbeaff",
+    "status-ok": "#55f7b0",
+    "status-running": "#3cf2ff",
+    "status-waiting": "#ffd166",
+    "status-error": "#ff6b8a",
+    "status-idle": "#b496e0",
+    "status-offline": "#9a7cc6",
+    "radius": "4px",
+    "font-body": "inter",
+    "font-heading": "inter",
+    "font-mono": "jetbrains-mono",
+    "shadow": "0 0 24px #ff4fd844"
+  },
+  "background": {
+    "image": "asset:assets/synthwave-sky.svg",
+    "size": "cover",
+    "position": "bottom",
+    "overlay": "#15082955"
+  },
+  "appWide": true
+}

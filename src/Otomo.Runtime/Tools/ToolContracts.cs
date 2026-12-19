@@ -174,6 +174,16 @@ public interface IApprovalPreview
     ValueTask<ApprovalPreview?> PreviewAsync(ToolInvocation invocation, CancellationToken ct);
 }
 
+/// <summary>
+/// A workspace-control tool whose call may run without the approval workspace-control tools otherwise always need
+/// (D71: an agent's home drafts). Returns the reason shown in the trace when this call is exempt, or null when it asks.
+/// The block list and a per-tool "always ask" still apply.
+/// </summary>
+public interface IApprovalExemption
+{
+    ValueTask<string?> ExemptAsync(ToolInvocation invocation, CancellationToken ct);
+}
+
 /// <summary>Why a sleeping tool woke: <c>Signals</c> are the signals that woke it, empty when its timer did.</summary>
 public sealed record ToolWake(JsonElement? Data, IReadOnlyList<SignalRecord> Signals);
 

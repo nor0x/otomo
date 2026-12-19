@@ -345,6 +345,29 @@ export const checks: Check[] = [
 		}
 	},
 	{
+		method: 'setThemeColor',
+		name: 'a color that is not #rrggbb answers invalid_argument',
+		async run(ctx) {
+			await rejects(
+				() => ctx.bridge.setThemeColor({ color: 'red', dark: false }),
+				'invalid_argument'
+			);
+			return rejects(
+				raw(ctx, 'setThemeColor', { color: '#0b1d2a', dark: 'yes' }),
+				'invalid_argument'
+			);
+		}
+	},
+	{
+		method: 'setThemeColor',
+		name: 'a color resolves',
+		run: ({ bridge }) =>
+			resolves(
+				() => bridge.setThemeColor({ color: '#0b1d2a', dark: true }),
+				() => {}
+			)
+	},
+	{
 		method: 'pickAndUploadFiles',
 		name: 'a non-boolean multiple or a bad accept entry answers invalid_argument',
 		async run(ctx) {

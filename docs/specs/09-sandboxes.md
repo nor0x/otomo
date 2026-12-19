@@ -312,7 +312,7 @@ Security model (documented in spec 22's threat model):
     - Running → `EnsureRunningAsync`: a health check for a live session, or after a server restart, adopting the container (session and bridge reopen; setup is skipped because of its marker, and the startup script only runs when the call really started the container — `SandboxRuntimeInfo.Started`).
     - Exited → `Suspended` if the row said `Running`/`Provisioning`/`Deleting`. A row the user stopped stays `Stopped`.
     - A container whose sandbox ID has no row in any workspace is removed; its volume is kept. The reaper reads rows across workspaces for this.
-  - Health checks and the bridge connection do not count as activity (`Touch`).
+  - Health checks, the bridge connection and screen snapshots (`GET /v1/screen/snapshot`, spec 26 §6.8) do not count as activity (`Touch`).
   - Idle suspend skips sandboxes whose agent has a `Queued` or `Running` run, or that have an attached client (`SandboxManager.Attach`, used by the terminal relay). `WaitingForInput` does not keep a sandbox up.
   - With `AutoRebuild`, an idle sandbox whose template revision changed is suspended **and its container removed**. The next use creates the container from the current revision, and its setup runs then. Without it, the container keeps its revision until the user rebuilds, and setup of a newer revision does not run in an older container.
   - Images: template images (this install's) that no sandbox row, container or current template revision uses are removed after 7 days unused. The "unused since" time is kept in memory, so a server restart starts the 7 days again.

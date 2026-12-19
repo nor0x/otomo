@@ -1,0 +1,101 @@
+{
+  "schema": "otomo.pack/v1",
+  "name": "otomo",
+  "title": "otomo",
+  "version": "1.0.0",
+  "description": "The designs, themes and blocks that come with otomo.",
+  "author": {
+    "id": "otomo",
+    "name": "otomo"
+  },
+  "license": "MIT",
+  "homeApi": 1,
+  "themes": [
+    {
+      "name": "default",
+      "title": "Default",
+      "file": "themes/default.json"
+    },
+    {
+      "name": "mission",
+      "title": "Mission",
+      "file": "themes/mission.json"
+    },
+    {
+      "name": "terminal",
+      "title": "Terminal",
+      "file": "themes/terminal.json"
+    },
+    {
+      "name": "synthwave",
+      "title": "Synthwave",
+      "file": "themes/synthwave.json"
+    },
+    {
+      "name": "pixel",
+      "title": "Pixel",
+      "file": "themes/pixel.json"
+    },
+    {
+      "name": "realm",
+      "title": "Realm",
+      "file": "themes/realm.json"
+    }
+  ],
+  "designs": [
+    {
+      "name": "room",
+      "title": "Room",
+      "file": "designs/room.json",
+      "preview": "previews/room.webp"
+    },
+    {
+      "name": "mission-control",
+      "title": "Mission control",
+      "file": "designs/mission-control.json",
+      "preview": "previews/mission-control.webp"
+    },
+    {
+      "name": "kanban",
+      "title": "Kanban",
+      "file": "designs/kanban.json",
+      "preview": "previews/kanban.webp"
+    },
+    {
+      "name": "terminal",
+      "title": "Terminal",
+      "file": "designs/terminal.json",
+      "preview": "previews/terminal.webp"
+    },
+    {
+      "name": "synthwave",
+      "title": "Synthwave",
+      "file": "designs/synthwave.json",
+      "preview": "previews/synthwave.webp"
+    },
+    {
+      "name": "pixel-party",
+      "title": "Pixel party",
+      "file": "designs/pixel-party.json",
+      "preview": "previews/pixel-party.webp"
+    },
+    {
+      "name": "realm",
+      "title": "Realm",
+      "file": "designs/realm.json",
+      "preview": "previews/realm.webp"
+    }
+  ],
+  "blocks": [
+    {
+      "name": "horizon",
+      "title": "Neon horizon",
+      "file": "blocks/horizon/block.json"
+    },
+    {
+      "name": "realm-map",
+      "title": "Realm map",
+      "file": "blocks/realm-map/block.json"
+    }
+  ]
+}

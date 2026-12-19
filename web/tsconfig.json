@@ -14,5 +14,5 @@
 		"playwright.config.ts",
 		"tests"
 	],
-	"exclude": ["node_modules", "src/lib/vendor/**/*.js"]
+	"exclude": ["node_modules", "src/lib/home/sdk/**/*.js"]
 }

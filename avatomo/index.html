@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>avatomo — playground</title>
+  <style>
+    :root {
+      --bg: #f5f2ec; --card: #fffdf9; --ink: #2a2730; --muted: #8b8594; --line: #e8e2d8;
+      --tint: #f1ece4; --radius: 22px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--ink);
+      font: 15px/1.5 ui-rounded, "SF Pro Rounded", "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    main { max-width: 1120px; margin: 0 auto; padding: 28px 22px 80px; }
+    header { display: flex; align-items: center; gap: 14px; margin-bottom: 26px; }
+    header .logo { width: 52px; height: 52px; }
+    header h1 { margin: 0; font-size: 26px; letter-spacing: -0.02em; }
+    header p { margin: 0; color: var(--muted); }
+    h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 10px; font-weight: 600; }
+    section { margin-top: 44px; }
+    section > h2 { font-size: 15px; letter-spacing: .06em; color: var(--ink); }
+    section > p.lead { margin: -4px 0 16px; color: var(--muted); }
+
+    .hero { display: grid; grid-template-columns: minmax(280px, 420px) 1fr; gap: 22px; align-items: start; }
+    @media (max-width: 820px) { .hero { grid-template-columns: 1fr; } }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+    .stage {
+      position: relative; aspect-ratio: 1; border-radius: var(--radius); display: grid; place-items: center;
+      background: radial-gradient(circle at 50% 38%, #fff 0%, var(--tint) 70%); border: 1px solid var(--line);
+      transition: background .6s;
+    }
+    #hero { width: 76%; aspect-ratio: 1; }
+    .stage .hint { position: absolute; bottom: 12px; left: 0; right: 0; text-align: center; font-size: 12.5px; color: var(--muted); }
+    .seedrow { display: flex; gap: 8px; margin-top: 14px; }
+    .seedrow input {
+      flex: 1; min-width: 0; font: inherit; padding: 10px 14px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--ink);
+    }
+    .seedrow input:focus { outline: 2px solid var(--ink); outline-offset: 1px; }
+
+    .controls { display: grid; gap: 18px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    button.chip {
+      font: inherit; font-size: 13.5px; padding: 6px 13px; border-radius: 999px; cursor: pointer;
+      background: #fff; color: var(--ink); border: 1px solid var(--line); transition: background .15s, color .15s, transform .1s;
+    }
+    button.chip:hover { border-color: #cfc7bb; }
+    button.chip:active { transform: scale(.96); }
+    button.chip.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+    button.chip.ghost { background: transparent; }
+    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+    label.check { display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; cursor: pointer; }
+    .muted { color: var(--muted); font-size: 13px; }
+    input[type=color] { width: 34px; height: 24px; padding: 0 2px; border: 1px solid var(--line); border-radius: 7px; background: #fff; cursor: pointer; }
+    input[type=range] { width: 110px; accent-color: var(--ink); }
+    .lookopts { margin-top: 10px; }
+    .lookopts [hidden] { display: none; }
+
+    .log { font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; color: var(--muted); min-height: 5.4em; margin: 0; padding: 0; list-style: none; }
+    .log li:first-child { color: var(--ink); }
+    details summary { cursor: pointer; font-size: 13.5px; }
+    pre {
+      margin: 10px 0 0; padding: 14px 16px; background: #2a2730; color: #f2eee8; border-radius: 14px; overflow: auto;
+      font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace;
+    }
+
+    .crowd { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
+    .cell {
+      background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 10px 8px 6px; text-align: center;
+      cursor: pointer; transition: transform .15s, border-color .15s;
+    }
+    .cell:hover { transform: translateY(-2px); border-color: #cfc7bb; }
+    .cell .av { width: 84%; margin: 0 auto; aspect-ratio: 1; }
+    .cell span { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .statics { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+    .statics figure { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 12px 10px 8px; text-align: center; }
+    .statics figure > div { width: 80%; margin: 0 auto; aspect-ratio: 1; }
+    .statics figure svg { width: 100%; height: 100%; display: block; overflow: visible; }
+    .statics figcaption { font-size: 12px; color: var(--muted); }
+    .toast {
+      position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px); opacity: 0;
+      background: var(--ink); color: #fff; padding: 8px 16px; border-radius: 999px; font-size: 13.5px; transition: .25s; pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%); }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <avatomo-face class="logo" seed="avatomo" gaze="pointer"></avatomo-face>
+    <div>
+      <h1>avatomo</h1>
+      <p>Reproducible, blobby, living SVG avatars. Same seed, same friend.</p>
+    </div>
+  </header>
+
+  <div class="hero">
+    <div>
+      <div class="stage" id="stage">
+        <div id="hero"></div>
+        <div class="hint">click it · poke it five times · move your mouse</div>
+      </div>
+      <div class="seedrow">
+        <input id="seed" type="text" spellcheck="false" autocomplete="off" aria-label="Seed">
+        <button class="chip" id="random" title="Random name and look">🎲 random</button>
+        <button class="chip" id="surprise" title="Random name, look, behaviour, mood and event">✨ surprise me</button>
+      </div>
+    </div>
+
+    <div class="card controls">
+      <div>
+        <h2>Behaviour</h2>
+        <div class="chips" id="states"></div>
+      </div>
+      <div>
+        <h2>Mood</h2>
+        <div class="chips" id="moods"></div>
+      </div>
+      <div>
+        <h2>Events · one-shot reactions</h2>
+        <div class="chips" id="reactions"></div>
+      </div>
+      <div>
+        <h2>Eyes look at</h2>
+        <div class="chips" id="gazes"></div>
+      </div>
+      <div>
+        <h2>Look</h2>
+        <div class="chips" id="looks"></div>
+        <div class="row lookopts">
+          <label class="check" id="colorWrap">colour <input type="color" id="lookColor" value="#26222e"></label>
+          <label class="check" id="cutWrap"><input type="checkbox" id="lookCut" checked> cut out the face</label>
+          <label class="check" id="paperWrap">paper <input type="color" id="lookPaper" value="#ffffff"></label>
+          <label class="check" id="lineWrap"><input type="checkbox" id="lookLine"> ink line</label>
+          <label class="check" id="widthWrap">line width <input type="range" id="lookWidth" min="2" max="9" step="0.5" value="4.5"></label>
+        </div>
+        <div class="row lookopts">
+          <label class="check"><input type="checkbox" id="lookCrowd"> apply to the crowd</label>
+          <label class="check"><input type="checkbox" id="ground" checked> floor shadow in exports</label>
+        </div>
+      </div>
+      <div class="row">
+        <button class="chip" id="talk">💬 talk</button>
+        <button class="chip" id="say">say “hello there!”</button>
+        <label class="check"><input type="checkbox" id="autosleep"> fall asleep after 6s without activity</label>
+      </div>
+      <div class="row">
+        <button class="chip" id="dl">⬇ download SVG</button>
+        <button class="chip" id="copy">copy SVG</button>
+        <button class="chip" id="copyLink">copy link</button>
+      </div>
+      <div>
+        <h2>Events emitted</h2>
+        <ul class="log" id="log"></ul>
+      </div>
+      <details>
+        <summary>Traits for this seed</summary>
+        <pre id="traits"></pre>
+      </details>
+    </div>
+  </div>
+
+  <section>
+    <h2>The crowd</h2>
+    <p class="lead">Each one is just a name. Click one to bring it to the stage.</p>
+    <div class="row" style="margin-bottom:14px">
+      <button class="chip" id="randomCrowd" title="A fresh crowd of random names">🎲 random crowd</button>
+      <div class="chips" id="crowdModes"></div>
+    </div>
+    <div class="crowd" id="crowd"></div>
+  </section>
+
+  <section>
+    <h2>Static export</h2>
+    <p class="lead"><code>Avatomo.toSVG(seed, {mood, look})</code>: plain SVG strings, no DOM needed, so it also runs in Node. These follow the look picked above.</p>
+    <div class="statics" id="statics"></div>
+  </section>
+
+  <section>
+    <h2>Usage</h2>
+<pre><code>&lt;script src="avatomo.js"&gt;&lt;/script&gt;
+
+&lt;!-- drop-in element --&gt;
+&lt;avatomo-face seed="ada" gaze="pointer" sleep-after="20000"&gt;&lt;/avatomo-face&gt;
+
+&lt;script&gt;
+  const bot = Avatomo.create('#avatar', { seed: 'ada', gaze: 'pointer' });
+
+  bot.setState('alert');          // idle · follow · stare · alert · sleep
+  bot.setMood('happy');           // neutral · happy · sad · surprised · thinking · love · focused · grumpy …
+  bot.react('jump');              // jump · bounce · squish · shake · nod · wiggle · tilt · shiver · blink
+  bot.setGaze(otherAvatar);       // 'wander' · 'pointer' · 'viewer' · Element · Avatar · {x, y}
+  bot.say('Hi! How can I help?'); // mouth moves while "talking"
+  bot.on('poke', () =&gt; …);        // poke · mood · react · state · sleep · wake
+
+  bot.setLook({ look: 'mono', color: '#e5483b' });     // shaded · flat · mono · outline
+  bot.setLook({ look: 'flat', line: '#26222e' });      // any look + an ink line
+
+  const svg = Avatomo.toSVG('ada', { mood: 'happy', look: 'outline', ground: false }); // static string
+&lt;/script&gt;</code></pre>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script src="avatomo.js"></script>
+<script>
+  const $ = (s) => document.querySelector(s);
+  const WORDS = ['ada', 'miso', 'pixel', 'noodle', 'juniper', 'koda', 'bean', 'sol', 'yuki', 'tofu', 'ozzy', 'pip',
+    'marlo', 'nova', 'ziggy', 'bubbles', 'orbit', 'sprocket', 'mochi', 'kiwi', 'luma', 'fern', 'biscuit', 'echo',
+    'rumi', 'taco', 'zephyr', 'pepper', 'quill', 'dumpling', 'waffle', 'cosmo', 'plum', 'gizmo', 'clover', 'nugget'];
+  const pick = (arr) => arr[Math.random() * arr.length | 0];
+  // pronounceable random names: 2–3 syllables, sometimes with a soft ending
+  const SYL = ['ba', 'bo', 'bi', 'da', 'do', 'fi', 'fu', 'ga', 'go', 'ki', 'ko', 'ku', 'la', 'lo', 'lu', 'ma', 'mi', 'mo',
+    'na', 'ni', 'no', 'pa', 'pi', 'po', 'ra', 'ri', 'ro', 'sa', 'si', 'so', 'ta', 'ti', 'to', 'va', 'vi', 'wa', 'yo', 'za', 'zi', 'zu'];
+  const END = ['', '', '', 'n', 'x', 'p', 'sh', 'by', 'lo', 'ni'];
+  const randomSeed = () => Array.from({ length: 2 + (Math.random() < 0.35) }, () => pick(SYL)).join('') + pick(END);
+
+  // ── hero
+  const params = new URLSearchParams(location.hash.slice(1));
+  const initialSeed = params.get('seed') || 'hello';
+
+  // look state, also kept in the link
+  const LS = {
+    look: Avatomo.looks.includes(params.get('look')) ? params.get('look') : 'shaded',
+    color: params.get('color') || '#26222e',
+    paper: params.get('paper') || '#ffffff',
+    cut: params.get('cut') !== '0',
+    line: params.get('line') === '1',
+    width: +params.get('width') || 4.5,
+  };
+  // full options (null clears a key, so switching looks never leaves old settings behind)
+  function lookOpts() {
+    const L = LS.look, o = { look: L, color: null, paper: null, line: null, lineWidth: null };
+    if (L === 'mono' || L === 'outline') o.color = LS.color;
+    if (L === 'outline') o.paper = LS.paper;
+    if (L === 'mono') o.paper = LS.cut ? 'none' : LS.paper;
+    if (LS.line && L !== 'outline') o.line = LS.color;
+    if (LS.line || L === 'outline') o.lineWidth = LS.width;
+    return o;
+  }
+  const hero = Avatomo.create('#hero', { seed: initialSeed, gaze: 'pointer', ...lookOpts() });
+  hero.setState('follow');
+  const seedInput = $('#seed');
+  seedInput.value = initialSeed;
+
+  function chip(label, onClick, title) {
+    const b = document.createElement('button');
+    b.className = 'chip'; b.textContent = label; b.onclick = onClick;
+    if (title) b.title = title;
+    return b;
+  }
+
+  function refresh() {
+    document.querySelectorAll('#states .chip').forEach((b) => b.classList.toggle('on', b.dataset.v === hero.state));
+    document.querySelectorAll('#moods .chip').forEach((b) => b.classList.toggle('on', b.dataset.v === hero.mood));
+    const gz = hero.gaze;
+    const gk = typeof gz === 'string' ? gz : gz instanceof Avatomo.Avatar ? 'crowd' : 'other';
+    document.querySelectorAll('#gazes .chip').forEach((b) => b.classList.toggle('on', b.dataset.v === gk));
+  }
+
+  function setSeed(seed) {
+    seed = String(seed).trim() || 'hello';
+    hero.setSeed(seed);
+    seedInput.value = seed;
+    updateHash();
+    $('#stage').style.setProperty('--tint', `hsl(${hero.traits.hue} 60% 92%)`);
+    $('#traits').textContent = JSON.stringify(hero.traits, (k, v) => (k === 'pts' ? `[${v.length} points]` : typeof v === 'number' ? Math.round(v * 1000) / 1000 : v), 2);
+    renderStatics();
+  }
+
+  const stateBox = $('#states');
+  const STATE_HELP = { idle: 'looks around, glances at you now and then', follow: 'eyes follow the mouse cursor', stare: 'locks eyes on you', alert: 'jumps and watches the cursor', sleep: 'dozes off; click to wake' };
+  Avatomo.states.forEach((s) => { const b = chip(s, () => { hero.setState(s); refresh(); }, STATE_HELP[s]); b.dataset.v = s; stateBox.append(b); });
+
+  const moodBox = $('#moods');
+  Avatomo.moods.forEach((m) => { const b = chip(m, () => { hero.setMood(m); refresh(); }); b.dataset.v = m; moodBox.append(b); });
+
+  const reactBox = $('#reactions');
+  Avatomo.reactions.forEach((r) => reactBox.append(chip(r, () => hero.react(r))));
+
+  const gazeBox = $('#gazes');
+  const GAZES = [
+    ['pointer', 'cursor', () => 'pointer'],
+    ['wander', 'wander', () => 'wander'],
+    ['viewer', 'you (stare)', () => 'viewer'],
+    ['crowd', 'someone in the crowd', () => crowd[Math.random() * crowd.length | 0]],
+  ];
+  GAZES.forEach(([v, label, get]) => { const b = chip(label, () => { hero.setGaze(get()); refresh(); }); b.dataset.v = v; gazeBox.append(b); });
+
+  // ── look
+  const lookBox = $('#looks');
+  const LOOK_HELP = { shaded: 'soft 3D shading (default)', flat: 'the same colours, no shading', mono: 'one-colour silhouette', outline: 'line art' };
+  Avatomo.looks.forEach((l) => { const b = chip(l, () => { LS.look = l; applyLook(); }, LOOK_HELP[l]); b.dataset.v = l; lookBox.append(b); });
+  const lookInputs = { lookColor: 'color', lookPaper: 'paper', lookCut: 'cut', lookLine: 'line', lookWidth: 'width' };
+  const syncLookInputs = () => Object.entries(lookInputs).forEach(([id, key]) => {
+    const el = $('#' + id);
+    if (el.type === 'checkbox') el.checked = LS[key]; else el.value = LS[key];
+  });
+  syncLookInputs();
+  Object.entries(lookInputs).forEach(([id, key]) => {
+    const el = $('#' + id);
+    el.addEventListener('input', () => { LS[key] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value; applyLook(); });
+  });
+  $('#lookCrowd').onchange = () => applyLook();
+  $('#ground').onchange = () => renderStatics();
+
+  // a random look: shaded most often, with colours that read well on the light stage
+  const INKS = ['#26222e', '#1b3a8a', '#e5483b', '#5b5bd6', '#0f5a46', '#d6336c', '#7a3b1d', '#e8743b', '#2a9d8f'];
+  const PAPERS = ['#ffffff', '#fff4ea', '#ffe9a8', '#dff3ff', '#ffd0dc', '#d8f7c4', '#ece3ff'];
+  function randomLook() {
+    LS.look = pick(['shaded', 'shaded', 'flat', 'mono', 'outline']);
+    LS.color = pick(INKS);
+    LS.paper = pick(PAPERS);
+    LS.cut = Math.random() < 0.6;
+    LS.line = LS.look !== 'mono' && LS.look !== 'outline' && Math.random() < 0.4;
+    LS.width = pick([3, 3.5, 4, 4.5, 5, 6]);
+    syncLookInputs();
+    applyLook();
+    return LS.look + (LS.line ? ' + line' : '');
+  }
+
+  function updateHash() {
+    const p = new URLSearchParams({ seed: hero.seed });
+    if (LS.look !== 'shaded') p.set('look', LS.look);
+    const o = lookOpts();
+    if (o.color || o.line) p.set('color', LS.color);
+    if (LS.look === 'outline' || (LS.look === 'mono' && !LS.cut)) p.set('paper', LS.paper);
+    if (LS.look === 'mono' && !LS.cut) p.set('cut', '0');
+    if (LS.line && LS.look !== 'outline') p.set('line', '1');
+    if (o.lineWidth) p.set('width', LS.width);
+    history.replaceState(null, '', '#' + p.toString());
+  }
+
+  function applyLook() {
+    const L = LS.look, o = lookOpts();
+    lookBox.querySelectorAll('.chip').forEach((b) => b.classList.toggle('on', b.dataset.v === L));
+    // show only the settings that do something for this look
+    $('#colorWrap').hidden = !(L === 'mono' || L === 'outline' || LS.line);
+    $('#cutWrap').hidden = L !== 'mono';
+    $('#paperWrap').hidden = !(L === 'outline' || (L === 'mono' && !LS.cut));
+    $('#lineWrap').hidden = L === 'outline';
+    $('#widthWrap').hidden = !(L === 'outline' || LS.line);
+    hero.setLook(o);
+    const toCrowd = $('#lookCrowd').checked;
+    crowd.forEach((a) => a.setLook(toCrowd ? o : { look: 'shaded', color: null, paper: null, line: null, lineWidth: null }));
+    updateHash();
+    renderStatics();
+  }
+
+  let talking = false;
+  $('#talk').onclick = (e) => { talking = !talking; hero.talk(talking); e.currentTarget.classList.toggle('on', talking); };
+  $('#say').onclick = () => { talking = false; $('#talk').classList.remove('on'); hero.say('hello there!'); };
+  $('#autosleep').onchange = (e) => { hero.set({ sleepAfter: e.target.checked ? 6000 : 0 }); };
+
+  seedInput.addEventListener('input', () => setSeed(seedInput.value));
+  $('#random').onclick = () => { setSeed(randomSeed()); randomLook(); hero.react('bounce'); };
+
+  // surprise me: random name, behaviour, mood and event in one go
+  $('#surprise').onclick = () => {
+    const seed = randomSeed(), state = pick(Avatomo.states);
+    setSeed(seed);
+    const look = randomLook();
+    hero.setState(state, state === 'stare' && Math.random() < 0.5 ? pick(crowd) : undefined);
+    // sleep and alert bring their own mood; everything else gets a random one
+    if (state !== 'sleep' && state !== 'alert') hero.setMood(pick(Avatomo.moods.filter((m) => m !== 'sleep' && m !== 'alert')));
+    const reaction = state === 'sleep' ? pick(['nod', 'shiver', 'tilt', 'wiggle']) : pick(Avatomo.reactions.filter((r) => r !== 'blink'));
+    setTimeout(() => hero.react(reaction), state === 'alert' ? 800 : 300);
+    refresh();
+    toast(`${seed} · ${look} · ${state} · ${hero.mood} · ${reaction}`);
+  };
+
+  // export
+  const toast = (msg) => { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 1400); };
+  $('#dl').onclick = () => {
+    const blob = new Blob([hero.toSVG({ size: 512, ground: $('#ground').checked })], { type: 'image/svg+xml' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = `avatomo-${hero.seed}-${hero.mood}${LS.look === 'shaded' ? '' : '-' + LS.look}.svg`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  const copy = (text, msg) => navigator.clipboard.writeText(text).then(() => toast(msg), () => toast('clipboard not available'));
+  $('#copy').onclick = () => copy(hero.toSVG({ ground: $('#ground').checked }), 'SVG copied');
+  $('#copyLink').onclick = () => copy(location.href, 'link copied');
+
+  // events
+  const logEl = $('#log');
+  const log = (msg) => {
+    const li = document.createElement('li');
+    li.textContent = `${new Date().toLocaleTimeString()}  ${msg}`;
+    logEl.prepend(li);
+    while (logEl.children.length > 4) logEl.lastChild.remove();
+  };
+  ['poke', 'mood', 'react', 'state', 'sleep', 'wake'].forEach((ev) =>
+    hero.on(ev, (data) => { log(data ? `${ev} → ${data}` : ev); if (ev === 'state' || ev === 'mood') refresh(); }));
+
+  // ── crowd
+  const crowdEl = $('#crowd');
+  let crowd = [];
+  function buildCrowd(names) {
+    crowd.forEach((a) => a.destroy());
+    crowdEl.innerHTML = '';
+    crowd = names.map((name) => {
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.innerHTML = '<div class="av"></div><span></span>';
+      cell.querySelector('span').textContent = name;
+      crowdEl.append(cell);
+      const a = Avatomo.create(cell.querySelector('.av'), { seed: name, gaze: 'pointer', interactive: false, ...($('#lookCrowd').checked ? lookOpts() : {}) });
+      cell.onclick = () => { setSeed(name); hero.react('bounce'); hero.emote('happy', 900); a.react('jump'); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+      return a;
+    });
+    // the star may have been looking at someone who just left
+    if (hero.gaze instanceof Avatomo.Avatar) hero.setGaze(pick(crowd));
+  }
+  buildCrowd(WORDS.slice(0, 24));
+
+  let chaosTimer = 0;
+  const CROWD_MODES = {
+    'follow cursor': () => crowd.forEach((a) => a.setState('follow')),
+    'stare at the star': () => crowd.forEach((a) => a.setState('stare', hero)),
+    'idle': () => crowd.forEach((a) => a.setState('idle')),
+    'nap time': () => crowd.forEach((a, i) => setTimeout(() => a.setState('sleep'), i * 60)),
+    'the wave': () => crowd.forEach((a, i) => { a.setState('follow'); setTimeout(() => { a.react('jump'); a.emote('happy', 700); }, i * 70); }),
+    'chaos': () => {
+      const moods = Avatomo.moods, reacts = ['jump', 'bounce', 'squish', 'wiggle', 'tilt', 'nod', 'shake'];
+      const step = () => crowd.forEach((a) => {
+        if (Math.random() < 0.35) a.setMood(moods[Math.random() * moods.length | 0]);
+        if (Math.random() < 0.3) a.react(reacts[Math.random() * reacts.length | 0]);
+        if (Math.random() < 0.2) a.setGaze(Math.random() < 0.5 ? 'pointer' : crowd[Math.random() * crowd.length | 0]);
+      });
+      step(); chaosTimer = setInterval(step, 1300);
+    },
+  };
+  const modeBox = $('#crowdModes');
+  let crowdMode = 'follow cursor';
+  const applyMode = (name) => {
+    crowdMode = name;
+    clearInterval(chaosTimer);
+    modeBox.querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', c.dataset.v === name));
+    CROWD_MODES[name]();
+  };
+  Object.keys(CROWD_MODES).forEach((name) => { const b = chip(name, () => applyMode(name)); b.dataset.v = name; modeBox.append(b); });
+  modeBox.firstChild.classList.add('on');
+
+  $('#randomCrowd').onclick = () => {
+    buildCrowd(Array.from({ length: 24 }, randomSeed));
+    applyMode(crowdMode);
+    crowd.forEach((a, i) => setTimeout(() => a.react('bounce'), i * 25));
+  };
+
+  // ── statics
+  function renderStatics() {
+    $('#statics').innerHTML = ['neutral', 'happy', 'surprised', 'sad', 'thinking', 'love', 'grumpy', 'sleep']
+      .map((m) => `<figure><div>${Avatomo.toSVG(hero.seed, { mood: m, ground: $('#ground').checked, ...hero.lookOptions })}</div><figcaption>${m}</figcaption></figure>`).join('');
+  }
+
+  setSeed(initialSeed);
+  applyLook();
+  refresh();
+</script>
+</body>
+</html>

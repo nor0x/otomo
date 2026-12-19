@@ -1,0 +1,12 @@
+<header class="hud"><h1>{{ user.greeting }}, {{ user.name }}</h1><p>{{ workspace.name | upcase }}</p></header>
+<ol class="party">
+{%- for agent in agents limit: 2 %}
+  <li class="slot status-{{ agent.status | downcase }}" data-pending="{{ agent.pending }}">
+    <strong title="{{ agent.name }}">{{ agent.name | truncate: 12 }}</strong>
+    <small>Lv. {{ agent.stats.threads | plus: 1 }}</small>
+    <div class="bar" style="--fill: {{ agent.stats.runsToday | times: 10 | at_most: 100 }}%"></div>
+    <p>{{ agent.activity | default: "Resting" }}</p>
+  </li>
+{%- endfor %}
+</ol>
+{% if inbox.count > 0 %}<a class="alert">! {{ inbox.count }} waiting</a>{% endif %}

@@ -1,0 +1,4 @@
+/* A faint scanline over the whole surface; it takes no pointer events. */
+:root {
+  background-image: repeating-linear-gradient(to bottom, #ffffff05 0, #ffffff05 1px, transparent 1px, transparent 3px);
+}

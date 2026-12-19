@@ -119,7 +119,7 @@ SignalR client method `SetPresence(threadId | null)`: the hub remembers which th
 
 ### 6.1 Gate evaluation (in order; first match wins)
 1. **Block list** match → `Deny("Blocked by rule <pattern>")` — in every mode.
-2. Tool source `Workspace` (workspace-control tools) and caller is an agent → `Ask` — in every mode (D16).
+2. Tool source `Workspace` (workspace-control tools) and caller is an agent → `Ask` — in every mode (D16). Exception (D71): a tool that exempts a call (`IApprovalExemption`; the home tools' drafts, spec 26 §6.10) → `Allow`, unless the agent's tool setting for it is "always ask"; rule 1's block list still applies first.
 3. Per-tool override (`AgentConfig.Tools.Overrides[tool]`, else `McpServer.DefaultApproval`): `AlwaysAsk` → `Ask`; `NeverAsk` → `Allow`.
 4. **Allow list** (agent `Approval.Allow` + `thread.approvals`) match → `Allow`.
 5. Mode:

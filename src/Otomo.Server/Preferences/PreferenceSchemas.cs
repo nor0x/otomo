@@ -7,7 +7,7 @@ using Otomo.Core;
 namespace Otomo.Server.Preferences;
 
 /// <summary>
-/// The preference documents of spec 20 §4.1 (<c>appearance</c>, <c>chat</c>, <c>layout</c>): their JSON Schemas (embedded
+/// The preference documents of spec 20 §4.1 (<c>appearance</c>, <c>chat</c>, <c>layout</c>) and spec 26 §4.6 (<c>home</c>): their JSON Schemas (embedded
 /// from <c>Preferences/Schemas/</c>), their defaults and validation. Errors are keyed by the JSON pointer of the value that
 /// failed, so clients and agents can find it.
 /// </summary>
@@ -16,11 +16,12 @@ public static class PreferenceSchemas
     public const string Appearance = "appearance";
     public const string Chat = "chat";
     public const string Layout = "layout";
+    public const string Home = "home";
 
     /// <summary>The largest document stored (a markdown widget holds at most 20,000 characters).</summary>
     public const int MaxDocumentBytes = 256 * 1024;
 
-    public static IReadOnlyList<string> Keys { get; } = [Appearance, Chat, Layout];
+    public static IReadOnlyList<string> Keys { get; } = [Appearance, Chat, Layout, Home];
 
     private static readonly FrozenDictionary<string, (string Text, JsonSchema Schema)> Schemas = Keys.ToFrozenDictionary(k => k, Load);
 
@@ -30,7 +31,8 @@ public static class PreferenceSchemas
     /// <summary>Defaults returned while a user has not saved a document (and merged under appearance and chat).</summary>
     private static readonly FrozenDictionary<string, string> Defaults = new Dictionary<string, string>
     {
-        [Appearance] = """{ "theme": "system", "accent": "violet", "density": "comfortable", "fontSize": 16, "codeTheme": "github", "chatWidth": "normal", "rightPanelWidth": 384, "avatarMotion": "auto" }""",
+        [Appearance] = """{ "theme": "system", "accent": "violet", "density": "comfortable", "fontSize": 16, "codeTheme": "github", "chatWidth": "normal", "rightPanelWidth": 384, "avatarMotion": "auto", "appTheme": null }""",
+        [Home] = """{ "designId": null, "phoneDesignId": null, "kiosk": { "hideRail": false } }""",
         [Chat] = """{ "enterToSend": true, "showReasoning": "collapsed", "toolCards": "compact", "defaultSubmitMode": "steer", "rightPanelDefault": "none" }""",
         [Layout] = """
         {
@@ -56,7 +58,7 @@ public static class PreferenceSchemas
     public static JsonElement Default(string key) => JsonElement.Parse(Defaults[Require(key)]);
 
     /// <summary>
-    /// What a client sees: appearance and chat are the defaults with the stored properties over them (documents saved by
+    /// What a client sees: appearance, chat and home are the defaults with the stored properties over them (documents saved by
     /// an older version may miss newer properties); the layout is the stored document, upgraded to version 2 when it is
     /// version 1 (spec 23 §4.5).
     /// </summary>

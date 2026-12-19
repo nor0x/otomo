@@ -1,0 +1,16 @@
+{
+  "title": "Room",
+  "description": "Your agents grouped by what they need from you, the crew composer, and your board of widgets below.",
+  "theme": "default",
+  "layout": {
+    "kind": "grid",
+    "columns": 12,
+    "rowHeight": 72,
+    "gap": 32,
+    "phone": "stack",
+    "blocks": [
+      { "id": "room", "type": "room", "x": 0, "y": 0, "w": 12, "h": "auto", "frame": "none" },
+      { "id": "board", "type": "board", "x": 0, "y": 1, "w": 12, "h": "auto", "frame": "none" }
+    ]
+  }
+}

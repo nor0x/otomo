@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://otomo.dev/schemas/home/theme.json",
+  "title": "Home theme",
+  "description": "Tokens (the SPA's theme variables without '--'), a background and optional surface CSS (spec 26 §4.3). A token the theme leaves out takes the default theme's value. With scheme 'both', tokens.light and tokens.dark hold the values per color scheme.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "title": { "type": "string", "maxLength": 100 },
+    "description": { "type": "string", "maxLength": 500 },
+    "scheme": { "enum": ["light", "dark", "both"] },
+    "tokens": {
+      "type": "object",
+      "maxProperties": 100,
+      "patternProperties": {
+        "^(light|dark)$": { "$ref": "#/$defs/tokenMap" }
+      },
+      "propertyNames": { "pattern": "^[a-z][a-z0-9-]{0,40}$" },
+      "additionalProperties": { "$ref": "#/$defs/tokenValue" }
+    },
+    "background": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "image": { "type": "string", "maxLength": 200, "pattern": "^asset:" },
+        "size": { "enum": ["cover", "contain", "auto"] },
+        "position": { "type": "string", "maxLength": 40 },
+        "repeat": { "type": "boolean" },
+        "overlay": { "$ref": "#/$defs/tokenValue" }
+      }
+    },
+    "css": { "type": "string", "maxLength": 200, "description": "Path of the theme's surface CSS in the pack, e.g. themes/synthwave.css." },
+    "appWide": { "type": "boolean", "description": "Whether the user may apply the tokens to the whole app (spec 26 §6.7)." }
+  },
+  "$defs": {
+    "tokenValue": { "type": "string", "maxLength": 200 },
+    "tokenMap": {
+      "type": "object",
+      "maxProperties": 100,
+      "propertyNames": { "pattern": "^[a-z][a-z0-9-]{0,40}$" },
+      "additionalProperties": { "$ref": "#/$defs/tokenValue" }
+    }
+  }
+}

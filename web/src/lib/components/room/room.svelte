@@ -30,8 +30,26 @@
 		agents,
 		runs,
 		requests,
-		loading
-	}: { agents: LiveAgent[]; runs: Run[]; requests: InputRequest[]; loading: boolean } = $props();
+		loading,
+		composer = true,
+		shown = null
+	}: {
+		agents: LiveAgent[];
+		runs: Run[];
+		requests: InputRequest[];
+		loading: boolean;
+		/** The crew composer below the groups (the `room` block's `composer` option, spec 26 §5.4). */
+		composer?: boolean;
+		/** The groups to show (the `room` block's `groups` option); null shows all. */
+		shown?: readonly ('needsYou' | 'working' | 'around' | 'resting')[] | null;
+	} = $props();
+
+	const visible = $derived({
+		needs: !shown || shown.includes('needsYou'),
+		working: !shown || shown.includes('working'),
+		around: !shown || shown.includes('around'),
+		resting: !shown || shown.includes('resting')
+	});
 
 	const pending = $derived(pendingByAgent(requests));
 	const groups = $derived(
@@ -160,7 +178,7 @@
 		</div>
 	{/if}
 
-	{#if groups.needs.length}
+	{#if visible.needs && groups.needs.length}
 		<section class="flex flex-col gap-3" data-testid="room-group" data-group="needs">
 			<h2 class={headingClass}>{t('room.needs')}</h2>
 			<ul class="flex flex-col gap-3">
@@ -198,7 +216,7 @@
 		</section>
 	{/if}
 
-	{#if groups.working.length}
+	{#if visible.working && groups.working.length}
 		<section class="flex flex-col gap-3" data-testid="room-group" data-group="working">
 			<h2 class={headingClass}>{t('room.working')}</h2>
 			<ul class="flex flex-wrap gap-x-12 gap-y-6">
@@ -261,7 +279,7 @@
 		</section>
 	{/if}
 
-	{#if groups.around.length}
+	{#if visible.around && groups.around.length}
 		<section class="flex flex-col gap-3" data-testid="room-group" data-group="around">
 			<h2 class={headingClass}>{t('room.around')}</h2>
 			<ul class="flex flex-wrap gap-4">
@@ -300,7 +318,7 @@
 		</section>
 	{/if}
 
-	{#if groups.resting.length}
+	{#if visible.resting && groups.resting.length}
 		<details class="group/resting" open={layout.room.showResting} data-testid="room-resting">
 			<summary class="{headingClass} cursor-pointer select-none">
 				{t('room.resting', { count: groups.resting.length })}
@@ -329,7 +347,7 @@
 		</details>
 	{/if}
 
-	{#if composerAgents.length}
+	{#if composer && composerAgents.length}
 		<CrewComposer agents={composerAgents} />
 	{/if}
 </div>
