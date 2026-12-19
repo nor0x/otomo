@@ -1,16 +1,28 @@
 # Sandbox images otomo-sandbox-base and otomo-sandbox-full (spec 22 §5.5, DP-04).
 # Each architecture builds natively (ubuntu-24.04 and ubuntu-24.04-arm) with docker buildx bake and a registry build
 # cache, then passes the smoke test (sandboxd answers /v1/health with the right capabilities and version). Pushes to main
-# publish `edge`; release.yml calls this workflow for `v*` tags (DP-06, D51), which publish `<version>`,
-# `<major>.<minor>` and `latest` (prereleases only `<version>`; scripts/release.sh version decides), both also
-# `sha-<commit>`. Pull requests build and test only. Tags follow the server version (spec 22 §5.4): servers built from
+# that change the images' inputs publish `edge`; release.yml calls this workflow for `v*` tags (DP-06, D51), which
+# publish `<version>`, `<major>.<minor>` and `latest` (prereleases only `<version>`; scripts/release.sh version decides),
+# both also `sha-<commit>`. Pull requests build and test only. Tags follow the server version (spec 22 §5.4): servers built from
 # main default to the `edge` sandbox image, releases to their own version (D36).
 # Actions are pinned by commit SHA (DP-10); everything else is the docker CLI.
 name: Sandbox images
 
 on:
+  # Only when an input of the images changes (what the base image's Dockerfile copies, sandbox/, this workflow and the
+  # release tag logic); other pushes to main keep the last `edge`.
   push:
     branches: [main]
+    paths:
+      - 'sandbox/**'
+      - 'src/Otomo.Sandboxd/**'
+      - 'src/Otomo.Sandbox/Contracts/**'
+      - 'Directory.Build.props'
+      - 'Directory.Packages.props'
+      - 'global.json'
+      - '.editorconfig'
+      - '.github/workflows/images.yml'
+      - 'scripts/release.sh'
   # A called workflow sees the caller's event and ref: release.yml's tag push publishes the release tags.
   workflow_call:
     outputs:
@@ -28,6 +40,7 @@ on:
       - 'Directory.Build.props'
       - 'Directory.Packages.props'
       - 'global.json'
+      - '.editorconfig'
       - '.github/workflows/images.yml'
       - 'scripts/release.sh'
   workflow_dispatch:
@@ -35,9 +48,11 @@ on:
 permissions:
   contents: read
 
+# A newer push cancels the older run, so main publishes `edge` once, from the latest commit. Release tags have a group
+# each.
 concurrency:
   group: images-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 env:
   # Only pushes to main and v* tags (through release.yml) publish; pull requests and manual runs build and test.

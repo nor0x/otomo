@@ -11,9 +11,11 @@ on:
 permissions:
   contents: read
 
+# One run per branch or pull request; a newer push cancels the older run. A release of a commit whose run was cancelled
+# asks for a CI run on its tag (scripts/release.sh check-ci).
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 env:
   DOTNET_NOLOGO: true
@@ -38,13 +40,21 @@ jobs:
       # sandboxd's local-process tests use the tools every sandbox image has (spec 09 §10).
       - name: Sandbox tools (tmux, ripgrep, vim)
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tmux ripgrep vim
-      - name: Sandbox base image (used by the Docker tests)
-        run: docker build -f sandbox/images/base/Dockerfile -t otomo-sandbox-base:dev .
+      # Builds in the background while the solution restores and builds; the step before the tests waits for it.
+      - name: Sandbox base image (used by the Docker tests), started
+        run: |
+          # set +e: the step's shell has -e, which would end the subshell before it writes a failed build's exit code.
+          (set +e; docker build -f sandbox/images/base/Dockerfile -t otomo-sandbox-base:dev .
+           echo $? > "$RUNNER_TEMP/sandbox-base.exit") < /dev/null > "$RUNNER_TEMP/sandbox-base.log" 2>&1 &
       - run: dotnet restore otomo.slnx
-      - name: Format
-        run: dotnet format otomo.slnx --verify-no-changes --no-restore
       - name: Build (warnings are errors)
         run: dotnet build otomo.slnx --no-restore -c Release
+      - name: Sandbox base image, finished
+        timeout-minutes: 20
+        run: |
+          while [ ! -f "$RUNNER_TEMP/sandbox-base.exit" ]; do sleep 2; done
+          cat "$RUNNER_TEMP/sandbox-base.log"
+          exit "$(cat "$RUNNER_TEMP/sandbox-base.exit")"
       - name: Test (unit + integration; PostgreSQL via Testcontainers; Docker sandbox tests must run, not skip)
         env:
           OTOMO_TESTS_REQUIRE_DOCKER: 'true'
@@ -59,6 +69,19 @@ jobs:
           name: coverage
           path: test-results/**/*.cobertura.xml
           if-no-files-found: ignore
+
+  # Its own job, so it does not add to the linux job, the longest one.
+  format:
+    name: .NET format
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - run: dotnet restore otomo.slnx
+      - run: dotnet format otomo.slnx --verify-no-changes --no-restore
 
   dotnet-os:
     name: .NET (${{ matrix.os }})
