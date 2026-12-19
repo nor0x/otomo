@@ -50,6 +50,7 @@ They are written in the same format and are the best examples to copy from (**Cu
 | Terminal | template | `case` for status tags, a table, theme CSS (a scanline) and a reduced-motion-aware animation. |
 | Synthwave | template | A theme with background art (SVG) and the script block `horizon` drawn on a canvas. |
 | Pixel party | template | A pack font (`asset:` WOFF2) as the theme's fonts, and CSS driven by data through `--fill`. |
+| Realm | template | A large script block (`realm-map`) with several data scopes, hover details and `navigate` intents, and a template that loops over agents to place `screen` blocks. |
 
 ## Asking an agent
 

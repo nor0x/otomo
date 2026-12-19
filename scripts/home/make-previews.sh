@@ -7,7 +7,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 SHOTS="$(ls -d "$ROOT"/web/test-results/46-home-built-in-designs*/ | head -1)"
 OUT="$ROOT/src/Otomo.Server/Home/BuiltIn/previews"
 mkdir -p "$OUT"
-for design in room:light mission-control:dark kanban:light terminal:dark synthwave:dark pixel-party:dark; do
+for design in room:light mission-control:dark kanban:light terminal:dark synthwave:dark pixel-party:dark realm:dark; do
   name="${design%%:*}"
   scheme="${design##*:}"
   magick "$SHOTS/$name-$scheme-surface.png" -resize '1600x1000^' -gravity north -extent 1600x1000 \

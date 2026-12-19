@@ -1,6 +1,6 @@
 # otomo/otomo
 
-The designs, themes and block that come with otomo (spec 26 §6.2). They are written in the pack format with the same tools users and agents have, and they are the examples of [the home designs guide](../../../../docs/guides/home-designs.md). Customize one to get a copy in your local pack.
+The designs, themes and blocks that come with otomo (spec 26 §6.2). They are written in the pack format with the same tools users and agents have, and they are the examples of [the home designs guide](../../../../docs/guides/home-designs.md). Customize one to get a copy in your local pack.
 
 | Design | Kind | Theme |
 |---|---|---|
@@ -10,6 +10,7 @@ The designs, themes and block that come with otomo (spec 26 §6.2). They are wri
 | Terminal | template | Terminal |
 | Synthwave | template, with the script block Neon horizon | Synthwave |
 | Pixel party | template | Pixel |
+| Realm | template, with the script block Realm map | Realm |
 
 ## Licenses
 

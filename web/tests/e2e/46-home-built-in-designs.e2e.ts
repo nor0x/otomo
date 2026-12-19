@@ -16,7 +16,8 @@ const designs: { name: string; title: string; schemes: ('light' | 'dark')[] }[] 
 	{ name: 'kanban', title: 'Kanban', schemes: ['light', 'dark'] },
 	{ name: 'terminal', title: 'Terminal', schemes: ['dark'] },
 	{ name: 'synthwave', title: 'Synthwave', schemes: ['dark'] },
-	{ name: 'pixel-party', title: 'Pixel party', schemes: ['dark'] }
+	{ name: 'pixel-party', title: 'Pixel party', schemes: ['dark'] },
+	{ name: 'realm', title: 'Realm', schemes: ['dark'] }
 ];
 
 async function putPreference(
@@ -103,6 +104,16 @@ test('built-in home designs: each renders, passes axe in its schemes and leaves 
 								)
 							)
 							.toBe(true);
+					}
+					if (design.name === 'realm') {
+						// The isle is a script block that becomes ready; the party lists every hero.
+						await expect(
+							surface.locator('[data-testid="home-script"][data-ref="otomo/otomo#realm-map"]')
+						).toHaveAttribute('data-state', 'ready');
+						await expect(surface.getByRole('heading', { name: 'Your party' })).toBeVisible();
+						await expect(surface.locator('.unit')).toHaveCount(3);
+						// Let the heroes settle at their places for the screenshot.
+						await page.waitForTimeout(1500);
 					}
 					if (design.name === 'synthwave') {
 						// The horizon is a script block: a sandboxed frame that says it is ready.

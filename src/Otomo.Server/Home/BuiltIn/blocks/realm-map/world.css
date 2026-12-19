@@ -1,0 +1,20 @@
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+canvas { display: block; width: 100%; height: 100%; }
+canvas.pointing { cursor: pointer; }
+#tip {
+  position: absolute;
+  z-index: 1;
+  max-width: 260px;
+  padding: 8px 11px 9px;
+  pointer-events: none;
+  color: #2b1d10;
+  background: linear-gradient(#f6ead0, #e9d6ae);
+  border: 1px solid #8a6a3a;
+  border-radius: 3px;
+  box-shadow: 0 0 0 2px #2b1d10, 0 0 0 3px #c9a45a, 0 10px 24px rgb(0 0 0 / 0.5);
+  font: 13px/1.35 Georgia, "Times New Roman", serif;
+}
+#tip h3 { margin: 0 0 3px; font-size: 14px; letter-spacing: 0.04em; color: #5a1f14; }
+#tip p { margin: 0; }
+#tip .sub { margin-bottom: 4px; font-style: italic; color: #6a5236; }
+#tip .hint { margin-top: 5px; font-size: 11px; color: #7a6040; }

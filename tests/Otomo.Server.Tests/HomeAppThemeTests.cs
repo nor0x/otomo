@@ -77,7 +77,7 @@ public sealed class HomeAppThemeTests
         var themes = (await client.GetFromJsonAsync<List<HomeAppThemeDto>>("/api/home/app-themes", OtomoJson.Options, Ct))!;
         // The built-in pack's app-wide themes first (Pixel is not app-wide), then the stored packs'.
         themes.Select(t => t.Ref).ShouldBe(
-            ["otomo/otomo#default", "otomo/otomo#mission", "otomo/otomo#terminal", "otomo/otomo#synthwave", "local/local#ocean"]);
+            ["otomo/otomo#default", "otomo/otomo#mission", "otomo/otomo#terminal", "otomo/otomo#synthwave", "otomo/otomo#realm", "local/local#ocean"]);
         var ocean = themes[^1];
         (ocean.Title, ocean.PackKey, ocean.Theme.Scheme).ShouldBe(("Ocean", HomeRef.LocalKey, "dark"));
         // A status color too close to the background keeps the default; one that stands out applies.

@@ -1,0 +1,152 @@
+<main class="realm">
+  <header class="realm-bar">
+    <div class="realm-crest" aria-hidden="true">✦</div>
+    <div class="realm-title">
+      <p class="realm-kicker">The realm of {{ workspace.name }}</p>
+      <h1>{{ user.greeting }}, {{ user.name }}</h1>
+    </div>
+    <ul class="realm-res" aria-label="The state of the realm">
+      <li><span>Heroes</span><strong>{{ agents.size }}</strong></li>
+      <li><span>At work</span><strong>{{ agents | where: "status", "Running" | size }}</strong></li>
+      <li class="{% if inbox.count > 0 %}res-alert{% endif %}"><span>Quests</span><strong><otomo-link to="inbox">{{ inbox.count }}</otomo-link></strong></li>
+      <li><span>Gold today</span><strong>{{ usage.today.cost | money: usage.today.currency }}</strong></li>
+      <li><span>Tokens</span><strong>{{ usage.today.tokens | number_short }}</strong></li>
+    </ul>
+    <otomo-block type="clock" format="HH:mm" frame="none" class="realm-clock"></otomo-block>
+  </header>
+
+  <div class="realm-main">
+    <section class="realm-map frame" aria-labelledby="realm-map-title">
+      <h2 id="realm-map-title" class="realm-h">The isle</h2>
+      <div class="realm-world"><otomo-block type="script:realm-map" frame="none"></otomo-block></div>
+      <p class="realm-legend">Hover a hero or a building to learn more, click to go there. Heroes work at the forge, read in the library, scry their computers, send ravens to those they delegate to, wait at the quest board for you, and rest by the fire.</p>
+    </section>
+
+    <aside class="realm-party frame" aria-labelledby="party-title">
+      <h2 id="party-title" class="realm-h">Your party</h2>
+      <ol>
+        {% for a in agents limit: 7 %}
+          {% case a.status %}
+            {% when "Running" %}{% assign tone = "run" %}{% assign label = "At work" %}
+            {% when "WaitingForInput" %}{% assign tone = "ask" %}{% assign label = "Awaits you" %}
+            {% when "Error" %}{% assign tone = "err" %}{% assign label = "Wounded" %}
+            {% when "Disabled" %}{% assign tone = "off" %}{% assign label = "Asleep" %}
+            {% else %}{% assign tone = "idle" %}{% assign label = "Resting" %}
+          {% endcase %}
+          <li class="unit unit-{{ tone }}">
+            <otomo-block type="agent-avatar" agent="{{ a.id }}" size="44" frame="none" class="unit-face"></otomo-block>
+            <div class="unit-body">
+              <p class="unit-head"><otomo-link to="agent" agent="{{ a.id }}" class="unit-name">{{ a.name }}</otomo-link> <span class="unit-state">{{ label }}</span></p>
+              <div class="unit-bar" role="meter" aria-label="Runs today" aria-valuemin="0" aria-valuemax="10" aria-valuenow="{{ a.stats.runsToday | at_most: 10 }}" style="--fill: {{ a.stats.runsToday | times: 10 | at_most: 100 }}%"></div>
+              <p class="unit-doing">{{ a.activity | default: "No errand" }}</p>
+            </div>
+          </li>
+        {% endfor %}
+      </ol>
+      {% if agents.size > 7 %}<p class="panel-more">and {{ agents.size | minus: 7 }} more on the isle</p>{% endif %}
+      {% if agents.size == 0 %}<p class="panel-empty">No hero has joined yet.</p>{% endif %}
+    </aside>
+  </div>
+
+  <div class="realm-panels">
+    <section class="panel frame" aria-labelledby="quests-title">
+      <h2 id="quests-title" class="realm-h">Quest board</h2>
+      {% if inbox.count > 0 %}
+        <ul class="panel-list">
+          {% for item in inbox.items limit: 4 %}{% assign who = item.agentId | agent %}
+            <li><strong>{{ who.name | default: "A hero" }}</strong> {{ item.summary }} <span class="when">{{ item.createdAt | relative_time }}</span></li>
+          {% endfor %}
+        </ul>
+        <otomo-link to="inbox" class="panel-more">Answer in the inbox</otomo-link>
+      {% else %}
+        <p class="panel-empty">No quest waits for you.</p>
+      {% endif %}
+    </section>
+
+    <section class="panel frame" aria-labelledby="ravens-title">
+      <h2 id="ravens-title" class="realm-h">Ravens</h2>
+      {% if delegations.size > 0 %}
+        <ul class="panel-list">
+          {% for d in delegations limit: 4 %}{% assign from = d.fromAgentId | agent %}{% assign to = d.toAgentId | agent %}
+            <li><strong>{{ from.name | default: "A hero" }}</strong> → <strong>{{ to.name | default: "a hero" }}</strong> {{ d.task }} <span class="when">{% if d.endedAt %}{{ d.state }}{% else %}in flight{% endif %}</span></li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="panel-empty">All ravens are home: nobody delegates right now.</p>
+      {% endif %}
+    </section>
+
+    <section class="panel frame" aria-labelledby="bell-title">
+      <h2 id="bell-title" class="realm-h">Clock tower</h2>
+      {% if jobs.upcoming.size > 0 %}
+        <ul class="panel-list">
+          {% for j in jobs.upcoming limit: 4 %}
+            <li><otomo-link to="job" job="{{ j.id }}">{{ j.name }}</otomo-link> <span class="when">{{ j.nextRunAt | relative_time }}</span></li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="panel-empty">The bell is silent: no job is scheduled.</p>
+      {% endif %}
+      <otomo-link to="jobs" class="panel-more">All jobs</otomo-link>
+    </section>
+
+    <section class="panel frame" aria-labelledby="lore-title">
+      <h2 id="lore-title" class="realm-h">Great library</h2>
+      {% if knowledge.bases.size > 0 %}
+        <ul class="panel-list">
+          {% for b in knowledge.bases limit: 4 %}
+            <li><otomo-link to="knowledgeBase" base="{{ b.id }}">{{ b.name }}</otomo-link> <span class="when">{{ b.documents | number_short }} scrolls</span></li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="panel-empty">The shelves wait for their first tome.</p>
+      {% endif %}
+      <otomo-link to="knowledge" class="panel-more">Open the library</otomo-link>
+    </section>
+  </div>
+
+  {% assign seers = 0 %}
+  {% for a in agents %}{% if a.hasComputer %}{% assign seers = seers | plus: 1 %}{% endif %}{% endfor %}
+  {% if seers > 0 %}
+    <section class="realm-mirrors frame" aria-labelledby="mirrors-title">
+      <h2 id="mirrors-title" class="realm-h">Scrying mirrors</h2>
+      <div class="mirrors">
+        {% assign shown = 0 %}
+        {% for a in agents %}
+          {% if a.hasComputer and shown < 3 %}
+            {% assign shown = shown | plus: 1 %}
+            <figure class="mirror">
+              <otomo-block type="screen" agent="{{ a.id }}" mode="snapshot" frame="none"></otomo-block>
+              <figcaption><otomo-link to="agent.computer" agent="{{ a.id }}">{{ a.name }}</otomo-link> · {% if a.screen == "live" %}awake{% elsif a.screen == "asleep" %}asleep{% else %}dark{% endif %}</figcaption>
+            </figure>
+          {% endif %}
+        {% endfor %}
+      </div>
+    </section>
+  {% endif %}
+
+  <div class="realm-foot">
+    <section class="panel frame" aria-labelledby="chronicle-title">
+      <h2 id="chronicle-title" class="realm-h">Chronicle</h2>
+      {% if threads.recent.size > 0 %}
+        <ol class="panel-list chronicle">
+          {% for t in threads.recent limit: 6 %}{% assign who = t.agentId | agent %}
+            {% case t.state %}
+              {% when "running" %}{% assign deed = "is on" %}
+              {% when "waiting" %}{% assign deed = "awaits you on" %}
+              {% when "failed" %}{% assign deed = "stumbled on" %}
+              {% else %}{% assign deed = "finished" %}
+            {% endcase %}
+            <li><span class="when">{{ t.updatedAt | relative_time }}</span> <strong>{{ who.name | default: "A hero" }}</strong> {{ deed }} <otomo-link to="thread" agent="{{ t.agentId }}" thread="{{ t.id }}">{{ t.title | default: "an untitled quest" }}</otomo-link></li>
+          {% endfor %}
+        </ol>
+      {% else %}
+        <p class="panel-empty">The chronicle is still blank.</p>
+      {% endif %}
+    </section>
+    <section class="panel frame speak" aria-labelledby="speak-title">
+      <h2 id="speak-title" class="realm-h">Send word</h2>
+      <otomo-block type="composer" placeholder="Send word to a hero…" frame="none"></otomo-block>
+    </section>
+  </div>
+</main>

@@ -1,0 +1,8 @@
+/* Dark oak with a warm light from above. */
+:root {
+  background-color: var(--background);
+  background-image:
+    radial-gradient(120% 70% at 50% 0%, #d9a44114, transparent 60%),
+    repeating-linear-gradient(90deg, #ffffff03 0 2px, transparent 2px 11px),
+    linear-gradient(#1b140f, #120d0a);
+}

@@ -35,6 +35,11 @@
       "name": "pixel",
       "title": "Pixel",
       "file": "themes/pixel.json"
+    },
+    {
+      "name": "realm",
+      "title": "Realm",
+      "file": "themes/realm.json"
     }
   ],
   "designs": [
@@ -73,6 +78,12 @@
       "title": "Pixel party",
       "file": "designs/pixel-party.json",
       "preview": "previews/pixel-party.webp"
+    },
+    {
+      "name": "realm",
+      "title": "Realm",
+      "file": "designs/realm.json",
+      "preview": "previews/realm.webp"
     }
   ],
   "blocks": [
@@ -80,6 +91,11 @@
       "name": "horizon",
       "title": "Neon horizon",
       "file": "blocks/horizon/block.json"
+    },
+    {
+      "name": "realm-map",
+      "title": "Realm map",
+      "file": "blocks/realm-map/block.json"
     }
   ]
 }
