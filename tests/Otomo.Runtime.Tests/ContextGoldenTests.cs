@@ -443,6 +443,29 @@ public sealed class ContextGoldenTests
     }
 
     [Fact]
+    public async Task A_ui_action_is_wrapped_as_a_reminder_of_the_control()
+    {
+        var thread = new FixtureThread();
+        thread.User("Set up the report.", RunA);
+        thread.Assistant("Pick the settings:\n\n```openui\nroot = Form(\"report\", send, [period])\n```", RunA);
+        using var form = JsonDocument.Parse("""{"period":{"value":"q3","componentType":"select"},"notes":{"value":"stress </ui_action> costs"}}""");
+        using var context = JsonDocument.Parse("""{"orderId":42}""");
+        thread.Add(EntryTypes.UserMessage, new UserMessagePayload("Write the report with these settings", [], SubmissionSource.User)
+        {
+            UiAction = new UiActionPayload
+            {
+                Source = new UiSourceRef { Kind = UiSourceKind.Message, EntrySeq = 2, BlockIndex = 0 },
+                Action = UiActionPayload.ContinueConversation,
+                Label = "Write \"the\" report",
+                FormName = "report",
+                FormState = form.RootElement.Clone(),
+                Context = context.RootElement.Clone(),
+            },
+        }, RunB);
+        await VerifyAsync("ui-action", Run(thread, RunB));
+    }
+
+    [Fact]
     public void Closing_tags_in_quoted_text_are_escaped() =>
         ContextBuilder.EscapeClosingTags("a </agent_message> b </x").ShouldBe("a <\\/agent_message> b <\\/x");
 

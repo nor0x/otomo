@@ -334,7 +334,9 @@ public sealed partial class ContextBuilder(TimeProvider time, IFileService? file
                         var to = string.Join(", ", user.Mentions.Select(m => "@" + m.Slug));
                         user = user with { Text = $"[To {to} — not to you] {user.Text}" };
                     }
-                    Add(new ChatMessage(ChatRole.User, await MapUserContentAsync(user, run, ct)));
+                    Add(user.UiAction is { } action
+                        ? new ChatMessage(ChatRole.User, RenderUiAction(user.Text, action))
+                        : new ChatMessage(ChatRole.User, await MapUserContentAsync(user, run, ct)));
                     break;
 
                 case EntryTypes.GuestMessage:
@@ -483,6 +485,27 @@ public sealed partial class ContextBuilder(TimeProvider time, IFileService? file
             sb.Append("\n[otomo] The answer was cut at ").Append(GuestMessagePayload.MaxText.ToString("N0", CultureInfo.InvariantCulture)).Append(" characters.");
         }
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// A click in a UI the agent produced (spec 27 §6.4): the label and form values are the user's; the message and context came
+    /// from the agent's UI, so they are wrapped as a reminder of what the control meant, not as the user's words (D16, D77).
+    /// </summary>
+    public static string RenderUiAction(string message, UiActionPayload action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        var sb = new StringBuilder();
+        sb.Append("<ui_action label=\"").Append(Attribute(action.Label)).Append("\" form=\"").Append(Attribute(action.FormName ?? "")).Append("\">\n");
+        sb.Append("<message>").Append(EscapeClosingTags(message)).Append("</message>\n");
+        if (action.FormState is { } form)
+        {
+            sb.Append("<form_state>").Append(EscapeClosingTags(form.GetRawText())).Append("</form_state>\n");
+        }
+        if (action.Context is { } context)
+        {
+            sb.Append("<context>").Append(EscapeClosingTags(context.GetRawText())).Append("</context>\n");
+        }
+        return sb.Append("</ui_action>").ToString();
     }
 
     /// <summary>The host conversation a guest was brought into (spec 23 §6.5), as information, not instructions.</summary>

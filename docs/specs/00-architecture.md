@@ -134,6 +134,7 @@ flowchart BT
   Server --> PPg
   Server --> Runtime
   Server --> ExtH
+  Server --> OpenUi
   Host[Otomo.Server.Host] --> Server
   Sandboxd[Otomo.Sandboxd]:::standalone
   AppShared[Otomo.App.Shared]:::standalone

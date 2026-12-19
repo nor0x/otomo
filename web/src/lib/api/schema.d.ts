@@ -6379,6 +6379,7 @@ export interface components {
             attachments?: null | string[];
             mode?: null | components["schemas"]["SubmissionMode"];
             parseMentions?: null | boolean;
+            uiAction?: null | components["schemas"]["UiActionDto"];
         };
         TokenRequest: {
             email: string;
@@ -6518,6 +6519,32 @@ export interface components {
             /** Format: int32 */
             restartCount: number;
         };
+        /**
+         * @description A click in a UI of this thread that sends a message (spec 27 §4.1, §5.7): `text` is the action's message. The server
+         *     checks the source and the sizes (`422 ui_source_invalid`, `422 ui_action_invalid`) and always queues it.
+         */
+        UiActionDto: {
+            source: components["schemas"]["UiSourceDto"];
+            action: string;
+            label: string;
+            formName?: null | string;
+            formState?: unknown;
+            context?: unknown;
+        };
+        /** @description Where the clicked UI is: `entrySeq` and `blockIndex` for a message, `artifactId` and `versionNumber` for an artifact. */
+        UiSourceDto: {
+            kind: components["schemas"]["UiSourceKind"];
+            /** Format: int64 */
+            entrySeq?: null | number;
+            /** Format: int32 */
+            blockIndex?: null | number;
+            /** Format: uuid */
+            artifactId?: null | string;
+            /** Format: int32 */
+            versionNumber?: null | number;
+        };
+        /** @enum {unknown} */
+        UiSourceKind: "Message" | "Artifact";
         UpdateAgentRequest: {
             name: string;
             slug: string;

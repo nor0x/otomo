@@ -38,6 +38,8 @@
 	import ChatHeader from './chat-header.svelte';
 	import Composer from './composer.svelte';
 	import { takeComposeDraft } from '#lib/home/intents.ts';
+	import ExternalLinkDialog from '#lib/components/home-surface/external-link-dialog.svelte';
+	import { setChatActions, type UiActionBody } from '#lib/openui/chat-actions.ts';
 	import MessageList from './message-list.svelte';
 	import PlanChecklist from './plan-checklist.svelte';
 	import RunStatusLine from './run-status-line.svelte';
@@ -123,6 +125,45 @@
 		insertMention: (slug?: string) => Promise<void>;
 		prefill: (text: string) => Promise<void>;
 	}>();
+
+	// Clicks in the agent's UIs (spec 27 §6.3): `@ToAssistant` sends a message that waits for an active run, the others go
+	// through the same dialogs and toasts as a home design's intents (spec 26 §6.6).
+	let externalUrl = $state<string | null>(null);
+	setChatActions({
+		agentId: () => agentId,
+		send: sendUiAction,
+		compose: (text) => void composer?.prefill(text),
+		openUrl: (url) => (externalUrl = url),
+		copy: (text) =>
+			toast(t('openui.copyTitle'), {
+				description: text.length > 120 ? `${text.slice(0, 120)}…` : text,
+				action: {
+					label: t('home.intent.copy'),
+					onClick: () => void navigator.clipboard.writeText(text)
+				}
+			}),
+		goto: (path) => void goto(path),
+		refuse: (reason) => console.warn(`[openui] action refused: ${reason}`)
+	});
+
+	async function sendUiAction(text: string, uiAction: UiActionBody): Promise<boolean> {
+		if (!store) return false;
+		try {
+			await submitToThread(store.threadId, {
+				requestId: newRequestId(),
+				text,
+				attachments: [],
+				mode: 'Queue',
+				uiAction
+			});
+			agentLife.messageSent(agentId);
+			stick = true;
+			return true;
+		} catch (error) {
+			toast.error(error instanceof ApiError ? error.title : t('chat.composer.sendFailed'));
+			return false;
+		}
+	}
 
 	onMount(() => {
 		void store?.start();
@@ -424,6 +465,7 @@
 		onstop={stop}
 		oncommand={command}
 	/>
+	<ExternalLinkDialog bind:url={externalUrl} />
 	<div class="sr-only" aria-live="polite">{announcement}</div>
 	<div class="sr-only" aria-live="assertive" aria-atomic="true">{urgentAnnouncement}</div>
 </div>

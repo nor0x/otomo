@@ -2,6 +2,8 @@
 	import { Brain, ChevronRight } from '@lucide/svelte';
 	import type { AssistantMessagePayload, ThreadEntry } from '#lib/api/threads.ts';
 	import Markdown from '#lib/components/markdown/markdown.svelte';
+	import type { OpenUiAction } from '#lib/openui/actions.ts';
+	import { getChatActions } from '#lib/openui/chat-actions.ts';
 	import { messageStateKey } from '#lib/openui/state.ts';
 	import { preferences } from '#lib/state/preferences.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
@@ -20,10 +22,14 @@
 	} = $props();
 
 	const streaming = $derived(entry.state === 'Streaming');
-	// openui blocks render as UIs (spec 27 §6.1); what their actions do comes with OU-06.
+	// openui blocks render as UIs (spec 27 §6.1); their actions go to the chat view's host (§6.3).
+	const actions = getChatActions();
 	const openui = $derived({
 		aborted: payload.state === 'Aborted',
-		stateKey: (index: number) => messageStateKey(entry.id, index)
+		stateKey: (index: number) => messageStateKey(entry.id, index),
+		onaction: actions
+			? (index: number, action: OpenUiAction) => void actions.run(entry.seq, index, action)
+			: undefined
 	});
 	const thinking = $derived(streaming && !payload.text);
 	// The chat preference (spec 20) decides how reasoning starts: collapsed, expanded or not shown.

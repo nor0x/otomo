@@ -23,7 +23,7 @@ public sealed class ProjectReferenceRulesTests
         ["Otomo.OpenUi"] = [],
         ["Otomo.Runtime"] = ["Otomo.Core", "Otomo.Durable", "Otomo.Providers", "Otomo.Sandbox", "Otomo.Knowledge", "Otomo.Mcp"],
         ["Otomo.ExternalHarness"] = ["Otomo.Runtime"],
-        ["Otomo.Server"] = ["Otomo.Persistence", "Otomo.Persistence.Sqlite", "Otomo.Persistence.Postgres", "Otomo.Runtime", "Otomo.ExternalHarness"],
+        ["Otomo.Server"] = ["Otomo.Persistence", "Otomo.Persistence.Sqlite", "Otomo.Persistence.Postgres", "Otomo.Runtime", "Otomo.ExternalHarness", "Otomo.OpenUi"],
         ["Otomo.Server.Host"] = ["Otomo.Server"],
         ["Otomo.Sandboxd"] = [],
         // Native apps (spec 21 §5.1): the heads share Otomo.App.Shared and nothing else (D2: the desktop bundles the

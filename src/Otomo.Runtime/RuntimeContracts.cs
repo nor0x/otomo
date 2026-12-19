@@ -137,6 +137,9 @@ public sealed record ThreadSubmission
     /// <summary>A <see cref="SubmissionTypes.MentionPrompt"/>'s excerpt of the host conversation, appended before the message.</summary>
     public MentionContextPayload? MentionContext { get; init; }
 
+    /// <summary>A click in a UI the agent produced (spec 27 §6.4); checked by the messages endpoint. Such a message is always queued.</summary>
+    public UiActionPayload? UiAction { get; init; }
+
     /// <summary>A <see cref="SubmissionTypes.HostResume"/>'s mention message, whose run (<see cref="RunId"/>) it starts.</summary>
     public Guid? EntryId { get; init; }
 

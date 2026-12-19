@@ -66,13 +66,16 @@ public sealed class ThreadSubmissionRouter(
         var threadId = thread.Id;
         var tx = ctx.Tx;
         // Mentions are parsed only for the user's own messages sent with parseMentions, and only where mentions are offered.
-        var parsing = input.ParseMentions && submission.Type == SubmissionTypes.UserMessage && mentions is not null;
+        // A UI action only ever comes from the user's own click (spec 27 §6.4): never from jobs, webhooks or other agents.
+        var uiAction = submission.Type == SubmissionTypes.UserMessage ? input.UiAction : null;
+        var parsing = input.ParseMentions && uiAction is null && submission.Type == SubmissionTypes.UserMessage && mentions is not null;
         var guestRows = parsing ? await store.GetThreadGuestsAsync(threadId, ct) : [];
         var resolution = parsing ? await ResolveMentionsAsync(ctx, input.Text, agent, guestRows, ct) : MentionResolution.None;
         var message = new UserMessagePayload(input.Text, input.Attachments, SubmissionTypes.SourceOf(submission.Type))
         {
             Mentions = [.. resolution.Mentions],
             AddressesHost = resolution.AddressesHost,
+            UiAction = uiAction,
         };
         var result = parsing
             ? new SubmissionMentions(
@@ -99,7 +102,10 @@ public sealed class ThreadSubmissionRouter(
 
         var activeRunId = await ActiveRunAsync(ctx, threadId, ct);
         // External CLIs take one message per turn: there is no steering (spec 08 §6.2).
-        var mode = agent.HarnessKind == HarnessKind.ExternalCli ? SubmissionMode.Queue : input.Mode ?? SubmissionTypes.DefaultMode(submission.Type);
+        // UI actions are queued, never steered (spec 27 §6.3).
+        var mode = agent.HarnessKind == HarnessKind.ExternalCli || uiAction is not null
+            ? SubmissionMode.Queue
+            : input.Mode ?? SubmissionTypes.DefaultMode(submission.Type);
         if (activeRunId is { } active && mode == SubmissionMode.Steer)
         {
             var entry = ThreadEvents.AppendEntry(tx, threadId, EntryTypes.UserMessage, message, active, now);

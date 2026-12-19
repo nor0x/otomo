@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -88,7 +89,54 @@ public sealed record ThreadSubmissionRequest(
     [property: StringLength(ThreadService.MaxTextLength)] string? Text = null,
     Guid[]? Attachments = null,
     SubmissionMode? Mode = null,
-    bool? ParseMentions = null);
+    bool? ParseMentions = null,
+    UiActionDto? UiAction = null);
+
+/// <summary>
+/// A click in a UI of this thread that sends a message (spec 27 §4.1, §5.7): <c>text</c> is the action's message. The server
+/// checks the source and the sizes (<c>422 ui_source_invalid</c>, <c>422 ui_action_invalid</c>) and always queues it.
+/// </summary>
+public sealed record UiActionDto(
+    [property: Required] UiSourceDto Source,
+    [property: Required] string Action,
+    [property: Required] string Label,
+    string? FormName = null,
+    JsonElement? FormState = null,
+    JsonElement? Context = null)
+{
+    public static UiActionDto From(UiActionPayload p) =>
+        new(UiSourceDto.From(p.Source), p.Action, p.Label, p.FormName, p.FormState, p.Context);
+
+    public UiActionPayload ToPayload() => new()
+    {
+        Source = Source.ToPayload(),
+        Action = Action,
+        Label = Label,
+        FormName = string.IsNullOrEmpty(FormName) ? null : FormName,
+        FormState = FormState is { ValueKind: not JsonValueKind.Null } f ? f : null,
+        Context = Context is { ValueKind: not JsonValueKind.Null } c ? c : null,
+    };
+}
+
+/// <summary>Where the clicked UI is: <c>entrySeq</c> and <c>blockIndex</c> for a message, <c>artifactId</c> and <c>versionNumber</c> for an artifact.</summary>
+public sealed record UiSourceDto(
+    UiSourceKind Kind,
+    long? EntrySeq = null,
+    int? BlockIndex = null,
+    Guid? ArtifactId = null,
+    int? VersionNumber = null)
+{
+    public static UiSourceDto From(UiSourceRef s) => new(s.Kind, s.EntrySeq, s.BlockIndex, s.ArtifactId, s.VersionNumber);
+
+    public UiSourceRef ToPayload() => new()
+    {
+        Kind = Kind,
+        EntrySeq = EntrySeq,
+        BlockIndex = BlockIndex,
+        ArtifactId = ArtifactId,
+        VersionNumber = VersionNumber,
+    };
+}
 
 /// <summary>
 /// <c>runId</c> is the host's run (also a deferred one), null only when a message with mentions does not address the host.
@@ -337,7 +385,8 @@ internal static class ThreadEndpoints
     private static async Task<Accepted<SubmissionDto>> SubmitAsync(Guid id, ThreadSubmissionRequest request, ThreadService threads, CancellationToken ct)
     {
         var outcome = await threads.SubmitAsync(
-            id, request.RequestId, request.Text, request.Attachments, request.Mode ?? SubmissionMode.Steer, ct, request.ParseMentions == true);
+            id, request.RequestId, request.Text, request.Attachments, request.Mode ?? SubmissionMode.Steer, ct, request.ParseMentions == true,
+            request.UiAction?.ToPayload());
         var m = outcome.Mentions;
         return TypedResults.Accepted(Location(outcome), new SubmissionDto(
             outcome.SubmissionId, outcome.RunId, outcome.AttachedToActiveRun, m?.Mentions, m?.IgnoredMentions, m?.GuestTurns, m?.HostAddressed));

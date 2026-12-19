@@ -1,0 +1,21 @@
+{
+	"description": "OU-06: a UI with a form, a button, and links; then short answers to the clicks.",
+	"turns": [
+		{
+			"text": [
+				"Pick one:\n\n```openui\n",
+				"root = Stack([form, go, links])\n",
+				"form = Form(\"report\", send, [name])\n",
+				"name = FormControl(\"Name\", Input(\"name\", \"Your name\", \"text\", {required: true}))\n",
+				"send = Button(\"Write the report\", @ToAssistant(\"Write the report\", {orderId: 42}), \"primary\")\n",
+				"go = Button(\"Go on\", @ToAssistant(\"Go on\"))\n",
+				"links = Buttons([bad, docs])\n",
+				"bad = Button(\"Bad link\", @OpenUrl(\"javascript:window.__xss=1\"))\n",
+				"docs = Button(\"Docs\", @OpenUrl(\"https://example.com/docs\"))\n",
+				"```\n"
+			]
+		},
+		{ "text": ["Going on."] },
+		{ "text": ["Writing it."] }
+	]
+}

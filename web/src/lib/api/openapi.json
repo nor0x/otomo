@@ -24677,6 +24677,16 @@
               "null",
               "boolean"
             ]
+          },
+          "uiAction": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UiActionDto"
+              }
+            ]
           }
         },
         "description": "A message for a thread: `steer` reaches the active run before its next model call, `queue` waits for it to end.\n`parseMentions`: `@slug` mentions address other agents (spec 23 §6.4); only the user's composers send it."
@@ -25194,6 +25204,80 @@
           }
         },
         "description": "A tool call; `RunningAt` is when it started to execute, after any approval wait."
+      },
+      "UiActionDto": {
+        "required": [
+          "source",
+          "action",
+          "label"
+        ],
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/UiSourceDto"
+          },
+          "action": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "formName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "formState": { },
+          "context": { }
+        },
+        "description": "A click in a UI of this thread that sends a message (spec 27 §4.1, §5.7): `text` is the action's message. The server\nchecks the source and the sizes (`422 ui_source_invalid`, `422 ui_action_invalid`) and always queues it."
+      },
+      "UiSourceDto": {
+        "required": [
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/UiSourceKind"
+          },
+          "entrySeq": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "blockIndex": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "artifactId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "versionNumber": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        },
+        "description": "Where the clicked UI is: `entrySeq` and `blockIndex` for a message, `artifactId` and `versionNumber` for an artifact."
+      },
+      "UiSourceKind": {
+        "enum": [
+          "Message",
+          "Artifact"
+        ]
       },
       "UpdateAgentRequest": {
         "required": [

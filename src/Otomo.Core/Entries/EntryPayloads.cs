@@ -48,6 +48,61 @@ public sealed record UserMessagePayload(string Text, FileRef[] Attachments, Subm
 {
     public MentionRef[] Mentions { get; init; } = [];
     public bool AddressesHost { get; init; } = true;
+
+    /// <summary>Set when the message is a click in a UI the agent produced (spec 27 §4.1); <see cref="Text"/> is the action's message.</summary>
+    public UiActionPayload? UiAction { get; init; }
+}
+
+/// <summary>
+/// A click or form submit in an OpenUI program that sends a message (<c>@ToAssistant</c>, spec 27 §4.1, §6.4). The label and
+/// form values are the user's choice; the message and context were written by the agent's UI, so the model reads them as a
+/// reminder, not as the user's instructions (D16, D77).
+/// </summary>
+public sealed record UiActionPayload
+{
+    public const string ContinueConversation = "continue_conversation";
+    public const int MaxLabel = 200;
+    public const int MaxMessage = 4000;
+    public const int MaxJsonBytes = 32 * 1024;
+
+    public required UiSourceRef Source { get; init; }
+
+    /// <summary>Always <see cref="ContinueConversation"/> in v1.</summary>
+    public required string Action { get; init; }
+
+    /// <summary>The clicked control's label, at most <see cref="MaxLabel"/> characters.</summary>
+    public required string Label { get; init; }
+
+    public string? FormName { get; init; }
+
+    /// <summary>The form's values, at most <see cref="MaxJsonBytes"/> serialized.</summary>
+    public JsonElement? FormState { get; init; }
+
+    /// <summary>@ToAssistant's second argument, at most <see cref="MaxJsonBytes"/> serialized.</summary>
+    public JsonElement? Context { get; init; }
+}
+
+public enum UiSourceKind
+{
+    Message,
+    Artifact,
+}
+
+/// <summary>Where the clicked UI is: an openui block of an assistant message, or an openui artifact version.</summary>
+public sealed record UiSourceRef
+{
+    public required UiSourceKind Kind { get; init; }
+
+    /// <summary>Message: the assistant entry's seq.</summary>
+    public long? EntrySeq { get; init; }
+
+    /// <summary>Message: the 0-based index of the openui block in that entry.</summary>
+    public int? BlockIndex { get; init; }
+
+    /// <summary>Artifact: the artifact and its version.</summary>
+    public Guid? ArtifactId { get; init; }
+
+    public int? VersionNumber { get; init; }
 }
 
 /// <summary>
