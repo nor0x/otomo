@@ -19,6 +19,8 @@ public sealed class ProjectReferenceRulesTests
         ["Otomo.Sandbox"] = ["Otomo.Core"],
         ["Otomo.Knowledge"] = ["Otomo.Core", "Otomo.Providers"],
         ["Otomo.Mcp"] = ["Otomo.Core", "Otomo.Sandbox"],
+        // OpenUI Lang (spec 27 §5.3): BCL and System.Text.Json only.
+        ["Otomo.OpenUi"] = [],
         ["Otomo.Runtime"] = ["Otomo.Core", "Otomo.Durable", "Otomo.Providers", "Otomo.Sandbox", "Otomo.Knowledge", "Otomo.Mcp"],
         ["Otomo.ExternalHarness"] = ["Otomo.Runtime"],
         ["Otomo.Server"] = ["Otomo.Persistence", "Otomo.Persistence.Sqlite", "Otomo.Persistence.Postgres", "Otomo.Runtime", "Otomo.ExternalHarness"],

@@ -1,0 +1,908 @@
+{
+  "note": "Written by Otomo.OpenUi.Tests (CrossCheckTests); read by web/src/lib/openui/crosscheck.spec.ts. Do not edit.",
+  "programs": [
+    {
+      "id": "actions/001-several-actions",
+      "library": "fixture",
+      "program": "$n = 1\n$m = 7\nroot = Stack([bump, go])\nbump = Button(\u0022Bump\u0022, Action([@Set($m, 9)]))\ngo = Button(\u0022Go\u0022, Action([@Set($n, 5), @Reset($m), @ToAssistant(\u0022done\u0022)]))\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 5
+    },
+    {
+      "id": "actions/002-one-action",
+      "library": "fixture",
+      "program": "$sel = \u0022a\u0022\nroot = Stack([save, pick, docs, Text($sel)])\nsave = Button(\u0022Save\u0022, @ToAssistant(\u0022Save order\u0022))\npick = Button(\u0022Pick B\u0022, @Set($sel, \u0022b\u0022))\ndocs = Button(\u0022Docs\u0022, @OpenUrl(\u0022https://openui.com\u0022))\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 5
+    },
+    {
+      "id": "actions/003-event-context-any-value",
+      "library": "fixture",
+      "program": "root = Stack([save, zero])\nsave = Button(\u0022Save\u0022, Action([@ToAssistant(\u0022Save order\u0022, {orderId: 42, tags: [\u0022rush\u0022]})]))\nzero = Button(\u0022Zero\u0022, Action([@ToAssistant(\u0022Pick zero\u0022, 0)]))\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "actions/004-event-form-state-per-action",
+      "library": "fixture",
+      "program": "$note = \u0022old\u0022\nroot = Stack([send])\nsend = Button(\u0022Send\u0022, Action([@Set($note, \u0022new\u0022), @ToAssistant(\u0022Send\u0022)]))\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "actions/006-query-rerun-on-state",
+      "library": "fixture",
+      "program": "$status = \u0022open\u0022\nroot = Stack([filter, Metric(\u0022Tickets\u0022, @Count(tickets.rows))])\nfilter = Input(\u0022status\u0022, \u0022Status\u0022, $status)\ntickets = Query(\u0022listTickets\u0022, {status: $status}, {rows: []})\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 4
+    },
+    {
+      "id": "actions/007-mutation-run",
+      "library": "fixture",
+      "program": "$title = \u0022Bug\u0022\nroot = Stack([create])\nnewTicket = Mutation(\u0022createTicket\u0022, {title: $title})\ncreate = Button(\u0022Create\u0022, Action([@Run(newTicket), @ToAssistant(\u0022Created\u0022)]))\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 4
+    },
+    {
+      "id": "actions/008-tool-not-found-stops-plan",
+      "library": "fixture",
+      "program": "$title = \u0022Bug\u0022\nroot = Stack([create])\nnewTicket = Mutation(\u0022createTicket\u0022, {title: $title})\ncreate = Button(\u0022Create\u0022, Action([@Run(newTicket), @ToAssistant(\u0022Created\u0022)]))\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 4
+    },
+    {
+      "id": "actions/009-custom-action",
+      "library": "fixture",
+      "program": "root = Stack([copy, both, share])\ncopy = Button(\u0022Copy\u0022, @CopyToClipboard(\u0022hello\u0022))\nboth = Button(\u0022Both\u0022, Action([@CopyToClipboard(\u0022a b\u0022), @ToAssistant(\u0022Copied\u0022)]))\nshare = Button(\u0022Share\u0022, null, null, @CopyToClipboard(\u0022link\u0022))\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 4
+    },
+    {
+      "id": "actions/010-one-action-by-reference",
+      "library": "fixture",
+      "program": "$mode = \u0022docs\u0022\nroot = Stack([go, ask])\ndocsStep = @OpenUrl(\u0022https://openui.com\u0022)\ngo = Button(\u0022Go\u0022, docsStep)\nask = Button(\u0022Ask\u0022, $mode == \u0022docs\u0022 ? @ToAssistant(\u0022Docs please\u0022) : null)\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 5
+    },
+    {
+      "id": "actions/011-action-list-is-data",
+      "library": "fixture",
+      "program": "$saved = false\nroot = Stack([save])\nsave = Button(\u0022Save\u0022, [@Set($saved, true), @ToAssistant(\u0022Saved\u0022)])\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "editing/001-replace-and-add",
+      "library": "fixture",
+      "program": "root = Stack([a, b])\na = Text(\u0022A\u0022)\nb = Text(\u0022B\u0022)\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "editing/001-replace-and-add/patch",
+      "library": "fixture",
+      "program": "root = Stack([a, b, c])\na = Text(\u0022A2\u0022)\nc = Text(\u0022C\u0022)\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [
+        "b"
+      ],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "editing/002-delete-and-gc",
+      "library": "fixture",
+      "program": "root = Stack([a, b, c])\n$x = 1\na = Text(\u0022A\u0022)\nb = Text(\u0022B\u0022)\nc = Text(\u0022C\u0022)\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 5
+    },
+    {
+      "id": "editing/002-delete-and-gc/patch",
+      "library": "fixture",
+      "program": "root = Stack([a])\nb = null\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [
+        "a"
+      ],
+      "orphans": [
+        "b"
+      ],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "editing/003-state-delete",
+      "library": "fixture",
+      "program": "root = Stack([a])\n$x = 1\na = Text(\u0022A\u0022)\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "editing/003-state-delete/patch",
+      "library": "fixture",
+      "program": "$x = null\n",
+      "root": null,
+      "errors": [
+        {
+          "code": "no-root",
+          "statementId": null,
+          "severity": "error"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 1
+    },
+    {
+      "id": "editing/005-fenced-patch",
+      "library": "fixture",
+      "program": "root = Stack([a, b])\na = Text(\u0022A\u0022)\nb = Text(\u0022B\u0022)\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "editing/005-fenced-patch/patch",
+      "library": "fixture",
+      "program": "Sure! I changed the first line, don\u0027t worry.\n\u0060\u0060\u0060openui\na = Text(\u0022A2\u0022)\n\u0060\u0060\u0060\nLet me know if you want more.\n",
+      "root": null,
+      "errors": [
+        {
+          "code": "no-root",
+          "statementId": null,
+          "severity": "error"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 1
+    },
+    {
+      "id": "editing/006-no-root-statement-no-gc",
+      "library": "fixture",
+      "program": "page = Stack([a])\na = Text(\u0022A\u0022)\nx = Text(\u0022X\u0022)\n",
+      "root": "page",
+      "errors": [
+        {
+          "code": "no-root",
+          "statementId": "page",
+          "severity": "warning"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [
+        "x"
+      ],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "editing/006-no-root-statement-no-gc/patch",
+      "library": "fixture",
+      "program": "x = Text(\u0022X2\u0022)\n",
+      "root": null,
+      "errors": [
+        {
+          "code": "no-root",
+          "statementId": null,
+          "severity": "error"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 1
+    },
+    {
+      "id": "entry/001-root-statement",
+      "library": "fixture",
+      "program": "root = Stack([t])\nt = Text(\u0022Hi\u0022)\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "entry/002-first-calls-root-component",
+      "library": "fixture",
+      "program": "page = Stack([title])\ntitle = Text(\u0022Orders\u0022)\n",
+      "root": "page",
+      "errors": [
+        {
+          "code": "no-root",
+          "statementId": "page",
+          "severity": "warning"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "entry/003-root-component-later",
+      "library": "fixture",
+      "program": "title = Text(\u0022Orders\u0022)\npage = Stack([title])\n",
+      "root": "page",
+      "errors": [
+        {
+          "code": "no-root",
+          "statementId": "page",
+          "severity": "warning"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "entry/004-root-not-a-component",
+      "library": "fixture",
+      "program": "root = \u0022hello\u0022\n",
+      "root": "root",
+      "errors": [
+        {
+          "code": "no-root",
+          "statementId": "root",
+          "severity": "error"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 1
+    },
+    {
+      "id": "entry/005-first-is-state-declaration",
+      "library": "fixture",
+      "program": "$tab = \u0022a\u0022\npage = Stack([Text(\u0022A\u0022)])\n",
+      "root": "page",
+      "errors": [
+        {
+          "code": "no-root",
+          "statementId": "page",
+          "severity": "warning"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "entry/006-ternary-root-multiline",
+      "library": "fixture",
+      "program": "$dark = false\nroot = $dark\n  ? darkPage\n  : lightPage\ndarkPage = Card(\u0022Dark\u0022)\nlightPage = Card(\u0022Light\u0022)\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 4
+    },
+    {
+      "id": "entry/007-no-root-component-call",
+      "library": "fixture",
+      "program": "title = Text(\u0022Orders\u0022)\n",
+      "root": null,
+      "errors": [
+        {
+          "code": "no-root",
+          "statementId": null,
+          "severity": "error"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 1
+    },
+    {
+      "id": "errors/001-unknown-component-dropped",
+      "library": "fixture",
+      "program": "root = Stack([Text(\u0022a\u0022), chart])\nchart = Chart([1, 2])\n",
+      "root": "root",
+      "errors": [
+        {
+          "code": "unknown-component",
+          "statementId": "chart",
+          "severity": "error"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "errors/002-unknown-function-null",
+      "library": "fixture",
+      "program": "root = Stack([t])\nt = Text(@Nope(1) == null ? \u0022was null\u0022 : \u0022not null\u0022)\n",
+      "root": "root",
+      "errors": [
+        {
+          "code": "unknown-function",
+          "statementId": "t",
+          "severity": "error"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "errors/003-no-root-unresolved-root",
+      "library": "fixture",
+      "program": "root = main\nother = Stack([Text(\u0022x\u0022)])\n",
+      "root": "root",
+      "errors": [
+        {
+          "code": "no-root",
+          "statementId": "root",
+          "severity": "error"
+        }
+      ],
+      "unresolved": [
+        "main"
+      ],
+      "orphans": [
+        "other"
+      ],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "errors/005-shape-missing-required-metric",
+      "library": "fixture",
+      "program": "root = Stack([Text(\u0022a\u0022), chart])\nchart = Metric(\u0022Revenue\u0022)\n",
+      "root": "root",
+      "errors": [
+        {
+          "code": "missing-required",
+          "statementId": "chart",
+          "severity": "error"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "errors/006-null-required-dropped",
+      "library": "fixture",
+      "program": "root = Stack([Text(\u0022a\u0022), bad])\nbad = Text(null)\n",
+      "root": "root",
+      "errors": [
+        {
+          "code": "null-required",
+          "statementId": "bad",
+          "severity": "error"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "errors/007-type-mismatch-enum",
+      "library": "fixture",
+      "program": "root = Stack([t])\nt = Tag(\u0022x\u0022, \u0022purple\u0022)\n",
+      "root": "root",
+      "errors": [
+        {
+          "code": "type-mismatch",
+          "statementId": "t",
+          "severity": "error"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "errors/008-type-mismatch-bare-list",
+      "library": "fixture",
+      "program": "root = Stack([card])\ncard = Card(\u0022T\u0022, Text(\u0022a\u0022))\n",
+      "root": "root",
+      "errors": [
+        {
+          "code": "type-mismatch",
+          "statementId": "card",
+          "severity": "error"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "errors/009-excess-args-dropped",
+      "library": "fixture",
+      "program": "root = Stack([t])\nt = Text(\u0022a\u0022, \u0022body\u0022, \u0022extra\u0022)\n",
+      "root": "root",
+      "errors": [
+        {
+          "code": "excess-args",
+          "statementId": "t",
+          "severity": "error"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "errors/010-inline-reserved-array",
+      "library": "fixture",
+      "program": "root = Stack([Text(\u0022a\u0022), Query(\u0022listTickets\u0022, {}, {})])\n",
+      "root": "root",
+      "errors": [
+        {
+          "code": "inline-reserved",
+          "statementId": "root",
+          "severity": "error"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 1
+    },
+    {
+      "id": "errors/012-validate-array-elements",
+      "library": "fixture",
+      "program": "root = Stack([Text(\u0022a\u0022), Chart(1), null, missing])\n",
+      "root": "root",
+      "errors": [
+        {
+          "code": "unknown-component",
+          "statementId": "root",
+          "severity": "error"
+        }
+      ],
+      "unresolved": [
+        "missing"
+      ],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 1
+    },
+    {
+      "id": "errors/013-validate-component-slot-data",
+      "library": "fixture",
+      "program": "root = Stack([Text(\u0022a\u0022), \u0022plain\u0022, {title: \u0022x\u0022}, card])\ncard = Card(\u0022T\u0022, [Text(\u0022b\u0022), 5])\n",
+      "root": "root",
+      "errors": [
+        {
+          "code": "type-mismatch",
+          "statementId": "card",
+          "severity": "error"
+        },
+        {
+          "code": "type-mismatch",
+          "statementId": "root",
+          "severity": "error"
+        },
+        {
+          "code": "type-mismatch",
+          "statementId": "root",
+          "severity": "error"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "errors/014-function-literal-args",
+      "library": "fixture",
+      "program": "root = Stack([a, b, c])\na = Input(\u0022a\u0022, @Upper(\u0022x\u0022, \u0022y\u0022))\nb = Input(\u0022b\u0022, @Upper(3))\nc = Input(\u0022c\u0022, @Upper())\n",
+      "root": "root",
+      "errors": [
+        {
+          "code": "excess-args",
+          "statementId": "a",
+          "severity": "error"
+        },
+        {
+          "code": "type-mismatch",
+          "statementId": "b",
+          "severity": "error"
+        },
+        {
+          "code": "missing-required",
+          "statementId": "c",
+          "severity": "error"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 4
+    },
+    {
+      "id": "evaluation/001-kind-classify",
+      "library": "fixture",
+      "program": "root = Stack([Text(label), Button(\u0022Go\u0022, go), Text(Query(\u0022listTickets\u0022, {}, {}) == null ? \u0022null\u0022 : \u0022value\u0022)])\n$count = 2\nlabel = \u0022Count: \u0022 \u002B $count\ngo = Action([@Set($count, 3)])\ndata = Query(\u0022listTickets\u0022, {}, {rows: []})\nunused = Text(\u0022x\u0022)\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [
+        "unused"
+      ],
+      "incomplete": false,
+      "statements": 6
+    },
+    {
+      "id": "evaluation/003-ref-cycle",
+      "library": "fixture",
+      "program": "root = Stack([a])\na = Card(\u0022A\u0022, [b])\nb = Card(\u0022B\u0022, [a])\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [
+        "a"
+      ],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "evaluation/004-duplicate-later-wins",
+      "library": "fixture",
+      "program": "root = Stack([t])\nt = Text(\u0022first\u0022)\nt = Text(\u0022second\u0022)\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "evaluation/005-op-coerce-values",
+      "library": "fixture",
+      "program": "root = Stack([Table([c, o])])\nc = Col(\u0022coerce\u0022, [\u00225\u0022 * 2, \u0022abc\u0022 * 2, true \u002B 1, null \u002B 1, \u0022a\u0022 \u002B null, 5 == \u00225\u0022, \u0022\u0022 == 0, null == 0])\no = Col(\u0022op\u0022, [7 / 0, 7 % 0, \u0022a\u0022 \u002B 1, 1 \u002B 2 \u002B \u0022x\u0022, $u || \u0022fallback\u0022, 0 \u0026\u0026 \u0022no\u0022, !0, -\u00223\u0022, 3 \u003E= \u00223\u0022])\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "evaluation/006-member-pluck-and-null",
+      "library": "fixture",
+      "program": "root = Stack([Table([names, ns, misc])])\nrows = [{name: \u0022a\u0022, n: 1}, {name: \u0022b\u0022}]\no = {k: \u0022v\u0022}\nnothing = null\nnames = Col(\u0022names\u0022, rows.name)\nns = Col(\u0022ns\u0022, rows.n)\nmisc = Col(\u0022misc\u0022, [rows.length, rows[1].name, o[\u0022k\u0022], nothing.field, o[nothing]])\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 7
+    },
+    {
+      "id": "evaluation/008-builtin-sort-locale",
+      "library": "fixture",
+      "program": "root = Stack([Table([s])])\nrows = [{n: 1, id: \u0022a\u0022}, {n: 3, id: \u0022b\u0022}, {n: 2, id: \u0022c\u0022}]\ns = Col(\u0022sorted\u0022, [@Sort([\u0022b\u0022, \u0022B\u0022, \u0022a\u0022, \u0022\u00E9\u0022, \u0022Z\u0022], \u0022\u0022), @Sort([\u002210\u0022, \u00229\u0022, \u0022100\u0022], \u0022\u0022), @Sort(rows, \u0022n\u0022, \u0022desc\u0022), @Sort(\u0022x\u0022, \u0022\u0022), @Sort([{k: \u0022b\u0022}, {k: null}, {k: \u0022a\u0022}], \u0022k\u0022)])\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "evaluation/010-function-registered",
+      "library": "fixture",
+      "program": "root = Stack([Text(@Upper(\u0022hi\u0022)), Text(@Count([1, 2]) \u002B \u0022\u0022)])\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 1
+    },
+    {
+      "id": "evaluation/011-function-null-required-arg",
+      "library": "fixture",
+      "program": "root = Stack([a, b, t])\na = Input(\u0022a\u0022, @Upper($unset))\nb = Input(\u0022b\u0022, @Upper(missing))\nt = Text(@Upper($unset) == null ? \u0022null\u0022 : \u0022other\u0022)\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [
+        "missing"
+      ],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 4
+    },
+    {
+      "id": "evaluation/012-kind-query-dollar-name",
+      "library": "fixture",
+      "program": "$items = Query(\u0022listTickets\u0022, {}, {rows: []})\nroot = Stack([Metric(\u0022n\u0022, @Count($items.rows))])\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "grammar/003-fence-multiple-joined",
+      "library": "fixture",
+      "program": "First part:\n\u0060\u0060\u0060openui\nroot = Stack([a, b])\na = Text(\u0022use \u0060\u0060\u0060 here\u0022)\n\u0060\u0060\u0060\nAnd the rest, in a fence that is never closed:\n\u0060\u0060\u0060openui\nb = Text(\u0022B\u0022)\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "grammar/004-comment-strip",
+      "library": "fixture",
+      "program": "root = Stack([t, u, v]) // the page\n# a note line\nt = Text(\u0022a // not a comment\u0022)\nu = Text(\u0027b # not a comment either\u0027)\nv = Text(\u0022line one\n// still inside the string\u0022)\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 4
+    },
+    {
+      "id": "grammar/005-lex-escapes",
+      "library": "fixture",
+      "program": "root = Stack([a, b, c])\na = Text(\u0022q\\\u0022d\\\\b\\tt\\u0041\u0022)\nb = Text(\u0027it\\\u0027s\u0027)\nc = Text(\u0027x\\ny\u0027)\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 4
+    },
+    {
+      "id": "grammar/006-lex-minus-and-skip",
+      "library": "fixture",
+      "program": "root = Stack([Table([c])]);\nc = Col(\u0022n\u0022, [1 -2, 3, 4 - 1, -5])\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "grammar/008-expr-precedence-and-keys",
+      "library": "fixture",
+      "program": "root = Stack([Table([c, o]) Text(\u0022end\u0022),])\nc = Col(\u0022v\u0022, [1 \u002B 2 * 3 - 4 / 2, -2 * -3, 7 % 4, 10 - 2 - 3, 2 \u003E 1 == true, !!\u0022x\u0022 \u0026\u0026 \u0022ok\u0022, 1 || 2 \u0026\u0026 0, (1 \u002B 2) * 3])\no = Col(\u0022o\u0022, [{name: \u0022x\u0022, \u0022quoted key\u0022: 1, 2: \u0022two\u0022, $s: 3, Card: 4}])\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "grammar/009-member-digits-field",
+      "library": "fixture",
+      "program": "root = Stack([Table([c])])\nm = [[1, 2], [3, 4]]\no = {0: \u0022zero\u0022}\nc = Col(\u0022d\u0022, [m[1][0], o.0, m.0])\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 4
+    },
+    {
+      "id": "grammar/010-roundtrip-tree",
+      "library": "fixture",
+      "program": "root = Stack([header, Card(\u0022Details\u0022, [Text(\u0022Body\u0022, \u0022body\u0022), Tag(\u0022new\u0022, \u0022green\u0022)])], \u0022column\u0022)\nheader = Text(\u0022Title\u0022, \u0022heading\u0022)\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "state/001-store-auto-declare",
+      "library": "fixture",
+      "program": "$v = \u0022x\u0022\nroot = Stack([Text($name == null ? \u0022anon\u0022 : $name), Text($v)])\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "state/002-binding-two-way",
+      "library": "fixture",
+      "program": "$query = \u0022\u0022\nroot = Stack([search, Text(\u0022You typed: \u0022 \u002B $query)])\nsearch = Input(\u0022search\u0022, \u0022Search\u0022, $query)\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "state/003-form-scope",
+      "library": "fixture",
+      "program": "root = Stack([Form(\u0022contact\u0022, [email, send])])\nemail = Input(\u0022email\u0022, \u0022Email\u0022)\nsend = Button(\u0022Send\u0022, Action([@ToAssistant(\u0022Send\u0022)]))\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "state/004-form-page-level",
+      "library": "fixture",
+      "program": "root = Stack([note, send])\nnote = Input(\u0022note\u0022, \u0022Note\u0022)\nsend = Button(\u0022Send\u0022, Action([@ToAssistant(\u0022Send\u0022)]))\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "streaming/001-worked-example",
+      "library": "fixture",
+      "program": "root = Stack([header, kpis])\nheader = Text(\u0022Tickets\u0022, \u0022heading\u0022)\nkpis = Stack([open, closed])\nopen = Metric(\u0022Open\u0022, @Count(@Filter(tickets.rows, \u0022status\u0022, \u0022==\u0022, \u0022open\u0022)))\nclosed = Metric(\u0022Closed\u0022, 8)\ntickets = Query(\u0022listTickets\u0022, {}, { rows: [] })\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 6
+    },
+    {
+      "id": "streaming/003-multiline-ternary-across-chunks",
+      "library": "fixture",
+      "program": "$n = 0\nroot = Stack([Text(s)])\ns = $n \u003E 0\n  ? \u0022some\u0022\n  : \u0022none\u0022\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "streaming/005-fence-arrives-late",
+      "library": "fixture",
+      "program": "Here you go:\n\u0060\u0060\u0060openui\nroot = Stack([Text(\u0022a\u0022)])\n\u0060\u0060\u0060\nEnjoy.",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 1
+    },
+    {
+      "id": "streaming/006-truncated-string-escape",
+      "library": "fixture",
+      "program": "root = Stack([t])\nt = Text(\u0022a\\",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": true,
+      "statements": 2
+    },
+    {
+      "id": "prompt/0",
+      "library": "otomo",
+      "program": "root = Stack([title, table])\ntitle = Heading(\u0022Plans compared\u0022)\ntable = Table([Column(\u0022plan\u0022, \u0022Plan\u0022), Column(\u0022price\u0022, \u0022Price\u0022, \u0022currency\u0022)], [{plan: \u0022Basic\u0022, price: 9}, {plan: \u0022Pro\u0022, price: 29}])",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "prompt/1",
+      "library": "otomo",
+      "program": "root = Stack([card, next])\ncard = Card([summary, chart], \u0022Revenue, first half\u0022)\nsummary = Text(\u0022Revenue grew **38%**; June was the best month.\u0022)\nchart = BarChart([\u0022Jan\u0022, \u0022Feb\u0022, \u0022Mar\u0022, \u0022Apr\u0022, \u0022May\u0022, \u0022Jun\u0022], [Series(\u0022Revenue\u0022, [12, 15, 14, 18, 21, 25])])\nnext = FollowUps([\u0022Break it down by region\u0022, \u0022Forecast the second half\u0022])",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 5
+    },
+    {
+      "id": "prompt/2",
+      "library": "otomo",
+      "program": "root = Card([form], \u0022Report settings\u0022)\nform = Form(\u0022report\u0022, send, [period, audience, notes])\nperiod = FormControl(\u0022Period\u0022, Select(\u0022period\u0022, [SelectItem(\u0022q3\u0022, \u0022Q3\u0022), SelectItem(\u0022q4\u0022, \u0022Q4\u0022)], null, {required: true}))\naudience = FormControl(\u0022Audience\u0022, RadioGroup(\u0022audience\u0022, [SelectItem(\u0022team\u0022, \u0022Team\u0022), SelectItem(\u0022board\u0022, \u0022Board\u0022)]))\nnotes = FormControl(\u0022Notes\u0022, TextArea(\u0022notes\u0022, \u0022Anything to stress?\u0022))\nsend = Button(\u0022Write the report\u0022, @ToAssistant(\u0022Write the report with these settings\u0022), \u0022primary\u0022)",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 6
+    },
+    {
+      "id": "prompt/3",
+      "library": "otomo",
+      "program": "root = Card([count, list], \u0022Your agents\u0022)\ndata = Query(\u0022home.agents\u0022, {}, {agents: []}, 60)\ncount = Stat(\u0022Working now\u0022, @Count(@Filter(data.agents, \u0022group\u0022, \u0022==\u0022, \u0022working\u0022)))\nlist = List(@Each(data.agents, \u0022a\u0022, ListItem(a.name, a.activity, a.status)))",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 4
+    }
+  ]
+}
