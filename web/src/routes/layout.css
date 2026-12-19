@@ -164,6 +164,20 @@
 }
 
 /*
+ * The app theme's fonts (spec 26 §6.7): `appearance.appTheme` sets `--home-font-*` on the root element with these
+ * attributes; the home surface's own theme fonts below win inside it.
+ */
+html[data-app-font-body] {
+	font-family: var(--home-font-body);
+}
+html[data-app-font-heading] :is(h1, h2, h3, h4, h5, h6) {
+	font-family: var(--home-font-heading);
+}
+html[data-app-font-mono] :is(code, pre, kbd, samp, .font-mono) {
+	font-family: var(--home-font-mono);
+}
+
+/*
  * The home surface (spec 26 §6.1, D70). Nothing a design draws leaves it: `contain: paint` clips it and makes it the
  * containing block of `position: fixed`; `isolation` keeps its z-indexes to itself. Its tokens are set on it.
  */

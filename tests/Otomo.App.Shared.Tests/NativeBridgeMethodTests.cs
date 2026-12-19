@@ -35,7 +35,7 @@ public sealed class NativeBridgeMethodTests : IDisposable
         NativeBridgeDispatcher.Methods.ShouldBe(
         [
             "getConnection", "listProfiles", "addProfileByPairing", "switchProfile", "removeProfile", "scanQrCode",
-            "notify", "setBadgeCount", "pickAndUploadFiles", "share", "openExternal", "getAppLock", "setAppLock",
+            "notify", "setBadgeCount", "setThemeColor", "pickAndUploadFiles", "share", "openExternal", "getAppLock", "setAppLock",
             "getDesktopSettings", "setDesktopSettings", "getAppUpdate", "checkForAppUpdate", "setAppUpdateAutomatic", "applyAppUpdate",
         ], ignoreOrder: true);
     }
@@ -49,6 +49,7 @@ public sealed class NativeBridgeMethodTests : IDisposable
     [InlineData("scanQrCode")]
     [InlineData("notify")]
     [InlineData("setBadgeCount")]
+    [InlineData("setThemeColor")]
     [InlineData("pickAndUploadFiles")]
     [InlineData("share")]
     [InlineData("openExternal")]
@@ -224,6 +225,18 @@ public sealed class NativeBridgeMethodTests : IDisposable
         }
         ErrorCode(await Call("""{"method":"setBadgeCount","args":3}""")).ShouldBe(NativeBridgeErrorCodes.InvalidArgument);
         _fakes.Badge.Counts.ShouldBe([3, 0]);
+    }
+
+    [Fact]
+    public async Task SetThemeColor_takes_a_lowercase_hex_color_and_whether_it_is_dark()
+    {
+        Result(await Call("""{"method":"setThemeColor","args":{"color":"#0b1d2a","dark":true}}""")).ValueKind.ShouldBe(JsonValueKind.Null);
+        foreach (var bad in new[] { "\"red\"", "\"#0B1D2A\"", "\"#0b1d2\"", "\"0b1d2a0\"", "\"#0b1d2a;\"", "null", "7" })
+        {
+            ErrorCode(await Call($$$"""{"method":"setThemeColor","args":{"color":{{{bad}}},"dark":false}}""")).ShouldBe(NativeBridgeErrorCodes.InvalidArgument, bad);
+        }
+        ErrorCode(await Call("""{"method":"setThemeColor","args":{"color":"#ffffff"}}""")).ShouldBe(NativeBridgeErrorCodes.InvalidArgument);
+        _fakes.ThemeColor.Colors.ShouldBe([new ThemeColor(0x0b, 0x1d, 0x2a, true)]);
     }
 
     [Fact]

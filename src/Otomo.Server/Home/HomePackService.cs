@@ -341,8 +341,9 @@ public sealed partial class HomePackService(
         db.HomePacks.Remove(pack);
 
         var prefix = pack.Key + "#";
-        var preferences = await db.UserPreferences.Where(p => p.Key == PreferenceSchemas.Home).ToListAsync(ct);
-        var changed = false;
+        // The pack's designs leave the home preference and its theme leaves appearance.appTheme (spec 26 §6.7).
+        var preferences = await db.UserPreferences.Where(p => p.Key == PreferenceSchemas.Home || p.Key == PreferenceSchemas.Appearance).ToListAsync(ct);
+        var changedKeys = new HashSet<string>(StringComparer.Ordinal);
         foreach (var preference in preferences)
         {
             if (JsonNode.Parse(preference.Value.GetRawText()) is not JsonObject value)
@@ -350,7 +351,7 @@ public sealed partial class HomePackService(
                 continue;
             }
             var reset = false;
-            foreach (var property in new[] { "designId", "phoneDesignId" })
+            foreach (var property in preference.Key == PreferenceSchemas.Home ? ["designId", "phoneDesignId"] : new[] { "appTheme" })
             {
                 if (value[property] is JsonValue chosen && chosen.TryGetValue<string>(out var design) && design.StartsWith(prefix, StringComparison.Ordinal))
                 {
@@ -361,14 +362,14 @@ public sealed partial class HomePackService(
             if (reset)
             {
                 preference.Value = JsonSerializer.SerializeToElement(value);
-                changed = true;
+                changedKeys.Add(preference.Key);
             }
         }
         await db.SaveChangesAsync(ct);
         await events.PublishAsync("workspace", UpdatedEvent, new { packId = id, version = (int?)null, deleted = true }, ct);
-        if (changed)
+        foreach (var key in changedKeys)
         {
-            await events.PublishAsync("workspace", PreferenceService.UpdatedEvent, new { key = PreferenceSchemas.Home }, ct);
+            await events.PublishAsync("workspace", PreferenceService.UpdatedEvent, new { key }, ct);
         }
     }
 

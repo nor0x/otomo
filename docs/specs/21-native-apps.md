@@ -196,6 +196,7 @@ Native UI is limited to the splash screen, the embedded-server error screen (log
   | `scanQrCode` | Text or `null` from `IQrCodeScanner` | Desktop: `NoQrCodeScanner` (always `null`, final); Android, iOS: NA-07 (ZXing.Net.Maui) |
   | `notify` | Checks `title`, `body`, `route`; `ILocalNotifications` | NA-08 on every platform (Linux: `Gio.Notification`, click → `app.deep-link`); until then `LocalNotificationsStub` |
   | `setBadgeCount` | Checks `count`; `IAppBadge` | Linux: `NoAppBadge` (no badge API, final); others NA-08 |
+  | `setThemeColor` | Checks `color` (`#rrggbb`, lowercase) and `dark`; `IThemeColor` (spec 26 §6.7) | Android: `AndroidThemeColor` (status and navigation bars, icon contrast); others `NoThemeColor` |
   | `pickAndUploadFiles` | Checks `multiple`, `accept`; needs the active connection; streams each file to its `/api/files` (`ServerFileUploader`, final) and returns the `FileDto`s | The dialog (`INativeFilePicker`): NA-08 on every platform (Linux: `Gtk.FileDialog`); until then `NativeFilePickerStub`, which answers like a dismissed dialog |
   | `share` | Checks `title`, `text`, `url`, `fileId`; `IShareSheet` | NA-08, which also decides what a `fileId` share sends; until then `ShareSheetStub` |
   | `openExternal` | Unchanged from NA-03 | NA-08 (`IExternalLauncher`); until then `ExternalLauncherStub` |

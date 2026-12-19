@@ -6,11 +6,14 @@ export type ResolvedDesign = Schemas['HomeResolvedDesignDto'];
 export type ResolvedTheme = Schemas['HomeResolvedThemeDto'];
 export type HomeCatalog = Schemas['HomeCatalogDto'];
 export type HomeData = Schemas['HomeDataDto'];
+/** A theme the user may apply to the whole app (spec 26 §6.7). */
+export type AppTheme = Schemas['HomeAppThemeDto'];
 
 export const homeQueryKeys = {
 	all: ['home'] as const,
 	design: (ref: string, version: number | null) => ['home', 'design', ref, version] as const,
-	catalog: ['home', 'catalog'] as const
+	catalog: ['home', 'catalog'] as const,
+	appThemes: ['home', 'app-themes'] as const
 };
 
 /** A design ready for the surface: tokens, fonts, background and the server's sanitized, scoped CSS. */
@@ -20,6 +23,11 @@ export function resolveDesign(ref: string, version: number | null = null): Promi
 			params: { query: { ref, ...(version === null ? {} : { version }) } }
 		})
 	);
+}
+
+/** The themes that qualify as the app theme: app-wide and passing contrast, with the tokens that apply. */
+export function getAppThemes(): Promise<AppTheme[]> {
+	return unwrap(api.GET('/api/home/app-themes'));
 }
 
 export function getHomeCatalog(): Promise<HomeCatalog> {

@@ -54,7 +54,7 @@ One place to configure otomo, and a workspace the user can shape: appearance, a 
 
 Widget types (v1): `agentGrid`, `inbox`, `runningNow`, `upcomingJobs`, `usage`, `pinnedArtifacts`, `artifact` (shows the latest version of one artifact — e.g. a daily report produced by a job), `markdown`, `quickPrompt` (a composer that starts a new thread on an agent), `jobStatus` (last runs of one job). Sizes: `sm` (1/4), `md` (1/2), `lg` (3/4), `full`; on mobile every widget is full width.
 
-Spec 23 §4.5 moves `layout` to version 2: `sidebar` becomes `rail` (pinned agents, shortcuts, expanded) plus `room` options, the server upgrades version 1 documents, and `agentGrid` is retired (the room replaces it; the board of widgets sits below the room). `appearance` gains `avatarMotion`.
+Spec 23 §4.5 moves `layout` to version 2: `sidebar` becomes `rail` (pinned agents, shortcuts, expanded) plus `room` options, the server upgrades version 1 documents, and `agentGrid` is retired (the room replaces it; the board of widgets sits below the room). `appearance` gains `avatarMotion`. Spec 26 §6.7 adds `appearance.appTheme` (a home theme applied to the whole app, or null).
 
 ### 4.2 Workspace settings
 `Workspace.Settings` (spec 02): name, default model, default embedding model, default sandbox template, time zone, log retention days.

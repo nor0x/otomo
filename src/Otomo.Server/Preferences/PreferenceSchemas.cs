@@ -31,7 +31,7 @@ public static class PreferenceSchemas
     /// <summary>Defaults returned while a user has not saved a document (and merged under appearance and chat).</summary>
     private static readonly FrozenDictionary<string, string> Defaults = new Dictionary<string, string>
     {
-        [Appearance] = """{ "theme": "system", "accent": "violet", "density": "comfortable", "fontSize": 16, "codeTheme": "github", "chatWidth": "normal", "rightPanelWidth": 384, "avatarMotion": "auto" }""",
+        [Appearance] = """{ "theme": "system", "accent": "violet", "density": "comfortable", "fontSize": 16, "codeTheme": "github", "chatWidth": "normal", "rightPanelWidth": 384, "avatarMotion": "auto", "appTheme": null }""",
         [Home] = """{ "designId": null, "phoneDesignId": null, "kiosk": { "hideRail": false } }""",
         [Chat] = """{ "enterToSend": true, "showReasoning": "collapsed", "toolCards": "compact", "defaultSubmitMode": "steer", "rightPanelDefault": "none" }""",
         [Layout] = """

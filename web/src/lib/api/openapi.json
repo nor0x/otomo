@@ -5576,6 +5576,29 @@
         }
       }
     },
+    "/api/home/app-themes": {
+      "get": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_ListAppThemes",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HomeAppThemeDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/home/data": {
       "get": {
         "tags": [
@@ -16619,6 +16642,34 @@
             "format": "double"
           }
         }
+      },
+      "HomeAppThemeDto": {
+        "required": [
+          "ref",
+          "title",
+          "packKey",
+          "packTitle",
+          "theme"
+        ],
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "packKey": {
+            "type": "string"
+          },
+          "packTitle": {
+            "type": "string"
+          },
+          "theme": {
+            "$ref": "#/components/schemas/HomeResolvedThemeDto"
+          }
+        },
+        "description": "A theme the user may apply to the whole app (spec 26 §6.7): `appWide` and without contrast errors. `theme`\nholds the tokens as the SPA applies them; status and risk colors below 3:1 against the background are left out, so\nthey keep the defaults. Its background and CSS are never applied outside the home surface."
       },
       "HomeArtifactDto": {
         "required": [

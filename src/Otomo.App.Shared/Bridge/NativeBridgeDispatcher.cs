@@ -89,6 +89,9 @@ public sealed partial class NativeBridgeDispatcher(NativeBridgeTarget target, IL
                 case "setBadgeCount":
                     await target.SetBadgeCountAsync(Args(parsed.Args, Json.SetBadgeCountArgs), ct);
                     return Void();
+                case "setThemeColor":
+                    await target.SetThemeColorAsync(Args(parsed.Args, Json.SetThemeColorArgs), ct);
+                    return Void();
                 case "pickAndUploadFiles":
                     return Result(await target.PickAndUploadFilesAsync(Args(parsed.Args, Json.PickAndUploadFilesArgs), ct), Json.IReadOnlyListNativeFileDto);
                 case "share":
@@ -137,7 +140,7 @@ public sealed partial class NativeBridgeDispatcher(NativeBridgeTarget target, IL
     public static IReadOnlyList<string> Methods { get; } =
     [
         "getConnection", "listProfiles", "addProfileByPairing", "switchProfile", "removeProfile", "scanQrCode",
-        "notify", "setBadgeCount", "pickAndUploadFiles", "share", "openExternal", "getAppLock", "setAppLock",
+        "notify", "setBadgeCount", "setThemeColor", "pickAndUploadFiles", "share", "openExternal", "getAppLock", "setAppLock",
         "getDesktopSettings", "setDesktopSettings", "getAppUpdate", "checkForAppUpdate", "setAppUpdateAutomatic", "applyAppUpdate",
     ];
 

@@ -14,7 +14,7 @@ public sealed record StoredPreference(string Key, JsonElement Value, int Stamp, 
 /// Per-user preference documents (spec 20 ST-02), validated against their schemas on every write and announced with
 /// <c>preferences.updated</c> so other open clients reload them. The same path serves the API and <c>update_layout</c>.
 /// </summary>
-public sealed class PreferenceService(OtomoDbContext db, IEventPublisher events)
+public sealed class PreferenceService(OtomoDbContext db, IEventPublisher events, Home.HomePackService homePacks)
 {
     public const string UpdatedEvent = "preferences.updated";
 
@@ -40,6 +40,11 @@ public sealed class PreferenceService(OtomoDbContext db, IEventPublisher events)
         {
             value = LayoutUpgrader.MergeV1(PreferenceSchemas.Effective(key, row?.Value), value);
             PreferenceSchemas.RequireValid(key, value);
+        }
+        if (key == PreferenceSchemas.Appearance && AppTheme(value) is { } appTheme && appTheme != AppTheme(row?.Value))
+        {
+            // Spec 26 §6.7: only an app-wide theme that passes contrast; one chosen earlier may stay while it changes.
+            await homePacks.RequireAppThemeAsync(appTheme, ct);
         }
         if ((row?.ConcurrencyStamp ?? 0) != ifMatch)
         {
@@ -69,6 +74,11 @@ public sealed class PreferenceService(OtomoDbContext db, IEventPublisher events)
         await events.PublishAsync("workspace", UpdatedEvent, new { key }, ct);
         return new StoredPreference(key, PreferenceSchemas.Effective(key, row.Value), row.ConcurrencyStamp, false);
     }
+
+    private static string? AppTheme(JsonElement? appearance) =>
+        appearance is { ValueKind: JsonValueKind.Object } value && value.TryGetProperty("appTheme", out var theme) && theme.ValueKind == JsonValueKind.String
+            ? theme.GetString()
+            : null;
 
     /// <summary>The user whose layout an agent's <c>update_layout</c> changes: the workspace owner (v1 has one user, D1).</summary>
     public async Task<Guid> OwnerIdAsync(CancellationToken ct) =>

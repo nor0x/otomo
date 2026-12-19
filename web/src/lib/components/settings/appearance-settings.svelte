@@ -4,6 +4,8 @@
 	import Card from '#lib/components/ui/card.svelte';
 	import AgentAvatar from '#lib/avatars/agent-avatar.svelte';
 	import { expressionFor } from '#lib/avatars/expression.ts';
+	import type { AppTheme } from '#lib/api/home.ts';
+	import { appTheme } from '#lib/home/app-theme.svelte.ts';
 	import {
 		accents,
 		avatarMotions,
@@ -20,7 +22,8 @@
 	import { cn } from '#lib/utils.ts';
 
 	// Settings → Appearance (spec 20 §6.1, spec 19 UI-01). Every choice saves at once to the appearance preference on
-	// the server and shows in all open clients.
+	// the server and shows in all open clients. The app theme (spec 26 §6.7) offers the home themes the server lists as
+	// qualifying; while one applies, it sets the colors (the accent is off) and a one-scheme theme sets the mode.
 
 	const themes: ThemeMode[] = ['light', 'dark', 'system'];
 	const densities: Density[] = ['comfortable', 'compact'];
@@ -34,6 +37,31 @@
 	const selectClass = 'h-9 rounded-md border border-input bg-surface px-2 text-sm shadow-xs';
 
 	const a = $derived(preferences.appearance);
+	// The built-in default theme is the "Default" choice (null).
+	const appThemes = $derived(
+		(appTheme.themes ?? []).filter((theme) => theme.ref !== 'otomo/otomo#default')
+	);
+	const chosen = $derived(appThemes.find((theme) => theme.ref === a.appTheme) ?? null);
+	const forcedScheme = $derived(
+		chosen && (chosen.theme.scheme === 'light' || chosen.theme.scheme === 'dark')
+			? chosen.theme.scheme
+			: null
+	);
+
+	/** Three colors of a theme for its swatch, in the scheme it shows now. */
+	function swatch(theme: AppTheme): string[] {
+		const dark =
+			theme.theme.scheme === 'dark' ||
+			(theme.theme.scheme !== 'light' && document.documentElement.classList.contains('dark'));
+		const tokens =
+			(dark ? (theme.theme.dark ?? theme.theme.light) : (theme.theme.light ?? theme.theme.dark)) ??
+			{};
+		return [
+			tokens.background ?? 'var(--background)',
+			tokens.primary ?? 'var(--primary)',
+			tokens.foreground ?? 'var(--foreground)'
+		];
+	}
 
 	function save(change: Partial<Appearance>) {
 		preferences.update(change).then(
@@ -46,9 +74,14 @@
 <Card class="flex flex-col gap-6 p-5" data-testid="appearance-settings">
 	<h2 class="text-base font-semibold">{t('settings.appearance')}</h2>
 
-	<fieldset class="flex flex-col gap-2">
+	<fieldset class="flex flex-col gap-2" disabled={forcedScheme !== null}>
 		<legend class="mb-2 text-sm font-medium">{t('settings.theme')}</legend>
-		<div class="flex flex-wrap gap-2">
+		{#if chosen && forcedScheme}
+			<p class="text-xs text-muted-foreground" data-testid="theme-mode-note">
+				{t(`settings.appTheme.schemeNote.${forcedScheme}`, { theme: chosen.title })}
+			</p>
+		{/if}
+		<div class={cn('flex flex-wrap gap-2', forcedScheme && 'opacity-50')}>
 			{#each themes as theme (theme)}
 				<button
 					type="button"
@@ -63,9 +96,56 @@
 		</div>
 	</fieldset>
 
-	<fieldset class="flex flex-col gap-2">
-		<legend class="mb-2 text-sm font-medium">{t('settings.accent')}</legend>
+	<fieldset class="flex flex-col gap-2" data-testid="app-theme-settings">
+		<legend class="mb-2 text-sm font-medium">{t('settings.appTheme')}</legend>
 		<div class="flex flex-wrap gap-2">
+			<button
+				type="button"
+				class={cn(segment, a.appTheme === null && selected)}
+				aria-pressed={a.appTheme === null}
+				data-testid="app-theme-default"
+				onclick={() => save({ appTheme: null })}
+			>
+				{t('settings.appTheme.default')}
+			</button>
+			{#each appThemes as theme (theme.ref)}
+				<button
+					type="button"
+					class={cn(segment, 'flex items-center gap-2', a.appTheme === theme.ref && selected)}
+					aria-pressed={a.appTheme === theme.ref}
+					title={theme.ref}
+					data-testid="app-theme-option"
+					data-ref={theme.ref}
+					onclick={() => save({ appTheme: theme.ref })}
+				>
+					<span class="flex overflow-hidden rounded-sm border" aria-hidden="true">
+						{#each swatch(theme) as color, i (i)}
+							<span class="size-3.5" style:background-color={color}></span>
+						{/each}
+					</span>
+					<span>{theme.title}</span>
+					<span class="text-xs text-muted-foreground">{theme.packTitle}</span>
+				</button>
+			{/each}
+		</div>
+		<p class="text-xs text-muted-foreground">
+			{appThemes.length ? t('settings.appTheme.hint') : t('settings.appTheme.none')}
+		</p>
+		{#if a.appTheme && !chosen && appTheme.themes}
+			<p class="text-xs text-status-waiting" data-testid="app-theme-unavailable">
+				{t('settings.appTheme.unavailable', { theme: a.appTheme })}
+			</p>
+		{/if}
+	</fieldset>
+
+	<fieldset class="flex flex-col gap-2" disabled={chosen !== null}>
+		<legend class="mb-2 text-sm font-medium">{t('settings.accent')}</legend>
+		{#if chosen}
+			<p class="text-xs text-muted-foreground" data-testid="accent-note">
+				{t('settings.appTheme.accentNote', { theme: chosen.title })}
+			</p>
+		{/if}
+		<div class={cn('flex flex-wrap gap-2', chosen && 'opacity-50')}>
 			{#each accentNames as accent (accent)}
 				<button
 					type="button"

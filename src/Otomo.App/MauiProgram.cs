@@ -45,6 +45,8 @@ public static class MauiProgram
         builder.Services.AddSingleton<INotificationPermission, AndroidNotificationPermission>();
         builder.Services.AddSingleton<NotificationPermissionGate>();
         builder.Services.AddSingleton<ILocalNotifications, AndroidLocalNotifications>();
+        // The status and navigation bars follow the page's background (spec 26 §6.7).
+        builder.Services.AddSingleton<IThemeColor, AndroidThemeColor>();
         // The bundled SPA's origin is https://0.0.0.1; a server paired over http:// to a private address (D41, NA-11) is
         // mixed content, which the WebView blocks by default. The CSP's connect-src still admits only the active server (D50).
         Microsoft.Maui.Handlers.HybridWebViewHandler.Mapper.AppendToMapping("OtomoMixedContent", (handler, _) =>

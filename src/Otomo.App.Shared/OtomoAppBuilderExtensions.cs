@@ -34,6 +34,7 @@ public static class OtomoAppBuilderExtensions
         builder.Services.TryAddSingleton<IExternalLauncher>(_ => new EssentialsExternalLauncher(Launcher.Default));
         builder.Services.TryAddSingleton<ILocalNotifications, LocalNotificationsStub>();
         builder.Services.TryAddSingleton<IAppBadge, NoAppBadge>();
+        builder.Services.TryAddSingleton<IThemeColor, NoThemeColor>();
         builder.Services.TryAddSingleton<INativeFilePicker>(_ => new EssentialsFilePicker(FilePicker.Default, DeviceInfo.Current.Platform));
         builder.Services.TryAddSingleton<IShareSheet>(_ => new EssentialsShareSheet(Share.Default));
         builder.Services.TryAddSingleton<IQrCodeScanner, NoQrCodeScanner>();

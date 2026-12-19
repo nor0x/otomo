@@ -56,6 +56,9 @@ public sealed record NotifyArgs(string? Title, string? Body, string? Route);
 /// <summary>Arguments of <c>setBadgeCount(count)</c>: <c>{ count }</c>. A fraction or a string does not parse.</summary>
 public sealed record SetBadgeCountArgs(int? Count);
 
+/// <summary>Arguments of <c>setThemeColor({ color, dark })</c>: <c>color</c> as <c>#rrggbb</c> (spec 26 §6.7).</summary>
+public sealed record SetThemeColorArgs(string? Color, bool? Dark);
+
 /// <summary>Arguments of <c>pickAndUploadFiles({ multiple, accept? })</c>.</summary>
 public sealed record PickAndUploadFilesArgs(bool? Multiple, IReadOnlyList<string?>? Accept);
 
@@ -153,6 +156,7 @@ public sealed class NativeBridgeException(string code, string message) : Excepti
 [JsonSerializable(typeof(ProfileIdArgs))]
 [JsonSerializable(typeof(NotifyArgs))]
 [JsonSerializable(typeof(SetBadgeCountArgs))]
+[JsonSerializable(typeof(SetThemeColorArgs))]
 [JsonSerializable(typeof(PickAndUploadFilesArgs))]
 [JsonSerializable(typeof(ShareArgs))]
 [JsonSerializable(typeof(SetAppLockArgs))]

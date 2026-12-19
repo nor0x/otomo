@@ -13,6 +13,12 @@
     "codeTheme": { "enum": ["github", "github-dark", "github-light", "github-dark-dimmed", "one-dark-pro", "dracula", "nord", "min-light", "min-dark"], "description": "Syntax highlighting theme of code blocks; github follows the light or dark theme." },
     "chatWidth": { "enum": ["narrow", "normal", "wide"], "description": "Width of the message column in chats." },
     "rightPanelWidth": { "type": "integer", "minimum": 280, "maximum": 1200, "description": "Width of the right panel in pixels." },
+    "appTheme": {
+      "type": ["string", "null"],
+      "maxLength": 125,
+      "pattern": "^[a-z0-9][a-z0-9-]{0,39}/[a-z0-9][a-z0-9-]{0,39}#[a-z0-9][a-z0-9-]{0,39}$",
+      "description": "A home theme whose tokens apply to the whole app (spec 26 §6.7): '<author>/<pack>#<theme>' of a theme with appWide that passes the contrast checks; null for the default theme."
+    },
     "avatarMotion": { "enum": ["auto", "lively", "calm", "still"], "description": "How much agent avatars move (spec 23 §6.3): auto is lively with a fine pointer and calm with a coarse one; still shows static avatars everywhere." }
   }
 }

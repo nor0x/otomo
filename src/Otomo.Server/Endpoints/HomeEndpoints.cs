@@ -63,6 +63,7 @@ internal static class HomeEndpoints
 
         var home = app.MapGroup("/api/home").WithTags("Home");
         home.MapGet("/catalog", () => TypedResults.Ok(HomeCatalog.Catalog)).WithName("Home_Catalog");
+        home.MapGet("/app-themes", AppThemesAsync).WithName("Home_ListAppThemes");
         home.MapGet("/data", DataAsync).WithName("Home_Data").ProducesProblem(StatusCodes.Status400BadRequest);
         home.MapGet("/assets/{sha256:regex(^[0-9a-f]{{64}}$)}", AssetAsync).WithName("Home_GetAsset")
             .Produces(StatusCodes.Status200OK, contentType: "application/octet-stream").ProducesProblem(StatusCodes.Status404NotFound);
@@ -160,6 +161,10 @@ internal static class HomeEndpoints
     /// </summary>
     private static async Task<Ok<HomeResolvedDesignDto>> ResolveAsync([FromQuery(Name = "ref")] string reference, int? version, HomePackService service, CancellationToken ct) =>
         TypedResults.Ok(await service.ResolveDesignAsync(reference, version, ct));
+
+    /// <summary>The themes the user may apply to the whole app (§6.7), with their tokens as the SPA applies them.</summary>
+    private static async Task<Ok<IReadOnlyList<HomeAppThemeDto>>> AppThemesAsync(HomePackService service, CancellationToken ct) =>
+        TypedResults.Ok(await service.AppThemesAsync(ct));
 
     /// <summary>Writes files of the local pack as a new version; <c>If-Match</c> is required.</summary>
     private static async Task<Ok<HomePackWriteResultDto>> WriteAsync(

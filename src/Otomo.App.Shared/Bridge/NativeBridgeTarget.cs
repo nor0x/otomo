@@ -32,9 +32,13 @@ public sealed class NativeBridgeTarget(
     ServerFileDownloader downloader,
     AppLock appLock,
     IDesktopSettings desktopSettings,
-    IAppUpdates? appUpdates = null)
+    IAppUpdates? appUpdates = null,
+    IThemeColor? themeColor = null)
 {
     private readonly IAppUpdates _appUpdates = appUpdates ?? new NoAppUpdates();
+    private readonly IThemeColor _themeColor = themeColor ?? new NoThemeColor();
+
+    private static readonly System.Buffers.SearchValues<char> LowerHex = System.Buffers.SearchValues.Create("0123456789abcdef");
 
     public const int MaxNotificationTitleLength = 200;
     public const int MaxNotificationBodyLength = 2000;
@@ -126,6 +130,18 @@ public sealed class NativeBridgeTarget(
             throw Invalid("setBadgeCount needs a count that is an integer of 0 or more.");
         }
         return badge.SetCountAsync(count, ct);
+    }
+
+    /// <summary>The color behind the system bars (spec 26 §6.7): <c>color</c> exactly <c>#rrggbb</c>, <c>dark</c> a boolean.</summary>
+    public Task SetThemeColorAsync(SetThemeColorArgs args, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        if (args.Color is not { Length: 7 } color || color[0] != '#' || color.AsSpan(1).ContainsAnyExcept(LowerHex) || args.Dark is not { } dark)
+        {
+            throw Invalid("setThemeColor takes a color '#rrggbb' (lowercase) and dark: true or false.");
+        }
+        var value = Convert.FromHexString(color.AsSpan(1));
+        return _themeColor.SetAsync(new ThemeColor(value[0], value[1], value[2], dark), ct);
     }
 
     /// <summary>

@@ -1481,6 +1481,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/home/app-themes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Home_ListAppThemes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/home/data": {
         parameters: {
             query?: never;
@@ -4223,6 +4239,18 @@ export interface components {
             tokens: number;
             /** Format: double */
             cost: number;
+        };
+        /**
+         * @description A theme the user may apply to the whole app (spec 26 §6.7): `appWide` and without contrast errors. `theme`
+         *     holds the tokens as the SPA applies them; status and risk colors below 3:1 against the background are left out, so
+         *     they keep the defaults. Its background and CSS are never applied outside the home surface.
+         */
+        HomeAppThemeDto: {
+            ref: string;
+            title: string;
+            packKey: string;
+            packTitle: string;
+            theme: components["schemas"]["HomeResolvedThemeDto"];
         };
         HomeArtifactDto: {
             /** Format: uuid */
@@ -10769,6 +10797,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HomeCatalogDto"];
+                };
+            };
+        };
+    };
+    Home_ListAppThemes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeAppThemeDto"][];
                 };
             };
         };

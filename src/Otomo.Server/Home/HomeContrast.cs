@@ -61,25 +61,7 @@ public static partial class HomeContrast
         var tokens = theme.TryGetProperty("tokens", out var t) && t.ValueKind == JsonValueKind.Object ? t : default;
         foreach (var name in scheme == "both" ? ["light", "dark"] : new[] { scheme ?? "light" })
         {
-            var values = new Dictionary<string, (string Value, string Pointer)>(StringComparer.Ordinal);
-            foreach (var (key, value) in Defaults[name])
-            {
-                values[key] = (value, "");
-            }
-            if (tokens.ValueKind == JsonValueKind.Object)
-            {
-                foreach (var token in tokens.EnumerateObject().Where(p => p.Value.ValueKind == JsonValueKind.String))
-                {
-                    values[token.Name] = (token.Value.GetString()!, $"/tokens/{token.Name}");
-                }
-                if (tokens.TryGetProperty(name, out var own) && own.ValueKind == JsonValueKind.Object)
-                {
-                    foreach (var token in own.EnumerateObject().Where(p => p.Value.ValueKind == JsonValueKind.String))
-                    {
-                        values[token.Name] = (token.Value.GetString()!, $"/tokens/{name}/{token.Name}");
-                    }
-                }
-            }
+            var values = Values(tokens, name);
             foreach (var (fg, bg) in Pairs)
             {
                 var (fgValue, fgPointer) = values[fg];
@@ -106,6 +88,65 @@ public static partial class HomeContrast
                 }
             }
         }
+    }
+
+    /// <summary>The least contrast of a status or risk color the theme sets against its background, to apply app-wide.</summary>
+    public const double StatusMinimum = 3;
+
+    /// <summary>The status and risk tokens (spec 26 §6.7): they keep the checked defaults unless the theme's pass.</summary>
+    public static readonly IReadOnlyList<string> StatusTokens =
+    [
+        "status-ok", "status-running", "status-waiting", "status-error", "status-idle", "status-offline", "risk-low", "risk-medium", "risk-high",
+    ];
+
+    /// <summary>
+    /// The status and risk tokens a theme sets in <paramref name="scheme"/> (<c>light</c> or <c>dark</c>) that are below
+    /// 3:1 against its background there, or that this check cannot read. Applied app-wide, they keep the defaults (§6.7).
+    /// </summary>
+    public static IReadOnlySet<string> WeakStatusTokens(JsonElement theme, string scheme)
+    {
+        var tokens = theme.TryGetProperty("tokens", out var t) && t.ValueKind == JsonValueKind.Object ? t : default;
+        var values = Values(tokens, scheme);
+        var background = Resolve(values["background"].Value, values);
+        var weak = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var name in StatusTokens)
+        {
+            if (!values.TryGetValue(name, out var token))
+            {
+                continue;
+            }
+            var color = Resolve(token.Value, values);
+            if (color is null || background is null || Ratio(color.Value.Over(background.Value), background.Value) < StatusMinimum)
+            {
+                weak.Add(name);
+            }
+        }
+        return weak;
+    }
+
+    /// <summary>The defaults of a scheme with the theme's shared tokens and its tokens for that scheme over them, with JSON pointers.</summary>
+    private static Dictionary<string, (string Value, string Pointer)> Values(JsonElement tokens, string scheme)
+    {
+        var values = new Dictionary<string, (string Value, string Pointer)>(StringComparer.Ordinal);
+        foreach (var (key, value) in Defaults[scheme])
+        {
+            values[key] = (value, "");
+        }
+        if (tokens.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var token in tokens.EnumerateObject().Where(p => p.Value.ValueKind == JsonValueKind.String))
+            {
+                values[token.Name] = (token.Value.GetString()!, $"/tokens/{token.Name}");
+            }
+            if (tokens.TryGetProperty(scheme, out var own) && own.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var token in own.EnumerateObject().Where(p => p.Value.ValueKind == JsonValueKind.String))
+                {
+                    values[token.Name] = (token.Value.GetString()!, $"/tokens/{scheme}/{token.Name}");
+                }
+            }
+        }
+        return values;
     }
 
     /// <summary>The contrast ratio of two opaque colors.</summary>

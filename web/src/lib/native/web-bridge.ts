@@ -12,7 +12,7 @@ export const serviceWorkerUrl = '/sw.js';
 /** Browser APIs the web bridge uses; injectable so tests can mock them. */
 export interface WebEnvironment {
 	window: Pick<Window, 'open' | 'location'>;
-	document: Pick<Document, 'createElement'>;
+	document: Pick<Document, 'createElement' | 'querySelectorAll'>;
 	navigator: Partial<Pick<Navigator, 'share' | 'clipboard'>> & {
 		setAppBadge?: (count?: number) => Promise<void>;
 		clearAppBadge?: () => Promise<void>;
@@ -104,6 +104,13 @@ export function createWebBridge(env: WebEnvironment): NativeBridge {
 		async setBadgeCount(count) {
 			if (count > 0) await env.navigator.setAppBadge?.(count);
 			else await env.navigator.clearAppBadge?.();
+		},
+
+		setThemeColor({ color }) {
+			// Both scheme-specific tags take the app's color: the app, not the system, decides the scheme here.
+			for (const meta of env.document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'))
+				meta.content = color;
+			return Promise.resolve();
 		},
 
 		async pushState(): Promise<PushState> {
