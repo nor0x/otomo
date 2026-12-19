@@ -123,7 +123,8 @@
 		await queryClient.invalidateQueries({ queryKey: ['home', 'design'] });
 	}
 
-	let deleting = $state<PackItem | null>(null);
+	// The ref, not the item: state wraps an object in a proxy, which never equals the list's item.
+	let deleting = $state<string | null>(null);
 	async function deleteDesign(item: PackItem) {
 		if (!local) return;
 		busy = item.ref;
@@ -381,7 +382,7 @@
 										variant="ghost"
 										class="size-8"
 										aria-label={t('settings.home.delete', { name: item.title })}
-										onclick={() => (deleting = item)}
+										onclick={() => (deleting = item.ref)}
 										disabled={busy === item.ref}
 										data-testid="home-design-delete"
 									>
@@ -389,7 +390,7 @@
 									</Button>
 								{/if}
 							</div>
-							{#if deleting === item}
+							{#if deleting === item.ref}
 								<div class="flex flex-wrap items-center gap-2 text-xs" role="alert">
 									{t('settings.home.deleteConfirm', { name: item.title })}
 									<Button size="sm" variant="destructive" onclick={() => deleteDesign(item)}>
