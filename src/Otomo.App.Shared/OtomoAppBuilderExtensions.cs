@@ -53,6 +53,9 @@ public static class OtomoAppBuilderExtensions
         builder.Services.AddSingleton(sp => new ServerFileDownloader(
             ServerFileDownloader.CreateHttpClient(), sp.GetRequiredService<INativePlatform>(), sp.GetRequiredService<ILogger<ServerFileDownloader>>()));
         builder.Services.AddSingleton<ActiveConnection>();
+        // The frame route of the web hosts (D73): sandboxed frames from the active server, fetched with its token.
+        builder.Services.AddSingleton(sp => new NativeFrames(
+            NativeFrames.CreateHttpClient(), sp.GetRequiredService<ActiveConnection>(), sp.GetRequiredService<INativePlatform>(), sp.GetRequiredService<ILogger<NativeFrames>>()));
         // Resume and the app lock (spec 21 §6.4, §6.6, NA-09, D43, D44): App attaches the lifecycle to its window.
         builder.Services.AddSingleton<AppLock>();
         builder.Services.AddSingleton<AppLifecycle>();

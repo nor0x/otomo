@@ -17,8 +17,8 @@ public sealed class NativeHostScriptBehaviorTests : IDisposable
         const fs = require('node:fs');
         const script = fs.readFileSync(process.argv[2], 'utf8');
         const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
-        function load(origin, topFrame, reply) {
-          const g = { location: { origin }, console, setTimeout, sent: [] };
+        function load(origin, topFrame, reply, pathname = '/') {
+          const g = { location: { origin, pathname }, console, setTimeout, sent: [] };
           g.window = g;
           g.top = topFrame ? g : {};
           g.__transport = (request) => { g.sent.push(request); return Promise.resolve(reply(JSON.parse(request))); };
@@ -73,6 +73,7 @@ public sealed class NativeHostScriptBehaviorTests : IDisposable
           out.subframe = typeof load('app://0.0.0.1', false, () => '{}').__OTOMO_NATIVE__;
           out.server = typeof load('http://127.0.0.1:5391', true, () => '{}').__OTOMO_NATIVE__;
           out.otherPort = typeof load('http://127.0.0.1:5392', true, () => '{}').__OTOMO_NATIVE__;
+          out.frameRoute = typeof load('app://0.0.0.1', true, () => '{}', '/_frame/api/home/blocks/x/1/radar/frame').__OTOMO_NATIVE__;
           console.log(JSON.stringify(out));
         })().catch((e) => { console.error(e); process.exit(1); });
         """;
@@ -113,6 +114,7 @@ public sealed class NativeHostScriptBehaviorTests : IDisposable
         r.GetProperty("subframe").GetString().ShouldBe("undefined");
         r.GetProperty("server").GetString().ShouldBe("object");
         r.GetProperty("otherPort").GetString().ShouldBe("undefined");
+        r.GetProperty("frameRoute").GetString().ShouldBe("undefined");
     }
 
     private static string? FindNode() => (Environment.GetEnvironmentVariable("PATH") ?? "")

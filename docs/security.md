@@ -93,8 +93,7 @@ External CLI agents (Claude Code, Codex) think inside the sandbox, so some of ot
 - **Script blocks** run in `<iframe sandbox="allow-scripts">` with an opaque origin and a policy without network
   (`connect-src 'none'`, no external scripts, styles, images or fonts). The frame document is served with
   `Content-Security-Policy: sandbox allow-scripts; …` and carries the same policy as a `<meta>`, so it also holds
-  where the native apps show it as `srcdoc`; there, for now, the SPA's inherited policy refuses its scripts (spec
-  26 §9.1). A block gets only the data scopes its manifest declares (shown before install), may ask only for the
+  where a client shows it another way. The native apps load it from their web host's frame route (D73). A block gets only the data scopes its manifest declares (shown before install), may ask only for the
   intents it declares, and stores at most 64 KB per user and instance.
 - **Residual risks.** A block can show misleading content inside its own frame, and it can spend CPU: a frame that is
   not ready in 10 s, or that the host's long-task observer blames for blocking the page for more than 2 s, is unloaded

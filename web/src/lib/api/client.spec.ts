@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from './errors.ts';
-import { createApi, unwrap } from './client.ts';
+import { createApi, frameUrl, unwrap } from './client.ts';
 
 function mockFetch(status: number, body: unknown = {}) {
 	const calls: Request[] = [];
@@ -77,5 +77,32 @@ describe('unwrap', () => {
 		const error = (await unwrap(api.GET('/api/meta')).catch((e: unknown) => e)) as ApiError;
 		expect(error.errorCode).toBe('network_error');
 		expect(error.status).toBe(0);
+	});
+});
+
+describe('frameUrl', () => {
+	const path = '/api/home/blocks/p/1/radar/frame';
+
+	it('is the server URL in the browser, with or without a token on the same origin', () => {
+		expect(frameUrl(path, { baseUrl: '', token: null, client: 'web' })).toBe(path);
+		expect(frameUrl(path, { baseUrl: 'https://otomo.example', token: null, client: 'web' })).toBe(
+			`https://otomo.example${path}`
+		);
+	});
+
+	it("is the native host's frame route with a token for another origin (D73)", () => {
+		vi.stubGlobal('location', { origin: 'app://0.0.0.1' });
+		try {
+			expect(
+				frameUrl(path, { baseUrl: 'http://127.0.0.1:5391', token: 't', client: 'linux' })
+			).toBe(`/_frame${path}`);
+			// The SPA served by the server itself (the native fallback): same origin, the server's URL.
+			vi.stubGlobal('location', { origin: 'http://127.0.0.1:5391' });
+			expect(
+				frameUrl(path, { baseUrl: 'http://127.0.0.1:5391', token: 't', client: 'linux' })
+			).toBe(`http://127.0.0.1:5391${path}`);
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 });

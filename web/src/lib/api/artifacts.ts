@@ -134,6 +134,11 @@ function encodePath(path: string): string {
 	return path.split('/').map(encodeURIComponent).join('/');
 }
 
+/** The server path of a file of a version, for {@link frameUrl}. */
+export function artifactFilePath(id: string, number: number, path: string): string {
+	return `/api/artifacts/${id}/versions/${number}/files/${encodePath(path)}`;
+}
+
 /** The URL of a file of a version (for links and the browser's sandboxed iframe). */
 export function artifactFileUrl(
 	id: string,
@@ -141,7 +146,7 @@ export function artifactFileUrl(
 	path: string,
 	connection: ApiConnection = getConnection()
 ): string {
-	return `${connection.baseUrl}/api/artifacts/${id}/versions/${number}/files/${encodePath(path)}`;
+	return `${connection.baseUrl}${artifactFilePath(id, number, path)}`;
 }
 
 export function artifactDownloadUrl(

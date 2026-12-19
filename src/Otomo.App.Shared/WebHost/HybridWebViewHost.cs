@@ -18,7 +18,7 @@ namespace Otomo.App.Shared.WebHost;
 /// MAUI's <c>/_framework/hybridwebview.js</c> and the <see cref="NativeHostScript"/> first, and sends the CSP of D38
 /// with it. JS → .NET calls go through <c>window.HybridWebView.InvokeDotNet('Invoke', [request])</c> to
 /// <see cref="NativeBridgeDispatcher"/>; raw messages (<c>HybridWebView.SendRawMessage</c>) are the
-/// <see cref="MessageFromJs"/> fallback.
+/// <see cref="MessageFromJs"/> fallback. Paths under <c>/_frame/</c> are the frame route of <see cref="NativeFrames"/> (D73).
 /// </para>
 /// <para>
 /// Not covered yet: the navigation rule of spec 21 §8, which needs each platform's web view (the control has no
@@ -36,10 +36,13 @@ public sealed partial class HybridWebViewHost : IOtomoWebHost
     private readonly ILogger<HybridWebViewHost> _logger;
     private readonly string _bridgeKey;
     private readonly Dictionary<string, Task<string?>> _documents;
+    private readonly NativeFrames _frames;
     private int _served;
 
-    public HybridWebViewHost(INativePlatform platform, NativeBridgeDispatcher dispatcher, ActiveConnection connection, ILogger<HybridWebViewHost> logger)
+    public HybridWebViewHost(INativePlatform platform, NativeBridgeDispatcher dispatcher, ActiveConnection connection, NativeFrames frames,
+        ILogger<HybridWebViewHost> logger)
     {
+        _frames = frames;
         ArgumentNullException.ThrowIfNull(platform);
         ArgumentNullException.ThrowIfNull(dispatcher);
         _platform = platform;
@@ -122,6 +125,11 @@ public sealed partial class HybridWebViewHost : IOtomoWebHost
         {
             return;
         }
+        if (NativeFrames.IsFrameRequest(e.Uri.AbsoluteUri, BundledOrigin))
+        {
+            ServeFrame(e);
+            return;
+        }
         var path = e.Uri.AbsolutePath.TrimStart('/');
         if (path.Length == 0 || !Path.HasExtension(path))
         {
@@ -156,6 +164,35 @@ public sealed partial class HybridWebViewHost : IOtomoWebHost
         e.Handled = true;
         e.SetResponse(200, "OK", headers, new MemoryStream(Encoding.UTF8.GetBytes(html)));
         Volatile.Write(ref _served, 1);
+    }
+
+    /// <summary>
+    /// The frame route (D73). The control needs the status and headers at once, so the answer is <c>200</c> with the
+    /// type its path implies (a block frame is HTML) and <see cref="NativeFrames.SandboxPolicy"/>; the body follows when
+    /// fetched, or is a short text when the server refused it.
+    /// </summary>
+    private void ServeFrame(WebViewWebResourceRequestedEventArgs e)
+    {
+        e.Handled = true;
+        if (NativeFrames.ServerPath(e.Uri.AbsoluteUri, BundledOrigin) is not { } path)
+        {
+            e.SetResponse(404, "Not Found");
+            return;
+        }
+        var type = path.EndsWith("/frame", StringComparison.Ordinal) ? ".html" : Path.GetExtension(path).ToLowerInvariant();
+        var headers = new Dictionary<string, string>
+        {
+            ["Content-Type"] = type is ".html" or ".htm" ? HtmlContentType : BundledSpaFiles.ContentTypeOf("x" + type),
+            ["Content-Security-Policy"] = NativeFrames.SandboxPolicy,
+            ["X-Content-Type-Options"] = "nosniff",
+        };
+        e.SetResponse(200, "OK", headers, FrameBodyAsync(path));
+    }
+
+    private async Task<Stream?> FrameBodyAsync(string path)
+    {
+        var answer = await _frames.FetchAsync(path, CancellationToken.None).ConfigureAwait(false);
+        return new MemoryStream(answer.Body);
     }
 
     /// <summary>

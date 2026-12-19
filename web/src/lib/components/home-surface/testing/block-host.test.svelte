@@ -21,7 +21,8 @@
 		data = homeData(),
 		assets = {},
 		scriptBlocks = {},
-		intents
+		intents,
+		dataDelayMs = 0
 	}: {
 		type: string;
 		options?: Record<string, unknown>;
@@ -29,6 +30,8 @@
 		assets?: Record<string, string>;
 		scriptBlocks?: Record<string, ScriptBlockInfo>;
 		intents?: IntentHost;
+		/** How long the home data takes to load. */
+		dataDelayMs?: number;
 	} = $props();
 
 	const client = new QueryClient({
@@ -41,7 +44,11 @@
 	const room = setRoomData(new RoomData(hub, client));
 	// svelte-ignore state_referenced_locally
 	const fixed = data;
-	const home = setHomeData(new HomeDataClient(hub, () => Promise.resolve(fixed)));
+	// svelte-ignore state_referenced_locally
+	const delay = dataDelayMs;
+	const home = setHomeData(
+		new HomeDataClient(hub, () => new Promise((resolve) => setTimeout(() => resolve(fixed), delay)))
+	);
 	setDesignContext({
 		ref: 'local/local#test',
 		get assets() {

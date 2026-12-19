@@ -1224,7 +1224,7 @@ async function scenarioLaunchLinks() {
 	await pair.exited(35_000);
 }
 
-/** A request to the server from inside the page, with the bridge's connection, so the token never leaves the page. */
+/** A request to the server from inside the page, with the bridge's connection, so the token never leaves the page (D73's scenario). */
 function pageApi(page, method, path, body) {
 	return page.evaluate(`window.__OTOMO_NATIVE__.invoke('getConnection').then(async (c) => {
 		const headers = { 'X-Otomo-Client': 'native', Authorization: 'Bearer ' + c.token, 'Content-Type': 'application/json' };
@@ -1243,7 +1243,7 @@ function pageApi(page, method, path, body) {
 }
 
 async function scenarioHomeScriptBlocks() {
-	console.log('\n# 12. A home script block (spec 26 HD-08): loaded as srcdoc with the token, only its scopes, no network');
+	console.log('\n# 12. A home script block (spec 26 HD-08, D73): loaded from the frame route, only its scopes, no network');
 	const app = await App.launch('home');
 	await app.server();
 	await app.ready();
@@ -1272,8 +1272,12 @@ async function scenarioHomeScriptBlocks() {
 	check('the home preference chooses the design', chose.status === 200, `status ${chose.status}`);
 	await page.evaluate(`location.assign('/'), true`);
 	const ready = await page.waitFor(`document.querySelector('[data-testid="home-script"]')?.dataset.state === 'ready'`, { timeoutMs: 60_000, what: 'the script block ready' }).then(() => true, () => false);
-	const srcdoc = await page.evaluate(`!!document.querySelector('[data-testid="home-script-frame"]')?.hasAttribute('srcdoc')`);
-	check('the block loads as srcdoc (fetched with the token) and says ready', ready && srcdoc, `ready ${ready}, srcdoc ${srcdoc}; ${cspViolations(page).slice(0, 2).join(' / ')}`);
+	const src = await page.evaluate(`document.querySelector('[data-testid="home-script-frame"]')?.getAttribute('src') ?? ''`);
+	const fromRoute = src.startsWith(`/_frame/api/home/blocks/${local.id}/`) && src.endsWith('/probe/frame');
+	// The probe's own fetch is refused by the frame's policy; any other violation is a failure.
+	const violations = cspViolations(page).filter((m) => !m.includes('https://example.com/'));
+	check('the block loads from the frame route (fetched by the host with the token), runs its scripts and says ready',
+		ready && fromRoute && violations.length === 0, `ready ${ready}, src ${src}${violations.length ? `; ${violations.slice(0, 2).join(' / ')}` : ''}`);
 	const instance = encodeURIComponent('local/local#native-script/probe');
 	let stored = null;
 	await until(async () => (stored = (await pageApi(page, 'GET', `/api/home/block-storage?instance=${instance}`)).body?.value), 30_000, 'the probe\'s report in block storage').catch(() => {});
@@ -1809,9 +1813,7 @@ async function mainPhase(token) {
 		if (run('integrations')) await scenarioIntegrations(notifications);
 		if (run('links')) await scenarioLaunchLinks();
 		if (run('resume')) await scenarioResume();
-		// Only when named: a script block cannot run in the apps yet, because its srcdoc frame inherits the SPA's policy
-		// (spec 26 §9.1, HD-08); this scenario shows it.
-		if (only?.includes('home')) await scenarioHomeScriptBlocks();
+		if (run('home')) await scenarioHomeScriptBlocks();
 		if (APPIMAGE && UPDATE_FEED && run('update')) await scenarioUpdate();
 		await notifications.stop();
 		keyboard.kill('SIGTERM');

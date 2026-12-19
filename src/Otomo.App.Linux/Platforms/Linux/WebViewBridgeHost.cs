@@ -16,7 +16,8 @@ namespace Otomo.App.Linux;
 /// <list type="bullet">
 /// <item>The bundled SPA (<c>wwwroot</c> next to the executable) is served from the URI scheme <c>app</c> on host
 /// <c>0.0.0.1</c>, registered as secure and CORS-enabled, so the page origin is <c>app://0.0.0.1</c> and a secure context.
-/// <see cref="BundledSpaFiles"/> refuses other hosts and paths outside the folder; HTML documents get the CSP of D38.</item>
+/// <see cref="BundledSpaFiles"/> refuses other hosts and paths outside the folder; HTML documents get the CSP of D38.
+/// Paths under <c>/_frame/</c> are the frame route of <see cref="NativeFrames"/> (D73).</item>
 /// <item>JS → .NET: the script-message handler <c>otomo</c> with reply (<c>postMessage</c> returns a Promise) to
 /// <see cref="NativeBridgeDispatcher"/>. .NET → JS: the backend's <c>RunJavaScriptAsync</c>.</item>
 /// <item>One user script (<see cref="NativeHostScript"/>) at document start in the top frame, on the allowed origins only.</item>
@@ -42,11 +43,13 @@ internal sealed partial class WebViewBridgeHost : IOtomoWebHost
     private readonly ILogger<WebViewBridgeHost> _logger;
     private readonly BundledSpaFiles _files;
     private readonly WebNavigationPolicy _navigation;
+    private readonly NativeFrames _frames;
     private volatile WebHostSource? _source;
 
     public WebViewBridgeHost(INativePlatform platform, NativeBridgeDispatcher dispatcher, ActiveConnection connection,
-        IExternalLauncher launcher, ILogger<WebViewBridgeHost> logger)
+        IExternalLauncher launcher, NativeFrames frames, ILogger<WebViewBridgeHost> logger)
     {
+        _frames = frames;
         _platform = platform;
         _dispatcher = dispatcher;
         _connection = connection;
@@ -162,6 +165,12 @@ internal sealed partial class WebViewBridgeHost : IOtomoWebHost
 
     private void Serve(WebKit.URISchemeRequest request)
     {
+        // Frames from the active server (D73), answered once fetched.
+        if (NativeFrames.IsFrameRequest(request.GetUri(), BundledOrigin))
+        {
+            _ = ServeFrameAsync(request);
+            return;
+        }
         try
         {
             if (_files.Resolve(request.GetUri()) is not { } file)
@@ -185,6 +194,27 @@ internal sealed partial class WebViewBridgeHost : IOtomoWebHost
         }
     }
 
+    private async Task ServeFrameAsync(WebKit.URISchemeRequest request)
+    {
+        NativeFrameResponse answer;
+        try
+        {
+            answer = NativeFrames.ServerPath(request.GetUri(), BundledOrigin) is { } path
+                ? await _frames.FetchAsync(path, CancellationToken.None).ConfigureAwait(false)
+                : NativeFrames.Failure(404, "Not Found");
+        }
+#pragma warning disable CA1031 // WebKit waits for every request to finish; answer instead of losing the task.
+        catch (Exception e)
+#pragma warning restore CA1031
+        {
+            LogServeFailed(_logger, e);
+            answer = NativeFrames.Failure(502, "The frame could not be loaded.");
+        }
+        // WebKit's objects belong to the main thread.
+        _control.Dispatcher.Dispatch(() => Finish(request, (uint)answer.Status, answer.Status < 400 ? "OK" : "Error",
+            answer.ContentType, answer.Body, answer.ContentSecurityPolicy));
+    }
+
     private static void Finish(WebKit.URISchemeRequest request, uint status, string reason, string contentType, byte[] body, string? csp)
     {
         // GLib.Bytes.New refuses an empty buffer (GirCore adds its length as memory pressure).
@@ -196,6 +226,7 @@ internal sealed partial class WebViewBridgeHost : IOtomoWebHost
         {
             var headers = Soup.MessageHeaders.New(Soup.MessageHeadersType.Response);
             headers.Append("Content-Security-Policy", csp);
+            headers.Append("X-Content-Type-Options", "nosniff");
             response.SetHttpHeaders(headers);
         }
         request.FinishWithResponse(response);

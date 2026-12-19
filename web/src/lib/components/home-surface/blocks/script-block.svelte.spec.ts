@@ -64,11 +64,13 @@ otomo.ready();
 `;
 
 describe('script block host', () => {
-	it('sends only declared scopes and refuses what the manifest does not declare', async () => {
+	it('sends only declared scopes, once loaded, and refuses what the manifest does not declare', async () => {
 		const notes: string[] = [];
 		const done = report();
 		const screen = await render(BlockHost, {
 			type: 'script:probe',
+			// The frame is ready long before the data: init waits for it.
+			dataDelayMs: 600,
 			scriptBlocks: { 'script:probe': info(frame(probe)) },
 			intents: {
 				agents: () => [],

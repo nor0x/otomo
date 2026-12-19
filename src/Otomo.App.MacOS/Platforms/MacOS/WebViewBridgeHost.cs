@@ -17,7 +17,8 @@ namespace Otomo.App.MacOS;
 /// <list type="bullet">
 /// <item>The bundled SPA (<c>wwwroot</c> in the bundle's <c>Resources</c>, where <c>MauiAsset</c> files go) is served by a
 /// <see cref="IWKUrlSchemeHandler"/> for the scheme <c>app</c>, so the page origin is <c>app://0.0.0.1</c>.
-/// <see cref="BundledSpaFiles"/> refuses other hosts and paths outside the folder; HTML documents get the CSP of D38.</item>
+/// <see cref="BundledSpaFiles"/> refuses other hosts and paths outside the folder; HTML documents get the CSP of D38.
+/// Paths under <c>/_frame/</c> are the frame route of <see cref="NativeFrames"/> (D73).</item>
 /// <item>JS → .NET: the script-message handler <c>otomo</c> with reply (<see cref="IWKScriptMessageHandlerWithReply"/>,
 /// <c>postMessage</c> returns a Promise) to <see cref="NativeBridgeDispatcher"/>, for the top frame only. .NET → JS:
 /// <c>evaluateJavaScript</c>.</item>
@@ -41,11 +42,15 @@ internal sealed partial class WebViewBridgeHost : IOtomoWebHost
     private readonly ILogger<WebViewBridgeHost> _logger;
     private readonly BundledSpaFiles _files;
     private readonly WebNavigationPolicy _navigation;
+    private readonly NativeFrames _frames;
+    // Frame tasks WebKit stopped before their answer came: they must not be answered (WebKit throws).
+    private readonly HashSet<IWKUrlSchemeTask> _stopped = new(ReferenceEqualityComparer.Instance);
     private volatile WebHostSource? _source;
 
     public WebViewBridgeHost(INativePlatform platform, NativeBridgeDispatcher dispatcher, ActiveConnection connection,
-        IExternalLauncher launcher, ILogger<WebViewBridgeHost> logger)
+        IExternalLauncher launcher, NativeFrames frames, ILogger<WebViewBridgeHost> logger)
     {
+        _frames = frames;
         _platform = platform;
         _dispatcher = dispatcher;
         _connection = connection;
@@ -139,6 +144,12 @@ internal sealed partial class WebViewBridgeHost : IOtomoWebHost
     private void Serve(IWKUrlSchemeTask task)
     {
         var url = task.Request.Url;
+        // Frames from the active server (D73), answered once fetched.
+        if (NativeFrames.IsFrameRequest(url.AbsoluteString ?? "", BundledOrigin))
+        {
+            _ = ServeFrameAsync(task, url);
+            return;
+        }
         try
         {
             if (_files.Resolve(url.AbsoluteString ?? "") is not { } file)
@@ -163,6 +174,40 @@ internal sealed partial class WebViewBridgeHost : IOtomoWebHost
         }
     }
 
+    private async Task ServeFrameAsync(IWKUrlSchemeTask task, NSUrl url)
+    {
+        NativeFrameResponse answer;
+        try
+        {
+            answer = NativeFrames.ServerPath(url.AbsoluteString ?? "", BundledOrigin) is { } path
+                ? await _frames.FetchAsync(path, CancellationToken.None).ConfigureAwait(false)
+                : NativeFrames.Failure(404, "Not Found");
+        }
+#pragma warning disable CA1031 // WebKit waits for every task to finish; answer instead of losing the task.
+        catch (Exception e)
+#pragma warning restore CA1031
+        {
+            LogServeFailed(_logger, e);
+            answer = NativeFrames.Failure(502, "The frame could not be loaded.");
+        }
+        // WebKit's objects belong to the main thread, where stopUrlSchemeTask runs too.
+        _control.Dispatcher.Dispatch(() =>
+        {
+            if (!_stopped.Remove(task))
+            {
+                Finish(task, url, answer.Status, answer.ContentType, answer.Body, answer.ContentSecurityPolicy);
+            }
+        });
+    }
+
+    private void Stop(IWKUrlSchemeTask task)
+    {
+        if (NativeFrames.IsFrameRequest(task.Request.Url.AbsoluteString ?? "", BundledOrigin))
+        {
+            _stopped.Add(task);
+        }
+    }
+
     private static void Finish(IWKUrlSchemeTask task, NSUrl url, int status, string contentType, byte[] body, string? csp)
     {
         var keys = new List<NSObject> { new NSString("Content-Type"), new NSString("Content-Length") };
@@ -171,6 +216,8 @@ internal sealed partial class WebViewBridgeHost : IOtomoWebHost
         {
             keys.Add(new NSString("Content-Security-Policy"));
             values.Add(new NSString(csp));
+            keys.Add(new NSString("X-Content-Type-Options"));
+            values.Add(new NSString("nosniff"));
         }
         using var headers = NSDictionary.FromObjectsAndKeys(values.ToArray(), keys.ToArray());
         using var response = new NSHttpUrlResponse(url, status, "HTTP/1.1", headers);
@@ -238,11 +285,9 @@ internal sealed partial class WebViewBridgeHost : IOtomoWebHost
         [Export("webView:startURLSchemeTask:")]
         public void StartUrlSchemeTask(WKWebView webView, IWKUrlSchemeTask urlSchemeTask) => host.Serve(urlSchemeTask);
 
-        /// <summary>Every task finishes inside <see cref="StartUrlSchemeTask"/>, so there is nothing to stop.</summary>
+        /// <summary>Bundled files finish inside <see cref="StartUrlSchemeTask"/>; a frame still loading is marked, and not answered.</summary>
         [Export("webView:stopURLSchemeTask:")]
-        public void StopUrlSchemeTask(WKWebView webView, IWKUrlSchemeTask urlSchemeTask)
-        {
-        }
+        public void StopUrlSchemeTask(WKWebView webView, IWKUrlSchemeTask urlSchemeTask) => host.Stop(urlSchemeTask);
     }
 
     private sealed class MessageHandler(WebViewBridgeHost host) : NSObject, IWKScriptMessageHandlerWithReply

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { RotateCcw, TriangleAlert } from '@lucide/svelte';
 	import { onDestroy, untrack } from 'svelte';
-	import { getConnection } from '#lib/api/client.ts';
+	import { frameUrl } from '#lib/api/client.ts';
 	import {
 		fetchHome,
 		getBlockStorage,
@@ -21,7 +21,8 @@
 
 	// A script block (spec 26 §5.6): the block's HTML in `<iframe sandbox="allow-scripts">` (an opaque origin, no
 	// network, no popups, no navigation), talking to this host through postMessage. It gets only the scopes its
-	// manifest declares, may ask only for the intents it declares, and reads assets and storage through the host.
+	// manifest declares, may ask only for the intents it declares, and reads assets and storage through the host. The
+	// native apps load the frame from their web host's frame route (D73).
 	// At most 8 frames load at once; a frame that does not say `ready` in 10 s, or blocks the page for more than 2 s,
 	// is unloaded with an error and "Reload block".
 
@@ -48,12 +49,12 @@
 	let tabShown = $state(typeof document === 'undefined' || document.visibilityState === 'visible');
 	let loaded = $state(false);
 	let ready = $state(false);
+	// The frame said `ready`; `init` waits for the declared scopes.
+	let asked = $state(false);
 	let failure = $state<string | null>(null);
-	let srcdoc = $state<string | null>(null);
 	let height = $state<number | null>(null);
 	let dark = $state(isDark());
 	const visible = $derived(inView && tabShown);
-	const usesToken = !!getConnection().token;
 
 	function isDark() {
 		return typeof document !== 'undefined' && document.documentElement.classList.contains('dark');
@@ -101,18 +102,9 @@
 	function unload() {
 		loaded = false;
 		ready = false;
-		srcdoc = null;
+		asked = false;
 		scriptBudget.release(holder);
 	}
-
-	// Native apps load the frame document with the bearer token and show it as srcdoc (same sandbox).
-	$effect(() => {
-		if (!loaded || !info || !usesToken || srcdoc !== null) return;
-		void fetchHome(info.frameUrl)
-			.then((response) => response.text())
-			.then((text) => (srcdoc = text))
-			.catch((error: unknown) => fail(String(error)));
-	});
 
 	// A block that is not ready in 10 s fails.
 	$effect(() => {
@@ -172,6 +164,33 @@
 		if (ready) post({ type: 'visibility', visible });
 	});
 
+	// A scope has loaded once it has a value or its first load failed.
+	const scopesLoaded = $derived(
+		scopes.every((scope) => home.data[scope] !== null || home.errors[scope] !== undefined)
+	);
+	$effect(() => {
+		if (asked && !ready && scopesLoaded) untrack(sendInit);
+	});
+
+	function sendInit() {
+		ready = true;
+		lastSent.clear();
+		const data = dataOf();
+		for (const [scope, value] of Object.entries(data)) lastSent.set(scope, JSON.stringify(value));
+		const rect = element?.getBoundingClientRect();
+		post({
+			type: 'init',
+			instanceId: instance,
+			options: $state.snapshot(options),
+			data,
+			tokens,
+			scheme,
+			locale: getLocale(),
+			reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+			size: { width: Math.round(rect?.width ?? 0), height: Math.round(rect?.height ?? 0) }
+		});
+	}
+
 	let lastNotify = 0;
 
 	async function handle(message: Record<string, unknown>) {
@@ -180,26 +199,10 @@
 		const requestId = typeof message.requestId === 'string' ? message.requestId : '';
 		const refuse = (error: string) => post({ type: 'result', requestId, ok: false, error });
 		switch (message.type) {
-			case 'ready': {
-				ready = true;
-				lastSent.clear();
-				const data = dataOf();
-				for (const [scope, value] of Object.entries(data))
-					lastSent.set(scope, JSON.stringify(value));
-				const rect = element?.getBoundingClientRect();
-				post({
-					type: 'init',
-					instanceId: instance,
-					options: $state.snapshot(options),
-					data,
-					tokens,
-					scheme,
-					locale: getLocale(),
-					reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
-					size: { width: Math.round(rect?.width ?? 0), height: Math.round(rect?.height ?? 0) }
-				});
+			case 'ready':
+				// `init` follows once every declared scope has loaded (below).
+				asked = true;
 				return;
-			}
 			case 'resize': {
 				const value = Number(message.height);
 				if (Number.isFinite(value)) height = Math.min(4000, Math.max(0, Math.round(value)));
@@ -313,15 +316,14 @@
 				<RotateCcw />{t('home.script.reload')}
 			</Button>
 		</div>
-	{:else if loaded && (!usesToken || srcdoc !== null)}
+	{:else if loaded}
 		<iframe
 			bind:this={frame}
 			name={frameName}
 			title={info.title}
 			sandbox="allow-scripts"
 			referrerpolicy="no-referrer"
-			src={usesToken ? undefined : `${getConnection().baseUrl}${info.frameUrl}`}
-			srcdoc={usesToken ? srcdoc : undefined}
+			src={frameUrl(info.frameUrl)}
 			class="w-full flex-1 border-0 bg-transparent"
 			style:height={height === null ? undefined : `${height}px`}
 			style:min-height={height === null ? '4rem' : undefined}

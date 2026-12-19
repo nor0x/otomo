@@ -965,3 +965,20 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 **Decision.** A **pack** (`otomo.pack/v1`) is a zip with `pack.json` (key `<author>/<name>`, SemVer version, `homeApi`, items, dependencies), themes, designs, script blocks, assets (images and `woff2` only) and previews. Installed packs are read-only and updated by installing a newer version from their kept source; changes go to the local pack by cloning. Packs install from a zip, an `https` URL or a GitHub repository (latest release asset, else the default branch), always after a preview that lists what script blocks can see and ask for. Galleries are JSON indexes (`otomo.gallery/v1`) configured per server; otomo ships none and proxies their preview images. Packs travel in the workspace package.
 
 **Consequences.** A community gallery can be a Git repository with an index and CI that validates packs. Cross-pack dependencies are resolved only among installed packs; otomo does not install them on its own.
+
+---
+
+## D73 — The native apps load untrusted frames from their own frame route
+*Status: accepted, 2026-12-19 (the owner's choice for spec 26 HD-08; checked on Linux, the other web views not yet)*
+
+**Context.** Untrusted active content runs in `<iframe sandbox="allow-scripts">` (D16): script blocks of home designs (spec 26 §5.6, D70) and HTML artifacts (spec 14 §8). The browser loads such a frame from the server with the session cookie. A native app holds a bearer token a frame cannot send (D41), so the SPA fetched the document and showed it as `srcdoc`. An `about:srcdoc` frame inherits the policy of the page that made it, and the bundled SPA's `script-src` is `'self'` plus hashes, never `'unsafe-inline'` (D38). In the Linux app WebKitGTK refused every inline script of a script block, so the block never started; HTML artifacts with scripts fail the same way, and their relative files did not load either. The other choice was a short-lived signed URL from the server, loaded directly from the server, with the active server added to the apps' `frame-src`.
+
+**Decision.**
+- Each native web host answers `<bundled origin>/_frame/<server path>` itself (`NativeFrames` in Otomo.App.Shared): it fetches the path from the active server with the bearer token (no redirects, no cookies, at most 32 MB) and answers with the content.
+- Only two kinds of path are served, without a query: `/api/home/blocks/{packId}/{version}/{name}/frame` and `/api/artifacts/{id}/versions/{n}/files/{path}`. Paths with `..`, a backslash or an escaped `.`, `/` or `\` are refused.
+- Every answer's `Content-Security-Policy` starts with `sandbox allow-scripts`, followed by the server's own policies, and it has `X-Content-Type-Options: nosniff`. The content therefore runs in an opaque origin even when a frame lacks the attribute or a page opens the URL. The bridge script does nothing on `/_frame/` paths, as it already does in frames.
+- The SPA loads these frames with `src` from `frameUrl()`: in the browser that is the server's URL, and in the native apps (a token, and the server on another origin) it is `/_frame/<path>`. Neither script blocks nor artifacts use `srcdoc` any more.
+- Linux (`WebKit.URISchemeRequest`) and macOS (`WKURLSchemeHandler`, which skips tasks WebKit stopped) answer once the fetch is done. `HybridWebView` (Android, Windows, iOS) needs the status and headers at once. It answers `200` with the type the path implies and `sandbox allow-scripts`, and the body follows; a refusal comes as a short text.
+- The SPA's policy does not change: `frame-src 'self'` already allows the bundled origin.
+
+**Consequences.** Script blocks and HTML artifacts with scripts work in the apps, and so do an artifact's relative files, which load through the same route. The token stays in the native host and never reaches a frame. A host must keep the allow-list narrow: anything served under `/_frame/` is untrusted. On the `HybridWebView` platforms a refused frame shows its text with status `200`.
