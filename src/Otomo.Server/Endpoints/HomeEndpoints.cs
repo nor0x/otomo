@@ -42,6 +42,24 @@ internal static class HomeEndpoints
             .ProducesProblem(StatusCodes.Status412PreconditionFailed).ProducesProblem(StatusCodes.Status422UnprocessableEntity);
         packs.MapDelete("/{id:guid}", DeleteAsync).WithName("Home_DeletePack")
             .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
+        packs.MapGet("/{id:guid}/export", ExportAsync).WithName("Home_ExportPack")
+            .Produces(StatusCodes.Status200OK, contentType: "application/zip")
+            .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+        packs.MapPost("/import", ImportAsync).WithName("Home_ImportPack")
+            .DisableAntiforgery() // CSRF is covered by the X-Otomo-Client check (spec 03 §5.5).
+            .Accepts<IFormFile>("multipart/form-data")
+            .Produces<HomePackImportPreviewDto>().Produces<HomePackDto>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status413PayloadTooLarge).ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .WithMetadata(new RequestSizeLimitAttribute(MaxUploadBytes), new RequestFormLimitsAttribute { MultipartBodyLengthLimit = MaxUploadBytes });
+        packs.MapPost("/import-url", ImportUrlAsync).WithName("Home_ImportPackFromUrl")
+            .Produces<HomePackImportPreviewDto>().Produces<HomePackDto>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status422UnprocessableEntity);
+        packs.MapPost("/{id:guid}/check-update", CheckUpdateAsync).WithName("Home_CheckPackUpdate")
+            .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
         var home = app.MapGroup("/api/home").WithTags("Home");
         home.MapGet("/catalog", () => TypedResults.Ok(HomeCatalog.Catalog)).WithName("Home_Catalog");
@@ -255,5 +273,81 @@ internal static class HomeEndpoints
     {
         await service.DeleteAsync(id, ct);
         return TypedResults.NoContent();
+    }
+
+    /// <summary>The largest upload: a zip is never larger than the unpacked pack limit, plus room for the form.</summary>
+    private const long MaxUploadBytes = (25L * 1024 * 1024) + (1024 * 1024);
+
+    private static async Task<FileContentHttpResult> ExportAsync(
+        Guid id, string? name, string? title, string? author, string? version, string? license, string? description, string? items,
+        HomePackService service, CancellationToken ct)
+    {
+        var export = await service.ExportAsync(id, new HomePackExportRequest(name, title, author, version, license, description, items), ct);
+        return TypedResults.File(export.Zip, "application/zip", export.FileName);
+    }
+
+    /// <summary>Imports a pack zip uploaded as the multipart field <c>package</c>; <c>?dryRun=true</c> only previews it.</summary>
+    private static async Task<Results<Ok<HomePackImportPreviewDto>, Created<HomePackDto>>> ImportAsync(
+        HttpRequest request, bool? dryRun, bool? downgrade, ClaimsPrincipal user, HomePackService service, CancellationToken ct)
+    {
+        if (request.ContentLength > MaxUploadBytes)
+        {
+            throw TooLarge();
+        }
+        if (!request.HasFormContentType)
+        {
+            throw new OtomoException("unsupported_media_type", "Upload the pack as multipart/form-data.", 415);
+        }
+        var form = await request.ReadFormAsync(ct);
+        var file = form.Files.GetFile("package") ?? throw OtomoException.Validation("package_missing", "The form needs a 'package' field.");
+        if (file.Length > MaxUploadBytes)
+        {
+            throw TooLarge();
+        }
+        await using var stream = file.OpenReadStream();
+        using var buffer = new MemoryStream();
+        await stream.CopyToAsync(buffer, ct);
+        var zip = buffer.ToArray();
+        var (files, sha) = await service.ReadZipAsync(zip, null, ct);
+        return await ImportFilesAsync(files, new HomePackSource("file", null, null, sha), zip.Length, dryRun, downgrade, user, service, ct);
+
+        static OtomoException TooLarge() => new("pack_too_large", "A pack zip can be at most 25 MB.", 413);
+    }
+
+    /// <summary>Downloads a pack from an https URL or a GitHub repository (spec 26 §8.4) and imports it like an upload.</summary>
+    private static async Task<Results<Ok<HomePackImportPreviewDto>, Created<HomePackDto>>> ImportUrlAsync(
+        ImportHomePackUrlRequest request, ClaimsPrincipal user, HomePackService service, HomePackDownloader downloader, CancellationToken ct)
+    {
+        var download = await downloader.DownloadAsync(request.Url, ct);
+        var (files, sha) = await service.ReadZipAsync(download.Zip, request.Sha256, ct);
+        return await ImportFilesAsync(files, new HomePackSource("url", download.Url, null, sha), download.Zip.Length,
+            request.DryRun, request.Downgrade, user, service, ct);
+    }
+
+    private static async Task<Results<Ok<HomePackImportPreviewDto>, Created<HomePackDto>>> ImportFilesAsync(
+        IReadOnlyDictionary<string, byte[]> files, HomePackSource source, long size, bool? dryRun, bool? downgrade,
+        ClaimsPrincipal user, HomePackService service, CancellationToken ct)
+    {
+        if (dryRun == true)
+        {
+            return TypedResults.Ok(await service.PreviewImportAsync(files, source.Sha256, size, ct));
+        }
+        var pack = await service.ImportAsync(files, source, downgrade == true, Actor(user), ct);
+        return TypedResults.Created($"/api/home/packs/{pack.Id}", pack);
+    }
+
+    /// <summary>"Check for updates": reads the pack's source again and compares the manifest version.</summary>
+    private static async Task<Ok<HomePackUpdateDto>> CheckUpdateAsync(
+        Guid id, HomePackService service, HomePackDownloader downloader, CancellationToken ct)
+    {
+        var pack = await service.InstalledFromUrlAsync(id, ct);
+        var download = await downloader.DownloadAsync(pack.Source!.Url!, ct);
+        var (files, sha) = await service.ReadZipAsync(download.Zip, null, ct);
+        var preview = await service.PreviewImportAsync(files, sha, download.Zip.Length, ct);
+        if (preview.Key != pack.Key)
+        {
+            throw OtomoException.Validation("pack_key_changed", $"The source now has the pack {preview.Key}, not {pack.Key}.");
+        }
+        return TypedResults.Ok(service.RecordLatest(pack, preview.Version));
     }
 }

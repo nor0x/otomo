@@ -2,10 +2,13 @@
 	import { goto } from '$app/navigation';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { toast } from 'svelte-sonner';
-	import { Eye, Maximize, Pencil, Plus, Trash2 } from '@lucide/svelte';
+	import { Download, Eye, Maximize, Pencil, Plus, RefreshCw, Trash2 } from '@lucide/svelte';
 	import { getConnection } from '#lib/api/client.ts';
 	import {
+		checkPackUpdate,
 		cloneDesign,
+		deletePack,
+		exportPack,
 		getPack,
 		listPacks,
 		localPackKey,
@@ -14,9 +17,12 @@
 		writePackFiles,
 		type Pack,
 		type PackFileChange,
+		type PackOrigin,
 		type PackItem
 	} from '#lib/api/home-packs.ts';
 	import PackHistory from '#lib/components/home-editor/pack-history.svelte';
+	import HomePackExport from './home-pack-export.svelte';
+	import HomePackImport from './home-pack-import.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Card from '#lib/components/ui/card.svelte';
 	import Input from '#lib/components/ui/input.svelte';
@@ -30,9 +36,8 @@
 	import { t, type MessageKey } from '#lib/i18n/t.ts';
 	import { cn } from '#lib/utils.ts';
 
-	// Settings → Home (spec 26 §6.4): the designs of every pack with Use, Preview and Customize (a local copy opened
-	// in the editor), the themes, and the packs with their history. Importing, exporting and updating packs come with
-	// sharing (HD-10).
+	// Settings → Home (spec 26 §6.4, §6.9): the designs of every pack with Use, Preview and Customize (a local copy
+	// opened in the editor), the themes, and the packs with their history, export, updates and uninstall, and import.
 
 	type Tab = 'designs' | 'themes' | 'packs';
 	let tab = $state<Tab>('designs');
@@ -187,6 +192,62 @@
 	};
 	let historyOf = $state<string | null>(null);
 	const tabs: Tab[] = ['designs', 'themes', 'packs'];
+
+	// Sharing (spec 26 §6.9)
+	let importRequest = $state<PackOrigin | null>(null);
+	let exporting = $state(false);
+	let packBusy = $state<string | null>(null);
+	let uninstalling = $state<string | null>(null);
+	let latest = $state<Record<string, string>>({});
+
+	async function exportOne(pack: Pack) {
+		if (pack.key === localPackKey) {
+			exporting = true;
+			return;
+		}
+		packBusy = pack.id;
+		try {
+			await exportPack(pack.id);
+		} catch (error) {
+			report(error);
+		} finally {
+			packBusy = null;
+		}
+	}
+
+	async function checkUpdates(pack: Pack) {
+		packBusy = pack.id;
+		try {
+			const update = await checkPackUpdate(pack.id);
+			if (update.updateAvailable && update.latest) {
+				latest = { ...latest, [pack.id]: update.latest };
+			} else {
+				toast.success(
+					t('settings.home.share.upToDate', { title: pack.title, version: pack.version })
+				);
+			}
+			await queryClient.invalidateQueries({ queryKey: packQueryKeys.all });
+		} catch (error) {
+			report(error);
+		} finally {
+			packBusy = null;
+		}
+	}
+
+	async function uninstall(pack: Pack) {
+		packBusy = pack.id;
+		try {
+			await deletePack(pack.id);
+			await queryClient.invalidateQueries({ queryKey: packQueryKeys.all });
+			await queryClient.invalidateQueries({ queryKey: ['home', 'design'] });
+			toast.success(t('settings.home.share.uninstalled', { title: pack.title }));
+		} catch (error) {
+			report(error);
+		} finally {
+			packBusy = null;
+			uninstalling = null;
+		}
+	}
 </script>
 
 <Card class="flex flex-col gap-4 p-5" data-testid="home-settings">
@@ -369,18 +430,97 @@
 									{#if pack.updatedAt}· {formatDateTime(pack.updatedAt)}{/if}
 								</span>
 							</span>
-							{#if pack.kind !== 'BuiltIn'}
+							{#if pack.updateAvailable || latest[pack.id]}
+								<span class="rounded bg-primary px-1.5 text-[11px] text-primary-foreground">
+									{t('settings.home.share.updateAvailable')}
+								</span>
+							{/if}
+							<div class="flex flex-wrap gap-1">
+								{#if pack.kind === 'Installed' && pack.source?.url}
+									{@const sourceUrl = pack.source.url}
+									{#if pack.updateAvailable || latest[pack.id]}
+										<Button
+											size="sm"
+											onclick={() => (importRequest = { url: sourceUrl })}
+											data-testid="home-pack-update"
+										>
+											{latest[pack.id]
+												? t('settings.home.share.updateTo', { version: latest[pack.id] })
+												: t('settings.home.share.update')}
+										</Button>
+									{:else}
+										<Button
+											size="sm"
+											variant="ghost"
+											disabled={packBusy === pack.id}
+											onclick={() => checkUpdates(pack)}
+											data-testid="home-pack-check-updates"
+										>
+											<RefreshCw />{t('settings.home.share.checkUpdates')}
+										</Button>
+									{/if}
+								{/if}
+								{#if pack.kind !== 'Local' || pack.items.length > 0}
+									<Button
+										size="sm"
+										variant="ghost"
+										disabled={packBusy === pack.id}
+										aria-label={t('settings.home.share.exportOf', { name: pack.title })}
+										onclick={() => exportOne(pack)}
+										data-testid="home-pack-export-button"
+									>
+										<Download />{t('settings.home.share.export')}
+									</Button>
+								{/if}
+								{#if pack.kind !== 'BuiltIn'}
+									<Button
+										size="sm"
+										variant="ghost"
+										aria-expanded={historyOf === pack.id}
+										onclick={() => (historyOf = historyOf === pack.id ? null : pack.id)}
+										data-testid="home-pack-history"
+									>
+										{t('settings.home.history')}
+									</Button>
+								{/if}
+								{#if pack.kind === 'Installed'}
+									<Button
+										size="sm"
+										variant="ghost"
+										disabled={packBusy === pack.id}
+										onclick={() => (uninstalling = pack.id)}
+										data-testid="home-pack-uninstall"
+									>
+										<Trash2 />{t('settings.home.share.uninstall')}
+									</Button>
+								{/if}
+							</div>
+						</div>
+						{#if pack.kind === 'Installed' && pack.source?.url}
+							<p class="truncate px-3 pb-2 text-xs text-muted-foreground">
+								{t('settings.home.share.source', { url: pack.source.url })}
+							</p>
+						{/if}
+						{#if uninstalling === pack.id}
+							<div
+								class="flex flex-wrap items-center gap-2 border-t px-3 py-2 text-xs"
+								role="alert"
+							>
+								{t('settings.home.share.uninstallConfirm', { title: pack.title })}
 								<Button
 									size="sm"
-									variant="ghost"
-									aria-expanded={historyOf === pack.id}
-									onclick={() => (historyOf = historyOf === pack.id ? null : pack.id)}
-									data-testid="home-pack-history"
+									variant="destructive"
+									disabled={packBusy === pack.id}
+									onclick={() => uninstall(pack)}
+									data-testid="home-pack-uninstall-yes"
 								>
-									{t('settings.home.history')}
+									{t('settings.home.share.uninstall')}
 								</Button>
-							{/if}
-						</div>
+								<Button size="sm" variant="ghost" onclick={() => (uninstalling = null)}>
+									{t('common.cancel')}
+								</Button>
+							</div>
+						{/if}
 						{#if historyOf === pack.id}
 							<div class="border-t">
 								<PackHistory
@@ -395,6 +535,13 @@
 					</li>
 				{/each}
 			</ul>
+			<div class="mt-4 border-t pt-4">
+				<HomePackImport bind:request={importRequest} />
+			</div>
 		{/if}
 	</div>
 </Card>
+
+{#if local}
+	<HomePackExport bind:open={exporting} pack={local} />
+{/if}

@@ -1401,6 +1401,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/home/packs/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Home_ExportPack"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/packs/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Home_ImportPack"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/packs/import-url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Home_ImportPackFromUrl"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/packs/{id}/check-update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Home_CheckPackUpdate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/home/catalog": {
         parameters: {
             query?: never;
@@ -4244,6 +4308,27 @@ export interface components {
             /** Format: date-time */
             endedAt: null | string;
         };
+        /** @description A script block of a pack to import: what it can see and ask for (shown before installing). */
+        HomeImportBlockDto: {
+            name: string;
+            title: string;
+            data: string[];
+            intents: string[];
+            storage: boolean;
+        };
+        /** @description A dependency of a pack to import and the installed version, if any. */
+        HomeImportDependencyDto: {
+            key: string;
+            range: string;
+            installedVersion: null | string;
+        };
+        /** @description An item of a pack to import, with its preview image as a data URL when it has a small one. */
+        HomeImportItemDto: {
+            kind: string;
+            name: string;
+            title: string;
+            previewDataUrl: null | string;
+        };
         HomeInboxDto: {
             /** Format: int32 */
             count: number;
@@ -4313,6 +4398,30 @@ export interface components {
             sizeBytes: number;
             sha256: string;
         };
+        /**
+         * @description The dry run of an import (spec 26 §6.9): what would be installed, and what it replaces. `Replaces` is the
+         *     installed version of the same key; `Downgrade` says the import is older (installing needs `downgrade`).
+         */
+        HomePackImportPreviewDto: {
+            key: string;
+            title: string;
+            version: string;
+            description: null | string;
+            authorName: null | string;
+            license: null | string;
+            homepage: null | string;
+            items: components["schemas"]["HomeImportItemDto"][];
+            blocks: components["schemas"]["HomeImportBlockDto"][];
+            dependencies: components["schemas"]["HomeImportDependencyDto"][];
+            replaces: null | string;
+            downgrade: boolean;
+            validation: components["schemas"]["HomePackValidationDto"];
+            sha256: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            /** Format: int32 */
+            fileCount: number;
+        };
         /** @description A problem found in a pack (spec 26 §6.3): the file (and JSON pointer after '#'), a code and a message. */
         HomePackIssue: {
             path: string;
@@ -4364,6 +4473,12 @@ export interface components {
             tags: string[];
             /** Format: date-time */
             updatedAt: null | string;
+        };
+        /** @description The result of "Check for updates": the installed version and the one at the pack's source. */
+        HomePackUpdateDto: {
+            current: string;
+            latest: null | string;
+            updateAvailable: boolean;
         };
         /** @description What checking a pack with changes found (spec 26 §6.3); nothing is saved. */
         HomePackValidationDto: {
@@ -4559,6 +4674,13 @@ export interface components {
             /** Format: uuid */
             agentId: string;
             warnings: string[];
+        };
+        /** @description `POST /api/home/packs/import-url`: an https zip URL or a GitHub repository. */
+        ImportHomePackUrlRequest: {
+            url: string;
+            sha256: null | string;
+            dryRun: null | boolean;
+            downgrade: null | boolean;
         };
         InputRequestCountDto: {
             /** Format: int32 */
@@ -10368,6 +10490,251 @@ export interface operations {
             };
             /** @description Precondition Failed */
             412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_ExportPack: {
+        parameters: {
+            query?: {
+                name?: string;
+                title?: string;
+                author?: string;
+                version?: string;
+                license?: string;
+                description?: string;
+                items?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_ImportPack: {
+        parameters: {
+            query?: {
+                dryRun?: boolean;
+                downgrade?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["IFormFile"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomePackImportPreviewDto"];
+                };
+            };
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomePackDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_ImportPackFromUrl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportHomePackUrlRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomePackImportPreviewDto"];
+                };
+            };
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomePackDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_CheckPackUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomePackUpdateDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

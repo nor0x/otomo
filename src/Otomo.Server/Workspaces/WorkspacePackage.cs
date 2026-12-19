@@ -63,6 +63,12 @@ public sealed class WorkspacePackage
     public List<SlashCommandPackage> SlashCommands { get; } = [];
     public List<PreferencePackage> Preferences { get; } = [];
 
+    /// <summary>Home packs as pack zips by key (spec 26 §6.9): the local pack (<c>local/local</c>) and the installed ones.</summary>
+    public Dictionary<string, byte[]> HomePacks { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Where the installed home packs came from, for updates.</summary>
+    public Dictionary<string, HomePackSource> HomePackSources { get; } = new(StringComparer.Ordinal);
+
     public byte[] ToZip()
     {
         using var buffer = new MemoryStream();
@@ -97,6 +103,14 @@ public sealed class WorkspacePackage
             foreach (var item in Preferences)
             {
                 Write(zip, $"preferences/{FileName(item.Key)}.json", Json(item));
+            }
+            foreach (var (key, content) in HomePacks)
+            {
+                Write(zip, $"home/{key}.zip", content);
+            }
+            if (HomePackSources.Count > 0)
+            {
+                Write(zip, "home/sources.json", Json(HomePackSources));
             }
         }
         return buffer.ToArray();
@@ -167,6 +181,15 @@ public sealed class WorkspacePackage
                         break;
                     case ["preferences", var file] when file.EndsWith(".json", StringComparison.Ordinal):
                         package.Preferences.Add(Parse<PreferencePackage>(bytes, name));
+                        break;
+                    case ["home", "sources.json"]:
+                        foreach (var (key, source) in Parse<Dictionary<string, HomePackSource>>(bytes, name))
+                        {
+                            package.HomePackSources[key] = source;
+                        }
+                        break;
+                    case ["home", var author, var file] when file.EndsWith(".zip", StringComparison.Ordinal):
+                        package.HomePacks[$"{author}/{file[..^4]}"] = bytes;
                         break;
                     default:
                         break; // from a newer server: ignored

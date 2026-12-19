@@ -87,7 +87,7 @@ public sealed partial class HomePackService(
         var row = snapshot.Row;
         var dto = new HomePackDto(snapshot.Id, snapshot.Key, snapshot.Kind, row?.Title ?? Text(snapshot.Manifest, "title"),
             row?.Author ?? Author(snapshot.Manifest), row?.Version ?? Text(snapshot.Manifest, "version"), snapshot.Number,
-            snapshot.Manifest, ItemsOf(snapshot), files, false, row?.Source, row?.UpdatedAt);
+            snapshot.Manifest, ItemsOf(snapshot), files, UpdateAvailable(row), row?.Source, row?.UpdatedAt);
         return (dto, row?.ConcurrencyStamp ?? 0);
     }
 
