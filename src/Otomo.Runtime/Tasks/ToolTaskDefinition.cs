@@ -111,6 +111,10 @@ public sealed class ToolTaskDefinition(IOptions<RuntimeOptions> options, ILogger
         var approval = new ApprovalContext(s.AgentId, s.ThreadId, s.RunId, config, tool.Descriptor, arguments, new CallerIdentity.Agent(s.AgentId))
         {
             ThreadAllow = threadAllow?.Allow ?? [],
+            // Only a workspace-control tool can waive its approval, and only for itself (D71).
+            Exemption = tool is IApprovalExemption exemption && tool.Descriptor.Source == ToolSource.Workspace
+                ? await exemption.ExemptAsync(Invocation(ctx, config, arguments), ct)
+                : null,
         };
         var decision = await gate.EvaluateAsync(approval, ct);
         switch (decision)

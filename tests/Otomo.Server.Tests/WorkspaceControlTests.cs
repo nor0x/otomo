@@ -193,8 +193,11 @@ public sealed class WorkspaceControlTests
         // get_layout / update_layout came with spec 20 ST-05.
         names.ShouldBe([
             "list_agents", "get_agent_config", "create_agent", "update_agent_config", "list_jobs", "create_job", "update_job", "set_job_enabled",
-            "create_skill", "update_skill_file", "list_knowledge_bases", "create_knowledge_base", "send_message", "get_layout", "update_layout"], ignoreOrder: true);
-        string[] forbidden = ["delete", "remove", "secret", "provider", "connection", "device", "token"];
+            "create_skill", "update_skill_file", "list_knowledge_bases", "create_knowledge_base", "send_message", "get_layout", "update_layout",
+            // Spec 26 HD-11: the home tools; none deletes a pack, sets the app-wide theme or starts kiosk mode.
+            "get_home", "read_home_files", "validate_home_files", "write_home_files", "edit_home_file", "upload_home_asset", "set_home_design",
+            "install_home_pack"], ignoreOrder: true);
+        string[] forbidden = ["delete", "remove", "secret", "provider", "connection", "device", "token", "kiosk", "app_theme"];
         names.Concat(OtomoMcpServer.ToolNames(agent: false)).ShouldAllBe(n => !forbidden.Any(f => n.Contains(f, StringComparison.Ordinal)));
 
         // Agents without workspace control do not get them.

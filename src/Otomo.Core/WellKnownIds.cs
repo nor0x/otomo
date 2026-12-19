@@ -24,6 +24,7 @@ public static class WellKnownIds
         ["pdf"] = new("01900000-0000-7000-8000-000000000204"),
         ["vega-lite-chart"] = new("01900000-0000-7000-8000-000000000205"),
         ["web-app"] = new("01900000-0000-7000-8000-000000000206"),
+        ["home-design"] = new("01900000-0000-7000-8000-000000000207"),
     };
 
     /// <summary>Built-in output types (spec 14 §4.1) by key.</summary>

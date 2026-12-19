@@ -7,7 +7,8 @@
 	import { t, type MessageKey } from '#lib/i18n/t.ts';
 
 	// The dry run of a pack import (spec 26 §6.9): what it holds, what its script blocks can see and ask for, what it
-	// needs and what it replaces. Nothing is installed until Install (or Downgrade) is chosen.
+	// needs and what it replaces. Nothing is installed until Install (or Downgrade) is chosen. Without `oninstall` (an
+	// agent's install_home_pack approval, spec 26 §6.10) it only shows the pack: the approval card has the buttons.
 
 	let {
 		preview,
@@ -17,8 +18,8 @@
 	}: {
 		preview: PackImportPreview;
 		busy?: boolean;
-		oninstall: (downgrade: boolean) => void;
-		oncancel: () => void;
+		oninstall?: (downgrade: boolean) => void;
+		oncancel?: () => void;
 	} = $props();
 
 	const kinds: Record<string, MessageKey> = {
@@ -140,25 +141,29 @@
 		</details>
 	{/if}
 
-	<div class="flex flex-wrap gap-2">
-		{#if preview.downgrade}
-			<Button
-				variant="destructive"
-				disabled={!valid || busy}
-				onclick={() => oninstall(true)}
-				data-testid="pack-import-install"
-			>
-				{t('settings.home.share.downgrade')}
+	{#if oninstall}
+		<div class="flex flex-wrap gap-2">
+			{#if preview.downgrade}
+				<Button
+					variant="destructive"
+					disabled={!valid || busy}
+					onclick={() => oninstall(true)}
+					data-testid="pack-import-install"
+				>
+					{t('settings.home.share.downgrade')}
+				</Button>
+			{:else}
+				<Button
+					disabled={!valid || busy}
+					onclick={() => oninstall(false)}
+					data-testid="pack-import-install"
+				>
+					{preview.replaces ? t('settings.home.share.update') : t('settings.home.share.install')}
+				</Button>
+			{/if}
+			<Button variant="ghost" onclick={() => oncancel?.()} disabled={busy}>
+				{t('common.cancel')}
 			</Button>
-		{:else}
-			<Button
-				disabled={!valid || busy}
-				onclick={() => oninstall(false)}
-				data-testid="pack-import-install"
-			>
-				{preview.replaces ? t('settings.home.share.update') : t('settings.home.share.install')}
-			</Button>
-		{/if}
-		<Button variant="ghost" onclick={oncancel} disabled={busy}>{t('common.cancel')}</Button>
-	</div>
+		</div>
+	{/if}
 </section>

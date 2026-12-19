@@ -9,13 +9,15 @@
 	import { scrollable } from '#lib/components/ui/scrollable.ts';
 	import type { ApprovalPreview } from '#lib/api/inputs.ts';
 	import { labelOf } from '#lib/components/shell/nav.ts';
+	import { homeDesignPreviewKind } from '#lib/home/approval-preview.ts';
 	import { isKnownWidget, normalizeLayout, type Layout } from '#lib/state/layout.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
 	import { cn } from '#lib/utils.ts';
+	import HomeDesignPreview from './home-design-preview.svelte';
 
 	// The before/after view of an approval (D34). For the layout (spec 20 §6.2, version 2 of spec 23 §4.5) it lists the
-	// rail's shortcuts and options, the room's options and the board's widgets side by side and marks what changes; other
-	// documents show both as JSON.
+	// rail's shortcuts and options, the room's options and the board's widgets side by side and marks what changes; the
+	// home tools' designs (spec 26 §6.10) render as home surfaces; other documents show both as JSON.
 
 	let { preview }: { preview: ApprovalPreview } = $props();
 
@@ -102,7 +104,9 @@
 	</div>
 {/snippet}
 
-{#if layouts}
+{#if preview.kind === homeDesignPreviewKind}
+	<HomeDesignPreview {preview} />
+{:else if layouts}
 	<div class="grid grid-cols-2 gap-3 rounded-md border p-2" data-testid="approval-preview">
 		{@render column(t('approval.preview.before'), layouts.before, layouts.after, 'before')}
 		{@render column(t('approval.preview.after'), layouts.after, layouts.before, 'after')}

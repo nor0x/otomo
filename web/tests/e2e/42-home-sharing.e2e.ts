@@ -27,7 +27,7 @@ test('home sharing: export the local pack, preview and install the zip, uninstal
 	await expect(dialog.getByLabel('Pack name')).toHaveValue('shared-room');
 	await dialog.getByLabel('Author ID').fill('e2e');
 	await dialog.getByRole('checkbox').first().check();
-	await expectAccessible(page);
+	await expectAccessible(page, 'home pack export');
 	const downloaded = page.waitForEvent('download');
 	await dialog.getByTestId('home-pack-export-download').click();
 	const download = await downloaded;

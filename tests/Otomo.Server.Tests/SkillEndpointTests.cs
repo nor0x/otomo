@@ -236,8 +236,9 @@ public sealed class SkillEndpointTests
         await using var app = new OtomoAppFactory();
         using var client = await app.AuthenticatedClientAsync();
         var builtIns = (await client.GetFromJsonAsync<List<SkillSummaryDto>>("/api/skills", OtomoJson.Options, Ct))!.Where(s => s.Source == SkillSource.BuiltIn).ToList();
-        builtIns.Select(s => s.Name).ShouldBe(["docx", "pdf", "pptx", "vega-lite-chart", "web-app", "xlsx"]);
-        builtIns.ShouldAllBe(s => s.Version == 1 && s.Enabled && s.FileCount >= 2);
+        // home-design (spec 26 HD-11) has no scripts: agents use it with the home tools, not in the sandbox.
+        builtIns.Select(s => s.Name).ShouldBe(["docx", "home-design", "pdf", "pptx", "vega-lite-chart", "web-app", "xlsx"]);
+        builtIns.ShouldAllBe(s => s.Version == 1 && s.Enabled && s.FileCount >= (s.Name == "home-design" ? 1 : 2));
         builtIns.Select(s => s.Id).ShouldBe(builtIns.Select(s => WellKnownIds.BuiltInSkills[s.Name]));
 
         var docx = await client.GetFromJsonAsync<SkillDetailDto>($"/api/skills/{WellKnownIds.BuiltInSkills["docx"]}", OtomoJson.Options, Ct);

@@ -156,8 +156,9 @@ public sealed partial class HomePackService
         return new HomePackExport(HomePackZip.Write(exported), $"{author}-{name}-{request.Version}.otomo-pack.zip");
     }
 
-    /// <summary>The files of the chosen designs of the local pack and of everything they use.</summary>
-    private static Dictionary<string, byte[]> DesignsWithWhatTheyUse(IReadOnlyDictionary<string, byte[]> local, IReadOnlyList<string> designs)
+    /// <summary>The files of the chosen designs of a pack (the local one by default) and of everything they use from it.</summary>
+    internal static Dictionary<string, byte[]> DesignsWithWhatTheyUse(
+        IReadOnlyDictionary<string, byte[]> local, IReadOnlyList<string> designs, string ownKey = HomeRef.LocalKey)
     {
         var result = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         void Add(string? path)
@@ -168,7 +169,7 @@ public sealed partial class HomePackService
             }
         }
         string? LocalName(string? value) =>
-            value is not null && HomeRef.TryParse(value, HomeRef.LocalKey, out var reference) && reference.PackKey == HomeRef.LocalKey ? reference.Name : null;
+            value is not null && HomeRef.TryParse(value, ownKey, out var reference) && reference.PackKey == ownKey ? reference.Name : null;
         void Block(string? name)
         {
             if (name is null)
@@ -186,7 +187,7 @@ public sealed partial class HomePackService
             var file = $"designs/{design}.json";
             if (!local.TryGetValue(file, out var bytes))
             {
-                throw OtomoException.NotFound("item_not_found", $"The local pack has no design '{design}'.");
+                throw OtomoException.NotFound("item_not_found", $"{ownKey} has no design '{design}'.");
             }
             Add(file);
             foreach (var preview in local.Keys.Where(p => p.StartsWith($"previews/{design}.", StringComparison.Ordinal)))
