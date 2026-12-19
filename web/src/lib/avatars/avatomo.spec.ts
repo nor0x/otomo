@@ -3,28 +3,29 @@ import { describe, expect, it } from 'vitest';
 import { Avatomo } from './avatomo.ts';
 
 // Faces are identity (spec 23 §6.1, D64): these five seeds must draw exactly the same SVG in every otomo version. A
-// vendored avatomo update that changes a hash here changes faces, and needs a new decision entry.
+// change to avatomo/ that changes a hash here changes faces, and needs a new decision entry (the hashes were last
+// moved by D74, for markup changes that drew the same faces).
 const pinned: Record<string, { svg: string; base: string }> = {
-	ada: { svg: '6d254ba49e710cc08dd903c1ef4c710f9baa60c5864b953cef147557a5019e90', base: '#e3508e' },
+	ada: { svg: '2eb155ecf4a839d70fcd5a896dde112c5e9ebbc3346d9d6ac594eefbef1b14fd', base: '#e3508e' },
 	otomo: {
-		svg: '3cc5e1995e7584820ed79ad172cd9941a5ce0084ca629255e6384583fee8d90d',
+		svg: 'af0668841a6038144d59eecfed4478cf4a1d09f0e990b58f678e59cc176ea955',
 		base: '#e49370'
 	},
 	'0190d1c2e3f4a5b6c7d8e9f0a1b2c3d4': {
-		svg: 'a61779e01cce5ec0afab19878861f1ad29f7f2434890d4157b1dc3ce8f20c7c7',
+		svg: '024459a3a5cb3159d8ff473f302883db902e67e04aa640be92f65bf4b30e20e4',
 		base: '#e25059'
 	},
 	k3x9q2m7pz: {
-		svg: 'a1de2fd895563ce1dfcc381d0299f4be0b2578dceca6726bb808d07ca88b564b',
+		svg: '8ce7571823865494a9659314b9007eb5f1c13cad6cbdc84bd23ff44b1f2f5bad',
 		base: '#d973e1'
 	},
 	'Researcher.v2': {
-		svg: 'cafc56128fcbdfcc77d11c64b5742434310a4976f5b928b25789b3cf9d04a70d',
+		svg: '11d46d699f96cf42607369b5cac28e387b148c01654277ca650907f3fde130af',
 		base: '#eec045'
 	}
 };
 
-describe('vendored avatomo', () => {
+describe('avatomo', () => {
 	it('is version 0.1.0', () => {
 		expect(Avatomo.version).toBe('0.1.0');
 	});

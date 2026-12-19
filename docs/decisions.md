@@ -982,3 +982,17 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 - The SPA's policy does not change: `frame-src 'self'` already allows the bundled origin.
 
 **Consequences.** Script blocks and HTML artifacts with scripts work in the apps, and so do an artifact's relative files, which load through the same route. The token stays in the native host and never reaches a frame. A host must keep the allow-list narrow: anything served under `/_frame/` is untrusted. On the `HybridWebView` platforms a refused frame shows its text with status `200`.
+
+---
+
+## D74 — avatomo lives in the repository and the app uses it directly; the vendored copy goes
+*Status: accepted, 2026-12-19 (the owner's choice; replaces the vendoring of D64)*
+
+**Context.** D64 vendored avatomo because it lived only on the owner's machine, unpublished, where CI could not reach it. Its playground and the otomo logo explorations lived there too, out of sight of everyone working on otomo, and the vendored copy had fallen behind (it lacked avatomo's looks: flat, mono and outline).
+
+**Decision.**
+- avatomo's source, its types (`avatomo.d.ts`), playground (`index.html`) and logo explorations (`brand/`) live in `avatomo/` at the repository root, as their own small project with its own `package.json` and `readme.md`. It is not part of the .NET solution or the web package.
+- The web UI imports `avatomo/avatomo.js` directly, still only through `lib/avatars/avatomo.ts`. `web/src/lib/vendor/avatomo/` and `scripts/vendor-avatomo.sh` are removed. The dev server allows `../avatomo`; the server image's build copies `avatomo/avatomo.js` beside `web/`.
+- The rest of D64 stands: faces are stable, and the five-seed snapshot (`lib/avatars/avatomo.spec.ts`) guards them. A change to `avatomo/` that changes a face needs a new decision entry. This change moved the five hashes once: the newer avatomo wraps the body in a group and gives the edge layer `stroke="none"`, and its static IDs hash the look options too. Across 300 seeds and every mood the drawings are otherwise identical, so no face changed.
+
+**Consequences.** A change to avatomo reaches the app in the same commit and is reviewed with it; there is no copy to keep in step. avatomo is still listed in the third-party license list (ecosystem `vendored`, pointing at `avatomo/`). Publishing avatomo to npm later would change only the import in `avatomo.ts`.

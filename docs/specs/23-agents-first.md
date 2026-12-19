@@ -21,7 +21,7 @@ The backend keeps its functionality. The work is mostly UI, plus three backend p
 ## 2. Depends on
 
 - 05 (agent appearance, editor, packages, templates), 06 (submission router, context builder), 07 (durable tasks, child tasks), 14 (artifacts by agent), 15 (inbox, input request cards, notifications), 16 (jobs by agent), 17 (status, delegation, workspace control), 19 (shell, chat, composer, command palette), 20 (preferences, layout, widgets).
-- External: avatomo 0.1.0, the owner's MIT-licensed avatar library (not published yet), vendored as a file (D64). Its source of truth is the avatomo project; the vendored copy is what otomo builds and tests with. **Prerequisite (owner):** the avatomo project has no `LICENSE` file and its header names no copyright holder; add both before AF-01 vendors it.
+- External: avatomo 0.1.0, the owner's MIT-licensed avatar library (not published yet), vendored as a file (D64). Since D74 it lives in `avatomo/` at the repository root and the SPA imports it from there; there is no vendored copy. **Prerequisite (owner):** the avatomo project has no `LICENSE` file and its header names no copyright holder; add both before AF-01 vendors it.
 
 ## 3. Concepts
 
@@ -164,12 +164,12 @@ No secret values or references; MCP servers by name only. `recent` counts, over 
 ### 5.3 avatomo in the SPA
 
 ```
-web/src/lib/vendor/avatomo/
-  avatomo.js        byte-identical copy of avatomo 0.1.0 (UMD; sets globalThis.Avatomo, defines <avatomo-face>)
-  avatomo.d.ts      types for the API otomo uses
-  LICENSE, README.md  (source, version, how to update: scripts/vendor-avatomo.sh <path-to-avatomo>)
+avatomo/            the library at the repository root (D74), not part of the web package
+  avatomo.js        avatomo 0.1.0 (UMD; sets globalThis.Avatomo, defines <avatomo-face>)
+  avatomo.d.ts      its types
+  index.html, brand/  the playground and the otomo logo explorations
 web/src/lib/avatars/
-  avatomo.ts        imports the vendored file for its side effect and exports the typed globalThis.Avatomo
+  avatomo.ts        imports ../../../../avatomo/avatomo.js for its side effect and exports the typed globalThis.Avatomo
   agent-avatar.svelte   the only component that renders avatars (replaces components/agents/agent-avatar.svelte)
   expression.ts     expressionFor(), transitionsFor() (§6.2)
   live-budget.svelte.ts   the per-page count of living avatars (§6.3)
@@ -482,6 +482,7 @@ AF-01 to AF-11 make the UI agents-first; AF-12 to AF-15 add mentions and colleag
 
 Clarifications made while implementing spec 23. None changes the behavior above unless it names a decision.
 
+- **avatomo in the repository (D74).** The notes on vendoring below describe AF-01 as built. Since D74 `avatomo/` is the only copy: the SPA imports it directly, `lib/vendor/avatomo/` and `scripts/vendor-avatomo.sh` are gone, the third-party license list points at `avatomo/`, and the five pinned hashes were moved once for markup that draws the same faces.
 - **Vendoring (AF-01).** The owner waived the §2 prerequisite: avatomo is the owner's own project, so it was vendored without a `LICENSE` file. `README.md` in `lib/vendor/avatomo/` records the version, the source and the MIT license that the header of `avatomo.js` names; `scripts/vendor-avatomo.sh` copies the project's `LICENSE` too once it has one. The third-party license list (`scripts/gen-licenses.mjs`) gains the ecosystem `vendored`: name, version and license come from the file's `/*! */` header, the text from a `LICENSE` file or else the header itself, and the link points to the vendored folder. The vendored file is excluded from type checking (`tsconfig.json`), Prettier and ESLint, so it stays byte-identical.
 - **Loading avatomo (AF-01).** In the browser build `avatomo.js` is an ES module without exports and sets `globalThis.Avatomo`; under Vitest in Node it sees a CommonJS `module` and fills `module.exports` instead. `lib/avatars/avatomo.ts` returns whichever exists.
 - **`AgentAvatar` (AF-01).** Besides the props of §5.3 it takes `agentId`, the face drawn for an invalid or missing seed (`effectiveSeed`), and `class`. The expression's gaze applies unless `gaze` is given. Only real changes reach avatomo (`setMood` would end a running emote, `setGaze` restart the wandering); `state: 'alert'` jumps once on entering it. A living avatar's `<svg>` loses avatomo's `role` and seed `aria-label` and gets `aria-hidden="true"` after creation, after `setSeed`, and from a `MutationObserver` on any other rebuild; a labelled one carries `role="img"` and the label on its wrapper. The live budget is reactive: an avatar that found it full becomes living when a place is given back.

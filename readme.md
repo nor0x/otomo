@@ -176,6 +176,7 @@ Before you change code, read [`AGENTS.md`](AGENTS.md): how specs are implemented
 | [`docs/guides/native-testing.md`](docs/guides/native-testing.md) | Testing the native apps |
 | [`docs/guides/release-checklist.md`](docs/guides/release-checklist.md) | Security checklist before every release |
 | [`docs/notes/original-ideas.md`](docs/notes/original-ideas.md) | The original idea list |
+| [`avatomo/readme.md`](avatomo/readme.md) | avatomo, the avatar library behind every agent's face, its playground and the logo explorations |
 
 ## Inspiration
 

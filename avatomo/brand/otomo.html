@@ -1,0 +1,1068 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>otomo — logo explorations</title>
+  <style>
+    :root { --bg: #f4f1ea; --ink: #26222e; --muted: #8b8594; --line: #e6e0d6; }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif; }
+    main { max-width: 1320px; margin: 0 auto; padding: 28px 24px 80px; }
+    header { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 28px; align-items: center; margin-bottom: 26px; }
+    @media (max-width: 860px) { header { grid-template-columns: 1fr; } }
+    header h1 { font-size: 15px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; font-weight: 600; }
+    header p { margin: 0 0 16px; max-width: 48ch; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button.chip, a.chip {
+      font: inherit; font-size: 13.5px; padding: 7px 14px; border-radius: 999px; cursor: pointer; text-decoration: none;
+      background: #fff; color: var(--ink); border: 1px solid var(--line); transition: transform .1s, background .15s;
+    }
+    button.chip:hover, a.chip:hover { border-color: #cbc3b6; }
+    button.chip:active { transform: scale(.96); }
+    button.chip.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+    nav { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 0; margin-bottom: 8px;
+      background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px); }
+    nav a.chip { font-size: 13px; padding: 5px 12px; }
+    nav a.chip span { color: var(--muted); margin-left: 4px; }
+    section { scroll-margin-top: 60px; }
+    section h2 { font-size: 22px; margin: 30px 0 4px; }
+    section > p { margin: 0 0 14px; color: var(--muted); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 18px; }
+    .card { background: #fff; border: 1px solid var(--line); border-radius: 20px; overflow: hidden; }
+    .tile { position: relative; aspect-ratio: 16 / 10; }
+    .tile > svg { display: block; width: 100%; height: 100%; }
+    .card footer { display: flex; align-items: center; gap: 10px; padding: 11px 14px 12px; border-top: 1px solid var(--line); }
+    .card footer .num { font: 600 12px/1 ui-monospace, Menlo, monospace; color: var(--muted); }
+    .card footer .name { font-weight: 600; white-space: nowrap; }
+    .card footer .note { color: var(--muted); font-size: 13px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .card footer button { font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+    .hero { border-radius: 24px; overflow: hidden; border: 1px solid var(--line); background: #fff; }
+    .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px); opacity: 0; background: var(--ink); color: #fff;
+      padding: 8px 16px; border-radius: 999px; font-size: 13.5px; transition: .25s; pointer-events: none; z-index: 9; }
+    .toast.show { opacity: 1; transform: translateX(-50%); }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="hero" id="hero"></div>
+    <div>
+      <h1>otomo · logo explorations</h1>
+      <p id="intro"></p>
+      <div class="controls">
+        <button class="chip on" id="alive">● alive</button>
+        <button class="chip" id="shuffle">🎲 shuffle characters</button>
+        <button class="chip" id="reset">reset</button>
+      </div>
+      <p style="color:var(--muted);font-size:13px;margin-top:14px">When “alive” is on, every o follows your cursor and reacts to clicks,
+        even in perspective, behind filters and inside reflections. The SVG buttons export the still version.</p>
+    </div>
+  </header>
+  <nav id="nav"></nav>
+  <div id="sections"></div>
+</main>
+<div class="toast" id="toast"></div>
+<svg id="meas" aria-hidden="true" style="position:absolute;left:-9999px;top:0;width:10px;height:10px;visibility:hidden"></svg>
+
+<script src="../avatomo.js?v=5"></script>
+<script>
+  // ═════════════════════════════════════════════ basics
+  const TW = 800, TH = 500, XH = 100, INK = '#26222e', SEQ = ['o', 't', 'o', 'm', 'o'];
+  const r2 = (v) => Math.round(v * 100) / 100;
+  const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const mix = (a, b, t) => '#' + hex(a).map((v, i) => Math.round(v + (hex(b)[i] - v) * t).toString(16).padStart(2, '0')).join('');
+  function rng(str) {
+    let a = 7;
+    for (const ch of str) a = Math.imul(a ^ ch.charCodeAt(0), 2654435761);
+    return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+
+  // ═════════════════════════════════════════════ letterforms
+  // Baseline at y = 0, x-height XH. Strokes are drawn on their centre lines, inset by half the weight.
+  const STYLES = {
+    rounded: { w: 24, cap: 'round', asc: 140, tL: 14, tR: 24, hook: 16, tail: 10, mStep: 46, arch: 'round', track: 12 },
+    light: { w: 10, cap: 'round', asc: 142, tL: 16, tR: 24, hook: 20, tail: 10, mStep: 44, arch: 'round', track: 16 },
+    chunky: { w: 34, cap: 'round', asc: 138, tL: 12, tR: 20, hook: 14, tail: 6, mStep: 50, arch: 'round', track: 9 },
+    block: { w: 28, cap: 'butt', join: 'miter', asc: 138, tL: 16, tR: 24, hook: 0, tail: 22, mStep: 48, arch: 'square', track: 12 },
+    soft: { w: 28, cap: 'round', asc: 138, tL: 14, tR: 22, hook: 0, tail: 18, mStep: 48, arch: 'square', track: 12 },
+    condensed: { w: 20, cap: 'round', asc: 168, tL: 10, tR: 16, hook: 12, tail: 6, mStep: 34, arch: 'round', track: 9 },
+    wide: { w: 22, cap: 'round', asc: 128, tL: 22, tR: 32, hook: 22, tail: 14, mStep: 62, arch: 'round', track: 18 },
+    slab: { w: 20, cap: 'butt', join: 'miter', asc: 138, tL: 16, tR: 22, hook: 0, tail: 20, mStep: 46, arch: 'round', track: 10, serif: 12 },
+    contrast: { w: 32, cap: 'round', asc: 140, tL: 14, tR: 22, hook: 16, tail: 8, mStep: 50, arch: 'round', track: 12, contrast: 0.4 },
+    script: { w: 14, cap: 'round', asc: 150, tL: 12, tR: 20, hook: 16, tail: 14, mStep: 44, arch: 'round', track: 2, script: true, skew: -14 },
+    pixel: { pixel: 20, track: 20, asc: 140, w: 20 },
+    caps: { caps: true, w: 24, cap: 'round', capH: 128, capW: 92, mW: 124, track: 14 },
+    capsBlock: { caps: true, w: 30, cap: 'butt', join: 'miter', capH: 128, capW: 98, mW: 132, track: 12 },
+    dotted: { w: 18, cap: 'round', asc: 140, tL: 14, tR: 24, hook: 16, tail: 10, mStep: 46, arch: 'round', track: 14, dash: true },
+  };
+  const PIX = { t: ['.#..', '.#..', '####', '.#..', '.#..', '.#..', '..##'], m: ['##.#.', '#.#.#', '#.#.#', '#.#.#', '#.#.#'] };
+
+  function glyph(ch, st) {
+    if (ch === '•') { const r = 11; return { parts: [{ d: `M${r} ${-XH / 2}h.01`, w: r * 2, cap: 'round' }], adv: r * 2, top: -XH / 2 - r }; }
+    if (st.pixel) {
+      const u = st.pixel, rows = PIX[ch], H = rows.length;
+      let d = '';
+      rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === '#') d += `M${x * u} ${(y - H) * u}h${u}v${u}h${-u}z`; }));
+      return { parts: [{ d, fill: true, w: 0 }], adv: rows[0].length * u, top: -H * u, stems: [] };
+    }
+    const w = st.w, h = w / 2, capX = st.cap === 'butt' ? 0 : h, thin = st.contrast ? w * st.contrast : w, n = r2;
+    if (st.caps) {
+      const CH = st.capH;
+      if (ch === 't') {
+        const W = st.capW, top = -CH + thin / 2;
+        return { parts: [{ d: `M${n(capX)} ${n(top)}H${n(W - capX)}`, w: thin }, { d: `M${n(W / 2)} ${n(top)}V${n(-capX)}`, w }], adv: W, top: -CH, stems: [W / 2] };
+      }
+      const W = st.mW, x0 = h, x3 = W - h, yt = -CH + h;
+      return { parts: [{ d: `M${n(x0)} ${n(-capX)}V${n(yt)}L${n(W / 2)} ${n(-CH * 0.3)}L${n(x3)} ${n(yt)}V${n(-capX)}`, w }], adv: W, top: -CH, stems: [x0, x3] };
+    }
+    if (ch === 't') {
+      const sx = st.tL + capX, top = -st.asc + capX, bot = -h, cb = -XH + thin / 2;
+      let d = `M${n(sx)} ${n(top)}`, end;
+      if (st.script) {
+        d += `V${n(bot - st.hook)}Q${n(sx)} ${n(bot)} ${n(sx + st.hook)} ${n(bot)}Q${n(sx + st.hook + st.tail)} ${n(bot)} ${n(sx + st.hook + st.tail * 1.6)} ${n(-XH * 0.42)}`;
+        end = sx + st.hook + st.tail * 1.6;
+      } else if (st.hook > 0) {
+        d += `V${n(bot - st.hook)}Q${n(sx)} ${n(bot)} ${n(sx + st.hook)} ${n(bot)}H${n(sx + st.hook + st.tail)}`;
+        end = sx + st.hook + st.tail;
+      } else { d += `V${n(bot)}H${n(sx + st.tail)}`; end = sx + st.tail; }
+      return { parts: [{ d, w }, { d: `M${n(sx - st.tL)} ${n(cb)}H${n(sx + st.tR)}`, w: thin }], adv: Math.max(sx + st.tR, end) + capX, top: -st.asc, stems: [sx] };
+    }
+    // m
+    const lead = st.serif || (st.script ? 22 : 0);
+    const s = st.mStep, x0 = h + lead, x1 = x0 + s, x2 = x1 + s, yT = -XH + thin / 2, yB = st.cap === 'butt' ? 0 : -h;
+    const parts = [];
+    let end = x2;
+    if (st.arch === 'square') parts.push({ d: `M${n(x0)} ${n(yB)}V${n(yT)}H${n(x1)}V${n(yB)}M${n(x1)} ${n(yT)}H${n(x2)}V${n(yB)}`, w });
+    else {
+      const ah = s * 0.55, yA = yT + ah, c = yA - ah * 4 / 3;
+      const arches = `M${n(x0)} ${n(yA)}C${n(x0)} ${n(c)} ${n(x1)} ${n(c)} ${n(x1)} ${n(yA)}M${n(x1)} ${n(yA)}C${n(x1)} ${n(c)} ${n(x2)} ${n(c)} ${n(x2)} ${n(yA)}`;
+      let last = `M${n(x2)} ${n(yA)}V${n(yB)}`;
+      if (st.script) {
+        const r = st.hook, t = st.tail;
+        last = `M${n(x2)} ${n(yA)}V${n(-h - r)}Q${n(x2)} ${n(-h)} ${n(x2 + r)} ${n(-h)}Q${n(x2 + r + t)} ${n(-h)} ${n(x2 + r + t * 1.6)} ${n(-XH * 0.42)}`;
+        end = x2 + r + t * 1.6;
+        parts.push({ d: `M${n(x0 - 22)} ${n(-h)}C${n(x0 - 8)} ${n(-h)} ${n(x0)} ${n(-XH * 0.25)} ${n(x0)} ${n(-XH * 0.45)}`, w });
+      }
+      const stems = `M${n(x0)} ${n(yB)}V${n(yA)}M${n(x1)} ${n(yB)}V${n(yA)}` + last;
+      if (st.contrast) parts.push({ d: stems, w }, { d: arches, w: thin });
+      else parts.push({ d: stems + arches, w });
+    }
+    if (st.serif) {
+      const sw = w * 0.5, e = st.serif;
+      let d = [x0, x1, x2].map((x) => `M${n(x - h - e)} ${n(-sw / 2)}H${n(x + h + e)}`).join('');
+      d += `M${n(x0 - h - e)} ${n(-XH + sw / 2)}H${n(x0)}`;
+      parts.push({ d, w: sw, cap: 'butt' });
+      end += e;
+    }
+    return { parts, adv: end + h, top: -XH, stems: [x0, x1, x2] };
+  }
+
+  // fx: outline (stroke behind), stripes (concentric colours), hollow (outline only), inline (highlight line)
+  function paintGlyph(g, st, fx, color) {
+    const join = st.join || 'round';
+    const S = (p, grow, c, extra = '') => p.fill
+      ? `<path d="${p.d}" fill="${c}"${grow > 0 ? ` stroke="${c}" stroke-width="${r2(grow)}" stroke-linejoin="miter"` : ''}${extra}/>`
+      : `<path d="${p.d}" fill="none" stroke="${c}" stroke-width="${r2(p.w + grow)}" stroke-linecap="${p.cap || st.cap || 'round'}" stroke-linejoin="${join}"${extra}/>`;
+    const dash = (p) => (st.dash ? ` stroke-dasharray=".01 ${r2(p.w * 1.3)}"` : '');
+    let s = '';
+    if (fx.outline) g.parts.forEach((p) => { s += S(p, fx.outline.w * 2, fx.outline.color); });
+    if (fx.stripes) fx.stripes.forEach((c, j) => g.parts.forEach((p) => { s += S(p, -p.w * j / fx.stripes.length, c); }));
+    else g.parts.forEach((p) => { s += S(p, 0, color, dash(p)); });
+    if (fx.hollow) g.parts.forEach((p) => { if (!p.fill) s += S(p, -fx.hollow.w * 2, fx.hollow.inner); });
+    if (fx.inline) g.parts.forEach((p) => { if (!p.fill) s += S(p, -p.w * 0.78, fx.inline, ` transform="translate(${r2(-p.w * 0.12)} ${r2(-p.w * 0.12)})"`); });
+    return s;
+  }
+
+  // ═════════════════════════════════════════════ avatars as o's
+  const svgCache = new Map();
+  function avatarSVG(seed, o) {
+    const k = seed + JSON.stringify(o);
+    if (!svgCache.has(k)) svgCache.set(k, Avatomo.toSVG(seed, o));
+    return svgCache.get(k);
+  }
+  const boxCache = new Map();
+  function bodyBox(svg) {
+    const d = svg.match(/data-a="body" d="([^"]+)"/)[1];
+    if (boxCache.has(d)) return boxCache.get(d);
+    const v = d.match(/-?\d+(?:\.\d+)?/g).map(Number);
+    let px = v[0], py = v[1], x0 = px, x1 = px, y0 = py, y1 = py;
+    for (let i = 2; i + 5 < v.length; i += 6) {
+      const [ax, ay, bx, by, cx, cy] = v.slice(i, i + 6);
+      for (let t = 0; t <= 1; t += 0.05) {
+        const u = 1 - t, x = u * u * u * px + 3 * u * u * t * ax + 3 * u * t * t * bx + t * t * t * cx, y = u * u * u * py + 3 * u * u * t * ay + 3 * u * t * t * by + t * t * t * cy;
+        x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      }
+      px = cx; py = cy;
+    }
+    const b = { x0, y0, x1, y1 };
+    boxCache.set(d, b);
+    return b;
+  }
+
+  // ═════════════════════════════════════════════ filters
+  const FILTERS = {
+    sil: (p) => `<feFlood flood-color="${p.color}" flood-opacity="${p.opacity ?? 1}"/><feComposite in2="SourceAlpha" operator="in"/>`,
+    extrude: (p) => {
+      const n = p.steps || 8;
+      let s = `<feFlood flood-color="${p.color}" result="f"/><feComposite in="f" in2="SourceAlpha" operator="in" result="s"/>`;
+      for (let i = 1; i <= n; i++) s += `<feOffset in="s" dx="${r2(p.dx * i / n)}" dy="${r2(p.dy * i / n)}" result="o${i}"/>`;
+      return s + '<feMerge>' + Array.from({ length: n }, (_, i) => `<feMergeNode in="o${n - i}"/>`).join('') + '</feMerge>';
+    },
+    shadow: (p) => `<feFlood flood-color="${p.color}" flood-opacity="${p.opacity ?? 1}" result="f"/><feComposite in="f" in2="SourceAlpha" operator="in" result="s"/>` +
+      `<feOffset in="s" dx="${p.dx || 0}" dy="${p.dy || 0}"/>` + (p.blur ? `<feGaussianBlur stdDeviation="${p.blur}"/>` : ''),
+    // a die-cut border (and an optional soft shadow), drawn under the original
+    diecut: (p) => `<feMorphology in="SourceAlpha" operator="dilate" radius="${p.r}" result="d"/><feFlood flood-color="${p.color || '#fff'}"/><feComposite in2="d" operator="in" result="w"/>` +
+      (p.shadow ? '<feFlood flood-color="#000" flood-opacity=".25"/><feComposite in2="d" operator="in"/><feOffset dx="4" dy="7"/><feGaussianBlur stdDeviation="3" result="sh"/><feMerge><feMergeNode in="sh"/><feMergeNode in="w"/></feMerge>' : ''),
+    // per item: border + shadow + the item itself
+    sticker: (p) => `<feMorphology in="SourceAlpha" operator="dilate" radius="${p.r}" result="d"/><feFlood flood-color="${p.color || '#fff'}"/><feComposite in2="d" operator="in" result="w"/>` +
+      `<feFlood flood-color="#000" flood-opacity="${p.so ?? 0.22}"/><feComposite in2="d" operator="in"/><feOffset dx="${p.dx ?? 3}" dy="${p.dy ?? 6}"/><feGaussianBlur stdDeviation="${p.blur ?? 2.5}" result="sh"/>` +
+      '<feMerge><feMergeNode in="sh"/><feMergeNode in="w"/><feMergeNode in="SourceGraphic"/></feMerge>',
+    // per item: a fridge magnet, with a darker plastic edge below and a soft shadow
+    magnet: (p) => {
+      const d = p.d ?? 5, k = p.k ?? 0.62;
+      let s = `<feColorMatrix in="SourceGraphic" type="matrix" values="${k} 0 0 0 0  0 ${k} 0 0 0  0 0 ${k} 0 0  0 0 0 1 0" result="dk"/>`;
+      for (let i = 1; i <= d; i++) s += `<feOffset in="dk" dy="${i}" result="e${i}"/>`;
+      s += `<feGaussianBlur in="SourceAlpha" stdDeviation="${p.blur ?? 3.5}"/><feOffset dx="${p.dx ?? 2}" dy="${d + (p.dy ?? 5)}" result="b"/>` +
+        `<feFlood flood-opacity="${p.so ?? 0.3}"/><feComposite in2="b" operator="in" result="sh"/><feMerge><feMergeNode in="sh"/>`;
+      for (let i = d; i >= 1; i--) s += `<feMergeNode in="e${i}"/>`;
+      return s + '<feMergeNode in="SourceGraphic"/></feMerge>';
+    },
+    // per item: cut out of paper with scissors, a slightly uneven border and a shadow
+    cutout: (p) => `<feMorphology in="SourceAlpha" operator="dilate" radius="${p.r ?? 12}" result="d0"/>` +
+      `<feTurbulence type="fractalNoise" baseFrequency="${p.f ?? 0.035}" numOctaves="1" seed="${p.seed ?? 3}" result="n"/>` +
+      `<feDisplacementMap in="d0" in2="n" scale="${p.s ?? 12}" xChannelSelector="R" yChannelSelector="G" result="d"/>` +
+      `<feFlood flood-color="${p.color || '#fff'}"/><feComposite in2="d" operator="in" result="w"/>` +
+      `<feGaussianBlur in="d" stdDeviation="2.5"/><feOffset dx="3" dy="5" result="b"/><feFlood flood-opacity="${p.so ?? 0.28}"/><feComposite in2="b" operator="in" result="sh"/>` +
+      '<feMerge><feMergeNode in="sh"/><feMergeNode in="w"/><feMergeNode in="SourceGraphic"/></feMerge>',
+    drop: (p) => `<feDropShadow dx="${p.dx ?? 3}" dy="${p.dy ?? 6}" stdDeviation="${p.blur ?? 3}" flood-color="${p.color || '#000'}" flood-opacity="${p.opacity ?? 0.25}"/>`,
+    glow: (p) => `<feGaussianBlur in="SourceGraphic" stdDeviation="${p.r || 5}" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>`,
+    chalk: () => '<feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="3" result="n"/>' +
+      '<feDisplacementMap in="SourceGraphic" in2="n" scale="5" xChannelSelector="R" yChannelSelector="G" result="d"/>' +
+      '<feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 -3.2 2.3" result="m"/><feComposite in="d" in2="m" operator="in"/>',
+    grunge: () => '<feTurbulence type="fractalNoise" baseFrequency=".07" numOctaves="4" seed="8" result="n"/>' +
+      '<feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 -9 6.4" result="m"/><feComposite in="SourceGraphic" in2="m" operator="in"/>',
+    rough: (p) => `<feTurbulence type="fractalNoise" baseFrequency="${p.f || 0.035}" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="${p.s || 7}" xChannelSelector="R" yChannelSelector="G"/>`,
+  };
+
+  // ═════════════════════════════════════════════ composition context
+  // A context builds one logo. It runs twice: once with plain boxes to measure, once for real.
+  class Ctx {
+    constructor(v, st, avs, tid, W) {
+      Object.assign(this, { v, st, avs, tid, W });
+      this.n = 0; this.li = 0; this.slots = []; this.defs = []; this.fids = {};
+      this.oH = st.oH || (st.caps ? st.capH * 0.98 : st.pixel ? XH : XH * 1.06);
+      const big = 'x="-60%" y="-45%" width="220%" height="200%"';
+      this.itemFilter = v.ifx ? this.filter('sticker', v.ifx, big) : v.idrop ? this.filter('drop', v.idrop)
+        : v.imag ? this.filter('magnet', v.imag, big) : v.icut && !v.icut.colors ? this.filter('cutout', v.icut, big) : null;
+    }
+    filter(kind, p = {}, region = 'x="-30%" y="-40%" width="160%" height="180%"') {
+      const key = kind + JSON.stringify(p);
+      if (!this.fids[key]) {
+        const id = `${this.tid}-f${Object.keys(this.fids).length}`;
+        this.fids[key] = id;
+        if (kind === 'extrude') region = 'x="-40%" y="-80%" width="220%" height="320%"';
+        this.defs.push(`<filter id="${id}" ${region} color-interpolation-filters="sRGB">${FILTERS[kind](p)}</filter>`);
+      }
+      return this.fids[key];
+    }
+    slot(height, o = {}) {
+      const k = o.av != null ? o.av : this.n++;
+      const av = this.avs[k % this.avs.length];
+      const svg = avatarSVG(av.seed, { mood: av.mood, lookX: av.gaze[0], lookY: av.gaze[1], ground: false, ...av.look });
+      const bb = bodyBox(svg), kk = height / (bb.y1 - bb.y0), over = height * 0.03;
+      const x = -bb.x0 * kk, y = over - bb.y1 * kk, size = 200 * kk, adv = (bb.x1 - bb.x0) * kk;
+      const top = over - height - (av.tall ? 46 : 4) * kk;
+      const id = `${this.tid}-o${this.slots.length}`;
+      this.slots.push({ id, seed: av.seed, mood: av.mood, look: av.look });
+      if (this.W === 'm') return { ch: 'o', adv, top, h: height, g: `<rect y="${r2(top)}" width="${r2(adv)}" height="${r2(-top)}" fill="none"/>` };
+      let f = '';
+      if (this.v.pixelAvatars) {
+        const P = 6, rx = r2(x - 12), ry = r2(y - 12), S = r2(size + 24), fid = `${id}-px`;
+        this.defs.push(`<filter id="${fid}" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" x="${rx}" y="${ry}" width="${S}" height="${S}">` +
+          `<feFlood x="${r2(rx + 3)}" y="${r2(ry + 3)}" width="1" height="1"/><feComposite x="${rx}" y="${ry}" width="${P}" height="${P}"/><feTile result="a"/>` +
+          `<feComposite in="SourceGraphic" in2="a" operator="in"/><feMorphology operator="dilate" radius="${P / 2}"/></filter>`);
+        f = ` filter="url(#${fid})"`;
+      }
+      return { ch: 'o', adv, top, h: height, g: `<g${f}><svg id="${id}" x="${r2(x)}" y="${r2(y)}" width="${r2(size)}" height="${r2(size)}" overflow="visible">${svg}</svg></g>` };
+    }
+    letter(ch) {
+      const v = this.v, LS = v.lp && v.lp.lstyles;
+      const st = LS ? styleOf({ style: LS[this.li % LS.length] }) : this.st, g = glyph(ch, st);
+      const color = v.colors ? v.colors[this.li % v.colors.length] : (v.letterColors && v.letterColors[ch]) || v.color || INK;
+      this.li++;
+      let body = paintGlyph(g, st, v.fx || {}, color);
+      if (v.lp && v.lp.drips && g.stems) {
+        body = g.stems.map((sx, j) => `<path d="M${r2(sx)} -8V${14 + ((Math.round(sx) * 7 + j * 13) % 24)}" stroke="${color}" stroke-width="${r2(st.w * 0.4)}" stroke-linecap="round"/>`).join('') + body;
+      }
+      if (st.skew) body = `<g transform="skewX(${st.skew})">${body}</g>`;
+      return { ch, adv: g.adv, top: g.top, h: -g.top, g: body, color };
+    }
+    line(seq, o = {}) {
+      const track = o.track != null ? o.track : this.st.track;
+      let x = 0, oi = 0;
+      const items = seq.map((ch, i) => {
+        const sc = (o.scale && o.scale[i]) || 1;
+        const it = ch === 'o' ? this.slot(this.oH * ((o.oScale && o.oScale[oi++]) || 1)) : this.letter(ch);
+        Object.assign(it, { x, sc, i });
+        x += it.adv * sc + track;
+        return it;
+      });
+      return { items, width: x - track };
+    }
+    place(it, tf) {
+      let fid = this.itemFilter;
+      const C = this.v.icut && this.v.icut.colors;
+      if (C) fid = this.filter('cutout', { ...this.v.icut, color: C[(it.i || 0) % C.length], seed: (it.i || 0) + 2 }, 'x="-60%" y="-45%" width="220%" height="200%"');
+      const f = fid ? ` filter="url(#${fid})"` : '';
+      const b = this.v.lp && this.v.lp.blend ? ' style="mix-blend-mode:multiply"' : '';
+      return `<g transform="${tf}"${f}${b}>${it.g}</g>`;
+    }
+    at(it, x, y = 0, rot = 0, sc = 1) {
+      let tf = `translate(${r2(x)} ${r2(y)})`;
+      if (sc !== 1) tf += ` scale(${sc})`;
+      if (rot) tf += ` rotate(${rot} ${r2(it.adv / 2)} ${-XH / 2})`;
+      return this.place(it, tf);
+    }
+    row(L, o = {}) { return L.items.map((it, i) => this.at(it, it.x, (o.dy && o.dy[i]) || 0, (o.rot && o.rot[i]) || 0, it.sc)).join(''); }
+  }
+
+  // ═════════════════════════════════════════════ layouts
+  // Each returns { mark, under?, over? } (measured) and optionally { behind?, front? } (not measured), all in mark space.
+  const LAYOUTS = {
+    inline: (v, c) => ({ mark: c.row(c.line(SEQ, v.lp || {}), v.lp || {}) }),
+
+    // every piece on its own scrap of paper
+    ransom(v, c) {
+      const P = v.lp, L = c.line(SEQ, P), r = rng('ransom' + v.name), pad = P.pad ?? 16;
+      const j = () => (r() - 0.5) * 12;
+      L.items.forEach((it, i) => {
+        const x0 = -pad, x1 = it.adv + pad, y0 = it.top - pad, y1 = pad + 6;
+        const d = `M${r2(x0 + j())} ${r2(y0 + j())}L${r2(x1 + j())} ${r2(y0 + j())}L${r2(x1 + j())} ${r2(y1 + j())}L${r2(x0 + j())} ${r2(y1 + j())}Z`;
+        it.g = `<path d="${d}" fill="${P.paper[i % P.paper.length]}"/>` + it.g;
+      });
+      return { mark: c.row(L, P) };
+    },
+
+    stack(v, c) {
+      const a = c.line(['o', 't', 'o']), b = c.line(['m', 'o']), w = Math.max(a.width, b.width);
+      return { mark: `<g transform="translate(${r2((w - a.width) / 2)} 0)">${c.row(a)}</g><g transform="translate(${r2((w - b.width) / 2)} 150)">${c.row(b)}</g>` };
+    },
+
+    plate(v, c) {
+      const L = c.line(SEQ), P = v.lp, [px, py] = P.pad || [50, 56], x = -px, y = -XH - py - 12, w = L.width + px * 2, h = XH + py * 2;
+      let s = `<rect x="${x}" y="${y}" width="${r2(w)}" height="${h}" rx="${P.rx ?? h / 2}" fill="${P.fill || 'none'}"${P.stroke ? ` stroke="${P.stroke}" stroke-width="7"` : ''}/>`;
+      if (P.double) s += `<rect x="${x + 14}" y="${y + 14}" width="${r2(w - 28)}" height="${h - 28}" rx="${Math.max(0, (P.rx ?? h / 2) - 12)}" fill="none" stroke="${P.stroke}" stroke-width="3"/>`;
+      return { under: s, mark: c.row(L) };
+    },
+
+    badge(v, c) {
+      const a = c.line(['o', 't', 'o']), b = c.line(['m', 'o']), w = Math.max(a.width, b.width);
+      const cx = w / 2, cy = 0, r = Math.max(w, 300) / 2 + 52;
+      return {
+        under: `<circle cx="${r2(cx)}" cy="${cy}" r="${r2(r)}" fill="${v.lp.fill}"/><circle cx="${r2(cx)}" cy="${cy}" r="${r2(r - 16)}" fill="none" stroke="${v.lp.ring}" stroke-width="4" stroke-dasharray="2 12" stroke-linecap="round"/>`,
+        mark: `<g transform="translate(${r2((w - a.width) / 2)} -14)">${c.row(a)}</g><g transform="translate(${r2((w - b.width) / 2)} 136)">${c.row(b)}</g>`,
+      };
+    },
+
+    bubble(v, c) {
+      const L = c.line(SEQ), x0 = -44, x1 = L.width + 44, y0 = -XH - 70, y1 = 48, r = 46;
+      const d = `M${x0 + r} ${y0}H${x1 - r}Q${x1} ${y0} ${x1} ${y0 + r}V${y1 - r}Q${x1} ${y1} ${x1 - r} ${y1}H${x0 + 120}L${x0 + 70} ${y1 + 44}L${x0 + 80} ${y1}H${x0 + r}Q${x0} ${y1} ${x0} ${y1 - r}V${y0 + r}Q${x0} ${y0} ${x0 + r} ${y0}Z`;
+      return { under: `<path d="${d}" fill="${v.lp.fill}" stroke="${v.lp.stroke}" stroke-width="7" stroke-linejoin="round"/>`, mark: c.row(L) };
+    },
+
+    underline(v, c) {
+      const L = c.line(SEQ), y = 34, w = L.width;
+      return { mark: c.row(L), under: `<path d="M-6 ${y}C${w * 0.2} ${y + 18} ${w * 0.35} ${y - 12} ${w * 0.55} ${y + 4}S${w * 0.85} ${y + 16} ${w + 6} ${y - 4}" fill="none" stroke="${v.lp.stroke}" stroke-width="14" stroke-linecap="round"/>` };
+    },
+
+    icon(v, c) {
+      const S = 250, big = c.slot(150, { av: 3 }), L = c.line(SEQ), s = 0.62;
+      return {
+        mark: `<rect width="${S}" height="${S}" rx="62" fill="${v.lp.fill}"/>` + c.at(big, (S - big.adv) / 2, S / 2 + 75) +
+          `<g transform="translate(${S + 60} ${S / 2 + XH * s / 2}) scale(${s})">${c.row(L)}</g>`,
+      };
+    },
+
+    totem(v, c) {
+      const L = c.line(SEQ);
+      let y = 0, s = '';
+      L.items.forEach((it) => { y += -it.top; s += c.at(it, -it.adv / 2, y); y += 22; });
+      return { mark: s };
+    },
+
+    spine: (v, c) => ({ mark: `<g transform="rotate(-90)">${c.row(c.line(SEQ))}</g>` }),
+
+    arc(v, c) {
+      const L = c.line(SEQ, v.lp), W = L.width, R = v.lp.R, dir = v.lp.dir;
+      return {
+        mark: L.items.map((it) => {
+          const th = (it.x + it.adv / 2 - W / 2) / R, px = R * Math.sin(th), py = dir * (R - R * Math.cos(th));
+          return c.place(it, `translate(${r2(px)} ${r2(py)}) rotate(${r2(dir * th * 180 / Math.PI)}) translate(${r2(-it.adv / 2)} 0)`);
+        }).join(''),
+      };
+    },
+
+    wave(v, c) {
+      const L = c.line(SEQ), A = v.lp.A, k = (2 * Math.PI) / v.lp.len;
+      return {
+        mark: L.items.map((it) => {
+          const cx = it.x + it.adv / 2, y = A * Math.sin(k * cx), rot = Math.atan(A * k * Math.cos(k * cx)) * 180 / Math.PI;
+          return c.place(it, `translate(${r2(cx)} ${r2(y)}) rotate(${r2(rot)}) translate(${r2(-it.adv / 2)} 0)`);
+        }).join(''),
+      };
+    },
+
+    isoWall: (v, c) => ({ mark: `<g transform="matrix(.866 -.5 0 1 0 0)">${c.row(c.line(SEQ))}</g>` }),
+
+    isoFloor(v, c) {
+      const L = c.line(SEQ), M = [1, 0, -0.55, 0.62], P = (x, y) => [M[0] * x + M[2] * y, M[1] * x + M[3] * y];
+      let flat = '', up = '', shadows = '';
+      L.items.forEach((it) => {
+        if (it.ch !== 'o') { flat += c.at(it, it.x); return; }
+        const [px, py] = P(it.x + it.adv / 2, -XH * 0.5);
+        shadows += `<ellipse cx="${r2(px)}" cy="${r2(py)}" rx="${r2(it.adv * 0.55)}" ry="${r2(it.adv * 0.16)}" fill="#000" opacity=".16"/>`;
+        up += c.place(it, `translate(${r2(px - it.adv / 2)} ${r2(py + it.adv * 0.06)})`);
+      });
+      const fid = c.filter('extrude', { dx: 0, dy: 16, steps: 12, color: v.lp.side });
+      return { under: `<use href="#${c.tid}-floor" filter="url(#${fid})"/>`, mark: `<g id="${c.tid}-floor" transform="matrix(${M.join(' ')} 0 0)">${flat}</g>${shadows}${up}` };
+    },
+
+    blocks(v, c) {
+      const L = c.line(SEQ), S = 150, d = 30, gap = 14, f = (S - 44) / c.st.asc;
+      let s = '', x = 0;
+      L.items.forEach((it, i) => {
+        const col = v.lp.colors[i % v.lp.colors.length], y0 = -S - (i % 2 ? 12 : 0);
+        s += `<path d="M${x} ${y0}l${d} ${-d}h${S}l${-d} ${d}z" fill="${mix(col, '#ffffff', 0.35)}"/>` +
+          `<path d="M${x + S} ${y0}l${d} ${-d}v${S}l${-d} ${d}z" fill="${mix(col, '#000000', 0.25)}"/>` +
+          `<rect x="${x}" y="${y0}" width="${S}" height="${S}" fill="${col}"/>` +
+          c.place(it, `translate(${r2(x + (S - it.adv * f) / 2)} ${r2(y0 + S / 2 + it.h * f / 2)}) scale(${r2(f)})`);
+        x += S + gap;
+      });
+      return { mark: s };
+    },
+
+    keys(v, c) {
+      const L = c.line(SEQ), S = 150, f = (S - 52) / c.st.asc;
+      let s = '', x = 0;
+      L.items.forEach((it) => {
+        s += `<rect x="${x}" y="${-S}" width="${S}" height="${S + 16}" rx="26" fill="${v.lp.base}"/>` +
+          `<rect x="${x + 9}" y="${-S + 4}" width="${S - 18}" height="${S - 20}" rx="20" fill="${v.lp.cap}"/>` +
+          c.place(it, `translate(${r2(x + (S - it.adv * f) / 2)} ${r2(-S + 4 + (S - 20) / 2 + it.h * f / 2)}) scale(${r2(f)})`);
+        x += S + 12;
+      });
+      return { mark: s };
+    },
+
+    dots(v, c) {
+      const L = c.line(SEQ), R = 58, f = 0.58;
+      let s = '', x = 0, k = 0;
+      L.items.forEach((it) => {
+        if (it.ch === 'o') { s += c.at(it, x); x += it.adv + 14; return; }
+        const cx = x + R, cy = -53;
+        s += `<circle cx="${cx}" cy="${cy}" r="${R}" fill="${v.lp.discs[k++ % v.lp.discs.length]}"/>` + c.place(it, `translate(${r2(cx - it.adv * f / 2)} ${r2(cy + it.h * f / 2)}) scale(${f})`);
+        x += R * 2 + 14;
+      });
+      return { mark: s };
+    },
+
+    cloud(v, c) {
+      const L = c.line(SEQ), W = L.width, col = v.lp.fill, n = 6;
+      let s = `<rect x="-40" y="-150" width="${r2(W + 80)}" height="190" rx="95" fill="${col}"/>`;
+      for (let i = 0; i <= n; i++) {
+        const x = -10 + (W + 20) * i / n;
+        s += `<circle cx="${r2(x)}" cy="${-150 + (i % 2) * 12}" r="${56 + (i % 3) * 10}" fill="${col}"/>`;
+        if (i < n) s += `<circle cx="${r2(x + (W + 20) / (2 * n))}" cy="36" r="${44 + (i % 2) * 10}" fill="${col}"/>`;
+      }
+      s += `<circle cx="-36" cy="98" r="18" fill="${col}"/><circle cx="-74" cy="134" r="11" fill="${col}"/><circle cx="-100" cy="160" r="6" fill="${col}"/>`;
+      return { under: s, mark: c.row(L) };
+    },
+
+    seal(v, c) {
+      const seq = ['o', 't', 'o', 'm', 'o', '•', 'o', 't', 'o', 'm', 'o', '•'];
+      const L = c.line(seq, { track: 10 }), Wt = L.width + 10, R = Wt / (2 * Math.PI);
+      const first = (L.items[4].x + L.items[4].adv) / 2, th0 = -2 * Math.PI * first / Wt;
+      const ring = L.items.map((it) => {
+        const th = th0 + 2 * Math.PI * (it.x + it.adv / 2) / Wt;
+        return c.place(it, `translate(${r2(R * Math.sin(th))} ${r2(-R * Math.cos(th))}) rotate(${r2(th * 180 / Math.PI)}) translate(${r2(-it.adv / 2)} 0)`);
+      }).join('');
+      const big = c.slot(R * 1.05, { av: 6 });
+      return {
+        under: `<circle r="${r2(R + 158)}" fill="${v.lp.outer}"/><circle r="${r2(R - 16)}" fill="${v.lp.inner}"/>`,
+        mark: ring + c.at(big, -big.adv / 2, big.h / 2),
+      };
+    },
+
+    guides(v, c) {
+      const L = c.line(SEQ), W = L.width, col = v.lp.guide, asc = c.st.asc;
+      const ln = (y, dash) => `<path d="M-70 ${y}H${r2(W + 70)}" stroke="${col}" stroke-width="1.6"${dash ? ' stroke-dasharray="6 6"' : ''}/><circle cx="-70" cy="${y}" r="4.5" fill="${col}"/>`;
+      let front = ln(0) + ln(-XH, 1) + ln(-asc, 1);
+      const yd = -asc - 44;
+      front += `<path d="M0 ${yd}H${r2(W)}M0 ${yd - 10}V${yd + 10}M${r2(W)} ${yd - 10}V${yd + 10}" stroke="${col}" stroke-width="1.6"/>`;
+      L.items.forEach((it) => {
+        if (it.ch === 'o') front += `<circle cx="${r2(it.x + it.adv / 2)}" cy="${r2(-it.h / 2)}" r="${r2(it.h / 2 + 12)}" fill="none" stroke="${col}" stroke-width="1.4" stroke-dasharray="3 5"/>`;
+      });
+      return { mark: c.row(L), front };
+    },
+
+    sizes(v, c) {
+      const L = c.line(SEQ), W = L.width;
+      let over = '', x = 0;
+      [0.5, 0.32, 0.2, 0.12].forEach((s) => { over += `<use href="#${c.tid}-mark" transform="translate(${r2(x)} 190) scale(${s})"/>`; x += W * s + 50; });
+      return { mark: c.row(L), over };
+    },
+
+    peek(v, c) {
+      const L = c.line(SEQ), W = L.width, wy = -XH * 0.34, P = v.lp;
+      const os = L.items.filter((i) => i.ch === 'o').map((it) => c.at(it, it.x)).join('');
+      const ls = L.items.filter((i) => i.ch !== 'o').map((it) => c.at(it, it.x)).join('');
+      let bricks = `<path d="M-50 ${wy + 30}H${W + 50}M-50 ${wy + 60}H${W + 50}`;
+      for (let x = -20; x < W + 50; x += 64) { bricks += `M${x} ${wy}v30M${x} ${wy + 60}v${-wy - 4}`; if (x + 32 < W + 50) bricks += `M${x + 32} ${wy + 30}v30`; }
+      bricks += `" stroke="${P.mortar}" stroke-width="3" fill="none"/>`;
+      return { mark: os + `<rect x="-50" y="${wy}" width="${W + 100}" height="${-wy + 56}" rx="8" fill="${P.wall}"/>` + bricks + ls };
+    },
+
+    train(v, c) {
+      const L = c.line(SEQ, { track: 50 }), W = L.width, P = v.lp;
+      let front = '', back = '';
+      L.items.forEach((it, i) => {
+        const x0 = it.x - 14, x1 = it.x + it.adv + 14, col = P.cars[i % P.cars.length];
+        if (it.ch === 'o') front += `<rect x="${r2(x0)}" y="${-XH * 0.4}" width="${r2(x1 - x0)}" height="${XH * 0.4 + 26}" rx="12" fill="${col}"/><rect x="${r2(x0 + 10)}" y="${-XH * 0.4 + 10}" width="${r2(x1 - x0 - 20)}" height="6" rx="3" fill="#fff" opacity=".45"/>`;
+        else front += `<rect x="${r2(x0)}" y="2" width="${r2(x1 - x0)}" height="24" rx="8" fill="${col}"/>`;
+        [x0 + 22, x1 - 22].forEach((wx) => { front += `<circle cx="${r2(wx)}" cy="34" r="13" fill="${INK}"/><circle cx="${r2(wx)}" cy="34" r="4.5" fill="#e9e4da"/>`; });
+        if (i) front += `<path d="M${r2(L.items[i - 1].x + L.items[i - 1].adv + 14)} 16H${r2(x0)}" stroke="${INK}" stroke-width="5"/>`;
+        if (i === 0) {
+          back += `<rect x="${r2(x0 + 8)}" y="${-XH * 0.4 - 46}" width="22" height="50" rx="4" fill="${INK}"/>`;
+          back += [[x0 + 2, -XH * 0.4 - 70, 14], [x0 - 26, -XH * 0.4 - 96, 19], [x0 - 66, -XH * 0.4 - 112, 24]].map(([x, y, r]) => `<circle cx="${r2(x)}" cy="${r2(y)}" r="${r}" fill="#fff" opacity=".9"/>`).join('');
+        }
+      });
+      let rails = `<path d="M-120 50H${r2(W + 60)}" stroke="${INK}" stroke-width="4"/>`;
+      for (let x = -110; x < W + 60; x += 28) rails += `<rect x="${x}" y="50" width="14" height="7" fill="${INK}" opacity=".5"/>`;
+      return { under: rails + back, mark: c.row(L) + front };
+    },
+
+    balloons(v, c) {
+      const L = c.line(SEQ), lift = v.lp.lift;
+      let k = 0, strings = '';
+      const dy = L.items.map((it) => (it.ch === 'o' ? lift[k++ % lift.length] : 0));
+      L.items.forEach((it, i) => {
+        if (it.ch !== 'o') return;
+        const cx = it.x + it.adv / 2, y0 = dy[i] + 4, len = 70 - y0;
+        strings += `<path d="M${r2(cx)} ${r2(y0)}c12 ${r2(len * 0.3)} -12 ${r2(len * 0.6)} 4 ${r2(len)}" fill="none" stroke="${v.lp.string}" stroke-width="2.4" stroke-linecap="round"/>` +
+          `<path d="M${r2(cx - 5)} ${r2(y0 + 7)}L${r2(cx)} ${r2(y0 - 1)}L${r2(cx + 5)} ${r2(y0 + 7)}Z" fill="${v.lp.string}"/>`;
+      });
+      return { mark: strings + c.row(L, { dy }) };
+    },
+
+    stage(v, c) {
+      const L = c.line(SEQ);
+      c.defs.push(`<linearGradient id="${c.tid}-cone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6d8" stop-opacity="0"/><stop offset="1" stop-color="#fff6d8" stop-opacity=".5"/></linearGradient>`);
+      let behind = '';
+      L.items.forEach((it) => {
+        if (it.ch !== 'o') return;
+        const cx = it.x + it.adv / 2, w = it.adv * 0.78;
+        behind += `<path d="M${r2(cx - 16)} -700L${r2(cx + 16)} -700L${r2(cx + w)} 10L${r2(cx - w)} 10Z" fill="url(#${c.tid}-cone)"/><ellipse cx="${r2(cx)}" cy="10" rx="${r2(w + 8)}" ry="15" fill="#fff6d8" opacity=".35"/>`;
+      });
+      return { mark: c.row(L), behind };
+    },
+
+    pool(v, c) {
+      const L = c.line(SEQ), W = L.width, y = -XH * 0.3;
+      let d = `M-1200 ${y}`;
+      for (let x = -1200; x < W + 1200; x += 60) d += 'q15 -9 30 0t30 0';
+      d += 'V900H-1200Z';
+      let rip = '';
+      L.items.forEach((it) => {
+        if (it.ch === 'o') rip += `<ellipse cx="${r2(it.x + it.adv / 2)}" cy="${y + 4}" rx="${r2(it.adv * 0.64)}" ry="9" fill="none" stroke="#fff" stroke-width="3" opacity=".75"/>`;
+      });
+      for (let i = 0; i < 9; i++) rip += `<path d="M${r2(-200 + i * (W + 400) / 9)} ${y + 40 + (i % 3) * 22}h${30 + (i % 2) * 24}" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".35"/>`;
+      return { mark: c.row(L), front: `<path d="${d}" fill="${v.lp.water}" opacity=".72"/>${rip}` };
+    },
+
+    phone(v, c) {
+      const big = c.slot(150, { av: 3 }), L = c.line(SEQ), s = 0.36, pw = 270, ph = 480, x0 = -pw / 2, y0 = -320;
+      c.defs.push(`<linearGradient id="${c.tid}-scr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${v.lp.a}"/><stop offset="1" stop-color="${v.lp.b}"/></linearGradient>`);
+      return {
+        mark: `<g transform="rotate(-8)"><rect x="${x0}" y="${y0}" width="${pw}" height="${ph}" rx="46" fill="${INK}"/>` +
+          `<rect x="${x0 + 11}" y="${y0 + 11}" width="${pw - 22}" height="${ph - 22}" rx="36" fill="url(#${c.tid}-scr)"/>` +
+          `<rect x="-34" y="${y0 + 22}" width="68" height="20" rx="10" fill="${INK}"/>` +
+          c.at(big, -big.adv / 2, -70) +
+          `<g transform="translate(${r2(-L.width * s / 2)} 20) scale(${s})">${c.row(L)}</g>` +
+          `<rect x="-46" y="${y0 + ph - 30}" width="92" height="6" rx="3" fill="#fff" opacity=".7"/></g>`,
+      };
+    },
+
+    marquee(v, c) {
+      const L = c.line(SEQ), W = L.width, x0 = -64, y0 = -200, w = W + 128, h = 262, gl = c.filter('glow', { r: 4 });
+      return {
+        under: `<rect x="${x0}" y="${y0}" width="${r2(w)}" height="${h}" rx="38" fill="${v.lp.board}"/>` +
+          `<rect x="${x0 + 18}" y="${y0 + 18}" width="${r2(w - 36)}" height="${h - 36}" rx="24" fill="none" stroke="${v.lp.bulb}" stroke-width="12" stroke-dasharray=".01 30" stroke-linecap="round" filter="url(#${gl})"/>`,
+        mark: c.row(L),
+      };
+    },
+  };
+
+  // ═════════════════════════════════════════════ scenes (tile space)
+  const SCENES = {
+    cork(r) {
+      let s = '';
+      for (let i = 0; i < 700; i++) {
+        s += `<ellipse cx="${r2(r() * 800)}" cy="${r2(r() * 500)}" rx="${r2(1 + r() * 2.6)}" ry="${r2(0.8 + r() * 1.8)}" fill="${r() < 0.55 ? '#7a4f2a' : '#f3d4a6'}" opacity="${r2(0.25 + r() * 0.3)}"/>`;
+      }
+      return s + '<rect x="6" y="6" width="788" height="488" fill="none" stroke="#8a5a34" stroke-width="12"/>';
+    },
+    fridge: () => '<rect x="742" y="70" width="18" height="360" rx="9" fill="#000" opacity=".07"/><rect x="738" y="66" width="18" height="360" rx="9" fill="#fff" opacity=".8"/>' +
+      '<path d="M0 0H260L120 500H0Z" fill="#fff" opacity=".22"/>',
+    night(r) {
+      let s = '';
+      for (let i = 0; i < 70; i++) s += `<circle cx="${r2(r() * TW)}" cy="${r2(r() * TH * 0.8)}" r="${r2(0.6 + r() * 1.8)}" fill="#fff" opacity="${r2(0.3 + r() * 0.7)}"/>`;
+      return s + '<circle cx="680" cy="92" r="38" fill="#ffe9a8"/><circle cx="698" cy="80" r="34" fill="#1b1f3b"/>' +
+        '<path d="M0 470Q200 430 400 462T800 450V500H0Z" fill="#141834"/>';
+    },
+    curtains() {
+      let s = '<rect y="392" width="800" height="108" fill="#3a2418"/><path d="M0 392H800" stroke="#5a3a24" stroke-width="4"/>';
+      const drape = (x, flip) => `<path d="M${x} 0H${x + flip * 120}C${x + flip * 90} 160 ${x + flip * 70} 300 ${x + flip * 40} 500H${x}Z" fill="#a3203a"/>` +
+        `<path d="M${x + flip * 30} 0C${x + flip * 26} 180 ${x + flip * 18} 330 ${x + flip * 12} 500M${x + flip * 70} 0C${x + flip * 60} 170 ${x + flip * 48} 320 ${x + flip * 30} 500" stroke="#7c1529" stroke-width="5" fill="none"/>`;
+      s += drape(0, 1) + drape(800, -1);
+      let v = 'M0 0H800V40';
+      for (let x = 800; x > 0; x -= 50) v += `Q${x - 25} 74 ${x - 50} 40`;
+      return s + `<path d="${v}Z" fill="#c22a48"/>`;
+    },
+    sparkles(r) {
+      let s = '';
+      const star = (x, y, k, c) => `<path d="M${x} ${y - k}Q${x} ${y} ${x + k} ${y}Q${x} ${y} ${x} ${y + k}Q${x} ${y} ${x - k} ${y}Q${x} ${y} ${x} ${y - k}Z" fill="${c}"/>`;
+      for (let i = 0; i < 26; i++) s += star(r2(r() * TW), r2(r() * TH), r2(5 + r() * 12), ['#fff', '#ff9ccb', '#ffd84d', '#b69cff'][i % 4]);
+      return s;
+    },
+    hills: () => '<defs><filter id="@@hs" x="-10%" y="-30%" width="120%" height="160%"><feDropShadow dx="0" dy="-6" stdDeviation="6" flood-color="#0b3b2e" flood-opacity=".25"/></filter></defs>' +
+      '<path d="M0 330Q160 270 330 320T800 300V500H0Z" fill="#8fd0ae" filter="url(#@@hs)"/>' +
+      '<path d="M0 400Q220 340 430 390T800 370V500H0Z" fill="#5fb38b" filter="url(#@@hs)"/>' +
+      '<path d="M0 460Q260 410 520 452T800 440V500H0Z" fill="#3c8f69" filter="url(#@@hs)"/>' +
+      '<circle cx="660" cy="96" r="42" fill="#fff6d6" filter="url(#@@hs)"/>',
+    grid: () => '<defs><pattern id="@@gr" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M25 0H0V25" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width="1"/></pattern>' +
+      '<pattern id="@@gR" width="125" height="125" patternUnits="userSpaceOnUse"><path d="M125 0H0V125" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="1.4"/></pattern></defs>' +
+      '<rect width="800" height="500" fill="url(#@@gr)"/><rect width="800" height="500" fill="url(#@@gR)"/>',
+    board: () => '<ellipse cx="220" cy="140" rx="160" ry="40" fill="#fff" opacity=".04"/><ellipse cx="600" cy="390" rx="200" ry="50" fill="#fff" opacity=".05"/>' +
+      '<rect x="11" y="11" width="778" height="478" fill="none" stroke="#8a5a34" stroke-width="22"/><rect x="22" y="22" width="756" height="456" fill="none" stroke="#5e3b20" stroke-width="3"/>' +
+      '<rect x="300" y="466" width="70" height="10" rx="3" fill="#f4f1e8"/>',
+    bricks: () => '<defs><pattern id="@@br" width="80" height="40" patternUnits="userSpaceOnUse"><rect width="80" height="40" fill="#1a1226"/>' +
+      '<path d="M0 0H80M0 20H80M40 0V20M0 20V40M80 20V40" stroke="#120b1b" stroke-width="3"/></pattern>' +
+      '<radialGradient id="@@vg" cx="50%" cy="50%" r="70%"><stop offset=".4" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".65"/></radialGradient></defs>' +
+      '<rect width="800" height="500" fill="url(#@@br)"/><rect width="800" height="500" fill="url(#@@vg)"/>',
+    halftone: () => '<defs><pattern id="@@hd" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(20)"><circle cx="7" cy="7" r="3.2" fill="#ff9f1c" opacity=".55"/></pattern></defs>' +
+      '<rect width="800" height="500" fill="url(#@@hd)"/>',
+    sky: () => '<circle cx="110" cy="86" r="34" fill="#fff3b0"/><ellipse cx="560" cy="90" rx="70" ry="20" fill="#fff" opacity=".8"/><ellipse cx="600" cy="76" rx="40" ry="22" fill="#fff" opacity=".8"/>',
+    rays: () => {
+      let s = '';
+      for (let i = 0; i < 24; i += 2) {
+        const a = (i / 24) * Math.PI * 2, b = ((i + 1) / 24) * Math.PI * 2;
+        s += `<path d="M400 250L${r2(400 + 900 * Math.cos(a))} ${r2(250 + 900 * Math.sin(a))}L${r2(400 + 900 * Math.cos(b))} ${r2(250 + 900 * Math.sin(b))}Z" fill="#fff" opacity=".18"/>`;
+      }
+      return s;
+    },
+  };
+
+  // ═════════════════════════════════════════════ mark-level effects (letters and avatars together)
+  function fxPad(v) {
+    const p = { l: 0, t: 0, r: 0, b: 0 };
+    for (const f of v.mfx || []) {
+      if (f.nopad) continue;
+      const dx = f.dx || 0, dy = f.dy || 0, bl = (f.blur || 0) * 2;
+      if (f.type === 'extrude' || f.type === 'shadow' || f.type === 'riso') {
+        p.r = Math.max(p.r, dx + bl); p.l = Math.max(p.l, -dx + bl); p.b = Math.max(p.b, dy + bl); p.t = Math.max(p.t, -dy + bl);
+      }
+      if (f.type === 'diecut') ['l', 't', 'r', 'b'].forEach((k) => { p[k] = Math.max(p[k], f.r + 8); });
+      if (f.type === 'knockout') { const [px, py] = f.pad || [60, 50]; p.l = Math.max(p.l, px); p.r = Math.max(p.r, px + 10); p.t = Math.max(p.t, py); p.b = Math.max(p.b, py + 12); }
+      if (f.type === 'layers') { const e = f.d * f.colors.length + 8; p.r = Math.max(p.r, e); p.b = Math.max(p.b, e); }
+      if (f.type === 'reflect') p.b = Math.max(p.b, (f.h || 120) - 10);
+      if (f.type === 'burst') ['l', 't', 'r', 'b'].forEach((k) => { p[k] = Math.max(p[k], 70); });
+    }
+    return p;
+  }
+
+  function applyFx(v, c, bb, mid) {
+    const o = { under: '', over: '', behind: '', wrap: [], hide: false };
+    const use = (fid, extra = '') => `<use href="#${mid}"${fid ? ` filter="url(#${fid})"` : ''}${extra}/>`;
+    for (const f of v.mfx || []) {
+      switch (f.type) {
+        case 'extrude': o.under += use(c.filter('extrude', f)); break;
+        case 'shadow': o.under += use(c.filter('shadow', f)); break;
+        case 'diecut': o.under += use(c.filter('diecut', f)); break;
+        case 'glow': case 'chalk': case 'grunge': case 'rough': o.wrap.push(c.filter(f.type, f)); break;
+        case 'riso':
+          o.hide = true;
+          o.under += use(c.filter('sil', { color: f.a }));
+          o.over += use(c.filter('sil', { color: f.b }), ` transform="translate(${f.dx} ${f.dy})" style="mix-blend-mode:multiply"`);
+          break;
+        case 'emboss':
+          o.hide = true;
+          o.under += use(c.filter('sil', { color: f.light }), ` transform="translate(${-f.d} ${-f.d})"`) +
+            use(c.filter('sil', { color: f.dark, opacity: 0.45 }), ` transform="translate(${f.d} ${f.d})"`) + use(c.filter('sil', { color: f.face }));
+          break;
+        case 'reflect': {
+          const b = f.gap || 6, h = f.h || 120, x = r2(bb.x - 60), w = r2(bb.w + 120);
+          c.defs.push(`<linearGradient id="${mid}-rf" gradientUnits="userSpaceOnUse" x1="0" y1="${b}" x2="0" y2="${b + h}"><stop offset="0" stop-color="#fff" stop-opacity="${f.opacity || 0.35}"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>` +
+            `<mask id="${mid}-rm" maskUnits="userSpaceOnUse" x="${x}" y="${b}" width="${w}" height="${h + 10}"><rect x="${x}" y="${b}" width="${w}" height="${h + 10}" fill="url(#${mid}-rf)"/></mask>`);
+          o.under += `<g mask="url(#${mid}-rm)">${use('', ` transform="translate(0 ${2 * b}) scale(1 -1)"`)}</g>`;
+          break;
+        }
+        case 'glitch': {
+          o.under += use(c.filter('sil', { color: '#00e5ff' }), ' transform="translate(-5 0)" style="mix-blend-mode:screen"') +
+            use(c.filter('sil', { color: '#ff2e88' }), ' transform="translate(5 1)" style="mix-blend-mode:screen"');
+          [[0.34, 6, 14], [0.7, 5, -12]].forEach(([p, h, dx], i) => {
+            const y = r2(bb.y + bb.h * p), x = r2(bb.x - 60), w = r2(bb.w + 120);
+            c.defs.push(`<clipPath id="${mid}-g${i}" clipPathUnits="userSpaceOnUse"><rect x="${x}" y="${y}" width="${w}" height="${h}"/></clipPath>`);
+            o.over += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${v.bg}"/><g clip-path="url(#${mid}-g${i})">${use('', ` transform="translate(${dx} 0)"`)}</g>`;
+          });
+          break;
+        }
+        case 'burst': {
+          const cx = bb.x + bb.w / 2, cy = bb.y + bb.h / 2, rx = bb.w / 2 + 70, ry = bb.h / 2 + 70, n = 22, r = rng('burst');
+          let d = '';
+          for (let i = 0; i < n * 2; i++) {
+            const a = (i / (n * 2)) * Math.PI * 2, k = i % 2 ? 0.8 : 1.08 + r() * 0.12;
+            d += `${i ? 'L' : 'M'}${r2(cx + Math.cos(a) * rx * k)} ${r2(cy + Math.sin(a) * ry * k)}`;
+          }
+          o.behind += `<path d="${d}Z" fill="${f.fill}" stroke="${INK}" stroke-width="6" stroke-linejoin="round"/>`;
+          break;
+        }
+        case 'wallpaper': o.wallpaper = f; break;
+        // the word cut out of a card, with something else showing through the holes
+        case 'knockout': {
+          o.hide = true;
+          const [px, py] = f.pad || [60, 50], x = r2(bb.x - px), y = r2(bb.y - py), w = r2(bb.w + px * 2), h = r2(bb.h + py * 2), sd = f.sd ?? 7;
+          c.defs.push(`<mask id="${mid}-ko" maskUnits="userSpaceOnUse" x="${r2(x - 30)}" y="${r2(y - 30)}" width="${r2(w + 60)}" height="${r2(h + 60)}">` +
+            `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff"/>${use(c.filter('sil', { color: '#000' }))}</mask>`);
+          const card = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${f.rx ?? 34}" fill="${f.fill}" mask="url(#${mid}-ko)"/>`;
+          o.behind += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${f.rx ?? 34}" fill="${f.inner}"/>` +
+            `<g filter="url(#${c.filter('shadow', { color: '#000', opacity: f.so ?? 0.4, blur: 3.5 })})"><g transform="translate(${sd * 0.6} ${sd})">${card}</g></g>` + card;
+          break;
+        }
+        // stacked sheets of coloured paper behind the word
+        case 'layers': {
+          const drop = c.filter('shadow', { color: '#000', opacity: 0.18, dx: 2, dy: 3, blur: 2.5 });
+          for (let i = f.colors.length; i >= 1; i--) {
+            const sil = c.filter('sil', { color: f.colors[i - 1] }), t = ` transform="translate(${f.d * i} ${f.d * i})"`;
+            o.under += use(drop, t) + use(sil, t);
+          }
+          o.under += use(drop);
+          break;
+        }
+      }
+    }
+    return o;
+  }
+
+  // ═════════════════════════════════════════════ seed finder
+  const HUE = { red: [345, 12], orange: [12, 38], yellow: [38, 62], lime: [62, 100], green: [100, 150], teal: [150, 195], blue: [195, 232], indigo: [228, 262], purple: [262, 300], pink: [300, 345] };
+  const hues = (...k) => k.map((n) => ({ hue: HUE[n] }));
+  const ROUNDISH = ['round', 'gumdrop', 'bean', 'lumpy'];
+  const hueIn = (h, [a, b]) => (a <= b ? h >= a && h <= b : h >= a || h <= b);
+  function findAvatar(f, salt, used) {
+    for (let i = 0; i < 20000; i++) {
+      const seed = `otomo-${salt}-${i}`;
+      if (used.has(seed)) continue;
+      const t = Avatomo.traits(seed);
+      if (!(f.families || ROUNDISH).includes(t.shape.family)) continue;
+      if (f.hue && !hueIn(t.hue, f.hue)) continue;
+      if (f.hair === 'none' ? t.hair !== 'none' : Array.isArray(f.hair) && !f.hair.includes(t.hair)) continue;
+      if (f.acc === 'none' ? t.accessory !== 'none' : Array.isArray(f.acc) && !f.acc.includes(t.accessory)) continue;
+      if (!!t.face.cyclops !== !!f.cyclops) continue;
+      used.add(seed);
+      return seed;
+    }
+    return 'otomo';
+  }
+  const GAZE3 = [[0.5, 0], [0, -0.2], [-0.5, 0]];
+  function pickAvatars(v, salt) {
+    const used = new Set(), list = v.o || hues('orange', 'yellow', 'teal');
+    let seeds = list.map((f) => findAvatar({ hair: v.hair, acc: v.acc, ...f }, `${salt}-${v.name}`, used));
+    if (v.same) seeds = seeds.map(() => seeds[0]);
+    return seeds.map((seed, k) => {
+      const t = Avatomo.traits(seed);
+      return {
+        seed, tall: t.hair !== 'none' || t.accessory !== 'none',
+        mood: (v.moods && v.moods[k]) || v.mood || ['happy', 'neutral', 'happy'][k % 3],
+        gaze: (v.gaze && v.gaze[k]) || (list.length === 3 ? GAZE3[k] : [0, 0]),
+        look: (v.alooks && v.alooks[k % v.alooks.length]) || v.look || {},
+      };
+    });
+  }
+
+  // ═════════════════════════════════════════════ compose a tile
+  const meas = document.getElementById('meas');
+  const styleOf = (v) => ({ ...STYLES[v.style || 'rounded'], ...(v.italic ? { skew: -12 } : {}), ...(v.styleX || {}) });
+
+  function bgOf(v, tid) {
+    const [kind, a, b] = v.bg.split(':');
+    if (kind === 'linear') return `<defs><linearGradient id="${tid}-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="${TW}" height="${TH}" fill="url(#${tid}-bg)"/>`;
+    if (kind === 'radial') return `<defs><radialGradient id="${tid}-bg" cx="50%" cy="45%" r="70%"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></radialGradient></defs><rect width="${TW}" height="${TH}" fill="url(#${tid}-bg)"/>`;
+    return `<rect width="${TW}" height="${TH}" fill="${v.bg}"/>`;
+  }
+
+  function compose(v, salt, tid) {
+    const avs = pickAvatars(v, salt), st = styleOf(v), layout = LAYOUTS[v.layout || 'inline'], mid = `${tid}-mark`;
+    const run = (W) => { const c = new Ctx(v, st, avs, tid, W); return { c, out: layout(v, c) }; };
+
+    // 1. measure, with plain boxes standing in for the avatars
+    const M = run('m');
+    meas.innerHTML = `<g>${M.out.under || ''}<g id="${mid}">${M.out.mark}</g>${M.out.over || ''}</g>`;
+    const b0 = meas.firstChild.getBBox();
+    meas.innerHTML = '';
+    const pad = fxPad(v), bb = { x: b0.x - pad.l, y: b0.y - pad.t, w: b0.width + pad.l + pad.r, h: b0.height + pad.t + pad.b };
+
+    // 2. build for real and fit into the tile
+    const { c, out } = run('svg');
+    const fx = applyFx(v, c, { x: b0.x, y: b0.y, w: b0.width, h: b0.height }, mid);
+    const [fw, fh] = v.fit || [0.8, 0.62];
+    const s = Math.min((TW * fw) / bb.w, (TH * fh) / bb.h);
+    const ox = (TW - bb.w * s) / 2 - bb.x * s + ((v.shift && v.shift[0]) || 0), oy = (TH - bb.h * s) / 2 - bb.y * s + ((v.shift && v.shift[1]) || 0);
+    let tf = `translate(${r2(ox)} ${r2(oy)}) scale(${Math.round(s * 10000) / 10000})`;
+    if (v.rot) tf = `rotate(${v.rot} ${TW / 2} ${TH / 2}) ` + tf;
+
+    let markG = out.mark;
+    fx.wrap.slice(1).forEach((f) => { markG = `<g filter="url(#${f})">${markG}</g>`; });
+    markG = `<g id="${mid}"${fx.wrap.length ? ` filter="url(#${fx.wrap[0]})"` : ''}>${markG}</g>`;
+    if (fx.hide) markG = `<g opacity="0">${markG}</g>`;
+
+    let wall = '';
+    if (fx.wallpaper) {
+      const f = fx.wallpaper, ws = f.scale, cw = bb.w * ws + 40, ch = bb.h * ws + 30;
+      for (let row = -2; row < TH / (ch * 0.8) + 3; row++) {
+        for (let col = -2; col < TW / cw + 3; col++) {
+          const x = col * cw + (row % 2 ? cw / 2 : 0) - bb.x * ws, y = row * ch - bb.y * ws;
+          wall += `<use href="#${mid}" transform="translate(${r2(x)} ${r2(y)}) scale(${ws})"/>`;
+        }
+      }
+      wall = `<g transform="rotate(-12 ${TW / 2} ${TH / 2})" opacity="${f.opacity}">${wall}</g>`;
+      const p = 34;
+      out.behind = (out.behind || '') + `<rect x="${r2(bb.x - p)}" y="${r2(bb.y - p)}" width="${r2(bb.w + p * 2)}" height="${r2(bb.h + p * 2)}" rx="${r2(Math.min(bb.h + p * 2, 260) / 2)}" fill="${f.plaque}"/>`;
+    }
+
+    let inner = (out.behind || '') + fx.behind + (out.under || '') + fx.under + markG + fx.over + (out.over || '') + (out.front || '');
+    if (v.groupFilter) inner = `<g filter="url(#${c.filter(v.groupFilter, {})})">${inner}</g>`;
+    const scene = v.scene ? SCENES[v.scene](rng(v.name)) : '';
+    const svg = (`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${TW} ${TH}" role="img" aria-label="otomo logo: ${v.name}">` +
+      `<defs>${v.defs || ''}${c.defs.join('')}</defs>${bgOf(v, tid)}${scene}${wall}<g transform="${tf}">${inner}</g></svg>`).replace(/@@/g, `${tid}-`);
+    return { svg, slots: c.slots };
+  }
+
+  // ═════════════════════════════════════════════ the directions
+  const CATS = {
+    'Classic': 'Rounded strokes and full-colour characters.',
+    'Type': 'Other letterforms: capitals, slab, script, pixel, dots, stripes and more.',
+    'Mono & line': 'One-colour and line-art versions. The characters cut their faces out, or turn into outlines.',
+    'Stickers & cut-outs': 'Die-cut stickers, fridge magnets and paper cut-outs, each in every look: shaded, flat, mono, outline and ink line.',
+    'Colour & finish': 'Gradients, shadows, clay, overprint, glitch.',
+    '3D & depth': 'Isometric, extruded, blocks, reflections, perspective.',
+    'Layout & shape': 'Arcs, waves, stacks, seals, badges, bubbles.',
+    'Scenes': 'Little worlds for the characters to live in.',
+  };
+  const outlines = (cols, paper, lw = 3.6) => cols.map((color) => ({ look: 'outline', color, paper, lineWidth: lw }));
+
+  const V = [
+    // ─── Classic
+    { cat: 'Classic', name: 'Classic', note: 'friendly rounded strokes, a warm trio looking at each other', bg: '#f6f1e7', color: INK, o: hues('orange', 'yellow', 'teal'), hair: 'none' },
+    { cat: 'Classic', name: 'Midnight', note: 'cream on deep indigo, gazing up', bg: '#1d1b2e', color: '#fff3df', o: hues('purple', 'pink', 'teal'), mood: 'neutral', gaze: [[0.3, -0.7], [0, -0.8], [-0.3, -0.7]] },
+    { cat: 'Classic', name: 'One of us', note: 'the same character three times, looking around', bg: '#ffd84d', style: 'chunky', color: INK, same: true, o: hues('blue', 'blue', 'blue'), hair: 'none', mood: 'happy', gaze: [[-0.7, 0], [0, -0.5], [0.7, 0]] },
+    { cat: 'Classic', name: 'Family', note: 'a big one in the middle, two little ones', bg: '#fff0e0', color: '#7a3b1d', o: hues('orange', 'orange', 'orange'), mood: 'happy', lp: { oScale: [0.82, 1.32, 0.82] }, gaze: [[0.6, -0.5], [0, 0.2], [-0.6, -0.5]] },
+    { cat: 'Classic', name: 'Wake up', note: 'asleep, awake, alert: a tiny story', bg: '#eef0ff', color: '#2d2f5c', o: hues('indigo', 'indigo', 'indigo'), moods: ['sleep', 'neutral', 'alert'], gaze: [[0, 0], [-0.5, 0], [-0.3, 0]] },
+    { cat: 'Classic', name: 'Crush', note: 'hearts and blushing cheeks', bg: '#ffe3ec', color: '#d6336c', o: hues('red', 'red', 'red'), mood: 'love' },
+    { cat: 'Classic', name: 'Thinking', note: 'thin strokes, thoughtful faces', bg: '#f2f2ec', style: 'light', color: '#3a3a3a', o: hues('yellow', 'teal', 'purple'), mood: 'thinking', gaze: [[0, 0], [0, 0], [0, 0]] },
+    { cat: 'Classic', name: 'Two-tone', note: 'each letter its own colour', bg: '#ffffff', style: 'chunky', color: INK, letterColors: { t: '#ff6b6b', m: '#4dabf7' }, o: hues('yellow', 'red', 'blue') },
+    { cat: 'Classic', name: 'Hair day', note: 'wild hair, loud yellow', bg: '#ffe066', style: 'chunky', color: INK, o: [{ hair: ['afro', 'bedhead', 'messy', 'mohawk'] }, { hair: ['bedhead', 'flame', 'spikes', 'wavy'] }, { hair: ['ponytail', 'pigtails', 'buns', 'quiff'] }], moods: ['happy', 'surprised', 'happy'] },
+    { cat: 'Classic', name: 'Bots', note: 'antennas up, cyan on navy', bg: '#0e2240', style: 'block', color: '#5ce1e6', o: [{ hue: [180, 240], acc: ['antenna'], hair: 'none' }, { hue: [180, 240], acc: ['antenna'], hair: 'none' }, { hue: [180, 240], acc: ['antenna'], hair: 'none' }], mood: 'focused', gaze: [[0, 0], [0, 0], [0, 0]] },
+    { cat: 'Classic', name: 'Wide', note: 'extended letters, beany bodies', bg: '#ffffff', style: 'wide', color: INK, o: [{ families: ['bean'] }, { families: ['bean'] }, { families: ['bean'] }] },
+    { cat: 'Classic', name: 'Tall', note: 'condensed strokes with a tall t', bg: '#e8f6ef', style: 'condensed', color: '#1f5c45', o: hues('green', 'orange', 'green'), gaze: [[0.4, -0.4], [0, -0.5], [-0.4, -0.4]] },
+    { cat: 'Classic', name: 'Airy', note: 'hairline strokes, calm and clean', bg: '#ffffff', style: 'light', color: '#5b5466', o: hues('teal', 'teal', 'teal'), hair: 'none', acc: 'none', mood: 'neutral', gaze: [[0, 0], [0, 0], [0, 0]] },
+    { cat: 'Classic', name: 'Cyclops', note: 'one-eyed crew on black, acid green type', bg: '#151515', style: 'block', color: '#b6ff5c', o: [{ hue: [80, 200], cyclops: true }, { hue: [80, 200], cyclops: true }, { hue: [80, 200], cyclops: true }], moods: ['neutral', 'surprised', 'neutral'] },
+
+    // ─── Type
+    { cat: 'Type', name: 'Capitals', note: 'OTOMO in rounded capitals', bg: '#ffe3d3', style: 'caps', color: '#3b1f5c', o: hues('purple', 'pink', 'orange') },
+    { cat: 'Type', name: 'Grotesk', note: 'square-cut capitals, white on cobalt', bg: '#2340d8', style: 'capsBlock', color: '#ffffff', o: hues('yellow', 'pink', 'teal'), acc: 'none', mood: 'neutral' },
+    { cat: 'Type', name: 'Slab', note: 'typewriter slab serifs', bg: '#f3ead8', style: 'slab', color: '#2b2b2b', o: hues('teal', 'orange', 'blue'), moods: ['focused', 'neutral', 'focused'] },
+    { cat: 'Type', name: 'Contrast', note: 'heavy stems, hairline arches', bg: '#fbe9ec', style: 'contrast', color: '#2b1b2e', o: hues('pink', 'purple', 'pink'), hair: 'none' },
+    { cat: 'Type', name: 'Script', note: 'joined-up handwriting', bg: '#fff6b8', style: 'script', color: '#6b1d5c', o: hues('pink', 'orange', 'purple'), lp: { rot: [-6, 0, 5, 0, -5] } },
+    { cat: 'Type', name: '8-bit', note: 'pixel letters, pixelated faces', bg: '#10170f', style: 'pixel', color: '#7dff6a', pixelAvatars: true, look: { look: 'flat' }, o: hues('green', 'teal', 'lime'), hair: 'none' },
+    { cat: 'Type', name: 'Dotted', note: 'letters drawn as a string of dots', bg: '#ffffff', style: 'dotted', color: '#1b3a8a', o: hues('blue', 'blue', 'blue') },
+    { cat: 'Type', name: 'Block party', note: 'square-shouldered m, butt-cut strokes', bg: '#d9f5e8', style: 'block', color: '#0f5a46', o: hues('green', 'teal', 'green'), mood: 'focused', gaze: [[0, 0], [0, 0], [0, 0]] },
+    { cat: 'Type', name: 'Forward', note: 'slanted strokes, everyone looking ahead', bg: '#dceeff', italic: true, color: '#1b3a8a', o: hues('blue', 'blue', 'blue'), moods: ['focused', 'happy', 'focused'], gaze: [[0.9, 0], [0.9, 0], [0.9, 0]] },
+    { cat: 'Type', name: 'Bubble', note: 'white bubble letters with a plum outline', bg: '#ffd6e8', color: '#ffffff', fx: { outline: { w: 6, color: '#5c1440' } }, o: hues('pink', 'purple', 'red'), moods: ['happy', 'surprised', 'happy'] },
+    { cat: 'Type', name: 'Hollow', note: 'gold outlines on the night', bg: '#1d1b2e', style: 'chunky', color: '#ffcf5c', fx: { hollow: { w: 5, inner: '#1d1b2e' } }, o: hues('yellow', 'purple', 'yellow'), mood: 'surprised' },
+    { cat: 'Type', name: 'Balloon', note: 'inflated, shiny letters', bg: '#e8f4ff', style: 'chunky', color: '#ff5d8f', fx: { outline: { w: 3, color: '#c21858' }, inline: '#ffd6e4' }, o: hues('pink', 'blue', 'yellow') },
+    { cat: 'Type', name: 'Graffiti', note: 'drippy tag with a hard shadow', bg: '#c9c4bd', style: 'chunky', styleX: { skew: -10 }, color: '#b6ff3b', fx: { outline: { w: 6, color: INK } }, lp: { drips: true, rot: [-4, -6, 3, -3, 5], dy: [0, 4, -6, 2, -4] }, mfx: [{ type: 'shadow', dx: 8, dy: 10, color: INK }], rot: -4, o: hues('pink', 'orange', 'blue'), moods: ['grumpy', 'happy', 'surprised'] },
+    { cat: 'Type', name: 'Stripes', note: '70s rainbow strokes', bg: '#fbf1dc', style: 'chunky', fx: { stripes: ['#e8743b', '#f2b134', '#2a9d8f'] }, o: hues('orange', 'yellow', 'teal') },
+    { cat: 'Type', name: 'Gradient', note: 'sunset-coloured strokes', bg: '#ffffff', style: 'chunky', color: 'url(#@@lg)', defs: '<linearGradient id="@@lg" gradientUnits="userSpaceOnUse" x1="0" y1="-140" x2="0" y2="0"><stop offset="0" stop-color="#ff5d8f"/><stop offset="1" stop-color="#ffb347"/></linearGradient>', o: hues('pink', 'orange', 'purple') },
+    { cat: 'Type', name: 'Halftone', note: 'print dots inside an ink line, comic faces', bg: '#fff8ec', style: 'chunky', color: INK, fx: { hollow: { w: 5, inner: 'url(#@@ht)' } }, defs: '<pattern id="@@ht" patternUnits="userSpaceOnUse" width="8" height="8" patternTransform="rotate(30)"><rect width="8" height="8" fill="#fff8ec"/><circle cx="4" cy="4" r="2.6" fill="#ff4d4d"/></pattern>', look: { look: 'flat', line: INK, lineWidth: 5 }, o: hues('red', 'blue', 'yellow') },
+
+    // ─── Mono & line
+    { cat: 'Mono & line', name: 'Ink', note: 'one colour, faces cut out', bg: '#ffffff', color: INK, look: { look: 'mono', color: INK } },
+    { cat: 'Mono & line', name: 'Reversed', note: 'white on ink', bg: INK, color: '#ffffff', look: { look: 'mono', color: '#ffffff' } },
+    { cat: 'Mono & line', name: 'Tomato', note: 'one brand colour on cream', bg: '#fff4ea', style: 'chunky', color: '#e5483b', look: { look: 'mono', color: '#e5483b' } },
+    { cat: 'Mono & line', name: 'Duotone', note: 'violet characters, coral letters', bg: '#fffaf2', color: '#ff8a65', look: { look: 'mono', color: '#5b5bd6' } },
+    { cat: 'Mono & line', name: 'Line art', note: 'thin outlines everywhere', bg: '#ffffff', style: 'light', color: INK, look: { look: 'outline', color: INK, lineWidth: 3.6 } },
+    { cat: 'Mono & line', name: 'Colouring book', note: 'ink outlines with pastel fills', bg: '#ffffff', style: 'chunky', color: INK, fx: { hollow: { w: 4, inner: '#fff3b0' } }, alooks: [{ look: 'outline', color: INK, paper: '#ffd0dc' }, { look: 'outline', color: INK, paper: '#c9f0ff' }, { look: 'outline', color: INK, paper: '#d8f7c4' }] },
+    { cat: 'Mono & line', name: 'Cartoon', note: 'flat colour with a heavy ink line', bg: '#dff3ff', style: 'chunky', colors: ['#ff6b6b', '#ffd84d'], fx: { outline: { w: 5, color: INK } }, look: { look: 'flat', line: INK, lineWidth: 5 } },
+    { cat: 'Mono & line', name: 'Line + colour', note: 'flat characters with a fine line, ink letters', bg: '#fff9f0', color: INK, look: { look: 'flat', line: INK, lineWidth: 3 }, o: hues('blue', 'pink', 'yellow') },
+    { cat: 'Mono & line', name: 'Negative', note: 'cut out of a solid block', bg: '#f6f1e7', layout: 'plate', lp: { fill: INK, rx: 46 }, color: '#f6f1e7', look: { look: 'mono', color: '#f6f1e7' } },
+    { cat: 'Mono & line', name: 'Stamp', note: 'rubber stamp, slightly worn', bg: '#f4eee2', layout: 'plate', lp: { stroke: '#d23c3c', rx: 22, double: true, pad: [56, 60] }, style: 'block', color: '#d23c3c', look: { look: 'mono', color: '#d23c3c' }, groupFilter: 'grunge', rot: -7 },
+    { cat: 'Mono & line', name: 'Letterpress', note: 'pressed into paper', bg: '#ece6dc', style: 'chunky', color: '#000', look: { look: 'mono', color: '#000' }, mfx: [{ type: 'emboss', light: '#ffffff', dark: '#5c5140', face: '#e4ddd1', d: 2.5 }] },
+    { cat: 'Mono & line', name: 'Riso', note: 'two inks, slightly off register', bg: '#f7f1e5', style: 'chunky', color: '#000', look: { look: 'mono', color: '#000' }, mfx: [{ type: 'riso', a: '#ff5c8a', b: '#2b6bff', dx: 6, dy: 4 }] },
+    { cat: 'Mono & line', name: 'Small sizes', note: 'the one-colour mark at shrinking sizes', bg: '#ffffff', layout: 'sizes', style: 'chunky', color: INK, look: { look: 'mono', color: INK }, fit: [0.84, 0.74] },
+    { cat: 'Mono & line', name: 'Neon', note: 'glowing tubes on a brick wall', bg: '#140d1f', scene: 'bricks', style: 'light', styleX: { w: 8 }, colors: ['#5cf2ff', '#ff5ce1'], alooks: outlines(['#ffe45c', '#ff5ce1', '#5cf2ff'], '#1a1226', 3.4), mfx: [{ type: 'glow', r: 5 }] },
+    { cat: 'Mono & line', name: 'Blueprint', note: 'construction drawing with guides', bg: '#1f4e9c', scene: 'grid', layout: 'guides', lp: { guide: '#9cc3ff' }, color: '#ffffff', fx: { hollow: { w: 3, inner: '#1f4e9c' } }, look: { look: 'outline', color: '#ffffff', paper: '#1f4e9c', lineWidth: 3 }, fit: [0.7, 0.48], mood: 'neutral' },
+    { cat: 'Mono & line', name: 'Chalkboard', note: 'chalk lines on the board', bg: '#2f4a3a', scene: 'board', color: '#f4f1e8', look: { look: 'outline', color: '#f4f1e8', paper: '#2f4a3a', lineWidth: 4 }, groupFilter: 'chalk' },
+    { cat: 'Mono & line', name: 'Specimen', note: 'type-specimen guides in pink', bg: '#fbfaf7', layout: 'guides', lp: { guide: '#ff5d8f' }, color: INK, fit: [0.7, 0.48] },
+    { cat: 'Mono & line', name: 'Sketch', note: 'wobbly hand-drawn line', bg: '#fffdf6', style: 'light', styleX: { w: 7 }, color: INK, look: { look: 'outline', color: INK, lineWidth: 3.2, paper: '#fffdf6' }, mfx: [{ type: 'rough', f: 0.04, s: 6 }] },
+
+    // ─── Colour & finish
+    // ─── Stickers & cut-outs
+    { cat: 'Stickers & cut-outs', name: 'Sticker', note: 'die-cut vinyl, slapped on a laptop lid', bg: 'linear:#4d535c:#2a2e34', style: 'chunky', color: '#ff7a6b', mfx: [{ type: 'diecut', r: 13, shadow: true }], rot: -6, o: hues('yellow', 'purple', 'blue'), moods: ['happy', 'happy', 'surprised'] },
+    { cat: 'Stickers & cut-outs', name: 'Sticker · flat', note: 'flat colour vinyl', bg: 'linear:#4d535c:#2a2e34', style: 'chunky', color: '#ffd84d', look: { look: 'flat' }, mfx: [{ type: 'diecut', r: 13, shadow: true }], rot: 4, o: hues('pink', 'teal', 'orange'), moods: ['happy', 'neutral', 'happy'] },
+    { cat: 'Stickers & cut-outs', name: 'Sticker · mono', note: 'one ink on white vinyl, on kraft paper', bg: '#c9a77c', style: 'chunky', color: INK, look: { look: 'mono', color: INK }, mfx: [{ type: 'diecut', r: 14, shadow: true }], rot: -3 },
+    { cat: 'Stickers & cut-outs', name: 'Sticker · outline', note: 'line art with pastel fills', bg: '#ffcf5c', style: 'chunky', color: INK, fx: { hollow: { w: 4, inner: '#ffffff' } }, alooks: outlines([INK, INK, INK], '#ffffff', 4).map((l, k) => ({ ...l, paper: ['#ffd0dc', '#c9f0ff', '#d8f7c4'][k] })), mfx: [{ type: 'diecut', r: 13, shadow: true }], rot: 3 },
+    { cat: 'Stickers & cut-outs', name: 'Sticker · ink line', note: 'cartoon colours inside a heavy line', bg: '#2a9d8f', style: 'chunky', colors: ['#ff6b6b', '#ffd84d'], fx: { outline: { w: 5, color: INK } }, look: { look: 'flat', line: INK, lineWidth: 5 }, mfx: [{ type: 'diecut', r: 12, shadow: true }], rot: -5, o: hues('blue', 'pink', 'yellow') },
+    { cat: 'Stickers & cut-outs', name: 'Sticker sheet', note: 'each letter its own sticker', bg: '#d8c3a5', style: 'chunky', color: '#e85d75', lp: { track: 30, rot: [-10, 8, -4, 12, -8], dy: [-10, 14, -18, 8, -4] }, ifx: { r: 10 }, o: hues('blue', 'yellow', 'green') },
+    { cat: 'Stickers & cut-outs', name: 'Sticker sheet · flat', note: 'flat stickers, scattered', bg: '#ffe3d3', style: 'chunky', colors: ['#5b5bd6', '#2a9d8f'], look: { look: 'flat' }, lp: { track: 30, rot: [8, -10, 5, -6, 11], dy: [6, -12, 14, -8, 4] }, ifx: { r: 10 }, o: hues('orange', 'pink', 'yellow') },
+    { cat: 'Stickers & cut-outs', name: 'Sticker sheet · mono', note: 'a different ink on every sticker', bg: '#f1ede6', style: 'chunky', colors: ['#e5483b', '#1b3a8a'], alooks: [{ look: 'mono', color: '#ff9f1c' }, { look: 'mono', color: '#2a9d8f' }, { look: 'mono', color: '#d6336c' }], lp: { track: 30, rot: [-8, 10, -5, 7, -11], dy: [-6, 12, -16, 10, -2] }, ifx: { r: 10 } },
+    { cat: 'Stickers & cut-outs', name: 'Sticker sheet · outline', note: 'line-art stickers on indigo', bg: '#5b5bd6', style: 'chunky', color: INK, fx: { hollow: { w: 4, inner: '#fff3b0' } }, alooks: [{ look: 'outline', color: INK, paper: '#ffd0dc' }, { look: 'outline', color: INK, paper: '#c9f0ff' }, { look: 'outline', color: INK, paper: '#d8f7c4' }], lp: { track: 30, rot: [9, -7, 4, -10, 6], dy: [8, -10, 12, -14, 6] }, ifx: { r: 10 } },
+
+    { cat: 'Stickers & cut-outs', name: 'Magnets', note: 'chunky plastic fridge magnets', bg: 'linear:#f6f8fa:#d9dee4', scene: 'fridge', style: 'chunky', colors: ['#ff4757', '#1e90ff'], lp: { track: 20, rot: [6, -8, -3, 7, -5], dy: [4, -6, 8, -2, 6] }, imag: {}, o: hues('yellow', 'green', 'purple') },
+    { cat: 'Stickers & cut-outs', name: 'Magnets · flat', note: 'flat plastic, bright colours', bg: 'linear:#f6f8fa:#d9dee4', scene: 'fridge', style: 'chunky', colors: ['#ffb400', '#2ed573'], look: { look: 'flat' }, lp: { track: 20, rot: [-7, 5, 8, -4, 6], dy: [-4, 8, -6, 4, -8] }, imag: {}, o: hues('blue', 'pink', 'orange') },
+    { cat: 'Stickers & cut-outs', name: 'Magnets · mono', note: 'one colour per magnet, white faces', bg: 'linear:#f6f8fa:#d9dee4', scene: 'fridge', style: 'chunky', colors: ['#1e90ff', '#ff4757'], alooks: [{ look: 'mono', color: '#ffb400', paper: '#ffffff' }, { look: 'mono', color: '#a55eea', paper: '#ffffff' }, { look: 'mono', color: '#2ed573', paper: '#ffffff' }], lp: { track: 20, rot: [5, -6, -8, 6, -3], dy: [6, -4, 4, -8, 6] }, imag: {} },
+    { cat: 'Stickers & cut-outs', name: 'Magnets · outline', note: 'white plastic with coloured lines, on a dark fridge', bg: 'linear:#3a3e45:#24272c', scene: 'fridge', style: 'chunky', colors: ['#ff6b81', '#1e90ff'], fx: { hollow: { w: 5, inner: '#ffffff' } }, alooks: [{ look: 'outline', color: '#ffb400', paper: '#ffffff' }, { look: 'outline', color: '#2ed573', paper: '#ffffff' }, { look: 'outline', color: '#a55eea', paper: '#ffffff' }], lp: { track: 20, rot: [-5, 7, 4, -6, 8], dy: [4, -6, -2, 8, -4] }, imag: { k: 0.8 } },
+    { cat: 'Stickers & cut-outs', name: 'Magnets · ink line', note: 'cartoon magnets on a mint fridge', bg: 'linear:#e8f7f1:#c8e6da', scene: 'fridge', style: 'chunky', colors: ['#ff6b6b', '#4dabf7'], fx: { outline: { w: 5, color: INK } }, look: { look: 'flat', line: INK, lineWidth: 5 }, lp: { track: 22, rot: [7, -5, -8, 4, -6], dy: [-6, 6, 2, -8, 6] }, imag: {}, o: hues('yellow', 'purple', 'orange') },
+
+    { cat: 'Stickers & cut-outs', name: 'Cut-outs', note: 'cut from a magazine, pinned to cork', bg: '#c48f5c', scene: 'cork', style: 'chunky', colors: ['#e5483b', '#1b3a8a'], lp: { track: 30, rot: [-6, 5, -3, 7, -5], dy: [-4, 8, -10, 6, -2] }, icut: { r: 13, color: '#fffdf6' }, o: hues('teal', 'yellow', 'pink') },
+    { cat: 'Stickers & cut-outs', name: 'Cut-outs · flat', note: 'flat shapes on white paper', bg: '#2f4858', style: 'chunky', colors: ['#ffd84d', '#ff8fab'], look: { look: 'flat' }, lp: { track: 30, rot: [5, -6, 4, -7, 6], dy: [6, -6, 10, -4, 4] }, icut: { r: 13, color: '#ffffff' }, o: hues('orange', 'blue', 'green') },
+    { cat: 'Stickers & cut-outs', name: 'Cut-outs · mono', note: 'ink shapes on coloured paper', bg: '#c48f5c', scene: 'cork', style: 'chunky', color: INK, look: { look: 'mono', color: INK }, lp: { track: 32, rot: [-5, 7, -4, 6, -7], dy: [-8, 6, -4, 10, -6] }, icut: { r: 14, colors: ['#ffd84d', '#ff8fab', '#8ecae6', '#b5e48c', '#ffb703'] } },
+    { cat: 'Stickers & cut-outs', name: 'Cut-outs · outline', note: 'line drawings cut from sketch paper', bg: '#e9e4da', style: 'chunky', color: INK, fx: { hollow: { w: 4, inner: '#fffdf6' } }, look: { look: 'outline', color: INK, paper: '#fffdf6', lineWidth: 4 }, lp: { track: 30, rot: [6, -4, 7, -6, 4], dy: [4, -8, 6, -2, 8] }, icut: { r: 13, color: '#fffdf6', so: 0.2 } },
+    { cat: 'Stickers & cut-outs', name: 'Ransom note', note: 'every piece from a different magazine', bg: '#e9e4da', layout: 'ransom', colors: ['#ffffff', '#e5483b'], lp: { track: 26, lstyles: ['block', 'slab'], paper: ['#f3e9d2', '#1d1d1f', '#8ecae6', '#ffd84d', '#ffffff'], rot: [-6, 4, -3, 7, -5], dy: [-4, 6, -8, 4, -2] }, alooks: [{}, { look: 'mono', color: '#1d1d1f', paper: '#ffffff' }, { look: 'outline', color: INK }], idrop: { dx: 2, dy: 4, blur: 2, opacity: 0.3 }, o: hues('orange', 'blue', 'pink'), moods: ['happy', 'surprised', 'happy'] },
+    { cat: 'Stickers & cut-outs', name: 'Window', note: 'cut out of a card, the sky shows through', bg: '#fff4ea', color: INK, look: { look: 'mono', color: INK }, defs: '<linearGradient id="@@sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5ab8ff"/><stop offset="1" stop-color="#ffd7a8"/></linearGradient>', mfx: [{ type: 'knockout', fill: '#ff7a59', inner: 'url(#@@sky)' }] },
+    { cat: 'Stickers & cut-outs', name: 'Punched', note: 'punched through navy card onto dots', bg: '#ffd84d', style: 'chunky', color: INK, look: { look: 'mono', color: INK }, defs: '<pattern id="@@pd" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><rect width="14" height="14" fill="#fff3c4"/><circle cx="7" cy="7" r="3.6" fill="#ff4d6d"/></pattern>', mfx: [{ type: 'knockout', fill: '#1b3a8a', inner: 'url(#@@pd)', rx: 120 }] },
+    { cat: 'Stickers & cut-outs', name: 'Layered paper', note: 'a stack of coloured sheets', bg: '#fff6ea', style: 'chunky', color: '#2a9d8f', look: { look: 'flat' }, mfx: [{ type: 'layers', d: 7, colors: ['#ffd84d', '#ff8fab', '#5b5bd6'] }], o: hues('orange', 'blue', 'pink') },
+
+    { cat: 'Colour & finish', name: 'Sunset', note: 'white type on a peach-to-pink gradient', bg: 'linear:#ffb38a:#ff6fa5', color: '#ffffff', o: hues('purple', 'blue', 'purple'), mood: 'happy', gaze: [[0.4, -0.3], [0, -0.4], [-0.4, -0.3]] },
+    { cat: 'Colour & finish', name: 'Tonal', note: 'one blue, many shades', bg: '#dfe9ff', style: 'soft', color: '#2346a8', o: hues('blue', 'blue', 'blue') },
+    { cat: 'Colour & finish', name: 'Retro', note: '70s orange with a cream inline and brown drop', bg: '#f4e4c1', style: 'chunky', color: '#e8743b', fx: { inline: '#ffe9c9' }, mfx: [{ type: 'extrude', dx: 4, dy: 6, color: '#8a3b12', steps: 6 }], o: hues('orange', 'teal', 'yellow'), mood: 'happy' },
+    { cat: 'Colour & finish', name: 'Extruded', note: 'chunky 3D drop on letters and characters', bg: '#ff7a6b', color: '#fff3e6', mfx: [{ type: 'extrude', dx: 5, dy: 7, color: '#c4443a' }], o: hues('orange', 'blue', 'yellow'), mood: 'happy' },
+    { cat: 'Colour & finish', name: 'Clay', note: 'squishy two-colour clay with a soft shadow', bg: '#fdf0e6', style: 'chunky', colors: ['#ff7a59', '#4dabf7'], fx: { inline: 'rgba(255,255,255,.55)' }, mfx: [{ type: 'shadow', dx: 0, dy: 12, blur: 8, color: '#7a3b1d', opacity: 0.28 }], o: hues('yellow', 'pink', 'teal') },
+    { cat: 'Colour & finish', name: 'Overprint', note: 'flat colours overlapping like ink', bg: '#ffffff', style: 'chunky', colors: ['#ff5d8f', '#2ec4b6'], look: { look: 'flat' }, lp: { track: -12, blend: true }, o: hues('yellow', 'blue', 'pink') },
+    { cat: 'Colour & finish', name: 'Kawaii', note: 'sparkles, hearts and a sticker outline', bg: 'radial:#fff0f7:#ffd1e6', scene: 'sparkles', color: '#ff4f9a', fx: { outline: { w: 8, color: '#ffffff' } }, mfx: [{ type: 'shadow', dx: 0, dy: 8, blur: 6, color: '#ff4f9a', opacity: 0.25 }], moods: ['love', 'happy', 'love'], o: hues('pink', 'purple', 'pink') },
+    { cat: 'Colour & finish', name: 'Glitch', note: 'RGB split and sliced scanlines', bg: '#0d0d12', style: 'block', color: '#f2f2f2', mfx: [{ type: 'glitch' }], o: hues('teal', 'pink', 'blue'), moods: ['surprised', 'neutral', 'alert'] },
+    { cat: 'Colour & finish', name: 'Long shadow', note: 'flat design with a 45° shadow', bg: '#2a9d8f', style: 'chunky', color: '#ffffff', look: { look: 'flat' }, mfx: [{ type: 'extrude', dx: 150, dy: 150, steps: 80, color: '#21857a', nopad: true }], o: hues('yellow', 'orange', 'pink'), hair: 'none' },
+    { cat: 'Colour & finish', name: 'Paper cut', note: 'layered paper hills', bg: '#cdebd9', scene: 'hills', color: '#fffaf0', look: { look: 'flat' }, mfx: [{ type: 'shadow', dx: 0, dy: 8, blur: 5, color: '#0b3b2e', opacity: 0.3 }], o: hues('orange', 'yellow', 'pink'), shift: [0, -40] },
+
+    // ─── 3D & depth
+    { cat: '3D & depth', name: 'Isometric', note: 'a sign on an isometric wall', bg: '#e9e4ff', layout: 'isoWall', style: 'chunky', color: '#5b3df5', mfx: [{ type: 'extrude', dx: 13, dy: 7.5, steps: 12, color: '#2e1a99' }], o: hues('pink', 'yellow', 'teal'), fit: [0.9, 0.84] },
+    { cat: '3D & depth', name: 'On the floor', note: 'letters lie flat, the characters stand up', bg: '#fff3d6', layout: 'isoFloor', lp: { side: '#c76b1d' }, style: 'chunky', color: '#ff9b3d', o: hues('blue', 'pink', 'teal'), gaze: [[0.3, 0.3], [0, 0.4], [-0.3, 0.3]] },
+    { cat: '3D & depth', name: 'Toy blocks', note: 'one letter per wooden block', bg: '#f2f6ff', layout: 'blocks', lp: { colors: ['#ff6b6b', '#ffd84d', '#4dabf7', '#51cf66', '#cc5de8'] }, style: 'chunky', color: '#ffffff', o: hues('yellow', 'teal', 'orange') },
+    { cat: '3D & depth', name: 'Keycaps', note: 'type it out', bg: '#2b2b33', layout: 'keys', lp: { cap: '#f4f1ea', base: '#bdb6aa' }, color: INK, o: hues('orange', 'teal', 'purple') },
+    { cat: '3D & depth', name: 'Deep', note: 'deep extrusion turns the characters into pucks', bg: '#dff7ee', style: 'chunky', color: '#14b37d', mfx: [{ type: 'extrude', dx: 10, dy: 16, steps: 16, color: '#0b6b4a' }], o: hues('teal', 'green', 'blue') },
+    { cat: '3D & depth', name: 'Perspective', note: 'shrinking into the distance', bg: 'linear:#fef6e4:#f3d9b1', color: '#3d2b1f', lp: { scale: [1.35, 1.12, 0.94, 0.8, 0.68], dy: [0, -8, -16, -22, -28] }, gaze: [[0.8, -0.2], [0.8, -0.2], [0.8, -0.2]] },
+    { cat: '3D & depth', name: 'Reflection', note: 'on a glossy black floor', bg: 'linear:#15151d:#2a2a38', color: '#ffffff', mfx: [{ type: 'reflect', gap: 8, h: 110, opacity: 0.35 }], o: hues('pink', 'blue', 'yellow'), fit: [0.78, 0.66] },
+    { cat: '3D & depth', name: 'Huddle', note: 'overlapping die-cut pieces', bg: '#ffd6a5', style: 'chunky', color: '#5a3d8a', lp: { track: -18, rot: [-6, 4, -3, 5, -6] }, ifx: { r: 7 }, o: hues('teal', 'pink', 'yellow') },
+
+    // ─── Layout & shape
+    { cat: 'Layout & shape', name: 'Stacked', note: 'oto over mo, for square spaces', bg: '#f6f1e7', layout: 'stack', style: 'chunky', color: INK, o: hues('orange', 'teal', 'purple'), gaze: [[0.4, 0.3], [-0.3, 0.3], [0, -0.5]] },
+    { cat: 'Layout & shape', name: 'Pill', note: 'reversed out of an ink pill', bg: '#ffffff', layout: 'plate', lp: { fill: INK }, color: '#ffffff', o: hues('yellow', 'pink', 'teal'), mood: 'happy' },
+    { cat: 'Layout & shape', name: 'Badge', note: 'stacked inside a round seal', bg: '#1b2a5c', layout: 'badge', lp: { fill: '#ffd84d', ring: '#1b2a5c' }, style: 'chunky', color: '#1b2a5c', o: hues('blue', 'pink', 'green') },
+    { cat: 'Layout & shape', name: 'App icon', note: 'one big face as the icon, wordmark alongside', bg: '#f3efe8', layout: 'icon', lp: { fill: '#ffcf5c' }, color: INK, o: [...hues('red', 'blue', 'purple'), { hue: HUE.pink, hair: 'none' }], moods: ['neutral', 'neutral', 'neutral', 'happy'] },
+    { cat: 'Layout & shape', name: 'Say hi', note: 'a chat bubble, for a talking product', bg: '#e9f7ff', layout: 'bubble', lp: { fill: '#ffffff', stroke: '#1b3a8a' }, color: '#1b3a8a', o: hues('blue', 'yellow', 'pink'), moods: ['happy', 'surprised', 'happy'] },
+    { cat: 'Layout & shape', name: 'Swoosh', note: 'an orange smile underneath', bg: '#fdf6ec', layout: 'underline', lp: { stroke: '#ff8a3d' }, color: INK, o: hues('blue', 'yellow', 'pink'), mood: 'happy', gaze: [[0.3, 0.4], [0, 0.5], [-0.3, 0.4]] },
+    { cat: 'Layout & shape', name: 'Bounce', note: 'letters hop on their own baselines', bg: '#ece3ff', color: '#4b2aa8', lp: { dy: [-10, 4, -22, 6, -6], rot: [0, -8, 0, 6, 0] }, o: hues('red', 'green', 'blue'), moods: ['happy', 'surprised', 'happy'] },
+    { cat: 'Layout & shape', name: 'Arch', note: 'set on a rainbow curve', bg: '#e6f7ff', layout: 'arc', lp: { R: 360, dir: 1 }, style: 'chunky', color: '#0b5394', o: hues('red', 'yellow', 'blue'), mood: 'happy', gaze: [[0, -0.6], [0, -0.6], [0, -0.6]] },
+    { cat: 'Layout & shape', name: 'Smile', note: 'the word itself grins', bg: '#fff2cc', layout: 'arc', lp: { R: 560, dir: -1, track: 26 }, style: 'chunky', color: '#a33b00', o: hues('orange', 'pink', 'orange'), mood: 'happy' },
+    { cat: 'Layout & shape', name: 'Wave', note: 'riding a sine wave', bg: '#d9fbf4', layout: 'wave', lp: { A: 22, len: 420 }, color: '#00715e', o: hues('teal', 'blue', 'teal') },
+    { cat: 'Layout & shape', name: 'Stairs', note: 'climbing up, one step at a time', bg: '#f1ecff', color: '#3f2b96', lp: { dy: [0, -20, -40, -60, -80] }, o: hues('purple', 'pink', 'yellow'), gaze: [[0.5, -0.5], [0.5, -0.5], [0.5, -0.5]] },
+    { cat: 'Layout & shape', name: 'Totem', note: 'stacked into a tower', bg: '#fbe7d4', layout: 'totem', style: 'chunky', color: '#7a3b1d', fit: [0.6, 0.88], o: hues('teal', 'orange', 'purple'), gaze: [[0, -0.5], [0, -0.3], [0, -0.1]] },
+    { cat: 'Layout & shape', name: 'Spine', note: 'turned sideways, like a book spine', bg: '#203040', layout: 'spine', style: 'block', color: '#ffd166', fit: [0.5, 0.88], o: hues('yellow', 'teal', 'pink') },
+    { cat: 'Layout & shape', name: 'Seal', note: 'a ring of otomos around a big friend', bg: '#fff4e0', layout: 'seal', lp: { outer: '#ff7043', inner: '#ffe0b2' }, color: '#ffffff', o: hues('yellow', 'pink', 'teal', 'yellow', 'pink', 'teal', 'purple'), mood: 'happy', fit: [0.8, 0.88] },
+    { cat: 'Layout & shape', name: 'Dots', note: 'letters in circles, characters as circles', bg: '#ffffff', layout: 'dots', lp: { discs: ['#ff6b6b', '#4dabf7'] }, style: 'chunky', color: '#ffffff', o: hues('yellow', 'teal', 'purple') },
+    { cat: 'Layout & shape', name: 'Leader', note: 'a big first o leads the way', bg: '#e8fff0', color: '#11603a', lp: { oScale: [1.9, 1, 1] }, o: hues('green', 'yellow', 'teal'), gaze: [[0.7, 0], [-0.6, -0.4], [-0.6, -0.4]] },
+    { cat: 'Layout & shape', name: 'Thought', note: 'inside a thought cloud', bg: '#cfe8ff', layout: 'cloud', lp: { fill: '#ffffff' }, color: '#3557a5', mood: 'thinking', o: hues('blue', 'purple', 'teal'), fit: [0.78, 0.74] },
+
+    // ─── Scenes
+    { cat: 'Scenes', name: 'Night', note: 'sleeping under the moon', bg: '#1b1f3b', scene: 'night', color: '#fff3df', mood: 'sleep', o: hues('indigo', 'purple', 'blue') },
+    { cat: 'Scenes', name: 'Stage', note: 'spotlights on, curtains up', bg: '#1a1020', scene: 'curtains', layout: 'stage', color: '#ffe9b0', o: hues('pink', 'yellow', 'teal'), moods: ['surprised', 'happy', 'surprised'], gaze: [[0, 0.3], [0, 0.3], [0, 0.3]], fit: [0.62, 0.5], shift: [0, 50] },
+    { cat: 'Scenes', name: 'Pool', note: 'taking a swim', bg: 'linear:#c8f1ff:#8fd8ff', scene: 'sky', layout: 'pool', lp: { water: '#1aa3d9' }, color: '#ffffff', o: hues('yellow', 'pink', 'orange'), mood: 'happy', fit: [0.76, 0.5] },
+    { cat: 'Scenes', name: 'Peekaboo', note: 'peeking over the wall', bg: '#cdefff', layout: 'peek', lp: { wall: '#d9734e', mortar: '#b65a39' }, color: '#fff7ee', o: hues('green', 'purple', 'yellow'), moods: ['surprised', 'happy', 'surprised'], gaze: [[0.3, 0.2], [0, 0.3], [-0.3, 0.2]] },
+    { cat: 'Scenes', name: 'Balloons', note: 'floating up on strings', bg: '#eaf6ff', scene: 'sky', layout: 'balloons', lp: { lift: [-70, -110, -50], string: '#8a8f9c' }, color: '#2d4a7a', o: hues('red', 'yellow', 'blue'), mood: 'happy', gaze: [[0, -0.6], [0, -0.6], [0, -0.6]] },
+    { cat: 'Scenes', name: 'Train', note: 'the otomo express', bg: '#fff1d6', layout: 'train', lp: { cars: ['#ff6b6b', '#4dabf7', '#ffd84d', '#51cf66', '#cc5de8'] }, style: 'chunky', color: INK, o: hues('yellow', 'pink', 'teal'), gaze: [[-0.8, 0], [-0.8, 0], [-0.8, 0]] },
+    { cat: 'Scenes', name: 'Phone', note: 'splash screen with the app icon', bg: '#ffe8d6', layout: 'phone', lp: { a: '#7c5cff', b: '#ff7ab6' }, style: 'chunky', color: '#ffffff', o: [...hues('yellow', 'teal', 'pink'), { hue: HUE.yellow, hair: 'none' }], mood: 'happy', fit: [0.5, 0.88] },
+    { cat: 'Scenes', name: 'Wallpaper', note: 'the logo as a repeating pattern', bg: '#ffe066', style: 'chunky', color: INK, mfx: [{ type: 'wallpaper', scale: 0.22, opacity: 0.16, plaque: '#ffe066' }], o: hues('blue', 'pink', 'teal'), fit: [0.66, 0.5] },
+    { cat: 'Scenes', name: 'Comic', note: 'POW! burst and halftone', bg: '#fff3c4', scene: 'halftone', style: 'chunky', color: '#ffffff', fx: { outline: { w: 6, color: INK } }, look: { look: 'flat', line: INK, lineWidth: 5 }, mfx: [{ type: 'burst', fill: '#ff4d4d' }, { type: 'shadow', dx: 7, dy: 9, color: INK }], o: hues('yellow', 'blue', 'green'), moods: ['surprised', 'alert', 'surprised'], fit: [0.66, 0.56], rot: -4 },
+    { cat: 'Scenes', name: 'Marquee', note: 'a board of light bulbs', bg: 'radial:#5a1a1a:#2a0a0a', layout: 'marquee', lp: { board: '#3a0f12', bulb: '#ffd36b' }, color: '#ffd36b', mfx: [{ type: 'glow', r: 3 }], o: hues('red', 'yellow', 'orange'), mood: 'happy', fit: [0.84, 0.7] },
+    { cat: 'Scenes', name: 'Sunburst', note: 'rays of light behind the word', bg: '#ffb703', scene: 'rays', style: 'chunky', color: '#7a2e00', mfx: [{ type: 'diecut', r: 10, color: '#fff6dd' }], o: hues('orange', 'red', 'pink'), mood: 'happy' },
+  ];
+
+  // ═════════════════════════════════════════════ page
+  const $ = (s) => document.querySelector(s);
+  let salt = 0, alive = true, live = [];
+
+  function goLive(root, slots) {
+    if (!alive) return;
+    slots.forEach((sl) => {
+      const el = root.querySelector('#' + sl.id);
+      if (el) live.push(Avatomo.create(el, { seed: sl.seed, mood: sl.mood, gaze: 'pointer', ...sl.look }));
+    });
+  }
+  const toast = (msg) => { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 1400); };
+  const slug = (s) => s.toLowerCase().replace(/\W+/g, '-');
+
+  function render() {
+    live.forEach((a) => a.destroy());
+    live = [];
+    $('#intro').innerHTML = `${V.length} directions for the <b>otomo</b> wordmark. Every <b>o</b> is a living avatar, and the <b>t</b> and <b>m</b> ` +
+      'are hand-built vector strokes (no font files), so every logo exports as one SVG.';
+    const host = $('#sections');
+    host.innerHTML = '';
+    $('#nav').innerHTML = Object.keys(CATS).map((c) => `<a class="chip" href="#${slug(c)}">${c}<span>${V.filter((v) => v.cat === c).length}</span></a>`).join('');
+    const grids = {};
+    Object.entries(CATS).forEach(([c, desc]) => {
+      const sec = document.createElement('section');
+      sec.id = slug(c);
+      sec.innerHTML = '<h2></h2><p></p><div class="grid"></div>';
+      sec.querySelector('h2').textContent = c;
+      sec.querySelector('p').textContent = desc;
+      host.append(sec);
+      grids[c] = sec.querySelector('.grid');
+    });
+    V.forEach((v, i) => {
+      const { svg, slots } = compose(v, salt, `t${i}`);
+      const card = document.createElement('article');
+      card.className = 'card';
+      card.innerHTML = `<div class="tile">${svg}</div><footer><span class="num">${String(i + 1).padStart(2, '0')}</span>` +
+        '<span class="name"></span><span class="note"></span><button data-act="svg">SVG</button><button data-act="copy">copy</button></footer>';
+      card.querySelector('.name').textContent = v.name;
+      card.querySelector('.note').textContent = v.note;
+      card.querySelector('.note').title = v.note;
+      card.querySelector('[data-act="svg"]').onclick = () => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+        a.download = `otomo-${String(i + 1).padStart(2, '0')}-${slug(v.name)}.svg`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      };
+      card.querySelector('[data-act="copy"]').onclick = () => navigator.clipboard.writeText(svg).then(() => toast('SVG copied'), () => toast('clipboard not available'));
+      grids[v.cat].append(card);
+      goLive(card, slots);
+    });
+    const hero = compose(V[0], salt, 'h');
+    $('#hero').innerHTML = `<div class="tile">${hero.svg}</div>`;
+    goLive($('#hero'), hero.slots);
+  }
+
+  $('#alive').onclick = (e) => {
+    alive = !alive;
+    e.currentTarget.classList.toggle('on', alive);
+    e.currentTarget.textContent = alive ? '● alive' : '○ still';
+    render();
+  };
+  $('#shuffle').onclick = () => { salt++; render(); };
+  $('#reset').onclick = () => { salt = 0; render(); };
+  render();
+</script>
+</body>
+</html>

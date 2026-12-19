@@ -1,4 +1,6 @@
+import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
+import { searchForWorkspaceRoot } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { playwright } from '@vitest/browser-playwright';
 import adapter from '@sveltejs/adapter-static';
@@ -24,6 +26,13 @@ export default defineConfig({
 	server: {
 		port: 5173,
 		strictPort: true,
+		// avatomo lives beside web/ (D74); the dev server serves files outside the project only from allowed folders.
+		fs: {
+			allow: [
+				searchForWorkspaceRoot(process.cwd()),
+				fileURLToPath(new URL('../avatomo', import.meta.url))
+			]
+		},
 		proxy: {
 			'/api': { target: server, changeOrigin: false },
 			'/hubs': { target: server, ws: true },

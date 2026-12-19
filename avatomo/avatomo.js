@@ -605,20 +605,60 @@
   }
 
   // ───────────────────────────────────────────── markup
-  function markup(T, id, P, t, label) {
-    const g = geom(T), C = T.colors, F = frame(T, P, t), A = T.accP;
+  // ───────────────────────────────────────────── looks: shaded, flat, mono, outline
+  const LOOKS = ['shaded', 'flat', 'mono', 'outline'];
+  const LOOK_KEYS = ['look', 'color', 'paper', 'line', 'lineWidth'];
+  function lookOf(o = {}) {
+    const look = LOOKS.includes(o.look) ? o.look : 'shaded';
+    const color = o.color || '#26222e';
+    return {
+      look, color,
+      paper: o.paper || (look === 'mono' ? 'none' : '#ffffff'),
+      line: o.line || (look === 'outline' ? color : null),
+      lineWidth: o.lineWidth || (look === 'outline' ? 5 : 4.5),
+    };
+  }
+  // Colours for one look. G holds gradient stops for fills; T.colors is what strokes and solid parts use.
+  function paint(T, L) {
+    const C = T.colors, three = (c) => [c, c, c];
+    if (L.look === 'shaded' || L.look === 'flat') {
+      const flat = L.look === 'flat';
+      return {
+        T, edge: !flat, face: C.ink, mark: C.ink, cheek: C.cheek, line: L.line, lw: L.lineWidth, knock: false,
+        G: flat ? { bg: three(C.base), ag: three(C.accent), hg: three(C.hair) }
+          : { bg: [C.light, C.base, C.dark], ag: [C.accentLight, C.accent, C.accentDark], hg: [C.hairLight, C.hair, C.hairDark] },
+      };
+    }
+    const fg = L.color, pp = L.paper === 'none' ? null : L.paper, out = {};
+    if (L.look === 'mono') {
+      // one colour silhouette; the face is cut out (paper 'none') or drawn in the paper colour
+      for (const k in C) out[k] = fg;
+      return { T: Object.assign({}, T, { colors: out }), edge: false, face: pp || '#000', mark: fg, cheek: pp ? fg : '#fff',
+        line: L.line, lw: L.lineWidth, knock: !pp, G: { bg: three(fg), ag: three(fg), hg: three(fg) } };
+    }
+    const fill = pp || '#ffffff';
+    for (const k in C) out[k] = fill;
+    ['hair', 'hairDark', 'dark', 'ink', 'alert', 'heart'].forEach((k) => { out[k] = fg; });
+    return { T: Object.assign({}, T, { colors: out }), edge: false, face: fg, mark: fg, cheek: fill,
+      line: fg, lw: L.lineWidth, knock: false, G: { bg: three(fill), ag: three(fill), hg: three(fill) } };
+  }
+
+  function markup(T0, id, P, t, label, look) {
+    const K = paint(T0, look || lookOf()), T = K.T, G = K.G;
+    const g = geom(T0), C = T.colors, F = frame(T0, P, t), A = T.accP;
     const at = (ref) => { let s = ` data-a="${ref}"`; const a = F[ref]; if (a) for (const k in a) s += ` ${k}="${a[k]}"`; return s; };
     const u = '#' + id;
-    const ink = C.ink;
+    const ink = K.face;
+    const stops = (c, o) => c.map((v, i) => `<stop offset="${o[i]}" stop-color="${v}"/>`).join('');
 
     let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" overflow="visible" role="img" aria-label="${esc(label)}" class="avatomo">`;
     s += '<defs>';
-    s += `<radialGradient id="${id}-bg" cx="38%" cy="30%" r="80%" fx="34%" fy="24%"><stop offset="0" stop-color="${C.light}"/><stop offset=".5" stop-color="${C.base}"/><stop offset="1" stop-color="${C.dark}"/></radialGradient>`;
+    s += `<radialGradient id="${id}-bg" cx="38%" cy="30%" r="80%" fx="34%" fy="24%">${stops(G.bg, [0, '.5', 1])}</radialGradient>`;
     // edge shading: transparent in the middle, deepening toward the outline (strongest bottom-right)
     s += `<radialGradient id="${id}-ed" cx="44%" cy="40%" r="62%"><stop offset=".45" stop-color="${C.shade}" stop-opacity="0"/><stop offset=".8" stop-color="${C.shade}" stop-opacity=".22"/><stop offset="1" stop-color="${C.shade}" stop-opacity=".62"/></radialGradient>`;
     s += `<radialGradient id="${id}-gd"><stop offset="0" stop-color="#000" stop-opacity=".2"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>`;
-    s += `<radialGradient id="${id}-ag" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="${C.accentLight}"/><stop offset=".55" stop-color="${C.accent}"/><stop offset="1" stop-color="${C.accentDark}"/></radialGradient>`;
-    s += `<radialGradient id="${id}-hg" cx="35%" cy="28%" r="80%"><stop offset="0" stop-color="${C.hairLight}"/><stop offset=".55" stop-color="${C.hair}"/><stop offset="1" stop-color="${C.hairDark}"/></radialGradient>`;
+    s += `<radialGradient id="${id}-ag" cx="35%" cy="30%" r="75%">${stops(G.ag, [0, '.55', 1])}</radialGradient>`;
+    s += `<radialGradient id="${id}-hg" cx="35%" cy="28%" r="80%">${stops(G.hg, [0, '.55', 1])}</radialGradient>`;
     s += `<path id="${id}-body"${at('body')}/><clipPath id="${id}-bc"><use href="${u}-body"/></clipPath>`;
     g.eyes.forEach((e, i) => { s += `<path id="${id}-e${i}"${at('e' + i)}/>`; });
     s += `<path id="${id}-m"${at('mouth')}/>`;
@@ -626,6 +666,8 @@
 
     s += `<ellipse fill="url(${u}-gd)"${at('shadow')}/>`;
     s += `<g${at('char')}>`;
+    const lineAttr = K.line ? ` stroke="${K.line}" stroke-width="${K.lw}" stroke-linejoin="round" stroke-linecap="round"` : '';
+    s += K.knock ? `<g mask="url(${u}-mk)"${lineAttr}>` : `<g${lineAttr}>`;
 
     // accessories (behind the body)
     g.ears.forEach((e, i) => {
@@ -634,30 +676,36 @@
     });
     if (T.accessory === 'antenna') {
       const L = A.len, b = A.ball;
-      s += `<g${at('acc')}><path d="M0 8Q-2.5 ${n(-L * 0.5)} 0 ${n(-L)}" fill="none" stroke="${C.dark}" stroke-width="3" stroke-linecap="round"/>` +
+      s += `<g${at('acc')}><path d="M0 8Q-2.5 ${n(-L * 0.5)} 0 ${n(-L)}" fill="none" stroke="${K.line || C.dark}" stroke-width="3" stroke-linecap="round"/>` +
         `<circle cy="${n(-L)}" r="${n(b)}" fill="url(${u}-ag)"/></g>`;
     }
     s += hairBehind(T, g, u, at);
 
     // body: base gradient plus darker edges for volume
-    s += `<use href="${u}-body" fill="url(${u}-bg)"/><use href="${u}-body" fill="url(${u}-ed)"/>`;
+    s += `<use href="${u}-body" fill="url(${u}-bg)"/>`;
+    if (K.edge) s += `<use href="${u}-body" fill="url(${u}-ed)" stroke="none"/>`;
     const front = hairFront(T, g, u, at);
     if (front) s += `<g clip-path="url(${u}-bc)">${front}</g>`;
-
-    // face
-    s += `<g${at('face')}>`;
-    s += `<ellipse rx="6" ry="3.6" fill="${C.cheek}"${at('ck0')}/><ellipse rx="6" ry="3.6" fill="${C.cheek}"${at('ck1')}/>`;
-    g.eyes.forEach((e, i) => {
-      s += `<g${at('eg' + i)}><use href="${u}-e${i}" fill="${ink}" stroke="${ink}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
-      s += `<path fill="none" stroke="${ink}" stroke-width="2.6" stroke-linecap="round"${at('br' + i)}/></g>`;
-    });
-    s += `<g${at('mg')}><use href="${u}-m" fill="${ink}" stroke="${ink}" stroke-width="2.6" stroke-linejoin="round"/></g>`;
+    // the clipped front hair covers the inner half of the outline, so draw it once more on top
+    if (front && K.line) s += `<use href="${u}-body" fill="none"/>`;
     s += '</g>';
 
+    // face (inside a mask when the face is cut out of a one-colour silhouette)
+    let face = `<g${at('face')}>`;
+    face += `<ellipse rx="6" ry="3.6" fill="${K.cheek}"${at('ck0')}/><ellipse rx="6" ry="3.6" fill="${K.cheek}"${at('ck1')}/>`;
+    g.eyes.forEach((e, i) => {
+      face += `<g${at('eg' + i)}><use href="${u}-e${i}" fill="${ink}" stroke="${ink}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
+      face += `<path fill="none" stroke="${ink}" stroke-width="2.6" stroke-linecap="round"${at('br' + i)}/></g>`;
+    });
+    face += `<g${at('mg')}><use href="${u}-m" fill="${ink}" stroke="${ink}" stroke-width="2.6" stroke-linejoin="round"/></g>`;
+    face += '</g>';
+    if (K.knock) s += `<mask id="${id}-mk" maskUnits="userSpaceOnUse" x="-300" y="-300" width="800" height="800"><rect x="-300" y="-300" width="800" height="800" fill="#fff"/>${face}</mask>`;
+    else s += face;
+
     // overlays: zzz, alert mark, thought dots, hearts
-    for (let i = 0; i < 3; i++) s += `<g${at('z' + i)}><path d="M-4 -4h8l-8 8h8" fill="none" stroke="${ink}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+    for (let i = 0; i < 3; i++) s += `<g${at('z' + i)}><path d="M-4 -4h8l-8 8h8" fill="none" stroke="${K.mark}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g>`;
     s += `<g${at('al')}><path d="M-2.9 -17a2.9 2.9 0 0 1 5.8 0l-1.2 11.5a1.7 1.7 0 0 1 -3.4 0z" fill="${C.alert}"/><circle cy="1.6" r="2.8" fill="${C.alert}"/></g>`;
-    for (let i = 0; i < 3; i++) s += `<circle fill="${ink}"${at('t' + i)}/>`;
+    for (let i = 0; i < 3; i++) s += `<circle fill="${K.mark}"${at('t' + i)}/>`;
     for (let i = 0; i < 3; i++) s += `<g${at('h' + i)}><path d="${HEART}" fill="${C.heart}"/></g>`;
     s += '</g></svg>';
     return s;
@@ -672,12 +720,17 @@
     return P;
   }
 
-  /** Render a static SVG string. Works without a DOM (Node, SSR, build scripts). */
+  /**
+   * Render a static SVG string. Works without a DOM (Node, SSR, build scripts).
+   * Options: mood, lookX/lookY (-1..1), size (px), ground (false hides the floor shadow), time,
+   * and the look options: look ('shaded' | 'flat' | 'mono' | 'outline'), color, paper, line, lineWidth.
+   */
   function toSVG(seed, o = {}) {
     const T = seed && typeof seed === 'object' && seed.shape ? seed : traits(seed);
-    const mood = o.mood || 'neutral';
-    const id = 'avs' + hash(T.seed + '/' + mood).toString(36);
-    let svg = markup(T, id, staticPose(T, mood, o), o.time == null ? 1.3 : o.time, T.seed);
+    const mood = o.mood || 'neutral', L = lookOf(o);
+    const id = 'avs' + hash([T.seed, mood, o.lookX || 0, o.lookY || 0, L.look, L.color, L.paper, L.line, L.lineWidth].join('/')).toString(36);
+    let svg = markup(T, id, staticPose(T, mood, o), o.time == null ? 1.3 : o.time, T.seed, L);
+    if (o.ground === false) svg = svg.replace(/<ellipse fill="url\(#[\w-]+-gd\)"[^>]*\/>/, '');
     if (o.size) svg = svg.replace('<svg ', `<svg width="${o.size}" height="${o.size}" `);
     return svg;
   }
@@ -707,7 +760,10 @@
   function tick(ts) {
     const dt = Math.min(0.05, Math.max(0.001, (ts - loop.last) / 1000));
     loop.last = ts;
+    // read every position first, then write: interleaving them would force a layout per avatar
+    for (const a of loop.set) if (a._visible && a.svg) a._rect = a.svg.getBoundingClientRect();
     for (const a of loop.set) if (a._visible) a._update(dt, ts);
+    for (const a of loop.set) a._rect = null;
     loop.raf = loop.set.size ? requestAnimationFrame(tick) : 0;
   }
   function addToLoop(a) {
@@ -729,6 +785,7 @@
      *   interactive  react to hover and clicks (default true)
      *   sleepAfter   ms without user activity before dozing off (0 = never)
      *   size         px; default fills the target element
+     *   look         'shaded' (default) | 'flat' | 'mono' | 'outline'; with color, paper, line, lineWidth
      */
     constructor(target, opts = {}) {
       if (typeof target === 'string') target = document.querySelector(target);
@@ -769,6 +826,8 @@
 
     // ── public API
     setSeed(seed) { this.opts.seed = seed; this._build(); return this; }
+    /** Change the rendering look: { look, color, paper, line, lineWidth } (see toSVG). */
+    setLook(o) { LOOK_KEYS.forEach((k) => { if (k in o) this.opts[k] = o[k]; }); this._build(); return this; }
 
     setMood(mood) {
       if (!MOODS[mood]) throw new Error(`avatomo: unknown mood "${mood}"`);
@@ -786,6 +845,7 @@
       if (o.gaze) this.setGaze(o.gaze);
       if (o.sleepAfter != null) this.opts.sleepAfter = o.sleepAfter;
       if (o.interactive != null) this.opts.interactive = o.interactive;
+      if (LOOK_KEYS.some((k) => k in o)) this.setLook(o);
       return this;
     }
 
@@ -858,7 +918,14 @@
     off(ev, fn) { const h = this._handlers[ev]; if (h) this._handlers[ev] = fn ? h.filter((f) => f !== fn) : []; return this; }
 
     /** Static SVG of this avatar in its current mood. */
-    toSVG(o = {}) { return toSVG(this.traits, Object.assign({ mood: this._mood }, o)); }
+    toSVG(o = {}) { return toSVG(this.traits, Object.assign({ mood: this._mood }, this.lookOptions, o)); }
+
+    /** The current look options: { look, color, paper, line, lineWidth }. */
+    get lookOptions() {
+      const out = {};
+      LOOK_KEYS.forEach((k) => { if (this.opts[k] != null) out[k] = this.opts[k]; });
+      return out;
+    }
 
     destroy() {
       loop.set.delete(this);
@@ -883,7 +950,7 @@
       this.R = Object.assign({}, this.P, { lookX: this.look.x, lookY: this.look.y, lift: 0, acc: T.accP.tilt });
       this._accSim = { ang: 0, v: 0, px: null, py: 0, pvx: 0, pvy: 0 };
       this._unbind && this._unbind();
-      this.el.innerHTML = markup(T, this.id, this.R, this.t * T.motion.energy, this.opts.seed);
+      this.el.innerHTML = markup(T, this.id, this.R, this.t * T.motion.energy, this.opts.seed, lookOf(this.opts));
       const svg = this.svg = this.el.querySelector('svg');
       if (this.opts.size) { svg.setAttribute('width', this.opts.size); svg.setAttribute('height', this.opts.size); }
       else { svg.style.width = '100%'; svg.style.height = '100%'; }
@@ -962,7 +1029,6 @@
     _update(dt, t) {
       const T = this.traits, P = this.P, M = T.motion;
       this.t += dt;
-      this._rect = null;
 
       // auto-sleep
       const sa = this.opts.sleepAfter;
@@ -1122,6 +1188,7 @@
     create, Avatar, traits, toSVG, toDataURI, defineElement,
     moods: Object.keys(MOODS),
     reactions: Object.keys(REACTIONS),
+    looks: LOOKS.slice(),
     states: STATES.slice(),
   };
 });

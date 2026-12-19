@@ -21,6 +21,8 @@ ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
+# avatomo lives beside web/ and is bundled from there (D74)
+COPY avatomo/avatomo.js /src/avatomo/
 COPY web/ ./
 RUN npm run build && test -f build/index.html
 
