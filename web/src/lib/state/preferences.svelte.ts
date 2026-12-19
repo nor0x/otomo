@@ -16,12 +16,50 @@ export const accents = {
 } as const;
 
 export type Accent = keyof typeof accents;
+/** A custom accent color, `#rrggbb` in lower case (spec 20 §4.1). */
+export type CustomAccent = `#${string}`;
+/** The accent: a preset by name or a custom color. */
+export type AccentChoice = Accent | CustomAccent;
+
+const customAccentPattern = /^#[0-9a-f]{6}$/;
+
+/** A custom accent color (`#rrggbb`), not a preset name. */
+export function isCustomAccent(value: unknown): value is CustomAccent {
+	return typeof value === 'string' && customAccentPattern.test(value);
+}
+
+/**
+ * The OKLCH hue (0–360) of an sRGB color `#rrggbb`. The whole palette is built from the accent's hue with fixed
+ * lightness and chroma (routes/layout.css), so a custom color keeps text readable in both schemes.
+ */
+export function hexHue(hex: string): number {
+	const linear = [1, 3, 5].map((i) => {
+		const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+		return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+	});
+	const [r, g, b] = linear as [number, number, number];
+	const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+	const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+	const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+	const a = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+	const bb = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+	const hue = (Math.atan2(bb, a) * 180) / Math.PI;
+	return Math.round(((hue + 360) % 360) * 10) / 10;
+}
+
+/** The hue the palette is built from for an accent. */
+export function accentHue(accent: AccentChoice): number {
+	return isCustomAccent(accent) ? hexHue(accent) : accents[accent];
+}
 export type Density = 'comfortable' | 'compact';
 export type ThemeMode = 'light' | 'dark' | 'system';
 export type ChatWidth = 'narrow' | 'normal' | 'wide';
 /** How much avatars move (spec 23 §6.3). */
 export type AvatarMotion = 'auto' | 'lively' | 'calm' | 'still';
 export const avatarMotions: readonly AvatarMotion[] = ['auto', 'lively', 'calm', 'still'];
+/** How avatars are drawn: avatomo's looks (spec 23 §6.3), in the theme's colors. */
+export type AvatarLook = 'shaded' | 'flat' | 'mono' | 'outline';
+export const avatarLooks: readonly AvatarLook[] = ['shaded', 'flat', 'mono', 'outline'];
 
 export const codeThemes = [
 	'github',
@@ -38,13 +76,16 @@ export type CodeTheme = (typeof codeThemes)[number];
 
 export interface Appearance {
 	theme: ThemeMode;
-	accent: Accent;
+	accent: AccentChoice;
 	density: Density;
 	fontSize: number;
 	codeTheme: CodeTheme;
 	chatWidth: ChatWidth;
 	rightPanelWidth: number;
 	avatarMotion: AvatarMotion;
+	avatarLook: AvatarLook;
+	/** An outline in the theme's text color around shaded and flat avatars. */
+	avatarOutline: boolean;
 	/** A home theme whose tokens apply to the whole app (spec 26 §6.7), or null for the default theme. */
 	appTheme: string | null;
 }
@@ -69,6 +110,8 @@ export const appearanceDefaults: Appearance = {
 	chatWidth: 'normal',
 	rightPanelWidth: 384,
 	avatarMotion: 'auto',
+	avatarLook: 'shaded',
+	avatarOutline: false,
 	appTheme: null
 };
 
@@ -97,19 +140,28 @@ function int(value: unknown, min: number, max: number, fallback: number): number
 		: fallback;
 }
 
+function accentOf(value: unknown, fallback: AccentChoice): AccentChoice {
+	if (typeof value !== 'string') return fallback;
+	if (value in accents) return value as Accent;
+	const lower = value.toLowerCase();
+	return isCustomAccent(lower) ? lower : fallback;
+}
+
 /** A document from the server (or an older client) as a complete, valid appearance. */
 export function normalizeAppearance(value: unknown): Appearance {
 	const v = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
 	const d = appearanceDefaults;
 	return {
 		theme: pick(v.theme, ['light', 'dark', 'system'], d.theme),
-		accent: pick(v.accent, Object.keys(accents) as Accent[], d.accent),
+		accent: accentOf(v.accent, d.accent),
 		density: pick(v.density, ['comfortable', 'compact'], d.density),
 		fontSize: int(v.fontSize, fontSizes.min, fontSizes.max, d.fontSize),
 		codeTheme: pick(v.codeTheme, codeThemes, d.codeTheme),
 		chatWidth: pick(v.chatWidth, ['narrow', 'normal', 'wide'], d.chatWidth),
 		rightPanelWidth: int(v.rightPanelWidth, panelWidths.min, panelWidths.max, d.rightPanelWidth),
 		avatarMotion: pick(v.avatarMotion, avatarMotions, d.avatarMotion),
+		avatarLook: pick(v.avatarLook, avatarLooks, d.avatarLook),
+		avatarOutline: typeof v.avatarOutline === 'boolean' ? v.avatarOutline : d.avatarOutline,
 		appTheme: typeof v.appTheme === 'string' && themeRefPattern.test(v.appTheme) ? v.appTheme : null
 	};
 }
@@ -187,7 +239,7 @@ class Preferences {
 		return this.appearance.theme;
 	}
 
-	get accent(): Accent {
+	get accent(): AccentChoice {
 		return this.appearance.accent;
 	}
 
@@ -244,7 +296,7 @@ class Preferences {
 	apply(): void {
 		const a = this.appearance;
 		const root = document.documentElement;
-		root.style.setProperty('--accent-hue', String(accents[a.accent]));
+		root.style.setProperty('--accent-hue', String(accentHue(a.accent)));
 		root.style.setProperty('--chat-width', chatWidths[a.chatWidth]);
 		root.style.fontSize = a.fontSize === appearanceDefaults.fontSize ? '' : `${a.fontSize}px`;
 		root.dataset.density = a.density;

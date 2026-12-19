@@ -1,4 +1,9 @@
-# otomo
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="avatomo/brand/otomo-logo-reversed.svg">
+    <img src="avatomo/brand/otomo-logo-ink.svg" alt="otomo" width="320">
+  </picture>
+</h1>
 
 **A self-hosted workspace for many AI agents.** Each agent gets its own computer, knowledge, skills, tools and way of working. You see them all in one place: chat with them, answer their questions, approve their actions, schedule their work, and collect what they produce. It runs on a VPS, in the cloud, or as a desktop app, and you can reach it from your phone.
 

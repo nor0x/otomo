@@ -3,6 +3,8 @@
 	import type { Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { PanelRight, Search } from '@lucide/svelte';
+	import AppLogo from './app-logo.svelte';
+	import { logo } from '#lib/avatars/logo.svelte.ts';
 	import Dialog from '#lib/components/ui/dialog.svelte';
 	import ConnectionIndicator from '#lib/components/common/connection-indicator.svelte';
 	import NotificationBell from '#lib/components/inputs/notification-bell.svelte';
@@ -96,7 +98,14 @@
 			class="flex items-center gap-2 border-b bg-surface px-3 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:hidden"
 			data-testid="top-bar"
 		>
-			<a href="/" class="font-semibold">{t('app.name')}</a>
+			<a
+				href="/"
+				class="flex items-center py-0.5"
+				aria-label={t('app.name')}
+				onclick={() => logo.shuffle()}
+			>
+				<AppLogo height={20} />
+			</a>
 			<div class="flex-1"></div>
 			<ConnectionIndicator {status} compact />
 			<NotificationBell />

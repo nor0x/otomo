@@ -12,6 +12,7 @@
 !sandbox/skills/
 !web/
 !avatomo/avatomo.js
+!avatomo/brand/logo-svg.mjs
 
 # Never needed, even inside allowed folders
 **/bin/

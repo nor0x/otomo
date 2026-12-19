@@ -1,14 +1,19 @@
 <script lang="ts">
-	import { Check } from '@lucide/svelte';
+	import { Check, Pipette } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import Card from '#lib/components/ui/card.svelte';
 	import AgentAvatar from '#lib/avatars/agent-avatar.svelte';
 	import { expressionFor } from '#lib/avatars/expression.ts';
+	import { takesOutline } from '#lib/avatars/look.ts';
 	import type { AppTheme } from '#lib/api/home.ts';
 	import { appTheme } from '#lib/home/app-theme.svelte.ts';
 	import {
+		accentHue,
 		accents,
+		avatarLooks,
 		avatarMotions,
+		hexHue,
+		isCustomAccent,
 		codeThemes,
 		fontSizes,
 		preferences,
@@ -23,7 +28,8 @@
 
 	// Settings → Appearance (spec 20 §6.1, spec 19 UI-01). Every choice saves at once to the appearance preference on
 	// the server and shows in all open clients. The app theme (spec 26 §6.7) offers the home themes the server lists as
-	// qualifying; while one applies, it sets the colors (the accent is off) and a one-scheme theme sets the mode.
+	// qualifying; while one applies, it sets the colors (the accent is off) and a one-scheme theme sets the mode. A custom
+	// accent is any color; the palette takes its hue (spec 20 §4.1). The avatar look is avatomo's look (spec 23 §6.3).
 
 	const themes: ThemeMode[] = ['light', 'dark', 'system'];
 	const densities: Density[] = ['comfortable', 'compact'];
@@ -37,6 +43,14 @@
 	const selectClass = 'h-9 rounded-md border border-input bg-surface px-2 text-sm shadow-xs';
 
 	const a = $derived(preferences.appearance);
+	const custom = $derived(isCustomAccent(a.accent) ? a.accent : null);
+	// The color input's value; a preset shows its own swatch color as the starting point.
+	const customValue = $derived(custom ?? '#7c3aed');
+
+	/** Shows a color while the picker is open; it is saved when the picker closes. */
+	function previewAccent(hex: string) {
+		document.documentElement.style.setProperty('--accent-hue', String(hexHue(hex)));
+	}
 	// The built-in default theme is the "Default" choice (null).
 	const appThemes = $derived(
 		(appTheme.themes ?? []).filter((theme) => theme.ref !== 'otomo/otomo#default')
@@ -161,7 +175,32 @@
 					{#if a.accent === accent}<Check class="size-4" />{/if}
 				</button>
 			{/each}
+			<span
+				class="relative flex size-8 items-center justify-center rounded-full text-white ring-offset-2 ring-offset-background focus-within:ring-2"
+				class:ring-2={custom !== null}
+				style:background={custom
+					? `oklch(0.6 0.18 ${accentHue(custom)})`
+					: 'conic-gradient(from 0deg, oklch(0.65 0.18 0), oklch(0.65 0.18 90), oklch(0.65 0.18 180), oklch(0.65 0.18 270), oklch(0.65 0.18 360))'}
+				style:--tw-ring-color={custom ? `oklch(0.6 0.18 ${accentHue(custom)})` : undefined}
+				title={t('settings.accent.custom')}
+			>
+				{#if custom}<Check class="size-4" />{:else}<Pipette class="size-4" />{/if}
+				<input
+					type="color"
+					class="absolute inset-0 size-full cursor-pointer rounded-full opacity-0"
+					value={customValue}
+					aria-label={t('settings.accent.custom')}
+					data-testid="accent-custom"
+					oninput={(e) => previewAccent(e.currentTarget.value)}
+					onchange={(e) => save({ accent: e.currentTarget.value.toLowerCase() as `#${string}` })}
+				/>
+			</span>
 		</div>
+		{#if custom}
+			<p class="text-xs text-muted-foreground" data-testid="accent-custom-hint">
+				{custom} · {t('settings.accent.customHint')}
+			</p>
+		{/if}
 	</fieldset>
 
 	<fieldset class="flex flex-col gap-2">
@@ -219,6 +258,45 @@
 			</div>
 		</div>
 		<p class="text-xs text-muted-foreground">{t(`settings.avatarMotion.${a.avatarMotion}.hint`)}</p>
+	</fieldset>
+
+	<fieldset class="flex flex-col gap-2" data-testid="avatar-look-settings">
+		<legend class="mb-2 text-sm font-medium">{t('settings.avatarLook')}</legend>
+		<div class="flex flex-wrap gap-2">
+			{#each avatarLooks as look (look)}
+				<button
+					type="button"
+					class={cn(segment, 'flex items-center gap-2', a.avatarLook === look && selected)}
+					aria-pressed={a.avatarLook === look}
+					data-testid="avatar-look-{look}"
+					onclick={() => save({ avatarLook: look })}
+				>
+					<AgentAvatar seed="otomo" size={28} mode="static" {look} />
+					{t(`settings.avatarLook.${look}`)}
+				</button>
+			{/each}
+		</div>
+		<p class="text-xs text-muted-foreground">{t(`settings.avatarLook.${a.avatarLook}.hint`)}</p>
+		<label
+			class={cn(
+				'mt-1 flex items-center gap-2 text-sm font-medium',
+				!takesOutline(a.avatarLook) && 'opacity-50'
+			)}
+		>
+			<input
+				type="checkbox"
+				class="accent-primary"
+				data-testid="avatar-outline"
+				checked={a.avatarOutline}
+				disabled={!takesOutline(a.avatarLook)}
+				aria-describedby="avatar-outline-hint"
+				onchange={(e) => save({ avatarOutline: e.currentTarget.checked })}
+			/>
+			{t('settings.avatarOutline')}
+		</label>
+		<p id="avatar-outline-hint" class="text-xs text-muted-foreground">
+			{t(takesOutline(a.avatarLook) ? 'settings.avatarOutline.hint' : 'settings.avatarOutline.own')}
+		</p>
 	</fieldset>
 
 	<div class="flex flex-wrap gap-6">
