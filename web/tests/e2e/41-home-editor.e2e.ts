@@ -65,6 +65,10 @@ test('home editor: customize Room, move and resize a block, save, use, restore',
 		'style',
 		/grid-area: 3 \/ 7 \/ span 3 \/ span 6/
 	);
+	// The handle shows on a hovered block; on a slow runner the move may still be settling.
+	await clock.scrollIntoViewIfNeeded();
+	await clock.hover();
+	await expect(clock.getByTestId('home-edit-resize')).toBeVisible();
 	await drag(page, clock.getByTestId('home-edit-resize'), -column * 3, row, true);
 	await expect(clock).toContainText('3×4');
 	// Undo and redo the resize.

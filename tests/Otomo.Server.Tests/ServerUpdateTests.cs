@@ -73,6 +73,8 @@ public sealed class ServerUpdateTests
         await f.Checker.StartAsync(Ct);
         f.Checker.Current.Status.ShouldBe("notChecked");
 
+        // The clock moves only once the loop waits on it; a busy machine may start the loop late.
+        await f.WaitForTimersAsync(1);
         f.Time.Advance(ServerUpdateChecker.FirstCheckDelay - TimeSpan.FromSeconds(1));
         await f.SettledAsync();
         f.Handler.Requests.ShouldBe(0);
@@ -86,6 +88,7 @@ public sealed class ServerUpdateTests
         state.CheckedAt.ShouldBe(f.Time.GetUtcNow());
         state.CurrentVersion.ShouldBe(Current.ToString());
 
+        await f.WaitForTimersAsync(2);
         f.Time.Advance(ServerUpdateChecker.CheckInterval);
         await f.WaitForRequestsAsync(2);
         await f.Checker.StopAsync(Ct);
@@ -232,6 +235,21 @@ public sealed class ServerUpdateTests
 
     private static string Release(string tag) => $$"""[{ "tag_name": "{{tag}}", "draft": false, "prerelease": false }]""";
 
+    /// <summary>A fake clock that counts the timers created on it, so a test advances it only once the code waits.</summary>
+    private sealed class CountingTimeProvider(DateTimeOffset start) : FakeTimeProvider(start)
+    {
+        private int _timers;
+
+        public int Timers => Volatile.Read(ref _timers);
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = base.CreateTimer(callback, state, dueTime, period);
+            Interlocked.Increment(ref _timers);
+            return timer;
+        }
+    }
+
     private sealed class CheckerFakes : IDisposable
     {
         public CheckerFakes(string? body, Action<OtomoServerOptions>? configure = null)
@@ -242,9 +260,19 @@ public sealed class ServerUpdateTests
             Checker = new ServerUpdateChecker(new Factory(Handler), Options.Create(options), Time, NullLogger<ServerUpdateChecker>.Instance);
         }
 
-        public FakeTimeProvider Time { get; } = new(new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero));
+        public CountingTimeProvider Time { get; } = new(new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero));
         public FakeReleases Handler { get; }
         public ServerUpdateChecker Checker { get; }
+
+        /// <summary>Waits until the checker has created this many timers (each wait of its loop is one).</summary>
+        public async Task WaitForTimersAsync(int count)
+        {
+            for (var i = 0; i < 1000 && Time.Timers < count; i++)
+            {
+                await Task.Delay(5, Ct);
+            }
+            Time.Timers.ShouldBeGreaterThanOrEqualTo(count);
+        }
 
         public async Task SettledAsync()
         {

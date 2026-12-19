@@ -119,13 +119,30 @@ test('avatars: the mood follows a run through thinking, a tool, waiting and done
 	await page.goto(`/agents/${lead.id}/threads/new`);
 	const face = page.getByTestId('chat-header').locator('[data-avatar]');
 	await expect(face).toHaveAttribute('data-mood', 'neutral');
+	// Every mood the face shows, in order: "thinking" may last only a moment on a fast machine.
+	await page.evaluate(() => {
+		const mood = () =>
+			document
+				.querySelector('[data-testid="chat-header"] [data-avatar]')
+				?.getAttribute('data-mood') ?? '';
+		const seen: string[] = [mood()];
+		(window as unknown as { moods: string[] }).moods = seen;
+		// Sending opens the new thread, which replaces the header: watch the whole document.
+		new MutationObserver(() => {
+			const now = mood();
+			if (now && seen[seen.length - 1] !== now) seen.push(now);
+		}).observe(document.body, { attributes: true, childList: true, subtree: true });
+	});
+	const moods = () => page.evaluate(() => (window as unknown as { moods: string[] }).moods);
 	const composer = page.getByLabel('Message', { exact: true });
 	await composer.fill('Go.');
 	await composer.press('Enter');
 
 	// The model works (no text streams yet): thinking. The wait-mode delegation runs: focused. A question: alert.
-	await expect(face).toHaveAttribute('data-mood', 'thinking');
 	await expect(face).toHaveAttribute('data-mood', 'focused', { timeout: 10_000 });
+	const order = await moods();
+	expect(order).toContain('thinking');
+	expect(order.indexOf('thinking')).toBeLessThan(order.indexOf('focused'));
 	await expect(face).toHaveAttribute('data-mood', 'alert', { timeout: 15_000 });
 	await page
 		.locator('[data-testid="input-card"][data-status="pending"]')

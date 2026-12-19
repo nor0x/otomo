@@ -20,8 +20,9 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
   NODE_VERSION: '26'
-  # The Xcode the macOS and iOS workloads of global.json's SDK require (native job).
-  XCODE_VERSION: '27.2'
+  # The Xcode major the macOS and iOS workloads of global.json's SDK require (native job); the newest installed minor
+  # is chosen, since `dotnet workload restore` takes the newest packs, which follow Xcode's minor releases.
+  XCODE_MAJOR: '27'
 
 jobs:
   dotnet:
@@ -292,12 +293,13 @@ jobs:
         with:
           name: native-spa
           path: ${{ runner.temp }}/spa
-      # The macOS and iOS workloads of the .NET 11 SDK (packs 27.2) need Xcode 27.2: on GitHub's xcode-27 image it is
-      # installed but not the default (spec 22 §9.1).
+      # The macOS and iOS workloads of the .NET 11 SDK need the Xcode of their packs (27.3 for packs 27.3): GitHub's
+      # xcode-27 image has several installed and not always the newest as the default (spec 22 §9.1).
       - name: Xcode
         if: runner.os == 'macOS'
         run: |
-          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
+          xcode="$(ls -d /Applications/Xcode_${XCODE_MAJOR}.*.app | sort -V | tail -n 1)"
+          sudo xcode-select -s "$xcode"
           xcodebuild -version
       # Installs exactly the workloads the project needs on this OS (none for the GTK4 head).
       - name: Workloads
