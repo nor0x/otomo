@@ -139,6 +139,16 @@ starts the server (`http://127.0.0.1:5280`, API docs at `/api/docs`) and the web
 
 Before you change code, read [`AGENTS.md`](AGENTS.md): how specs are implemented, the commands for builds, tests, migrations and the API client, and the rules that apply everywhere.
 
+### CI/CD
+
+| | |
+|---|---|
+| [![CI](https://github.com/nor0x/otomo/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nor0x/otomo/actions/workflows/ci.yml?query=branch%3Amain) | Format, build and test on Linux, Windows and macOS; web checks; API and migration checks; end-to-end tests; native app builds; secret scan |
+| [![Sandbox images](https://github.com/nor0x/otomo/actions/workflows/images.yml/badge.svg?branch=main)](https://github.com/nor0x/otomo/actions/workflows/images.yml?query=branch%3Amain) | Builds and smoke-tests the sandbox images, publishes `edge` |
+| [![Staging](https://github.com/nor0x/otomo/actions/workflows/staging.yml/badge.svg?branch=main)](https://github.com/nor0x/otomo/actions/workflows/staging.yml?query=branch%3Amain) | Builds the server image `edge` and deploys it to staging after CI passes on `main` |
+| [![Release](https://github.com/nor0x/otomo/actions/workflows/release.yml/badge.svg?event=push)](https://github.com/nor0x/otomo/actions/workflows/release.yml) | On a `v*` tag: images, server binaries, app packages, SBOMs and the GitHub Release |
+| [![Pages](https://github.com/nor0x/otomo/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/nor0x/otomo/actions/workflows/pages.yml?query=branch%3Amain) | Publishes the landing page |
+
 ## Documentation
 
 | | |
