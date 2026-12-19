@@ -5,6 +5,9 @@ Linux server: its data in a Docker volume, its sandboxes on the same Docker engi
 behind [Tailscale](deploy-tailscale.md) or [Caddy](deploy-caddy.md). For a server without Docker Compose see
 [bare metal with systemd](deploy-bare-metal.md); for PostgreSQL see [deploy-postgres.md](deploy-postgres.md).
 
+[`scripts/install.sh`](../../scripts/install.sh) does sections 1 to 3 in one go (the readme's quick start); this guide
+is the same by hand.
+
 > **Read [`docs/security.md`](../security.md) first.** The server gets the host's Docker socket to start sandboxes, which
 > is root-equivalent on that host (T4). Give otomo a VM or machine of its own, not one that runs other services.
 
