@@ -1,1 +1,1 @@
-{ "key": "appearance", "value": { "theme": "dark", "accent": "teal", "density": "compact", "fontSize": 16, "codeTheme": "nord", "chatWidth": "wide", "rightPanelWidth": 480 } }
+{ "key": "appearance", "value": { "theme": "dark", "accent": "teal", "density": "compact", "fontSize": 16, "codeTheme": "nord", "chatWidth": "wide", "rightPanelWidth": 480, "avatarMotion": "calm", "avatarLook": "outline", "avatarOutline": true, "appTheme": null } }

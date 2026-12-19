@@ -72,12 +72,34 @@ for (const { width, layout } of [
 			await expect(rail).toBeHidden();
 			await expect(topBar).toBeVisible();
 			await expect(tabs).toBeVisible();
+			// The top bar shows the otomo logo, named for assistive technology.
+			await expect(topBar.getByRole('link', { name: 'otomo' })).toBeVisible();
+			await expect(topBar.getByTestId('app-logo')).toBeVisible();
+			// A click on it goes to the room and draws new faces.
+			const faces = await topBar.getByTestId('app-logo').getAttribute('data-faces');
+			await topBar.getByRole('link', { name: 'otomo' }).click();
+			await expect(page).toHaveURL(/\/$/);
+			await expect(topBar.getByTestId('app-logo')).not.toHaveAttribute('data-faces', faces!);
 			await tabs.getByRole('link', { name: 'Library' }).click();
 		} else {
 			await expect(rail).toBeVisible();
 			await expect(rail).toHaveAttribute('data-expanded', 'false');
 			await expect(topBar).toBeHidden();
 			await expect(tabs).toBeHidden();
+			if (layout === 'desktop') {
+				// Expanded, the rail shows the otomo logo where the name was; collapsed, a house.
+				await page.getByTestId('rail-toggle').click();
+				await expect(rail.locator('[data-nav="room"]').getByTestId('app-logo')).toBeVisible();
+				await expect(rail.locator('[data-nav="room"]')).toHaveAccessibleName('otomo · Room');
+				// A click on it goes to the room and draws new faces.
+				const logo = rail.locator('[data-nav="room"]').getByTestId('app-logo');
+				const faces = await logo.getAttribute('data-faces');
+				await rail.locator('[data-nav="room"]').click();
+				await expect(page).toHaveURL(/\/$/);
+				await expect(logo).not.toHaveAttribute('data-faces', faces!);
+				await page.getByTestId('rail-toggle').click();
+				await expect(rail).toHaveAttribute('data-expanded', 'false');
+			}
 			await rail.locator('[data-nav="library"]').click();
 		}
 		await expect(page).toHaveURL(/\/library$/);

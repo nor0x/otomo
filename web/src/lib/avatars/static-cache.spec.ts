@@ -12,6 +12,15 @@ describe('static avatar cache', () => {
 		expect(cacheKey('happy', 'sad')).not.toBe(cacheKey('sad', 'happy'));
 	});
 
+	it('keys by look and draws in it', () => {
+		const mono = { look: 'mono', color: '#26222e' } as const;
+		expect(cacheKey('ada', 'happy', mono)).not.toBe(cacheKey('ada', 'happy'));
+		expect(staticAvatar('ada', 'happy', mono)).toBe(
+			Avatomo.toDataURI('ada', { mood: 'happy', ...mono })
+		);
+		expect(staticAvatar('ada', 'happy', mono)).not.toBe(staticAvatar('ada', 'happy'));
+	});
+
 	it('returns avatomo data URIs and builds each once', () => {
 		const first = staticAvatar('ada', 'sleep');
 		expect(first).toBe(Avatomo.toDataURI('ada', { mood: 'sleep' }));

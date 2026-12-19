@@ -37,6 +37,24 @@ describe('AgentAvatar', () => {
 		expect(img.getAttribute('alt')).toBe('Ada, idle');
 	});
 
+	it('draws the look it is given, static and living', async () => {
+		const screen = await render(AgentAvatar, { seed: 'ada', size: 28, look: 'mono' });
+		const img = screen.container.querySelector('img')!;
+		expect(img.dataset.look).toBe('mono');
+		expect(img.getAttribute('src')).toContain('mask');
+
+		const living = await render(AgentAvatar, { seed: 'ada', size: 48, look: 'outline' });
+		const host = living.container.querySelector<HTMLElement>('[data-avatar="live"]')!;
+		expect(host.dataset.look).toBe('outline');
+		const first = host.querySelector('svg')!;
+		await living.rerender({ seed: 'ada', size: 48, look: 'flat' });
+		flushSync();
+		const rebuilt = host.querySelector('svg')!;
+		expect(rebuilt).not.toBe(first);
+		expect(rebuilt.getAttribute('aria-hidden')).toBe('true');
+		expect(host.dataset.look).toBe('flat');
+	});
+
 	it('names a labelled living avatar as an image', async () => {
 		const screen = await render(AgentAvatar, { seed: 'ada', size: 56, label: 'Ada, running' });
 		const host = screen.container.querySelector<HTMLElement>('[data-avatar="live"]')!;

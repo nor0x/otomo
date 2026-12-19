@@ -1,1 +1,1 @@
-{ "key": "appearance", "expectPath": "/accent", "value": { "accent": "#4f46e5" } }
+{ "key": "appearance", "expectPath": "/accent", "value": { "accent": "magenta" } }

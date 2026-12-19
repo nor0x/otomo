@@ -25,7 +25,38 @@ test('settings: an appearance change applies live in a second open client', asyn
 	await page.getByTestId('chat-width-wide').click();
 	await expect(other.locator('html')).toHaveCSS('--chat-width', '64rem');
 
+	// A custom accent color: the palette takes its OKLCH hue, in every client.
+	await page.getByTestId('accent-custom').fill('#0000ff');
+	await expect(page.locator('html')).toHaveCSS('--accent-hue', '264.1');
+	await expect(other.locator('html')).toHaveCSS('--accent-hue', '264.1');
+	await expect(page.getByTestId('accent-custom-hint')).toContainText('#0000ff');
+
+	// The avatar look: the previews and every avatar draw in it, also in the other client.
+	await page.getByTestId('avatar-look-mono').click();
+	await expect(page.getByTestId('avatar-look-mono')).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.getByTestId('avatar-motion-preview').locator('[data-avatar]')).toHaveAttribute(
+		'data-look',
+		'mono'
+	);
+	await expect
+		.poll(async () => {
+			const saved = await page.request.get('/api/preferences/appearance', { headers });
+			return ((await saved.json()) as { value: { avatarLook?: string; accent?: string } }).value;
+		})
+		.toMatchObject({ avatarLook: 'mono', accent: '#0000ff' });
+
+	// Ink brings its own outline; flat avatars can have one in the text color.
+	await expect(page.getByTestId('avatar-outline')).toBeDisabled();
+	await page.getByTestId('avatar-look-flat').click();
+	await page.getByTestId('avatar-outline').check();
+	await expect(page.getByTestId('avatar-motion-preview').locator('[data-avatar]')).toHaveAttribute(
+		'data-outline',
+		''
+	);
+
 	// Back to the defaults, so later files see the look they expect.
+	await page.getByTestId('avatar-outline').uncheck();
+	await page.getByTestId('avatar-look-shaded').click();
 	await page.getByTestId('accent-violet').click();
 	await page.getByTestId('chat-width-normal').click();
 	await expect(other.locator('html')).toHaveCSS('--accent-hue', '265');

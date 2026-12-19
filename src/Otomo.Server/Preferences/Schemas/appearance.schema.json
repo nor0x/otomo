@@ -7,7 +7,13 @@
   "additionalProperties": false,
   "properties": {
     "theme": { "enum": ["light", "dark", "system"], "description": "Color scheme; system follows the device." },
-    "accent": { "enum": ["violet", "blue", "teal", "green", "orange", "rose"], "description": "Accent color by name (spec 19 UI-01)." },
+    "accent": {
+      "anyOf": [
+        { "enum": ["violet", "blue", "teal", "green", "orange", "rose"] },
+        { "type": "string", "pattern": "^#[0-9a-f]{6}$" }
+      ],
+      "description": "Accent color: a preset by name (spec 19 UI-01) or a custom color '#rrggbb' in lower case, whose OKLCH hue the palette is built from."
+    },
     "density": { "enum": ["comfortable", "compact"] },
     "fontSize": { "type": "integer", "minimum": 12, "maximum": 20, "description": "Base font size in pixels." },
     "codeTheme": { "enum": ["github", "github-dark", "github-light", "github-dark-dimmed", "one-dark-pro", "dracula", "nord", "min-light", "min-dark"], "description": "Syntax highlighting theme of code blocks; github follows the light or dark theme." },
@@ -19,6 +25,8 @@
       "pattern": "^[a-z0-9][a-z0-9-]{0,39}/[a-z0-9][a-z0-9-]{0,39}#[a-z0-9][a-z0-9-]{0,39}$",
       "description": "A home theme whose tokens apply to the whole app (spec 26 §6.7): '<author>/<pack>#<theme>' of a theme with appWide that passes the contrast checks; null for the default theme."
     },
-    "avatarMotion": { "enum": ["auto", "lively", "calm", "still"], "description": "How much agent avatars move (spec 23 §6.3): auto is lively with a fine pointer and calm with a coarse one; still shows static avatars everywhere." }
+    "avatarMotion": { "enum": ["auto", "lively", "calm", "still"], "description": "How much agent avatars move (spec 23 §6.3): auto is lively with a fine pointer and calm with a coarse one; still shows static avatars everywhere." },
+    "avatarLook": { "enum": ["shaded", "flat", "mono", "outline"], "description": "How agent avatars are drawn (spec 23 §6.3): avatomo's looks, in the theme's colors (mono and outline in the accent's deep tone)." },
+    "avatarOutline": { "type": "boolean", "description": "An outline in the theme's text color around shaded and flat avatars (spec 23 §6.3)." }
   }
 }

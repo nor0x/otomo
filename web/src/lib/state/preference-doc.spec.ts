@@ -4,6 +4,9 @@ import type { HubEvent } from '#lib/realtime/hub.svelte.ts';
 import type { PreferenceKey, PreferenceWithEtag } from '#lib/api/preferences.ts';
 import { PreferenceDoc, type PreferenceApi } from './preference-doc.svelte.ts';
 import {
+	accentHue,
+	hexHue,
+	isCustomAccent,
 	normalizeAppearance,
 	normalizeChat,
 	readLegacyAppearance,
@@ -169,6 +172,29 @@ describe('appearance and chat documents', () => {
 			toolCards: 'compact',
 			defaultSubmitMode: 'steer'
 		});
+	});
+
+	it('keep a custom accent color in lower case and an avatar look', () => {
+		expect(normalizeAppearance({ accent: '#4F46E5', avatarLook: 'mono' })).toMatchObject({
+			accent: '#4f46e5',
+			avatarLook: 'mono'
+		});
+		expect(normalizeAppearance({ accent: '#4f4', avatarLook: 'sketch' })).toMatchObject({
+			accent: 'violet',
+			avatarLook: 'shaded'
+		});
+		expect(normalizeAppearance({ accent: 'magenta' }).accent).toBe('violet');
+	});
+
+	it('build the palette from a custom color’s OKLCH hue', () => {
+		expect(hexHue('#ff0000')).toBeCloseTo(29.2, 0);
+		expect(hexHue('#00ff00')).toBeCloseTo(142.5, 0);
+		expect(hexHue('#0000ff')).toBeCloseTo(264.1, 0);
+		expect(accentHue('#0000ff')).toBe(hexHue('#0000ff'));
+		expect(accentHue('teal')).toBe(185);
+		expect(isCustomAccent('#abcdef')).toBe(true);
+		expect(isCustomAccent('#ABCDEF')).toBe(false);
+		expect(isCustomAccent('teal')).toBe(false);
 	});
 
 	it('read the values UI-01 kept on the device, once', () => {

@@ -117,6 +117,20 @@ Add `line: '#000'` (and `lineWidth`) to any look for a cartoon outline, for exam
 [`brand/otomo.html`](brand/otomo.html) builds about a hundred logo directions for an *otomo* wordmark in which every o is a live avatar:
 typefaces, mono and line versions, 3D, layouts and small scenes, each exportable as SVG.
 
+otomo's logo uses the characters of the **Ink** direction, with the o's drawn as line art and the t and m solid.
+[`brand/logo.mjs`](brand/logo.mjs) rebuilds it without a browser, cropped and without a background, as
+`brand/otomo-logo-ink.svg` (for light backgrounds) and `brand/otomo-logo-reversed.svg` (white, for dark ones). Each
+outlined o is an SVG mask, so its inside is see-through and the lines behind its body stay hidden. The drawing itself is
+[`brand/logo-svg.mjs`](brand/logo-svg.mjs), a DOM-free module the otomo app also uses: it draws the logo in the theme's
+colour and with other faces (`randomLogoFaces`), which the app shows when its logo is clicked:
+
+```bash
+node avatomo/brand/logo.mjs            # outlined o's
+node avatomo/brand/logo.mjs --solid    # solid o's with the faces cut out, as on the page
+```
+
+The app draws the ink file as a CSS mask in the theme's text color.
+
 ## How it stays reproducible
 
 The seed is hashed (cyrb53) into a mulberry32 PRNG. Each trait group (color, shape, face,

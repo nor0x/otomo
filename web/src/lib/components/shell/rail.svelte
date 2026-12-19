@@ -3,6 +3,8 @@
 	import { House, LogOut, PanelLeftClose, PanelLeftOpen, Plus, Search } from '@lucide/svelte';
 	import { page } from '$app/state';
 	import { useQueryClient } from '@tanstack/svelte-query';
+	import AppLogo from './app-logo.svelte';
+	import { logo } from '#lib/avatars/logo.svelte.ts';
 	import ConnectionIndicator from '#lib/components/common/connection-indicator.svelte';
 	import { refreshAgentsOnEvents } from '#lib/components/agents/agent-events.ts';
 	import NotificationBell from '#lib/components/inputs/notification-bell.svelte';
@@ -86,37 +88,30 @@
 </script>
 
 <div class="flex h-full flex-col gap-2 py-3" data-rail>
-	<div class={cn('flex items-center gap-1', expanded ? 'px-3' : 'flex-col px-2')}>
+	<!-- The logo has the top row to itself; the collapse button is in the bottom row, where it stays when collapsed. -->
+	<div class={cn('flex items-center', expanded ? 'px-3' : 'flex-col px-2')}>
 		<a
 			href="/"
-			onclick={onnavigate}
+			onclick={() => {
+				if (expanded) logo.shuffle();
+				onnavigate?.();
+			}}
 			aria-current={page.url.pathname === '/' ? 'page' : undefined}
 			aria-label={expanded ? undefined : t('nav.room')}
 			title={t('nav.room')}
 			data-nav="room"
 			class={cn(
 				'flex items-center rounded-md px-2 py-1 text-lg font-semibold tracking-tight hover:bg-muted',
-				expanded && 'flex-1',
+				expanded && 'flex-1 justify-center',
 				page.url.pathname === '/' && 'text-primary'
 			)}
 		>
 			{#if expanded}
-				{t('app.name')}<span class="sr-only"> · {t('nav.room')}</span>
+				<AppLogo height={40} /><span class="sr-only">{t('app.name')} · {t('nav.room')}</span>
 			{:else}
 				<House class="size-5" />
 			{/if}
 		</a>
-		<button
-			type="button"
-			class="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-			aria-label={toggleLabel}
-			title={toggleLabel}
-			aria-expanded={expanded}
-			data-testid="rail-toggle"
-			onclick={ontoggle}
-		>
-			{#if expanded}<PanelLeftClose class="size-4" />{:else}<PanelLeftOpen class="size-4" />{/if}
-		</button>
 	</div>
 
 	<nav aria-label={t('rail.agents')} class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
@@ -223,6 +218,17 @@
 	</nav>
 
 	<div class={cn('flex items-center gap-1 border-t pt-2', expanded ? 'px-3' : 'flex-col px-2')}>
+		<button
+			type="button"
+			class="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+			aria-label={toggleLabel}
+			title={toggleLabel}
+			aria-expanded={expanded}
+			data-testid="rail-toggle"
+			onclick={ontoggle}
+		>
+			{#if expanded}<PanelLeftClose class="size-4" />{:else}<PanelLeftOpen class="size-4" />{/if}
+		</button>
 		<button
 			type="button"
 			class="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
