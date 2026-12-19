@@ -29,6 +29,5 @@ export function saveState(key: string | null | undefined, state: Record<string, 
 	}
 }
 
-/** The key of a block in a thread message. */
-export const messageStateKey = (threadId: string, seq: number, block: number) =>
-	`${threadId}.${seq}.${block}`;
+/** The key of a block in a thread message: the entry's id stands for its thread and seq. */
+export const messageStateKey = (entryId: string, block: number) => `${entryId}.${block}`;

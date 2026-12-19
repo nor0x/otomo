@@ -1,4 +1,6 @@
 import { Lexer } from 'marked';
+import { OPENUI_LIMITS } from '#lib/openui/limits.ts';
+import { extractOpenUiFences } from '#lib/openui/fences.ts';
 
 // Streaming-safe block splitting (spec 19 UI-07). Pure functions: no DOM.
 
@@ -30,6 +32,8 @@ export interface MarkdownBlock {
 	raw: string;
 	/** The block is a code block whose closing fence has not arrived yet. */
 	open: boolean;
+	/** An `openui` block (spec 27 §5.1) to render as UI: its program and its index among the text's blocks. */
+	openui?: { index: number; program: string };
 }
 
 /**
@@ -42,13 +46,24 @@ export function splitBlocks(src: string, streaming: boolean): MarkdownBlock[] {
 	if (!text.trim()) return [];
 	const tokens = Lexer.lex(text, { gfm: true });
 	if (Object.keys(tokens.links).length > 0) return [{ raw: text, open }];
+	// openui blocks are numbered as the server numbers them; a top-level code token is one when its fence line
+	// opens one. Blocks past the per-message limit stay code (spec 27 §4.4).
+	const fences = new Map(extractOpenUiFences(text).map((f) => [f.line, f]));
 	const blocks: MarkdownBlock[] = [];
+	let line = 0;
 	for (const token of tokens) {
+		const start = line;
+		line += token.raw.split('\n').length - 1;
 		if (token.type === 'space') {
 			if (blocks.length) blocks[blocks.length - 1].raw += token.raw;
 			continue;
 		}
-		blocks.push({ raw: token.raw, open: false });
+		const fence = token.type === 'code' ? fences.get(start) : undefined;
+		blocks.push(
+			fence && fence.index < OPENUI_LIMITS.blocksPerMessage
+				? { raw: token.raw, open: false, openui: { index: fence.index, program: fence.program } }
+				: { raw: token.raw, open: false }
+		);
 	}
 	if (open && blocks.length) blocks[blocks.length - 1].open = true;
 	return blocks;

@@ -31,6 +31,19 @@ public sealed class CrossCheckTests
         };
     }
 
+    /// <summary>Markdown whose openui blocks the SPA must number as the server does (spec 27 §5.1).</summary>
+    private static readonly string[] FenceSamples =
+    [
+        "Text\n\n```openui\nroot = Stack([a])\n```\n\n```js\nx\n```\n\n```openui-lang title=\"t\"\nroot = Card(\"b\")\n```",
+        "~~~OpenUI\nroot = Card(\"tilde\")\n~~~\n````openui\nroot = Text(\"```\")\n````",
+        "   ```openui\n   root = Card(\"three spaces\")\n     indented more\n   ```\n    ```openui\n    root = Card(\"code\")\n    ```",
+        "```openui `x`\nroot = Card()\n```\n```openuix\nroot = Card()\n```\n```openui-js\nalert(1)\n```",
+        "- item\n\n  ```openui\n  root = Card(\"nested\")\n  ```\n\n> ```openui\n> root = Card(\"quoted\")\n> ```\n\n```openui\nroot = Card(\"top\")\n```",
+        "```openui\r\nroot = Card(\"crlf\")\r\n```\r\nafter",
+        "```openui\n```\n\n```openui\nroot = Text(\"a\n```\nb\")\n```",
+        "Streaming:\n\n```openui\nroot = Stack([\n  Heading(\"open",
+    ];
+
     internal static string Build()
     {
         var entries = new JsonArray();
@@ -43,10 +56,20 @@ public sealed class CrossCheckTests
         {
             entries.Add(Entry($"prompt/{block.Index}", "otomo", block.Program, OpenUiLibrarySpec.Otomo));
         }
+        var fences = new JsonArray();
+        foreach (var markdown in FenceSamples.Append(prompt))
+        {
+            fences.Add(new JsonObject
+            {
+                ["markdown"] = markdown,
+                ["blocks"] = new JsonArray([.. OpenUiFences.Extract(markdown).Select(b => new JsonObject { ["index"] = b.Index, ["program"] = b.Program })]),
+            });
+        }
         var root = new JsonObject
         {
             ["note"] = "Written by Otomo.OpenUi.Tests (CrossCheckTests); read by web/src/lib/openui/crosscheck.spec.ts. Do not edit.",
             ["programs"] = entries,
+            ["fences"] = fences,
         };
         return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }).ReplaceLineEndings("\n") + "\n";
     }

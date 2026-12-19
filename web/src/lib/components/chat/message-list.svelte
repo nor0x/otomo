@@ -109,7 +109,7 @@
 				{:else if item.kind === 'guest-turn'}
 					<GuestTurnCard payload={item.payload} />
 				{:else if item.kind === 'guest-message'}
-					<GuestMessage payload={item.payload} turn={item.turn} />
+					<GuestMessage payload={item.payload} turn={item.turn} entryId={item.entry.id} />
 				{:else if item.kind === 'mention-context'}
 					<MentionContext payload={item.payload} />
 				{:else}

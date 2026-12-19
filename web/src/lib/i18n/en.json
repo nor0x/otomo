@@ -581,6 +581,7 @@
 	"markdown.copyCode": "Copy code",
 	"markdown.copied": "Copied",
 	"markdown.image": "Image: {alt}",
+	"openui.loading": "Loading the interactive view…",
 	"openui.failed": "This UI could not be shown.",
 	"openui.tooLarge": "UI too large to show.",
 	"openui.stopped": "Stopped",

@@ -177,4 +177,55 @@ describe('markdown renderer (UI-07)', () => {
 		expect(root.textContent).toContain('mail@researcher.example');
 		setMentionDirectory([]);
 	});
+
+	describe('openui blocks (spec 27 §6.1)', () => {
+		const source = 'Intro\n\n```openui\nroot = Stack([Heading("Hello UI")])\n```\n\nAfter';
+
+		it('render as UIs only where the text allows them', async () => {
+			const plain = await mount(source);
+			expect(plain.root.querySelector('[data-testid="openui-block"]')).toBeNull();
+			expect(plain.root.querySelector('.md-code')?.textContent).toContain('Hello UI');
+			await plain.screen.unmount();
+
+			const keys: number[] = [];
+			const screen = await render(Markdown, {
+				source,
+				openui: { stateKey: (index: number) => (keys.push(index), `test.${index}`) }
+			});
+			await expect.element(screen.getByTestId('openui-block')).toBeVisible();
+			await expect.element(screen.getByRole('heading', { name: 'Hello UI' })).toBeVisible();
+			expect(screen.container.textContent).toContain('After');
+			expect(keys).toContain(0);
+		});
+
+		it('show a stopped entry without queries, and scripts as code', async () => {
+			const screen = await render(Markdown, {
+				source: source + '\n\n```openui-js\nalert(1)\n```',
+				openui: { aborted: true }
+			});
+			await expect.element(screen.getByTestId('openui-block')).toBeVisible();
+			await expect.element(screen.getByText('Stopped')).toBeVisible();
+			expect(
+				screen.container.querySelector('.md-code[data-lang="openui-js"]')?.textContent
+			).toContain('alert(1)');
+		});
+
+		it('stream into the same block', async () => {
+			const screen = await render(Markdown, {
+				source: '```openui\nroot = Stack([Heading("One")',
+				streaming: true,
+				openui: {}
+			});
+			await expect.element(screen.getByRole('heading', { name: 'One' })).toBeVisible();
+			const node = screen.container.querySelector('[data-testid="openui-block"]');
+			await screen.rerender({
+				source: '```openui\nroot = Stack([Heading("One"), Heading("Two")])\n```',
+				streaming: true,
+				openui: {}
+			});
+			await expect.element(screen.getByRole('heading', { name: 'Two' })).toBeVisible();
+			expect(screen.container.querySelector('[data-testid="openui-block"]')).toBe(node);
+			await expect.element(screen.getByTestId('openui-error')).not.toBeInTheDocument();
+		});
+	});
 });

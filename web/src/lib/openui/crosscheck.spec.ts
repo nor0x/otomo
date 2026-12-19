@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createParser, type LibraryJSONSchema } from '@openuidev/lang-core';
 import { describe, expect, it } from 'vitest';
+import { extractOpenUiFences } from './fences.ts';
 
 // The cross-check of spec 27 §10 (D76): Otomo.OpenUi.Tests writes what the C# parser makes of every fixture program
 // and every example of the prompt to tests/fixtures/openui/crosscheck.json; lang-core must agree on each.
@@ -21,7 +22,10 @@ interface Entry {
 }
 
 const read = (path: string) => JSON.parse(readFileSync(join(repo, path), 'utf8')) as unknown;
-const { programs } = read('tests/fixtures/openui/crosscheck.json') as { programs: Entry[] };
+const { programs, fences } = read('tests/fixtures/openui/crosscheck.json') as {
+	programs: Entry[];
+	fences: { markdown: string; blocks: { index: number; program: string }[] }[];
+};
 
 type Spec = { root: string; schema: LibraryJSONSchema };
 const parsers = {
@@ -60,5 +64,13 @@ describe('the C# parser agrees with lang-core (crosscheck.json)', () => {
 		};
 		expect(actual).toEqual(expected);
 		if (result.root) expect(result.root.statementId).toBe(entry.root);
+	});
+});
+
+describe('the SPA finds the openui blocks the server finds (crosscheck.json)', () => {
+	it.each(fences.map((f, i) => [i, f] as const))('sample %i', (_i, { markdown, blocks }) => {
+		expect(extractOpenUiFences(markdown).map(({ index, program }) => ({ index, program }))).toEqual(
+			blocks
+		);
 	});
 });

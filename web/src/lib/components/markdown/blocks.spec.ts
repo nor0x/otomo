@@ -39,3 +39,47 @@ describe('splitBlocks', () => {
 		expect(splitBlocks('   \n', true)).toEqual([]);
 	});
 });
+
+describe('openui blocks (spec 27 §5.1)', () => {
+	it('marks openui fences with their index and program', () => {
+		const blocks = splitBlocks(
+			'Intro\n\n```openui\nroot = Stack([a])\n```\n\n```js\nx\n```\n\n~~~OpenUI-Lang title="t"\nroot = Card("b")\n~~~',
+			false
+		);
+		expect(blocks.map((b) => b.openui ?? null)).toEqual([
+			null,
+			{ index: 0, program: 'root = Stack([a])' },
+			null,
+			{ index: 1, program: 'root = Card("b")' }
+		]);
+	});
+
+	it('streams an open block and leaves scripts as code', () => {
+		const [block] = splitBlocks('```openui\nroot = Stack([', true);
+		expect(block).toMatchObject({ open: true, openui: { index: 0, program: 'root = Stack([' } });
+		expect(splitBlocks('```openui-js\nalert(1)\n```', false)[0].openui).toBeUndefined();
+	});
+
+	it('counts blocks nested in lists, as the server does, but renders them as code', () => {
+		const blocks = splitBlocks(
+			'- item\n\n  ```openui\n  root = Card("nested")\n  ```\n\n```openui\nroot = Card("top")\n```',
+			false
+		);
+		expect(blocks.map((b) => b.openui ?? null)).toEqual([
+			null,
+			{ index: 1, program: 'root = Card("top")' }
+		]);
+	});
+
+	it('renders at most 8 blocks per message as UI', () => {
+		const text = Array.from(
+			{ length: 10 },
+			(_, i) => `\`\`\`openui\nroot = Card("${i}")\n\`\`\``
+		).join('\n\n');
+		const blocks = splitBlocks(text, false);
+		expect(blocks).toHaveLength(10);
+		expect(blocks.filter((b) => b.openui).map((b) => b.openui!.index)).toEqual([
+			0, 1, 2, 3, 4, 5, 6, 7
+		]);
+	});
+});
