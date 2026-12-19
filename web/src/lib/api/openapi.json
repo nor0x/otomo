@@ -5067,6 +5067,75 @@
         }
       }
     },
+    "/api/home/packs/{id}/preview": {
+      "post": {
+        "tags": [
+          "Home"
+        ],
+        "operationId": "Home_PreviewDesign",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "design",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WriteHomeFilesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeResolvedDesignDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/home/packs/{id}/versions/{number}/restore": {
       "post": {
         "tags": [
@@ -16329,7 +16398,8 @@
           "filters",
           "scopes",
           "dataSchema",
-          "allowList"
+          "allowList",
+          "sampleData"
         ],
         "type": "object",
         "properties": {
@@ -16378,9 +16448,12 @@
           },
           "allowList": {
             "$ref": "#/components/schemas/JsonElement"
+          },
+          "sampleData": {
+            "$ref": "#/components/schemas/JsonElement"
           }
         },
-        "description": "What designs can use (spec 26 §5.1): `homeApi`, the built-in blocks, theme tokens and font names, the Liquid\ntags and filters, the home data scopes and their JSON Schema, and the template allow-list (§8.2)."
+        "description": "What designs can use (spec 26 §5.1): `homeApi`, the built-in blocks, theme tokens and font names, the Liquid\ntags and filters, the home data scopes and their JSON Schema, the template allow-list (§8.2) and sample home data for previews."
       },
       "HomeDataDto": {
         "required": [

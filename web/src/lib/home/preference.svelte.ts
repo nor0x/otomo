@@ -23,6 +23,11 @@ class HomePreferenceState {
 		return this.doc.change((home) => ({ ...home, designId: ref }));
 	}
 
+	/** Shows `ref` on phones only (`null`: the same design as other devices). */
+	setPhoneDesign(ref: string | null): Promise<void> {
+		return this.doc.change((home) => ({ ...home, phoneDesignId: ref }));
+	}
+
 	/** Loads the document and follows `preferences.updated`; returns the cleanup. */
 	start(hub: Pick<RealtimeHub, 'on' | 'onResynced'>): () => void {
 		const off = this.doc.follow(hub);

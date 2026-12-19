@@ -11,7 +11,6 @@
 		resolveDesign,
 		type ResolvedDesign
 	} from '#lib/api/home.ts';
-	import type { InputRequest } from '#lib/api/inputs.ts';
 	import ConnectionIndicator from '#lib/components/common/connection-indicator.svelte';
 	import ApprovalDialog from '#lib/components/home-surface/approval-dialog.svelte';
 	import ExternalLinkDialog from '#lib/components/home-surface/external-link-dialog.svelte';
@@ -27,13 +26,14 @@
 		roomLayout,
 		type GridLayout
 	} from '#lib/home/design.ts';
-	import { setApprovalGuard } from '#lib/home/guard.ts';
 	import { homePreference } from '#lib/home/preference.svelte.ts';
 	import type { TemplateAllowList } from '#lib/home/sanitize.ts';
-	import { setDesignContext, type ScriptBlockInfo } from '#lib/home/block-context.ts';
-	import { HomeDataClient, setHomeData } from '#lib/home/data.svelte.ts';
-	import { setIntentHost } from '#lib/home/intents.ts';
-	import { RoomData, setRoomData } from '#lib/home/room-data.svelte.ts';
+	import { setupHomeHost } from '#lib/home/home-host.svelte.ts';
+	import { kiosk } from '#lib/home/kiosk.svelte.ts';
+	import { cloneDesign, localPackKey, splitRef } from '#lib/api/home-packs.ts';
+	import Menu from '#lib/components/ui/menu.svelte';
+	import { inbox } from '#lib/state/inbox.svelte.ts';
+	import { Maximize, Palette, Pencil, X } from '@lucide/svelte';
 	import { safeMode } from '#lib/home/safe-mode.svelte.ts';
 	import { useHub } from '#lib/realtime/hub.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
@@ -47,52 +47,16 @@
 	let { data }: PageProps = $props();
 	const hub = useHub();
 	const queryClient = useQueryClient();
-	const room = setRoomData(new RoomData(hub, queryClient));
-	const homeData = setHomeData(new HomeDataClient(hub));
-	setDesignContext({
-		get ref() {
-			return shown?.ref;
-		},
-		get assets() {
-			return shown?.assets ?? {};
-		},
-		get scriptBlocks() {
-			return (shown?.scriptBlocks ?? {}) as Record<string, ScriptBlockInfo>;
-		},
-		get theme() {
-			const theme = shown?.theme;
-			return theme
-				? { scheme: theme.scheme, light: theme.light ?? {}, dark: theme.dark ?? {} }
-				: null;
-		}
-	});
-
-	// What blocks may ask for (spec 26 §6.6): routes, a prefilled composer, and dialogs or toasts outside the surface.
-	setIntentHost({
-		agents: () => room.agents,
-		goto: (path) => void goto(path),
-		openUrl: (url) => (externalUrl = url),
-		copy: (text) =>
-			toast(t('home.intent.copyTitle'), {
-				description: text.length > 120 ? `${text.slice(0, 120)}…` : text,
-				action: {
-					label: t('home.intent.copy'),
-					onClick: () => void navigator.clipboard.writeText(text)
-				}
-			}),
-		notify: (text) => toast(text)
-	});
-
 	// Approvals inside a themed or templated surface go through a dialog outside it (spec 26 §6.6); external links
 	// ask first.
-	let approval = $state<{ request: InputRequest; agentName: string } | null>(null);
-	let externalUrl = $state<string | null>(null);
-	setApprovalGuard({
-		get guarded() {
-			return view.kind === 'template' || (view.kind === 'grid' && view.design.css.trim() !== '');
-		},
-		open: (request, agentName) => (approval = { request, agentName })
+	const host = setupHomeHost({
+		hub,
+		queryClient,
+		design: () => shown,
+		guarded: () =>
+			view.kind === 'template' || (view.kind === 'grid' && view.design.css.trim() !== '')
 	});
+	const room = host.room;
 
 	const phone = new MediaQuery('max-width: 639.98px');
 	const choice = $derived(
@@ -173,9 +137,15 @@
 			void queryClient.invalidateQueries({ queryKey: ['home', 'design'] });
 		})
 	];
+	// Kiosk mode (§6.5) lasts while the tab shows `/?kiosk`.
+	$effect(() => {
+		if (page.url.searchParams.has('kiosk')) kiosk.enter();
+		else kiosk.leave();
+	});
+
 	onDestroy(() => {
-		room.dispose();
-		homeData.dispose();
+		kiosk.leave();
+		host.dispose();
 		offs.forEach((off) => off());
 	});
 
@@ -188,6 +158,32 @@
 
 	async function useRoom() {
 		await homePreference.setDesign(null).catch(() => {});
+	}
+
+	// "Customize" (§6.4): a local design opens in the editor; any other design is copied into the local pack first.
+	let customizing = $state(false);
+	async function customize() {
+		if (customizing) return;
+		customizing = true;
+		try {
+			const ref =
+				splitRef(choice.ref).pack === localPackKey ? choice.ref : await cloneDesign(choice.ref);
+			await goto(`/home/edit?design=${encodeURIComponent(splitRef(ref).name)}`);
+		} catch (error) {
+			toast.error(error instanceof Error ? error.message : String(error));
+		} finally {
+			customizing = false;
+		}
+	}
+
+	async function openAsDisplay() {
+		await kiosk.fullscreen();
+		await goto('/?kiosk');
+	}
+
+	function leaveKiosk() {
+		kiosk.leave();
+		void goto('/', { replaceState: true });
 	}
 
 	async function usePreview() {
@@ -231,7 +227,18 @@
 	>
 		<span>{t('home.fallback.title', { reason: view.failure })}</span>
 		{#if choice.source === 'chosen'}
-			<Button size="sm" variant="outline" onclick={useRoom}>{t('home.fallback.useRoom')}</Button>
+			<span class="flex gap-2">
+				{#if splitRef(choice.ref).pack === localPackKey}
+					<Button
+						size="sm"
+						variant="outline"
+						href={`/home/edit?design=${encodeURIComponent(splitRef(choice.ref).name)}&tab=code`}
+					>
+						{t('home.fallback.edit')}
+					</Button>
+				{/if}
+				<Button size="sm" variant="outline" onclick={useRoom}>{t('home.fallback.useRoom')}</Button>
+			</span>
 		{/if}
 	</div>
 {/if}
@@ -258,7 +265,7 @@
 					allowList={view.allowList}
 					assets={view.design.assets}
 					onerror={(reason: string) => (renderError = reason)}
-					onexternal={(url: string) => (externalUrl = url)}
+					onexternal={(url: string) => (host.externalUrl = url)}
 				/>
 			</div>
 		</svelte:boundary>
@@ -273,29 +280,96 @@
 	<div class="min-h-40" aria-busy="true" data-testid="home-loading"></div>
 {/if}
 
-<div
-	class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-5 pb-4 text-xs text-muted-foreground sm:px-7"
->
-	<span class="flex flex-wrap gap-x-3">
-		<span data-testid="server-version">
-			{t('overview.server', {
-				version: data.meta?.serverVersion ?? '',
-				mode: data.meta?.mode ?? ''
-			})}
-		</span>
-		{#if engine}
-			<span data-testid="sandbox-engine" data-status={engine.status}>
-				{t('overview.engine', { provider: engine.provider, status: engine.status })}
-			</span>
+{#if kiosk.on}
+	<div
+		class="fixed right-3 bottom-3 z-40 flex items-center gap-2 rounded-full border bg-surface/90 px-3 py-1.5 text-xs shadow"
+		data-testid="kiosk-overlay"
+	>
+		<ConnectionIndicator status={hub.status} compact />
+		{#if inbox.pending}
+			<a href="/inbox" class="font-medium" data-testid="kiosk-pending">
+				{t('home.kiosk.pending', { count: inbox.pending })}
+			</a>
 		{/if}
-	</span>
-	<ConnectionIndicator status={hub.status} />
-</div>
+		<button
+			type="button"
+			class="rounded p-1 hover:bg-muted"
+			aria-label={t('home.kiosk.fullscreen')}
+			title={t('home.kiosk.fullscreen')}
+			onclick={() => kiosk.fullscreen()}
+		>
+			<Maximize class="size-3.5" />
+		</button>
+		<button
+			type="button"
+			class="rounded p-1 hover:bg-muted"
+			aria-label={t('home.kiosk.leave')}
+			title={t('home.kiosk.leave')}
+			onclick={leaveKiosk}
+			data-testid="kiosk-leave"
+		>
+			<X class="size-3.5" />
+		</button>
+	</div>
+{:else}
+	<div
+		class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-5 pb-4 text-xs text-muted-foreground sm:px-7"
+	>
+		<span class="flex flex-wrap gap-x-3">
+			<span data-testid="server-version">
+				{t('overview.server', {
+					version: data.meta?.serverVersion ?? '',
+					mode: data.meta?.mode ?? ''
+				})}
+			</span>
+			{#if engine}
+				<span data-testid="sandbox-engine" data-status={engine.status}>
+					{t('overview.engine', { provider: engine.provider, status: engine.status })}
+				</span>
+			{/if}
+		</span>
+		<span class="flex items-center gap-3">
+			<Menu
+				items={[
+					{
+						label: t('home.customize.edit'),
+						icon: Pencil,
+						onselect: () => void customize(),
+						disabled: customizing || choice.source === 'safe'
+					},
+					{
+						label: t('home.customize.choose'),
+						icon: Palette,
+						onselect: () => void goto('/settings/home')
+					},
+					{
+						label: t('home.customize.display'),
+						icon: Maximize,
+						onselect: () => void openAsDisplay()
+					}
+				]}
+			>
+				{#snippet trigger({ props })}
+					<Button
+						{...props}
+						size="sm"
+						variant="ghost"
+						class="h-7 px-2 text-xs"
+						data-testid="home-customize"
+					>
+						<Palette />{t('home.customize')}
+					</Button>
+				{/snippet}
+			</Menu>
+			<ConnectionIndicator status={hub.status} />
+		</span>
+	</div>
+{/if}
 
 <ApprovalDialog
 	bind:request={
-		() => approval?.request ?? null, (value) => (!value ? (approval = null) : undefined)
+		() => host.approval?.request ?? null, (value) => (!value ? (host.approval = null) : undefined)
 	}
-	agentName={approval?.agentName ?? ''}
+	agentName={host.approval?.agentName ?? ''}
 />
-<ExternalLinkDialog bind:url={externalUrl} />
+<ExternalLinkDialog bind:url={host.externalUrl} />

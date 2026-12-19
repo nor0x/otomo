@@ -35,9 +35,15 @@ public sealed partial class HomePackService(
     private long MaxPackBytes => options.Value.Home.MaxPackBytes;
 
     /// <summary>A pack at one version: the built-in pack has no row and no stored files.</summary>
+    /// <summary>
+    /// A pack at one version: the built-in pack has no row and no stored files. <see cref="Draft"/> holds unsaved files
+    /// laid over the stored ones (the editor's preview, §6.4); a path mapped to null is deleted.
+    /// </summary>
     private sealed record Snapshot(Guid Id, string Key, HomePackKind Kind, int Number, JsonElement Manifest, IReadOnlyList<HomePackFile>? Stored, HomePack? Row)
     {
         public bool IsBuiltIn => Row is null;
+
+        public IReadOnlyDictionary<string, byte[]?>? Draft { get; init; }
     }
 
     // ---- Reading ----

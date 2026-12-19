@@ -79,7 +79,7 @@ public sealed record HomeTokenDto(string Name, string Kind);
 
 /// <summary>
 /// What designs can use (spec 26 §5.1): <c>homeApi</c>, the built-in blocks, theme tokens and font names, the Liquid
-/// tags and filters, the home data scopes and their JSON Schema, and the template allow-list (§8.2).
+/// tags and filters, the home data scopes and their JSON Schema, the template allow-list (§8.2) and sample home data for previews.
 /// </summary>
 public sealed record HomeCatalogDto(
     int HomeApi,
@@ -90,4 +90,5 @@ public sealed record HomeCatalogDto(
     IReadOnlyList<string> Filters,
     IReadOnlyList<string> Scopes,
     JsonElement DataSchema,
-    JsonElement AllowList);
+    JsonElement AllowList,
+    JsonElement SampleData);

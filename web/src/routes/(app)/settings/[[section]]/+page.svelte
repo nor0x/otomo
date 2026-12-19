@@ -9,6 +9,7 @@
 	import DiagnosticsOverview from '#lib/components/settings/diagnostics-overview.svelte';
 	import DiagnosticsTasks from '#lib/components/settings/diagnostics-tasks.svelte';
 	import AppearanceSettings from '#lib/components/settings/appearance-settings.svelte';
+	import HomeSettings from '#lib/components/settings/home-settings.svelte';
 	import GeneralSettings from '#lib/components/settings/general-settings.svelte';
 	import ChatSettings from '#lib/components/settings/chat-settings.svelte';
 	import LayoutSettings from '#lib/components/settings/layout-settings.svelte';
@@ -38,6 +39,7 @@
 	}[] = [
 		{ id: 'general', href: '/settings', label: 'settings.general' },
 		{ id: 'appearance', href: '/settings/appearance', label: 'settings.appearance' },
+		{ id: 'home', href: '/settings/home', label: 'settings.home' },
 		{ id: 'chat', href: '/settings/chat', label: 'settings.chat' },
 		{ id: 'layout', href: '/settings/layout', label: 'settings.layout' },
 		{ id: 'notifications', href: '/settings/notifications', label: 'settings.notifications' },
@@ -133,6 +135,8 @@
 			<DiagnosticsTasks />
 		{:else if current === 'appearance'}
 			<AppearanceSettings />
+		{:else if current === 'home'}
+			<HomeSettings />
 		{:else if current === 'chat'}
 			<ChatSettings />
 		{:else if current === 'layout'}

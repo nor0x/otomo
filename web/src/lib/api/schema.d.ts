@@ -1369,6 +1369,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/home/packs/{id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Home_PreviewDesign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/home/packs/{id}/versions/{number}/restore": {
         parameters: {
             query?: never;
@@ -4173,7 +4189,7 @@ export interface components {
         };
         /**
          * @description What designs can use (spec 26 §5.1): `homeApi`, the built-in blocks, theme tokens and font names, the Liquid
-         *     tags and filters, the home data scopes and their JSON Schema, and the template allow-list (§8.2).
+         *     tags and filters, the home data scopes and their JSON Schema, the template allow-list (§8.2) and sample home data for previews.
          */
         HomeCatalogDto: {
             /** Format: int32 */
@@ -4186,6 +4202,7 @@ export interface components {
             scopes: string[];
             dataSchema: components["schemas"]["JsonElement"];
             allowList: components["schemas"]["JsonElement"];
+            sampleData: components["schemas"]["JsonElement"];
         };
         /**
          * @description The home data of `homeApi` 1 (spec 26 §5.3): one model for templates, script blocks and the validator. Each
@@ -10242,6 +10259,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HomePackValidationDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Home_PreviewDesign: {
+        parameters: {
+            query: {
+                design: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WriteHomeFilesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeResolvedDesignDto"];
                 };
             };
             /** @description Bad Request */

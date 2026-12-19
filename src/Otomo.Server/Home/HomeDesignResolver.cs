@@ -67,6 +67,46 @@ public sealed partial class HomePackService
         {
             pack = await SnapshotAsync(pack.Id, number, ct);
         }
+        return await ResolveAsync(pack, designRef, ct);
+    }
+
+    /// <summary>
+    /// Resolves a design of the local pack as if <paramref name="request"/>'s files were saved (the editor's live
+    /// preview, §6.4): nothing is stored. Themes and blocks of other packs are read as they are.
+    /// </summary>
+    public async Task<HomeResolvedDesignDto> PreviewDesignAsync(Guid packId, string name, WriteHomeFilesRequest request, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (!HomeRef.IsName(name))
+        {
+            throw OtomoException.Validation("invalid_ref", $"'{name}' is not a design name.");
+        }
+        var changes = Decode(request.Files, allowEmpty: true);
+        var pack = await SnapshotAsync(packId, null, ct);
+        if (pack.Kind != HomePackKind.Local)
+        {
+            throw OtomoException.Validation("pack_read_only", "Only designs of the local pack have unsaved changes to preview.");
+        }
+        var files = await ReadAllAsync(pack.Stored!, ct);
+        foreach (var (path, bytes) in changes)
+        {
+            if (bytes is null)
+            {
+                files.Remove(path);
+            }
+            else
+            {
+                files[path] = bytes;
+            }
+        }
+        files.Remove(HomePackPaths.Manifest);
+        using var manifest = JsonDocument.Parse(HomePackValidator.LocalManifest(files));
+        var draft = pack with { Manifest = manifest.RootElement.Clone(), Draft = changes };
+        return await ResolveAsync(draft, new HomeRef(pack.Key, name), ct);
+    }
+
+    private async Task<HomeResolvedDesignDto> ResolveAsync(Snapshot pack, HomeRef designRef, CancellationToken ct)
+    {
         var designFile = ItemFile(pack, "designs", designRef.Name) ?? throw ItemNotFound(designRef);
         var design = await ReadJsonAsync(pack, designFile, ct);
         var removed = new List<HomePackIssue>();
@@ -229,7 +269,9 @@ public sealed partial class HomePackService
             : BuiltInHomePack.FileList.Where(f => f.Path.StartsWith("assets/", StringComparison.Ordinal)).ToDictionary(f => f.Path, f => AssetUrl(f.Sha256), StringComparer.Ordinal);
 
     private static bool HasFile(Snapshot pack, string path) =>
-        pack.Stored is { } stored ? stored.Any(f => f.Path == path) : BuiltInHomePack.Files.ContainsKey(path);
+        pack.Draft is { } draft && draft.TryGetValue(path, out var changed)
+            ? changed is not null
+            : pack.Stored is { } stored ? stored.Any(f => f.Path == path) : BuiltInHomePack.Files.ContainsKey(path);
 
     /// <summary>The asset URL of a pack file, or null when the pack has no such file.</summary>
     private static string? AssetOf(Snapshot pack, string path)
@@ -244,6 +286,10 @@ public sealed partial class HomePackService
 
     private async Task<byte[]> ReadBytesAsync(Snapshot pack, string path, CancellationToken ct)
     {
+        if (pack.Draft is { } draft && draft.TryGetValue(path, out var changed))
+        {
+            return changed ?? throw FileNotFound(path);
+        }
         if (pack.Stored is not { } stored)
         {
             return BuiltInHomePack.Files.TryGetValue(path, out var bytes) ? bytes : throw FileNotFound(path);

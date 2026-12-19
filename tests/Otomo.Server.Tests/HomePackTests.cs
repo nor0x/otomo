@@ -496,4 +496,46 @@ public sealed class HomePackTests
         await (await client.GetAsync("/api/home/designs/resolve?ref=bad", Ct)).ShouldBeProblemAsync(HttpStatusCode.BadRequest, "invalid_ref");
         await (await client.GetAsync("/api/home/designs/resolve?ref=otomo/otomo%23room&version=7", Ct)).ShouldBeProblemAsync(HttpStatusCode.NotFound, "version_not_found");
     }
+
+    [Fact]
+    public async Task Preview_resolves_a_local_design_with_unsaved_files_and_saves_nothing()
+    {
+        await using var app = new OtomoAppFactory();
+        using var client = await app.AuthenticatedClientAsync();
+        var local = await LocalAsync(client);
+        await WriteOkAsync(client, local.Id, new Dictionary<string, object>
+        {
+            ["designs/wall.json"] = """{ "title": "Wall", "layout": { "kind": "template", "template": "designs/wall.liquid", "css": "designs/wall.css" } }""",
+            ["designs/wall.liquid"] = "<h1>Saved</h1>",
+            ["designs/wall.css"] = "h1 { color: red; }",
+        });
+
+        var response = await client.PostAsJsonAsync($"/api/home/packs/{local.Id}/preview?design=wall", new
+        {
+            files = new Dictionary<string, object?>
+            {
+                ["designs/wall.liquid"] = "<h1>Draft</h1>",
+                ["designs/wall.css"] = "@import url(https://evil.example/x.css); h1 { color: blue; }",
+            },
+        }, Ct);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
+        var draft = (await response.Content.ReadFromJsonAsync<HomeResolvedDesignDto>(OtomoJson.Options, Ct))!;
+        draft.Template.ShouldBe("<h1>Draft</h1>");
+        draft.Css.ShouldContain("blue");
+        draft.Css.ShouldNotContain("evil.example");
+        draft.Removed.ShouldNotBeEmpty();
+
+        var saved = (await client.GetFromJsonAsync<HomeResolvedDesignDto>("/api/home/designs/resolve?ref=local/local%23wall", OtomoJson.Options, Ct))!;
+        saved.Template.ShouldBe("<h1>Saved</h1>");
+        (await FileAsync(client, local.Id, "designs/wall.liquid")).ShouldBe("<h1>Saved</h1>");
+
+        // A design the draft deletes, and designs of other packs, have no preview.
+        var deleted = await client.PostAsJsonAsync($"/api/home/packs/{local.Id}/preview?design=wall",
+            new { files = new Dictionary<string, object?> { ["designs/wall.json"] = null } }, Ct);
+        deleted.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        var builtIn = await client.PostAsJsonAsync($"/api/home/packs/{Otomo.Core.WellKnownIds.BuiltInHomePack}/preview?design=room",
+            new { files = new Dictionary<string, object?>() }, Ct);
+        await builtIn.ShouldBeProblemAsync(HttpStatusCode.BadRequest, "pack_read_only");
+    }
+
 }

@@ -35,6 +35,8 @@ internal static class HomeEndpoints
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity).ProducesProblem(StatusCodes.Status428PreconditionRequired);
         packs.MapPost("/{id:guid}/validate", ValidateAsync).WithName("Home_ValidatePack")
             .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound);
+        packs.MapPost("/{id:guid}/preview", PreviewAsync).WithName("Home_PreviewDesign")
+            .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound);
         packs.MapPost("/{id:guid}/versions/{number:int}/restore", RestoreAsync).WithName("Home_RestorePackVersion")
             .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status412PreconditionFailed).ProducesProblem(StatusCodes.Status422UnprocessableEntity);
@@ -152,6 +154,13 @@ internal static class HomeEndpoints
     }
 
     /// <summary>Checks the pack with the same changes a write takes, and saves nothing (spec 26 §6.3).</summary>
+    /// <summary>
+    /// A design of the local pack resolved as if the body's files were saved (§6.4, the code editor's live preview):
+    /// the same answer as <c>GET /api/home/designs/resolve</c>, nothing is stored.
+    /// </summary>
+    private static async Task<Ok<HomeResolvedDesignDto>> PreviewAsync(Guid id, string design, WriteHomeFilesRequest request, HomePackService service, CancellationToken ct) =>
+        TypedResults.Ok(await service.PreviewDesignAsync(id, design, request, ct));
+
     private static async Task<Ok<HomePackValidationDto>> ValidateAsync(Guid id, WriteHomeFilesRequest request, HomePackService service, CancellationToken ct) =>
         TypedResults.Ok(await service.ValidateAsync(id, request, ct));
 

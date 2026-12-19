@@ -63,12 +63,15 @@ const empty = (): HomeData => ({
 
 type Hub = Pick<RealtimeHub, 'on' | 'onResynced'>;
 
+/** Loads home data for some scopes (the others null). */
+export type HomeDataFetcher = (scopes: readonly HomeScope[]) => Promise<HomeData>;
+
 export class HomeDataClient {
 	data = $state<HomeData>(empty());
 	/** Scopes whose first load failed, with the message; blocks show it. */
 	errors = $state<Partial<Record<HomeScope, string>>>({});
 
-	readonly #fetch: (scopes: readonly HomeScope[]) => Promise<HomeData>;
+	readonly #fetch: HomeDataFetcher;
 	// Bookkeeping, not rendered.
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	readonly #used = new Map<HomeScope, number>();
@@ -79,10 +82,7 @@ export class HomeDataClient {
 	#clock: ReturnType<typeof setInterval> | null = null;
 	#lastFetch = 0;
 
-	constructor(
-		hub: Hub,
-		fetcher: (scopes: readonly HomeScope[]) => Promise<HomeData> = fetchHomeData
-	) {
+	constructor(hub: Hub, fetcher: HomeDataFetcher = fetchHomeData) {
 		this.#fetch = fetcher;
 		this.#offs = [
 			hub.on<AgentStatusEvent>('agent.status', (event) => this.#applyStatus(event.data)),
@@ -115,6 +115,12 @@ export class HomeDataClient {
 				this.#clock = null;
 			}
 		};
+	}
+
+	/** Loads every scope in use again (the editor switching between sample and live data). */
+	refresh(): Promise<void> {
+		const scopes = [...this.#used.keys()];
+		return scopes.length ? this.#load(scopes) : Promise.resolve();
 	}
 
 	dispose(): void {

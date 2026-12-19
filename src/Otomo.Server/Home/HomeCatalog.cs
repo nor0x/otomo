@@ -79,7 +79,8 @@ public static class HomeCatalog
         [.. Filters.Order(StringComparer.Ordinal)],
         Scopes,
         DataSchema(),
-        AllowList));
+        AllowList,
+        SampleData));
 
     /// <summary>The catalog as the API returns it.</summary>
     public static HomeCatalogDto Catalog => Dto.Value;

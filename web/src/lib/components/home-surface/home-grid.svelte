@@ -1,12 +1,21 @@
 <script lang="ts">
-	import { gridPlacement, stackMinHeight, stackOrder, type GridLayout } from '#lib/home/design.ts';
+	import type { Snippet } from 'svelte';
+	import {
+		gridPlacement,
+		stackMinHeight,
+		stackOrder,
+		type GridBlock,
+		type GridLayout
+	} from '#lib/home/design.ts';
 	import HomeBlock from './home-block.svelte';
 
 	// A grid design (spec 26 §6.1): a 12-column CSS grid with the design's row height and gap, each block in its cell.
 	// Rows are at least `rowHeight` tall and grow for `auto` blocks. On phones (`phone: "stack"`) the blocks stack in
 	// row, column order with their natural heights, at least half their grid height.
 
-	let { layout, phone }: { layout: GridLayout; phone: boolean } = $props();
+	// The editor draws its handles over each block through `edit` (spec 26 §6.4).
+	let { layout, phone, edit }: { layout: GridLayout; phone: boolean; edit?: Snippet<[GridBlock]> } =
+		$props();
 </script>
 
 {#if phone}
@@ -31,8 +40,13 @@
 		data-testid="home-grid"
 	>
 		{#each layout.blocks as block (block.id)}
-			<div style={gridPlacement(block, layout)} class="flex min-h-0 min-w-0 flex-col">
+			<div
+				style={gridPlacement(block, layout)}
+				class="flex min-h-0 min-w-0 flex-col"
+				class:relative={edit}
+			>
 				<HomeBlock {block} fixed={block.h !== 'auto'} />
+				{@render edit?.(block)}
 			</div>
 		{/each}
 	</div>
