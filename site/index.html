@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>otomo — a room full of agents, run by you</title>
+<meta name="description" content="otomo is a self-hosted workspace for many AI agents. Each agent gets its own computer, knowledge, skills and tools, and you see them all in one place.">
+<meta name="theme-color" content="#f7f5fc">
+<link rel="icon" href="assets/apple-touch-icon.png">
+<link rel="canonical" href="https://nor0x.github.io/otomo/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="otomo — a room full of agents, run by you">
+<meta property="og:description" content="A self-hosted workspace for many AI agents. Each one gets its own computer, knowledge, skills and tools, and you see them all in one place.">
+<meta property="og:url" content="https://nor0x.github.io/otomo/">
+<meta property="og:image" content="https://nor0x.github.io/otomo/assets/room.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.bunny.net">
+<link rel="stylesheet" href="https://fonts.bunny.net/css?family=bricolage-grotesque:400,500,700,800|jetbrains-mono:400&display=swap">
+<style>
+  :root { --bg: #f7f5fc; --ink: #1f1a2e; --soft: #575168; --muted: #8e88a0; --line: #e4e0ef; --mono: "JetBrains Mono", ui-monospace, monospace; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.55 "Bricolage Grotesque", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  a { color: inherit; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 0 24px; }
+
+  .bar { display: flex; justify-content: space-between; align-items: center; padding: 26px 0; max-width: 1180px; margin: 0 auto; padding-inline: 24px; }
+  .bar img { height: 28px; display: block; }
+  .bar a.gh { font-weight: 500; font-size: 15px; text-decoration: none; padding: 8px 14px; border-radius: 999px; background: #fff; border: 1px solid var(--line); }
+  .bar a.gh:hover { border-color: var(--ink); }
+
+  /* the crowd */
+  .crowd { display: flex; justify-content: center; align-items: flex-end; flex-wrap: nowrap; margin: 56px auto 0; max-width: 1180px; padding: 0 12px; overflow: hidden; }
+  .crowd avatomo-face { flex: none; margin: 0 -6px; }
+
+  .hero { text-align: center; padding: 34px 0 0; }
+  h1 { font-size: clamp(42px, 7vw, 80px); line-height: 0.98; letter-spacing: -0.035em; font-weight: 800; margin: 0; text-wrap: balance; }
+  .lede { max-width: 32em; margin: 24px auto 0; color: var(--soft); font-size: 19px; }
+  .actions { display: flex; gap: 12px; justify-content: center; margin-top: 32px; flex-wrap: wrap; }
+  .btn { font-weight: 700; font-size: 16px; text-decoration: none; padding: 13px 22px; border-radius: 999px; border: 2px solid var(--ink); }
+  .btn.dark { background: var(--ink); color: #fff; }
+  .btn:not(.dark):hover { background: #fff; }
+
+  section { padding-top: 130px; }
+  h2 { font-size: 34px; line-height: 1.1; letter-spacing: -0.025em; font-weight: 800; margin: 0 0 10px; text-wrap: balance; }
+  .sub { color: var(--muted); margin: 0 0 40px; }
+
+  /* the chat */
+  .chat { display: grid; gap: 22px; }
+  .msg { display: grid; grid-template-columns: 60px 1fr; gap: 14px; align-items: end; max-width: 640px; }
+  .msg avatomo-face { width: 60px; height: 60px; }
+  .msg > div { min-width: 0; }
+  .msg .who { font-size: 14px; font-weight: 700; margin: 0 0 4px 4px; }
+  .msg .who span { font-weight: 400; color: var(--muted); }
+  .bubble { background: color-mix(in srgb, var(--tint, #fff) 55%, #fff); padding: 14px 18px; border-radius: 20px 20px 20px 6px; }
+  .bubble p { margin: 0; }
+  .msg.you { margin-left: auto; grid-template-columns: 1fr; }
+  .msg.you .bubble { background: var(--ink); color: #fff; border-radius: 20px 20px 6px 20px; }
+  .msg.you .who { text-align: right; margin: 0 4px 4px 0; }
+  .msg.wide { max-width: 760px; }
+  .bubble ol { margin: 10px 0 0; padding-left: 20px; }
+  .bubble li { margin: 0 0 12px; }
+  .bubble li::marker { font-weight: 700; }
+  .cmd { display: flex; gap: 10px; align-items: center; background: rgb(255 255 255 / .7); border-radius: 12px; padding: 9px 9px 9px 14px; margin-top: 6px; }
+  .cmd code { flex: 1; min-width: 0; font: 13.5px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .cmd button { font: 700 13px inherit; font-family: inherit; border: 0; background: var(--ink); color: #fff; padding: 6px 11px; border-radius: 999px; cursor: pointer; flex: none; }
+  .bubble .small { font-size: 15px; margin-top: 4px; }
+
+  footer { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; margin-top: 140px; padding: 28px 0 44px; border-top: 1px solid var(--line); font-size: 15px; color: var(--soft); }
+  footer nav { display: flex; gap: 22px; }
+  footer a { text-decoration: none; }
+  footer a:hover { color: var(--ink); text-decoration: underline; }
+  footer b { color: var(--ink); }
+
+  @media (max-width: 640px) {
+    .msg { grid-template-columns: 44px 1fr; gap: 10px; }
+    .msg avatomo-face { width: 44px; height: 44px; }
+  }
+</style>
+</head>
+<body>
+<div class="bar">
+  <img src="assets/otomo-logo-ink.svg" alt="otomo" width="106" height="28">
+  <a class="gh" href="https://github.com/nor0x/otomo">GitHub ↗</a>
+</div>
+
+<div class="crowd" id="crowd" aria-hidden="true"></div>
+
+<div class="wrap">
+  <header class="hero">
+    <h1>A room full of agents. Run by you.</h1>
+    <p class="lede">otomo is a self-hosted workspace for many AI agents. Each one gets its own computer, knowledge, skills and tools, and you see them all in one place.</p>
+    <div class="actions">
+      <a class="btn dark" href="#start">Get started</a>
+      <a class="btn" href="https://github.com/nor0x/otomo">Source on GitHub</a>
+    </div>
+  </header>
+
+  <section>
+    <h2>They'd like to introduce themselves.</h2>
+    <p class="sub">The agents from the demo, on what otomo gives them.</p>
+    <div class="chat">
+      <div class="msg"><avatomo-face seed="mira-demo" gaze="pointer" aria-hidden="true"></avatomo-face>
+        <div><p class="who">Mira <span>· sandbox</span></p><div class="bubble"><p>I have my own computer: a container with a shell, files, ports and a browser. You can watch me in it and take over.</p></div></div></div>
+      <div class="msg"><avatomo-face seed="juno-demo" gaze="pointer" aria-hidden="true"></avatomo-face>
+        <div><p class="who">Juno <span>· human in the loop</span></p><div class="bubble"><p>Before anything risky, I ask you. I'm happy to wait a few days for the answer.</p></div></div></div>
+      <div class="msg"><avatomo-face seed="rhea-demo" gaze="pointer" aria-hidden="true"></avatomo-face>
+        <div><p class="who">Rhea <span>· durable runs</span></p><div class="bubble"><p>Restart the server in the middle of my run and I carry on where I was. I never send the same email twice.</p></div></div></div>
+      <div class="msg"><avatomo-face seed="theo-demo" gaze="pointer" aria-hidden="true"></avatomo-face>
+        <div><p class="who">Theo <span>· jobs</span></p><div class="bubble"><p>Put me on a cron schedule, wake me with a webhook, or start me by hand with parameters.</p></div></div></div>
+      <div class="msg"><avatomo-face seed="kai-demo" gaze="pointer" aria-hidden="true"></avatomo-face>
+        <div><p class="who">Kai <span>· any model</span></p><div class="bubble"><p>I think with OpenAI, Anthropic, OpenRouter or a local model, with fallbacks. Or with your own Claude Code subscription.</p></div></div></div>
+      <div class="msg"><avatomo-face seed="nora-demo" gaze="pointer" aria-hidden="true" id="nora"></avatomo-face>
+        <div><p class="who">Nora <span>· resting</span></p><div class="bubble"><p>And when there's nothing to do, I sleep.</p></div></div></div>
+    </div>
+  </section>
+
+  <section id="start">
+    <div class="chat">
+      <div class="msg you"><div><p class="who">You</p><div class="bubble"><p>How do I get you all?</p></div></div></div>
+      <div class="msg wide"><avatomo-face seed="mira-demo" gaze="pointer" aria-hidden="true"></avatomo-face>
+        <div><p class="who">Mira</p><div class="bubble">
+          <p>Take a fresh Ubuntu 24.04 or Debian 13 VM with 2 CPUs, 4 GB of memory and 30 GB of disk, then:</p>
+          <ol>
+            <li>Run the install script on it:
+              <div class="cmd"><code>curl -fsSL https://raw.githubusercontent.com/nor0x/otomo/main/scripts/install.sh | bash</code><button type="button">Copy</button></div></li>
+            <li>Open a tunnel from your computer:
+              <div class="cmd"><code>ssh -L 8080:127.0.0.1:8080 you@your-vps</code><button type="button">Copy</button></div></li>
+            <li>Open localhost:8080, enter the setup token and create us.</li>
+          </ol>
+          <p class="small">Would you rather keep us on your laptop? There's a <a href="https://github.com/nor0x/otomo/blob/main/docs/guides/deploy-desktop.md">desktop app</a>.</p>
+        </div></div></div>
+    </div>
+  </section>
+
+  <footer>
+    <span>otomo is made by <a href="https://johnnys.page"><b>johnny</b></a></span>
+    <nav><a href="https://github.com/nor0x/otomo">GitHub</a><a href="https://github.com/nor0x/otomo#documentation">Docs</a><a href="https://github.com/nor0x/otomo/releases">Releases</a></nav>
+  </footer>
+</div>
+
+<script src="assets/avatomo.js"></script>
+<script>
+  // tint every bubble with its agent's own colour
+  for (const face of document.querySelectorAll('.msg avatomo-face')) {
+    const tint = Avatomo.traits(face.getAttribute('seed')).colors.light;
+    face.parentElement.querySelector('.bubble').style.setProperty('--tint', tint);
+  }
+  document.getElementById('nora').avatar?.setState('sleep');
+
+  // the crowd: the demo agents in the middle, everyone else around them
+  const names = ['bo', 'lin', 'pia', 'ozzy', 'yuki', 'ivo', 'mira', 'juno', 'rhea', 'theo', 'kai', 'nora', 'zara', 'finn', 'lea', 'tomo', 'sam'];
+  const sizes = [72, 64, 88, 60, 76, 68, 96, 84, 100, 92, 88, 96, 70, 82, 58, 74, 62];
+  const crowd = document.getElementById('crowd');
+  const small = matchMedia('(max-width: 640px)').matches;
+  names.forEach((name, i) => {
+    const face = document.createElement('avatomo-face');
+    face.setAttribute('seed', `${name}-demo`);
+    face.setAttribute('gaze', 'pointer');
+    face.style.width = face.style.height = `${small ? Math.round(sizes[i] * 0.62) : sizes[i]}px`;
+    crowd.append(face);
+  });
+  // on small screens, keep the middle of the crowd
+  if (small) crowd.replaceChildren(...[...crowd.children].slice(6, 12));
+
+  for (const button of document.querySelectorAll('.cmd button')) {
+    button.addEventListener('click', async () => {
+      await navigator.clipboard.writeText(button.previousElementSibling.textContent);
+      button.textContent = 'Copied';
+      setTimeout(() => (button.textContent = 'Copy'), 1400);
+    });
+  }
+</script>
+</body>
+</html>

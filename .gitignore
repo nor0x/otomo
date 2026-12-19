@@ -33,3 +33,4 @@ web/playwright-report/
 
 # Native apps: the SPA copy BuildSpa makes (spec 21 §5.1)
 src/Otomo.App.Shared/Resources/Raw/wwwroot/
+_site/
