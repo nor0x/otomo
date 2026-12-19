@@ -19,5 +19,14 @@ cp "$root/avatomo/avatomo.js" \
 	"$root/docs/images/room.png" \
 	"$root/web/static/icons/apple-touch-icon.png" \
 	"$out/assets/"
+# The header logo without SVG masks, filled with the page's background (--bg in site/index.html): WebKit renders the
+# masked o's of the logo files blurry at this size.
+node --input-type=module -e "
+import { createRequire } from 'node:module';
+import { writeFileSync } from 'node:fs';
+import { logoSVG } from '$root/avatomo/brand/logo-svg.mjs';
+const Avatomo = createRequire('$root/')('./avatomo/avatomo.js');
+writeFileSync('$out/assets/otomo-logo-site.svg', logoSVG(Avatomo, { paper: '#f7f5fc' }).svg + '\\n');
+"
 touch "$out/.nojekyll"
 echo "wrote $out"

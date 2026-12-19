@@ -15,6 +15,11 @@ export interface LogoOptions {
 	ink?: string;
 	/** Line width of the outlined o's; 0 draws them solid with the faces cut out (default: logoLineWidth). */
 	outline?: number;
+	/**
+	 * With `outline`: fill the o's with this colour instead of drawing them through SVG masks, which WebKit renders blurry
+	 * at small sizes. Only for a logo on a background of this colour (default: none, masked).
+	 */
+	paper?: string | null;
 	/** Prefix of the SVG's IDs, unique per logo on a page (default: 'otomo'). */
 	id?: string;
 }

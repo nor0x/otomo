@@ -83,9 +83,14 @@ function bodyBox(svg) {
 /**
  * The logo. `outline` draws the o's as line art of that width, each as a mask (white lines on black paper) filled with
  * the ink, so its inside is see-through and the lines behind its body stay hidden; 0 draws solid o's with the faces cut
- * out. `id` prefixes the SVG's IDs. Returns the SVG and its view box size.
+ * out. `paper` (with `outline`) fills each o with that colour instead of the mask: the same drawing without SVG masks, which
+ * WebKit renders blurry at small sizes, for a logo that always sits on a background of that colour. `id` prefixes the
+ * SVG's IDs. Returns the SVG and its view box size.
  */
-export function logoSVG(Avatomo, { faces = logoFaces, ink = '#26222e', outline = logoLineWidth, id = 'otomo' } = {}) {
+export function logoSVG(
+	Avatomo,
+	{ faces = logoFaces, ink = '#26222e', outline = logoLineWidth, paper = null, id = 'otomo' } = {}
+) {
 	let x = 0;
 	let mark = '';
 	let o = 0;
@@ -102,14 +107,17 @@ export function logoSVG(Avatomo, { faces = logoFaces, ink = '#26222e', outline =
 		}
 		const face = faces[o];
 		const pose = { mood: face.mood ?? moods[o], lookX: face.lookX ?? gazes[o][0], lookY: face.lookY ?? gazes[o][1], ground: false };
-		const look = outline
-			? { look: 'outline', color: '#ffffff', paper: '#000000', lineWidth: outline }
-			: { look: 'mono', color: ink };
+		const masked = outline && !paper;
+		const look = !outline
+			? { look: 'mono', color: ink }
+			: masked
+				? { look: 'outline', color: '#ffffff', paper: '#000000', lineWidth: outline }
+				: { look: 'outline', color: ink, paper, lineWidth: outline };
 		const svg = scopeIds(Avatomo.toSVG(face.seed, { ...pose, ...look }), `${id}-o${o}`);
 		const box = bodyBox(svg);
 		const k = oHeight / (box.y1 - box.y0);
 		const size = 200 * k;
-		const inner = outline
+		const inner = masked
 			? `<mask id="${id}-o${o}-lines" maskUnits="userSpaceOnUse" x="-300" y="-300" width="800" height="800">` +
 				`<rect x="-300" y="-300" width="800" height="800" fill="#000"/>${svg}</mask>` +
 				`<rect x="-300" y="-300" width="800" height="800" fill="${ink}" mask="url(#${id}-o${o}-lines)"/>`
