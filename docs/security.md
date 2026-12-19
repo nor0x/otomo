@@ -95,6 +95,26 @@ External CLI agents (Claude Code, Codex) think inside the sandbox, so some of ot
   `Content-Security-Policy: sandbox allow-scripts; …` and carries the same policy as a `<meta>`, so it also holds
   where a client shows it another way. The native apps load it from their web host's frame route (D73). A block gets only the data scopes its manifest declares (shown before install), may ask only for the
   intents it declares, and stores at most 64 KB per user and instance.
+- **Template output** is sanitized twice with the same allow-list: AngleSharp on the server when a design is saved,
+  DOMPurify in the browser on every render. `<otomo-block>` and `<otomo-link>` are inert custom elements whose
+  attributes are options checked by the block (only `<otomo-link href>` becomes a link, `https:` only).
+- **Assets** are accepted by their content (PNG, JPEG, WebP, GIF, AVIF, SVG, WOFF2; 5 MB each, 25 MB per pack) and
+  served by hash, only if a pack of the workspace has them. SVG is served with the passive-content policy and used
+  only through `<img>` or CSS, where it cannot run script. Fonts come only from theme tokens; CSS `@font-face` is
+  removed.
+- **Downloads** (URL import, GitHub, gallery indexes and their preview images) go through the outgoing client of
+  `web_fetch`: `https` only, no private, loopback or link-local addresses after DNS, redirects checked again, 30 s and
+  size limits. Zips are read with path checks (no absolute paths, `..`, backslashes or links), a 2,000-file limit and
+  a compression-ratio limit. A gallery install uses the SHA-256 from the index on the server, never from the browser;
+  an import from a URL that an agent asked for pins the hash of the zip shown in the approval. Gallery index entries
+  are checked field by field and preview images must be raster images by their bytes, so the browser never contacts a
+  gallery host. Nothing downloaded is run or rendered on the server.
+- **Agents** (D71) write only the local pack. Drafts need no approval; changing a file the user's home page uses,
+  switching the home page and installing a pack always ask, with a rendered before/after preview. Agents cannot
+  delete packs, set the app-wide theme or turn on kiosk mode.
+- **App-wide themes** apply only a theme's tokens to the rest of the app, never its CSS or background, and only themes
+  that pass the contrast checks; status colors that do not stand out keep the defaults. Safe mode
+  (`/?safe`, Ctrl/Cmd+Shift+H) ignores the home design and the app-wide theme.
 - **Residual risks.** A block can show misleading content inside its own frame, and it can spend CPU: a frame that is
   not ready in 10 s, or that the host's long-task observer blames for blocking the page for more than 2 s, is unloaded
   with "Reload block", and at most 8 frames load at once.

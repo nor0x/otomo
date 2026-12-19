@@ -102,7 +102,12 @@ export class TemplateSanitizer {
 				}
 				// DOMPurify checks the rewritten URL again (a relative asset URL or an https: link).
 				data.attrValue = rewritten;
+				return;
 			}
+			// The attributes of <otomo-block> and <otomo-link> are options (`type="script:radar"`, `format="HH:mm"`),
+			// not URLs: the elements are inert and each block checks its options. DOMPurify would drop any value
+			// that starts like an unknown URL scheme, so they are kept here.
+			if (custom) data.forceKeepAttr = true;
 		});
 	}
 

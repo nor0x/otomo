@@ -1,0 +1,31 @@
+{
+  "title": "Pixel",
+  "description": "A plum night, coin-yellow text and the Otomo Pixel font.",
+  "scheme": "dark",
+  "tokens": {
+    "background": "#1b1030",
+    "foreground": "#ffeeb0",
+    "muted": "#2b1a4a",
+    "muted-foreground": "#e0c9ff",
+    "surface": "#24163f",
+    "surface-foreground": "#ffeeb0",
+    "border": "#6b4fa8",
+    "input": "#6b4fa8",
+    "ring": "#ffd23f",
+    "primary": "#ffd23f",
+    "primary-foreground": "#1b1030",
+    "accent": "#3a2463",
+    "accent-foreground": "#ffeeb0",
+    "status-ok": "#7cf08a",
+    "status-running": "#5fd3ff",
+    "status-waiting": "#ffd23f",
+    "status-error": "#ff7a7a",
+    "status-idle": "#b9a2e6",
+    "status-offline": "#a28bd0",
+    "radius": "0px",
+    "font-body": "asset:assets/fonts/otomo-pixel.woff2",
+    "font-heading": "asset:assets/fonts/otomo-pixel.woff2",
+    "font-mono": "asset:assets/fonts/otomo-pixel.woff2",
+    "shadow": "4px 4px 0 #0d0718"
+  }
+}

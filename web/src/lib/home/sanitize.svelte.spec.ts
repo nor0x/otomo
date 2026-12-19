@@ -64,6 +64,19 @@ describe('TemplateSanitizer', () => {
 		expect(html).toContain('<otomo-link to="inbox" class="alert">go</otomo-link>');
 		expect(html).not.toMatch(/onclick|javascript/);
 	});
+
+	it('keeps option values that look like URL schemes, but not script URLs or other links', () => {
+		const html = clean(
+			'<otomo-block type="script:radar" frame="none"></otomo-block>' +
+				'<otomo-block type="clock" format="HH:mm"></otomo-block>' +
+				'<otomo-block type="image" src="javascript:alert(1)"></otomo-block>' +
+				'<otomo-link href="ftp://example.com/x">ftp</otomo-link>'
+		);
+		expect(html).toContain('<otomo-block type="script:radar" frame="none"></otomo-block>');
+		expect(html).toContain('<otomo-block type="clock" format="HH:mm"></otomo-block>');
+		expect(html).toContain('<otomo-block type="image"></otomo-block>');
+		expect(html).toContain('<otomo-link>ftp</otomo-link>');
+	});
 });
 
 describe('prepare', () => {

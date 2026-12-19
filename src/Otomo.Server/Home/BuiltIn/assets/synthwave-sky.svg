@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMax slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0d0420"/>
+      <stop offset="0.6" stop-color="#2a0b4d"/>
+      <stop offset="1" stop-color="#5a1460"/>
+    </linearGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd166"/>
+      <stop offset="0.55" stop-color="#ff5fa8"/>
+      <stop offset="1" stop-color="#c13dff"/>
+    </linearGradient>
+    <mask id="stripes">
+      <rect width="1600" height="1000" fill="#fff"/>
+      <rect x="0" y="650" width="1600" height="6" fill="#000"/>
+      <rect x="0" y="684" width="1600" height="9" fill="#000"/>
+      <rect x="0" y="716" width="1600" height="12" fill="#000"/>
+      <rect x="0" y="748" width="1600" height="16" fill="#000"/>
+      <rect x="0" y="780" width="1600" height="20" fill="#000"/>
+    </mask>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#sky)"/>
+  <g fill="#fff" opacity="0.7">
+    <circle cx="120" cy="90" r="1.6"/><circle cx="310" cy="190" r="1.2"/><circle cx="520" cy="70" r="1.4"/>
+    <circle cx="760" cy="150" r="1"/><circle cx="1010" cy="60" r="1.5"/><circle cx="1230" cy="170" r="1.2"/>
+    <circle cx="1460" cy="100" r="1.6"/><circle cx="1380" cy="260" r="1"/><circle cx="220" cy="300" r="1"/>
+    <circle cx="640" cy="260" r="1.2"/><circle cx="900" cy="320" r="0.9"/><circle cx="1540" cy="340" r="1.1"/>
+  </g>
+  <circle cx="800" cy="860" r="300" fill="url(#sun)" mask="url(#stripes)"/>
+</svg>

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; }
+</style>
+</head>
+<body>
+<canvas aria-hidden="true"></canvas>
+<script>
+  // A neon grid floor that scrolls toward the viewer (the Synthwave design of the built-in pack).
+  const canvas = document.querySelector('canvas');
+  const ctx = canvas.getContext('2d');
+  let line = '#ff4fd8';
+  let glow = '#3cf2ff';
+  let speed = 1;
+  let still = false;
+  let visible = true;
+  let phase = 0;
+  let last = 0;
+
+  function size() {
+    const ratio = window.devicePixelRatio || 1;
+    canvas.width = Math.max(1, Math.round(canvas.clientWidth * ratio));
+    canvas.height = Math.max(1, Math.round(canvas.clientHeight * ratio));
+  }
+
+  function draw() {
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    // The floor itself: dark below the horizon, so the sky's sun sets behind it.
+    const ground = ctx.createLinearGradient(0, 0, 0, h);
+    ground.addColorStop(0, '#1d0838');
+    ground.addColorStop(1, '#0d0420');
+    ctx.fillStyle = ground;
+    ctx.fillRect(0, 0, w, h);
+    const fade = ctx.createLinearGradient(0, 0, 0, h);
+    fade.addColorStop(0, 'rgba(0,0,0,0)');
+    fade.addColorStop(1, 'rgba(0,0,0,0.35)');
+    ctx.lineWidth = Math.max(1, h / 220);
+    ctx.strokeStyle = line;
+    ctx.shadowColor = line;
+    ctx.shadowBlur = h / 40;
+    // Lines toward the vanishing point at the top centre.
+    const cx = w / 2;
+    for (let i = -14; i <= 14; i++) {
+      ctx.beginPath();
+      ctx.moveTo(cx + i * (w / 28) * 0.08, 0);
+      ctx.lineTo(cx + i * (w / 28) * 2.2, h);
+      ctx.stroke();
+    }
+    // Cross lines, spaced by perspective and moved by the phase.
+    for (let i = 0; i < 14; i++) {
+      const t = (i + phase) / 14;
+      const y = h * t * t;
+      ctx.globalAlpha = Math.min(1, 0.25 + t);
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = fade;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = glow;
+    ctx.globalAlpha = 0.5;
+    ctx.fillRect(0, 0, w, Math.max(1, h / 160));
+    ctx.globalAlpha = 1;
+  }
+
+  function frame(now) {
+    if (!still && visible) {
+      phase = (phase + ((now - last) / 1000) * 0.6 * speed) % 1;
+      draw();
+    }
+    last = now;
+    requestAnimationFrame(frame);
+  }
+
+  function apply(tokens) {
+    line = (tokens && tokens.primary) || line;
+    glow = (tokens && tokens.ring) || glow;
+    draw();
+  }
+
+  otomo.on('init', (init) => {
+    speed = typeof init.options?.speed === 'number' ? init.options.speed : 1;
+    still = !!init.reducedMotion || speed === 0;
+    size();
+    apply(init.tokens);
+  });
+  otomo.on('theme', (theme) => apply(theme.tokens));
+  otomo.on('visibility', (v) => { visible = v.visible; });
+  new ResizeObserver(() => { size(); draw(); }).observe(canvas);
+  requestAnimationFrame((now) => { last = now; requestAnimationFrame(frame); });
+  otomo.ready();
+</script>
+</body>
+</html>

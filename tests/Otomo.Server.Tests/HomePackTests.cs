@@ -131,7 +131,10 @@ public sealed class HomePackTests
         page.Items.ShouldContain(p => p.Key == HomeRef.LocalKey && p.Kind == HomePackKind.Local && p.CurrentVersion == 1);
 
         var builtIn = (await client.GetFromJsonAsync<HomePackDto>($"/api/home/packs/{WellKnownIds.BuiltInHomePack}", OtomoJson.Options, Ct))!;
-        builtIn.Items.Select(i => i.Ref).ShouldBe(["otomo/otomo#default", "otomo/otomo#room"], ignoreOrder: true);
+        builtIn.Items.Select(i => i.Ref).ShouldBe(
+            ["otomo/otomo#default", "otomo/otomo#mission", "otomo/otomo#terminal", "otomo/otomo#synthwave", "otomo/otomo#pixel",
+             "otomo/otomo#room", "otomo/otomo#mission-control", "otomo/otomo#kanban", "otomo/otomo#terminal", "otomo/otomo#synthwave",
+             "otomo/otomo#pixel-party", "otomo/otomo#horizon"], ignoreOrder: true);
         var room = JsonElement.Parse(await FileAsync(client, WellKnownIds.BuiltInHomePack, "designs/room.json"));
         room.GetProperty("layout").GetProperty("blocks").EnumerateArray().Select(b => b.GetProperty("type").GetString()).ShouldBe(["room", "board"]);
 
@@ -149,9 +152,16 @@ public sealed class HomePackTests
     [Fact]
     public async Task The_built_in_pack_is_valid()
     {
-        var validation = await HomePackValidator.ValidateAsync(BuiltInHomePack.Files, 25 * 1024 * 1024, null, null, Ct);
-        validation.Errors.ShouldBeEmpty();
-        validation.Warnings.ShouldBeEmpty();
+        // Without home data and rendered against the catalog's sample data (HD-14): no errors, warnings or removals.
+        foreach (var data in new JsonElement?[] { null, HomeCatalog.SampleData })
+        {
+            var validation = await HomePackValidator.ValidateAsync(BuiltInHomePack.Files, 25 * 1024 * 1024, null, data, Ct);
+            validation.Errors.ShouldBeEmpty(string.Join("\n", validation.Errors));
+            validation.Warnings.ShouldBeEmpty(string.Join("\n", validation.Warnings));
+            validation.Removed.ShouldBeEmpty(string.Join("\n", validation.Removed));
+        }
+        BuiltInHomePack.Designs.ShouldBe(["room", "mission-control", "kanban", "terminal", "synthwave", "pixel-party"], ignoreOrder: true);
+        BuiltInHomePack.Themes.ShouldBe(["default", "mission", "terminal", "synthwave", "pixel"], ignoreOrder: true);
     }
 
     [Fact]

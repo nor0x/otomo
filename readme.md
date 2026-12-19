@@ -173,6 +173,7 @@ Before you change code, read [`AGENTS.md`](AGENTS.md): how specs are implemented
 | [`docs/guides/installing-apps.md`](docs/guides/installing-apps.md) | Installing the desktop and mobile app packages, and what unsigned packages show |
 | [`docs/guides/sandbox-templates.md`](docs/guides/sandbox-templates.md) | Sandbox templates and the sandbox security model |
 | [`docs/guides/browser.md`](docs/guides/browser.md) | The agent's browser, the live view and logging in for an agent |
+| [`docs/guides/home-designs.md`](docs/guides/home-designs.md) | Home designs: themes, templates, script blocks, packs and galleries |
 | [`docs/guides/native-testing.md`](docs/guides/native-testing.md) | Testing the native apps |
 | [`docs/guides/release-checklist.md`](docs/guides/release-checklist.md) | Security checklist before every release |
 | [`docs/notes/original-ideas.md`](docs/notes/original-ideas.md) | The original idea list |

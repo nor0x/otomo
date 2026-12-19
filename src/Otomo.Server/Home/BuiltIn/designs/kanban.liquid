@@ -1,0 +1,78 @@
+{% comment %}
+  Columns from thread states: waiting (for you) and failed → Needs you; running → Working, or Waiting when its agent
+  has handed work to another agent; idle → Done.
+{% endcomment %}
+<main class="kb">
+<header class="kb-head">
+  <h1>{{ user.greeting }}, {{ user.name }}</h1>
+  <p>{{ threads.recent.size }} recent threads{% if inbox.count > 0 %} · <otomo-link to="inbox">{{ inbox.count }} in your inbox</otomo-link>{% endif %}</p>
+</header>
+{% assign needs = threads.recent | where: "state", "waiting" %}
+{% assign failed = threads.recent | where: "state", "failed" %}
+{% assign needs = needs | concat: failed %}
+{% assign running = threads.recent | where: "state", "running" %}
+{% assign done = threads.recent | where: "state", "idle" %}
+<div class="kb-board">
+  <section class="kb-col kb-needs" aria-labelledby="kb-needs-title">
+    <h2 id="kb-needs-title">Needs you <span class="kb-count">{{ needs.size }}</span></h2>
+    <ol class="kb-cards">
+      {% for t in needs %}{% assign a = t.agentId | agent %}
+      <li class="kb-card">
+        <otomo-block type="agent-avatar" agent="{{ t.agentId }}" size="32" frame="none"></otomo-block>
+        <div class="kb-text">
+          <otomo-link to="thread" agent="{{ t.agentId }}" thread="{{ t.id }}" class="kb-title">{{ t.title | default: "Untitled" }}</otomo-link>
+          <p class="kb-meta">{{ a.name }} · {% if t.state == "failed" %}failed{% else %}asks you{% endif %} · {{ t.updatedAt | relative_time }}</p>
+        </div>
+      </li>
+      {% else %}<li class="kb-empty">Nothing waits for you.</li>{% endfor %}
+    </ol>
+  </section>
+  <section class="kb-col kb-working" aria-labelledby="kb-working-title">
+    <h2 id="kb-working-title">Working</h2>
+    <ol class="kb-cards">
+      {% assign shown = 0 %}
+      {% for t in running %}{% assign a = t.agentId | agent %}{% if a.delegatingTo.size == 0 %}{% assign shown = shown | plus: 1 %}
+      <li class="kb-card">
+        <otomo-block type="agent-avatar" agent="{{ t.agentId }}" size="32" frame="none"></otomo-block>
+        <div class="kb-text">
+          <otomo-link to="thread" agent="{{ t.agentId }}" thread="{{ t.id }}" class="kb-title">{{ t.title | default: "Untitled" }}</otomo-link>
+          <p class="kb-meta">{{ a.activity | default: "Working" }}</p>
+        </div>
+      </li>
+      {% endif %}{% endfor %}
+      {% if shown == 0 %}<li class="kb-empty">No agent is working.</li>{% endif %}
+    </ol>
+  </section>
+  <section class="kb-col kb-waiting" aria-labelledby="kb-waiting-title">
+    <h2 id="kb-waiting-title">Waiting</h2>
+    <ol class="kb-cards">
+      {% assign shown = 0 %}
+      {% for t in running %}{% assign a = t.agentId | agent %}{% if a.delegatingTo.size > 0 %}{% assign shown = shown | plus: 1 %}
+      <li class="kb-card">
+        <otomo-block type="agent-avatar" agent="{{ t.agentId }}" size="32" frame="none"></otomo-block>
+        <div class="kb-text">
+          <otomo-link to="thread" agent="{{ t.agentId }}" thread="{{ t.id }}" class="kb-title">{{ t.title | default: "Untitled" }}</otomo-link>
+          <p class="kb-meta">{{ a.name }} waits for {{ a.delegatingTo.size }} {% if a.delegatingTo.size == 1 %}delegate{% else %}delegates{% endif %}</p>
+        </div>
+      </li>
+      {% endif %}{% endfor %}
+      {% if shown == 0 %}<li class="kb-empty">Nothing waits on a delegate.</li>{% endif %}
+    </ol>
+  </section>
+  <section class="kb-col kb-done" aria-labelledby="kb-done-title">
+    <h2 id="kb-done-title">Done</h2>
+    <ol class="kb-cards">
+      {% for t in done limit: 12 %}{% assign a = t.agentId | agent %}
+      <li class="kb-card">
+        <otomo-block type="agent-avatar" agent="{{ t.agentId }}" size="32" frame="none"></otomo-block>
+        <div class="kb-text">
+          <otomo-link to="thread" agent="{{ t.agentId }}" thread="{{ t.id }}" class="kb-title">{{ t.title | default: "Untitled" }}</otomo-link>
+          <p class="kb-meta">{{ a.name }} · {{ t.updatedAt | relative_time }}</p>
+        </div>
+      </li>
+      {% else %}<li class="kb-empty">No finished threads yet.</li>{% endfor %}
+    </ol>
+  </section>
+</div>
+<otomo-block type="composer" placeholder="Start a thread…" frame="none"></otomo-block>
+</main>

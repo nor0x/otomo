@@ -1,0 +1,5 @@
+{
+  "title": "Kanban",
+  "description": "Recent threads in columns: Needs you (waiting for an answer or failed), Working, Waiting (on a delegate) and Done. Follows your app theme.",
+  "layout": { "kind": "template", "template": "designs/kanban.liquid", "css": "designs/kanban.css" }
+}

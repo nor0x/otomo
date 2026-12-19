@@ -1,0 +1,6 @@
+{
+  "title": "Synthwave",
+  "description": "Your crew on a neon stage under a striped sun, with a grid horizon that scrolls toward you.",
+  "theme": "synthwave",
+  "layout": { "kind": "template", "template": "designs/synthwave.liquid", "css": "designs/synthwave.css" }
+}

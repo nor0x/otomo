@@ -1,0 +1,46 @@
+:root {
+  padding: 1.5rem;
+  font-family: var(--home-font-mono);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+.tty { display: flex; flex-direction: column; gap: 1rem; max-width: 1200px; margin: 0 auto; }
+.tty p, .tty h2 { margin: 0; }
+.tty-box {
+  position: relative;
+  padding: 1.1rem 1.25rem 1rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+.tty-title {
+  position: absolute;
+  top: -0.8em;
+  left: 0.75rem;
+  padding: 0 0.25rem;
+  background: var(--background);
+  color: var(--primary);
+  font-size: 0.95rem;
+  font-weight: 400;
+}
+.tty-dim { color: var(--muted-foreground); }
+.tty a { color: var(--primary); text-decoration: underline; text-underline-offset: 3px; }
+.tty a:hover, .tty a:focus-visible { text-decoration-thickness: 2px; }
+.tty-table { width: 100%; border-collapse: collapse; }
+.tty-table th { color: var(--muted-foreground); font-weight: 400; text-align: left; border-bottom: 1px dashed var(--border); }
+.tty-table td, .tty-table th { padding: 0.15rem 1rem 0.15rem 0; vertical-align: top; }
+.tty-doing { color: var(--muted-foreground); }
+.tty-state { white-space: nowrap; }
+.tty-run, .tty-running { color: var(--status-running); }
+.tty-ask, .tty-waiting { color: var(--status-waiting); }
+.tty-err, .tty-failed { color: var(--status-error); }
+.tty-idle, .tty-off { color: var(--status-idle); }
+.tty-log { margin: 0; padding: 0; list-style: none; }
+.tty-log li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tty-log time { color: var(--muted-foreground); }
+.tty-prompt { display: flex; align-items: center; gap: 0.75rem; }
+.tty-caret { color: var(--primary); font-size: 1.25rem; }
+.tty-prompt > :last-child { flex: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .tty-title::after { content: "▌"; margin-left: 0.25rem; animation: blink 1.2s steps(1) infinite; }
+}
+@keyframes blink { 50% { opacity: 0; } }
