@@ -3754,7 +3754,7 @@
 		{
 			"ecosystem": "nuget",
 			"name": "Scalar.AspNetCore",
-			"version": "3.5.2",
+			"version": "3.6.0",
 			"license": "MIT",
 			"url": "https://scalar.com/",
 			"licenseUrl": "https://licenses.nuget.org/MIT",

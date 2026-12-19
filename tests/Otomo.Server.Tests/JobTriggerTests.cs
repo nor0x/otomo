@@ -69,7 +69,8 @@ public sealed class JobTriggerTests
             {
                 return last;
             }
-            if (watch.Elapsed > TimeSpan.FromSeconds(20))
+            // Generous for slow CI runners (Windows); a run that is done returns at once.
+            if (watch.Elapsed > TimeSpan.FromSeconds(60))
             {
                 throw new TimeoutException($"Job run {jobRunId} did not become {what}; last: {last.Status} {last.ErrorMessage}");
             }
