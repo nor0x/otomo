@@ -29,8 +29,8 @@
   .bar a.gh:hover { border-color: var(--ink); }
 
   /* the crowd */
-  .crowd { display: flex; justify-content: center; align-items: flex-end; flex-wrap: nowrap; margin: 56px auto 0; max-width: 1180px; padding: 0 12px; overflow: hidden; }
-  .crowd avatomo-face { flex: none; margin: 0 -6px; }
+  .crowd { display: flex; justify-content: center; align-items: flex-end; flex-wrap: nowrap; margin: 36px auto 0; max-width: 1180px; padding: 20px 12px 0; overflow: hidden; }
+  .crowd avatomo-face { flex: none; margin: 0 -6px; cursor: pointer; transform-origin: 50% 100%; }
 
   .hero { text-align: center; padding: 34px 0 0; }
   h1 { font-size: clamp(42px, 7vw, 80px); line-height: 0.98; letter-spacing: -0.035em; font-weight: 800; margin: 0; text-wrap: balance; }
@@ -147,20 +147,55 @@
   }
   document.getElementById('nora').avatar?.setState('sleep');
 
-  // the crowd: the demo agents in the middle, everyone else around them
-  const names = ['bo', 'lin', 'pia', 'ozzy', 'yuki', 'ivo', 'mira', 'juno', 'rhea', 'theo', 'kai', 'nora', 'zara', 'finn', 'lea', 'tomo', 'sam'];
-  const sizes = [72, 64, 88, 60, 76, 68, 96, 84, 100, 92, 88, 96, 70, 82, 58, 74, 62];
+  // the crowd: new faces on every visit; they rise from behind the bottom edge, from the middle out, and a click swaps one
   const crowd = document.getElementById('crowd');
   const small = matchMedia('(max-width: 640px)').matches;
-  names.forEach((name, i) => {
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const sizes = small ? [60, 52, 62, 57, 55, 60] : [72, 64, 88, 60, 76, 68, 96, 84, 100, 92, 88, 96, 70, 82, 58, 74, 62];
+  const used = new Set();
+  const newSeed = () => {
+    let seed;
+    do seed = Math.random().toString(36).slice(2, 10);
+    while (used.has(seed));
+    used.add(seed);
+    return seed;
+  };
+  const rise = still
+    ? [{ opacity: 0 }, { opacity: 1 }]
+    : [{ transform: 'translateY(110%) scale(.7)' }, { transform: 'translateY(-7%) scale(1.04, .97)', offset: 0.62 }, { transform: 'none' }];
+  const sink = still
+    ? [{ opacity: 1 }, { opacity: 0 }]
+    : [{ transform: 'none' }, { transform: 'translateY(-9%) scale(.94, 1.06)', offset: 0.3 }, { transform: 'translateY(110%) scale(.7)' }];
+
+  const middle = (sizes.length - 1) / 2;
+  sizes.forEach((size, i) => {
     const face = document.createElement('avatomo-face');
-    face.setAttribute('seed', `${name}-demo`);
+    face.setAttribute('seed', newSeed());
     face.setAttribute('gaze', 'pointer');
-    face.style.width = face.style.height = `${small ? Math.round(sizes[i] * 0.62) : sizes[i]}px`;
+    face.style.width = face.style.height = `${size}px`;
     crowd.append(face);
+    face.animate(rise, { duration: 700, delay: 150 + Math.abs(i - middle) * 60, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'backwards' });
   });
-  // on small screens, keep the middle of the crowd
-  if (small) crowd.replaceChildren(...[...crowd.children].slice(6, 12));
+
+  async function swap(face) {
+    if (face.dataset.busy) return;
+    face.dataset.busy = 'yes';
+    const faces = [...crowd.children];
+    const i = faces.indexOf(face);
+    const neighbours = faces.filter((_, j) => j !== i && Math.abs(j - i) <= 2);
+    for (const n of neighbours) n.avatar?.setGaze(face);
+    await face.animate(sink, { duration: 380, easing: 'cubic-bezier(.5, 0, .75, 0)', fill: 'forwards' }).finished;
+    used.delete(face.getAttribute('seed'));
+    face.setAttribute('seed', newSeed());
+    await face.animate(rise, { duration: 650, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'forwards' }).finished;
+    face.avatar?.emote('happy', 1400);
+    setTimeout(() => neighbours.forEach((n) => n.avatar?.setGaze('pointer')), 1200);
+    delete face.dataset.busy;
+  }
+  crowd.addEventListener('click', (event) => {
+    const face = event.target.closest('avatomo-face');
+    if (face) swap(face);
+  });
 
   for (const button of document.querySelectorAll('.cmd button')) {
     button.addEventListener('click', async () => {
