@@ -30,7 +30,9 @@ export default defineConfig({
 		fs: {
 			allow: [
 				searchForWorkspaceRoot(process.cwd()),
-				fileURLToPath(new URL('../avatomo', import.meta.url))
+				fileURLToPath(new URL('../avatomo', import.meta.url)),
+				// The OpenUI conformance fixtures, which the OpenUiBlock tests load (spec 27 §5.3).
+				fileURLToPath(new URL('../tests/fixtures/openui', import.meta.url))
 			]
 		},
 		proxy: {
