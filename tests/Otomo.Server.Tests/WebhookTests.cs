@@ -211,7 +211,7 @@ public sealed class WebhookTests
     public async Task The_token_never_shows_up_in_logs_or_traces()
     {
         var sink = new CollectingSink();
-        var exported = new List<Activity>();
+        var exported = new LockedActivities();
         await using var app = RuntimeTestApp.Create(AnsweringModels(), settings: new Dictionary<string, string?>
         {
             ["Serilog:MinimumLevel:Default"] = "Information",
@@ -235,11 +235,8 @@ public sealed class WebhookTests
 
         await RuntimeTestApp.WaitUntilAsync(() =>
         {
-            lock (exported)
-            {
-                return Task.FromResult(exported.Count(a => a.DisplayName.Contains("/api/hooks", StringComparison.Ordinal)
-                    || (a.GetTagItem("url.path") as string)?.StartsWith("/api/hooks", StringComparison.Ordinal) == true) >= 2);
-            }
+            return Task.FromResult(exported.Snapshot().Count(a => a.DisplayName.Contains("/api/hooks", StringComparison.Ordinal)
+                || (a.GetTagItem("url.path") as string)?.StartsWith("/api/hooks", StringComparison.Ordinal) == true) >= 2);
         }, "the webhook spans");
         sink.Events.ShouldNotBeEmpty();
         foreach (var e in sink.Events)
@@ -253,15 +250,12 @@ public sealed class WebhookTests
             }
         }
         sink.Events.ShouldContain(e => e.Properties.Values.Any(v => v.ToString().Contains($"/api/hooks/{hook.JobId}/***", StringComparison.Ordinal)));
-        lock (exported)
+        foreach (var activity in exported.Snapshot())
         {
-            foreach (var activity in exported)
+            activity.DisplayName.ShouldNotContain(token);
+            foreach (var (_, value) in activity.Tags)
             {
-                activity.DisplayName.ShouldNotContain(token);
-                foreach (var (_, value) in activity.Tags)
-                {
-                    (value ?? "").ShouldNotContain(token);
-                }
+                (value ?? "").ShouldNotContain(token);
             }
         }
         await using var db = app.CreateDbContext();
@@ -275,4 +269,36 @@ public sealed class WebhookTests
     [InlineData("http://localhost:5280/api/hooks/0190/tok?x=1", "http://localhost:5280/api/hooks/0190/***?x=1")]
     [InlineData("/api/jobs/0190/triggers", "/api/jobs/0190/triggers")]
     public void Webhook_tokens_are_redacted_from_text(string text, string redacted) => WebhookEndpoints.Redact(text).ShouldBe(redacted);
+}
+
+/// <summary>
+/// The in-memory exporter's collection: it adds from the server's threads while the test reads, so both sides lock.
+/// </summary>
+internal sealed class LockedActivities : System.Collections.ObjectModel.Collection<Activity>
+{
+    private readonly Lock _gate = new();
+
+    public Activity[] Snapshot()
+    {
+        lock (_gate)
+        {
+            return [.. Items];
+        }
+    }
+
+    protected override void InsertItem(int index, Activity item)
+    {
+        lock (_gate)
+        {
+            base.InsertItem(index, item);
+        }
+    }
+
+    protected override void ClearItems()
+    {
+        lock (_gate)
+        {
+            base.ClearItems();
+        }
+    }
 }
