@@ -710,6 +710,121 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cli-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CliAccounts_List"];
+        put?: never;
+        post: operations["CliAccounts_Create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cli-accounts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CliAccounts_Get"];
+        put: operations["CliAccounts_Update"];
+        post?: never;
+        /** @description Signs out (unless signOut=false), then removes the account's sandbox and volume. */
+        delete: operations["CliAccounts_Delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cli-accounts/{id}/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CliAccounts_Install"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cli-accounts/{id}/install/{processId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CliAccounts_InstallOutput"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cli-accounts/{id}/sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Registers the sign-in terminal in the account's sandbox; it installs the CLI first when needed. */
+        post: operations["CliAccounts_SignIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cli-accounts/{id}/sign-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CliAccounts_SignOut"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cli-accounts/{id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Checks the sign-in and, with limits, the plan limits; answers 202 when that takes more than 60 s (an event follows). */
+        post: operations["CliAccounts_Check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agents": {
         parameters: {
             query?: never;
@@ -3878,6 +3993,79 @@ export interface components {
             /** @default true */
             splitOnHeadings: boolean;
         };
+        /**
+         * @description How a CLI account signs in (spec 28 §4.1).
+         * @enum {unknown}
+         */
+        CliAccountAuth: "Subscription" | "ApiKey";
+        CliAccountCheckRequest: {
+            /** @default false */
+            limits: boolean;
+        };
+        /**
+         * @description A CLI account (spec 28 §5.1). `Limits` are as of now: a window whose reset passed shows as reset.
+         *     `AgentCount` counts agents that name the account and, for the default account, agents that use their CLI's default.
+         */
+        CliAccountDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            cli: components["schemas"]["ExternalCliKind"];
+            auth: components["schemas"]["CliAccountAuth"];
+            apiKeyHint: null | string;
+            isDefault: boolean;
+            shareWithAllSandboxes: boolean;
+            /** Format: int32 */
+            warnAtPercent: number;
+            status: components["schemas"]["CliAccountStatus"];
+            plan: null | string;
+            cliVersion: null | string;
+            /** Format: date-time */
+            signedInAt: null | string;
+            /** Format: date-time */
+            credentialExpiresAt: null | string;
+            /** Format: date-time */
+            termsAcknowledgedAt: null | string;
+            limits: null | components["schemas"]["CliLimitSnapshot"];
+            /** Format: date-time */
+            lastCheckedAt: null | string;
+            lastCheckError: null | string;
+            /** Format: int32 */
+            agentCount: number;
+        };
+        CliAccountInstallRequest: {
+            version?: null | string;
+        };
+        /** @description A new account; `acknowledgeTerms` must be true (the terms notice of spec 08 §8). */
+        CliAccountRequest: {
+            name: string;
+            cli: components["schemas"]["ExternalCliKind"];
+            auth?: components["schemas"]["CliAccountAuth"];
+            apiKey?: null | string;
+            acknowledgeTerms?: null | boolean;
+        };
+        /** @enum {unknown} */
+        CliAccountStatus: "NotSignedIn" | "SignedIn" | "Expired" | "Error";
+        /** @description Changes; null fields keep their value. `cli` and `auth`, when given, must match (`cli_account_immutable`). */
+        CliAccountUpdateRequest: {
+            name?: null | string;
+            isDefault?: null | boolean;
+            shareWithAllSandboxes?: null | boolean;
+            /** Format: int32 */
+            warnAtPercent?: null | number;
+            apiKey?: null | string;
+            cli?: null | components["schemas"]["ExternalCliKind"];
+            auth?: null | components["schemas"]["CliAccountAuth"];
+        };
+        /** @description A CLI account's last known plan limits (spec 28 §4.2), merged window by window (D81). */
+        CliLimitSnapshot: {
+            /** Format: date-time */
+            observedAt?: string;
+            source?: components["schemas"]["LimitSource"];
+            state?: components["schemas"]["LimitState"];
+            windows?: components["schemas"]["LimitWindow"][];
+            note?: null | string;
+        };
         /** @description A piece of the install output; read again from `NextOffset` while `Status` is `running`. */
         CliProcessOutputDto: {
             processId: string;
@@ -4216,8 +4404,12 @@ export interface components {
         };
         /** @enum {unknown} */
         EntryState: "Sealed" | "Streaming";
-        /** @enum {unknown} */
-        ExternalCliAuth: "Subscription" | "ApiKey";
+        /**
+         * @description `Account`: a CLI account of the workspace (spec 28), the default for new agents; `Subscription`: signed in
+         *             inside the agent's own sandbox (spec 08); `ApiKey`: an otomo secret injected into the CLI process.
+         * @enum {unknown}
+         */
+        ExternalCliAuth: "Subscription" | "ApiKey" | "Account";
         /** @description Spec 08 §4. */
         ExternalCliConfig: {
             cli?: components["schemas"]["ExternalCliKind"];
@@ -4226,6 +4418,11 @@ export interface components {
             auth?: components["schemas"]["ExternalCliAuth"];
             /** Format: uuid */
             apiKeySecretId?: null | string;
+            /**
+             * Format: uuid
+             * @description With ExternalCliAuth.Account: the CLI account; null uses the CLI's default account (spec 28).
+             */
+            accountId?: null | string;
             permissionMode?: components["schemas"]["ExternalPermissionMode"];
             extraArgs?: string[];
         };
@@ -5222,6 +5419,34 @@ export interface components {
             licenseUrl: null | string;
             copyright: null | string;
             text: null | string;
+        };
+        /**
+         * @description Where a limit report came from: an agent's run or a check in the account sandbox.
+         * @enum {unknown}
+         */
+        LimitSource: "Run" | "Check";
+        /**
+         * @description State of a plan limit window or of a whole limit snapshot (spec 28 §4.2).
+         * @enum {unknown}
+         */
+        LimitState: "Ok" | "Warning" | "Reached";
+        /** @description One rolling usage limit of a subscription (spec 28 §4.2). */
+        LimitWindow: {
+            key?: string;
+            label?: string;
+            /** Format: int32 */
+            durationMinutes?: number;
+            /**
+             * Format: double
+             * @description 0–100; null when the source only reports a state.
+             */
+            usedPercent?: null | number;
+            /** Format: date-time */
+            resetsAt?: null | string;
+            state?: components["schemas"]["LimitState"];
+            /** Format: date-time */
+            observedAt?: string;
+            source?: components["schemas"]["LimitSource"];
         };
         /** @description A stored log event (spec 18 §5.3). Message, exception and properties are untrusted text (D16). */
         LogEventDto: {
@@ -8510,6 +8735,448 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CliAccounts_List: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliAccountDto"][];
+                };
+            };
+        };
+    };
+    CliAccounts_Create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CliAccountRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliAccountDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"] | components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CliAccounts_Get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliAccountDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CliAccounts_Update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CliAccountUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliAccountDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CliAccounts_Delete: {
+        parameters: {
+            query?: {
+                signOut?: boolean;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CliAccounts_Install: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": null | components["schemas"]["CliAccountInstallRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliProcessStartedDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CliAccounts_InstallOutput: {
+        parameters: {
+            query?: {
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+                processId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliProcessOutputDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CliAccounts_SignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TerminalLaunchDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CliAccounts_SignOut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliAccountDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CliAccounts_Check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": null | components["schemas"]["CliAccountCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliAccountDto"];
+                };
+            };
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliAccountDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

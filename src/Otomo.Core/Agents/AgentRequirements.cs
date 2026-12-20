@@ -27,6 +27,9 @@ public sealed record AgentReferenceFacts
     public IReadOnlySet<Guid> Agents { get; init; } = new HashSet<Guid>();
     public IReadOnlySet<Guid> Secrets { get; init; } = new HashSet<Guid>();
 
+    /// <summary>CLI accounts that exist, with their CLI (spec 28).</summary>
+    public IReadOnlyDictionary<Guid, ExternalCliKind> CliAccounts { get; init; } = new Dictionary<Guid, ExternalCliKind>();
+
     /// <summary>Provider connections that exist (enabled or not).</summary>
     public IReadOnlySet<Guid> Connections { get; init; } = new HashSet<Guid>();
 

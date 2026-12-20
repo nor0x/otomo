@@ -97,7 +97,25 @@ public enum ApprovalMode { Ask, Auto, Never }
 
 public enum ExternalCliKind { ClaudeCode, Codex }
 
-public enum ExternalCliAuth { Subscription, ApiKey }
+/// <summary>
+/// <c>Account</c>: a CLI account of the workspace (spec 28), the default for new agents; <c>Subscription</c>: signed in
+/// inside the agent's own sandbox (spec 08); <c>ApiKey</c>: an otomo secret injected into the CLI process.
+/// </summary>
+public enum ExternalCliAuth { Subscription, ApiKey, Account }
+
+/// <summary>How a CLI account signs in (spec 28 §4.1).</summary>
+public enum CliAccountAuth { Subscription, ApiKey }
+
+public enum CliAccountStatus { NotSignedIn, SignedIn, Expired, Error }
+
+/// <summary>What a sandbox is for: an agent's computer, or the small container of a CLI account (spec 28 §6.6).</summary>
+public enum SandboxPurpose { Agent, CliAccount }
+
+/// <summary>State of a plan limit window or of a whole limit snapshot (spec 28 §4.2).</summary>
+public enum LimitState { Ok, Warning, Reached }
+
+/// <summary>Where a limit report came from: an agent's run or a check in the account sandbox.</summary>
+public enum LimitSource { Run, Check }
 
 public enum ExternalPermissionMode { AskOtomo, AcceptEdits, BypassAll }
 

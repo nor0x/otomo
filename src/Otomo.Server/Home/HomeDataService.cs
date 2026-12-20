@@ -107,7 +107,7 @@ public sealed class HomeDataService(OtomoDbContext db, PreferenceService prefere
         var ids = agents.Select(a => a.Id).ToArray();
         var versionIds = agents.Select(a => a.CurrentVersionId).ToArray();
         var states = await db.AgentRuntimeStates.AsNoTracking().Where(s => ids.Contains(s.AgentId)).ToDictionaryAsync(s => s.AgentId, ct);
-        var sandboxes = await db.Sandboxes.AsNoTracking().Where(s => ids.Contains(s.AgentId)).ToDictionaryAsync(s => s.AgentId, s => s.Status, ct);
+        var sandboxes = await db.Sandboxes.AsNoTracking().Where(s => s.AgentId != null && ids.Contains(s.AgentId.Value)).ToDictionaryAsync(s => s.AgentId!.Value, s => s.Status, ct);
         var configs = await db.AgentVersions.AsNoTracking().Where(v => versionIds.Contains(v.Id)).ToDictionaryAsync(v => v.AgentId, v => v.Config, ct);
         var pending = await db.InputRequests.AsNoTracking().Where(r => r.Status == InputRequestStatus.Pending)
             .GroupBy(r => r.AgentId).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);

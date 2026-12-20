@@ -15,8 +15,11 @@ public sealed class SandboxConfiguration() : WorkspaceEntityConfiguration<Sandbo
         builder.Property(e => e.VolumeName).HasMaxLength(128);
         builder.Property(e => e.LastErrorCode).HasMaxLength(64);
         builder.Property(e => e.Resources).HasJsonConversion();
+        builder.Property(e => e.MountRevision).HasMaxLength(64);
+        // One sandbox per agent; account sandboxes have no agent (nulls are distinct in a unique index on both providers).
         builder.HasIndex(e => e.AgentId).IsUnique();
-        builder.HasOne<Agent>().WithMany().HasForeignKey(e => e.AgentId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(e => e.CliAccountId);
+        builder.HasOne<Agent>().WithMany().HasForeignKey(e => e.AgentId).IsRequired(false).OnDelete(DeleteBehavior.Cascade);
     }
 }
 

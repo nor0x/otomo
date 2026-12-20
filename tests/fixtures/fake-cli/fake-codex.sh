@@ -3,21 +3,40 @@
 # Installed as `codex` on the sandbox's PATH, it answers what otomo runs:
 #   codex --version                 prints a version
 #   codex login --device-auth       "signs in": writes a placeholder auth file (no real credentials)
+#   codex login status              exit 0 when signed in, 1 otherwise; codex logout removes the file
+#   codex app-server                answers initialize, account/read and account/rateLimits/read (JSON lines)
+# The auth file is $CODEX_HOME/auth.json (~/.codex when unset).
 #   codex exec --json ... -         reads the message from stdin, then replays a transcript to stdout
 # The transcript is ${FAKE_CLI_DIR:-~/.fake-cli}/codex.jsonl (a built-in one when missing): JSON lines are printed as
 # they are; '#sleep <seconds>' and '#exit <code>' are directives, other lines starting with '#' are skipped.
 set -euo pipefail
 
 dir="${FAKE_CLI_DIR:-$HOME/.fake-cli}"
+codex_home="${CODEX_HOME:-$HOME/.codex}"
 
 case "${1:-}" in
   --version|-V) echo "codex-cli 0.177.4"; exit 0 ;;
   login)
+    if [[ "${2:-}" == "status" ]]; then
+      if [[ -f "$codex_home/auth.json" ]]; then echo "Logged in using ChatGPT"; exit 0; fi
+      echo "Not logged in"; exit 1
+    fi
     echo "Fake Codex sign-in: no account is used."
-    mkdir -p "$HOME/.codex"
-    printf '{"fake":true}\n' > "$HOME/.codex/auth.json"
-    chmod 600 "$HOME/.codex/auth.json"
+    mkdir -p "$codex_home"
+    printf '{"fake":true}\n' > "$codex_home/auth.json"
+    chmod 600 "$codex_home/auth.json"
     echo "Signed in."
+    exit 0 ;;
+  logout) rm -f "$codex_home/auth.json"; echo "Logged out"; exit 0 ;;
+  app-server)
+    while IFS= read -r line; do
+      case "$line" in
+        *'"id":0'*|*'"id": 0'*) echo '{"id":0,"result":{"userAgent":"fake-codex/0.177.4"}}' ;;
+        *'"account/read"'*) echo '{"id":1,"result":{"account":{"type":"chatgpt","email":"fake@example.invalid","planType":"plus"},"requiresOpenaiAuth":true}}' ;;
+        *'"account/rateLimits/read"'*)
+          echo '{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":12,"windowDurationMins":300,"resetsAt":1798412400},"secondary":{"usedPercent":40,"windowDurationMins":10080,"resetsAt":1798930800}}}}' ;;
+      esac
+    done
     exit 0 ;;
   exec) ;;
   *) echo "usage: codex exec --json -" >&2; exit 2 ;;

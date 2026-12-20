@@ -73,6 +73,48 @@ public sealed class SandboxdExecTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Env_files_set_variables_for_one_command_without_leaking_them()
+    {
+        // Spec 28 §5.2 (CA-03): the value comes from a file in the sandbox, loses one trailing newline and stays out of logs.
+        const string Secret = "sk-ant-oat01-env-file-value-for-the-test";
+        var tokenFile = Path.Combine(_sbd.Home, "token");
+        File.WriteAllText(tokenFile, Secret + "\n");
+        var response = await _sbd.Client.PostAsJsonAsync("v1/exec", new ExecRequest
+        {
+            Command = "printf '%s|' \"$TOKEN\"; printf '%s' \"${TOKEN2:-unset}\"",
+            EnvFiles = new() { ["TOKEN"] = tokenFile },
+        }, SandboxdJsonContext.Default.ExecRequest, Ct);
+        (await response.Content.ReadFromJsonAsync(SandboxdJsonContext.Default.ExecResult, Ct))!.Stdout.ShouldBe(Secret + "|unset");
+        _sbd.Log.ShouldNotContain(Secret);
+
+        var started = await _sbd.Client.PostAsJsonAsync("v1/processes", new ProcessStartSpec
+        {
+            Command = "printf '%s' \"$TOKEN\" > from-process",
+            Shell = true,
+            EnvFiles = new() { ["TOKEN"] = tokenFile },
+        }, SandboxdJsonContext.Default.ProcessStartSpec, Ct);
+        started.StatusCode.ShouldBe(HttpStatusCode.Created);
+        (await started.Content.ReadAsStringAsync(Ct)).ShouldNotContain(Secret);
+        var written = Path.Combine(_sbd.Workspace, "from-process");
+        for (var i = 0; i < 100 && !(File.Exists(written) && File.ReadAllText(written).Length > 0); i++)
+        {
+            await Task.Delay(50, Ct);
+        }
+        File.ReadAllText(written).ShouldBe(Secret);
+
+        var missing = await _sbd.Client.PostAsJsonAsync("v1/exec", new ExecRequest { Command = "true", EnvFiles = new() { ["TOKEN"] = "/does/not/exist" } },
+            SandboxdJsonContext.Default.ExecRequest, Ct);
+        missing.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await missing.Content.ReadFromJsonAsync(SandboxdJsonContext.Default.SandboxdError, Ct))!.ErrorCode.ShouldBe("env_file_missing");
+
+        File.WriteAllText(tokenFile, new string('x', 16 * 1024 + 1));
+        var large = await _sbd.Client.PostAsJsonAsync("v1/exec", new ExecRequest { Command = "true", EnvFiles = new() { ["TOKEN"] = tokenFile } },
+            SandboxdJsonContext.Default.ExecRequest, Ct);
+        large.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await large.Content.ReadFromJsonAsync(SandboxdJsonContext.Default.SandboxdError, Ct))!.ErrorCode.ShouldBe("env_file_too_large");
+    }
+
+    [Fact]
     public async Task Exec_timeout_kills_the_whole_process_group()
     {
         var marker = Path.Combine(_sbd.Workspace, "late");

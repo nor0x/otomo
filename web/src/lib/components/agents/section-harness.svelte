@@ -48,6 +48,7 @@
 							cliVersion: null,
 							auth: 'Subscription',
 							apiKeySecretId: null,
+							accountId: null,
 							permissionMode: 'AskOtomo',
 							extraArgs: []
 						})

@@ -107,6 +107,18 @@ public static partial class AgentConfigValidator
             {
                 Error("harness.externalCli.apiKeySecretId", "secret_required", "API-key authentication needs an API key secret.");
             }
+            else if (cli.Auth == ExternalCliAuth.Account && cli.AccountId is { } accountId)
+            {
+                // Spec 28 §6.11: an account of the agent's own CLI; null uses the CLI's default account at run time.
+                if (!facts.CliAccounts.TryGetValue(accountId, out var accountCli))
+                {
+                    Error("harness.externalCli.accountId", "cli_account_not_found", "The CLI account does not exist.");
+                }
+                else if (accountCli != cli.Cli)
+                {
+                    Error("harness.externalCli.accountId", "cli_account_mismatch", "The CLI account belongs to another CLI.");
+                }
+            }
             if (cli is not null)
             {
                 // Spec 08 §6.1 step 4 and §8 (D5): the warnings the editor shows.

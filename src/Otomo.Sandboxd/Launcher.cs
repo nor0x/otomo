@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 
 namespace Otomo.Sandboxd;
 
@@ -7,7 +8,7 @@ namespace Otomo.Sandboxd;
 /// process group (<c>setsid</c>), so a timeout or signal reaches the whole tree. Resolves paths: absolute, <c>~/…</c>,
 /// or relative to the workspace folder (spec 09 §5.2; sandboxd never restricts paths, the container is the boundary).
 /// </summary>
-public sealed class Launcher(SandboxdOptions options)
+public sealed partial class Launcher(SandboxdOptions options)
 {
     private static readonly string? SetsidPath = new[] { "/usr/bin/setsid", "/bin/setsid" }.FirstOrDefault(File.Exists);
 
@@ -30,8 +31,15 @@ public sealed class Launcher(SandboxdOptions options)
         return Path.GetFullPath(Path.IsPathRooted(path) ? path : Path.Combine(options.Workspace, path));
     }
 
-    /// <summary>A start info with redirected stdio. <paramref name="argv"/>[0] is the program.</summary>
-    public ProcessStartInfo Create(IReadOnlyList<string> argv, string? cwd, IReadOnlyDictionary<string, string>? env)
+    /// <summary>Largest environment file sandboxd reads (spec 28 §5.2).</summary>
+    public const int MaxEnvFileBytes = 16 * 1024;
+
+    /// <summary>
+    /// A start info with redirected stdio. <paramref name="argv"/>[0] is the program. <paramref name="envFiles"/> are
+    /// variables read from files for this process only (spec 28 §5.2); their values appear nowhere else.
+    /// </summary>
+    public ProcessStartInfo Create(IReadOnlyList<string> argv, string? cwd, IReadOnlyDictionary<string, string>? env,
+        IReadOnlyDictionary<string, string>? envFiles = null)
     {
         ArgumentNullException.ThrowIfNull(argv);
         var dir = ResolvePath(cwd);
@@ -65,10 +73,60 @@ public sealed class Launcher(SandboxdOptions options)
                 info.Environment[key] = value;
             }
         }
+        if (envFiles is not null)
+        {
+            foreach (var (key, path) in envFiles)
+            {
+                info.Environment[key] = ReadEnvFile(key, path);
+            }
+        }
         return info;
     }
 
     public static string[] Shell(string command) => ["bash", "-lc", command];
+
+    /// <summary>
+    /// Checks environment files without reading them (terminals read them in their own shell): valid names, files that
+    /// exist and are small enough. Returns the variables with resolved paths.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> CheckEnvFiles(IEnumerable<KeyValuePair<string, string>> envFiles)
+    {
+        var checkedFiles = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (name, path) in envFiles)
+        {
+            checkedFiles[name] = CheckEnvFile(name, path);
+        }
+        return checkedFiles;
+    }
+
+    private string CheckEnvFile(string name, string path)
+    {
+        if (!EnvName().IsMatch(name))
+        {
+            throw SandboxdException.BadRequest("invalid_request", "Environment file variables must be names of letters, digits and underscores.");
+        }
+        var resolved = ResolvePath(path);
+        var file = new FileInfo(resolved);
+        if (!file.Exists)
+        {
+            throw SandboxdException.BadRequest("env_file_missing", $"The environment file '{resolved}' for {name} does not exist.");
+        }
+        if (file.Length > MaxEnvFileBytes)
+        {
+            throw SandboxdException.BadRequest("env_file_too_large", $"The environment file '{resolved}' for {name} is larger than {MaxEnvFileBytes} bytes.");
+        }
+        return resolved;
+    }
+
+    private string ReadEnvFile(string name, string path)
+    {
+        var value = File.ReadAllText(CheckEnvFile(name, path));
+        if (value.EndsWith("\r\n", StringComparison.Ordinal))
+        {
+            return value[..^2];
+        }
+        return value.EndsWith('\n') ? value[..^1] : value;
+    }
 
     /// <summary>Kills the process's group and the process itself.</summary>
     public static void KillTree(Process process)
@@ -91,4 +149,7 @@ public sealed class Launcher(SandboxdOptions options)
             // Already gone.
         }
     }
+
+    [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]{0,127}$")]
+    private static partial Regex EnvName();
 }

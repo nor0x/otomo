@@ -117,7 +117,7 @@ internal static class WorkspaceEndpoints
         var agents = await db.Agents.AsNoTracking().Where(a => a.ArchivedAt == null).OrderBy(a => a.CreatedAt).ThenBy(a => a.Id).ToListAsync(ct);
         var ids = agents.Select(a => a.Id).ToArray();
         var states = await db.AgentRuntimeStates.AsNoTracking().Where(s => ids.Contains(s.AgentId)).ToDictionaryAsync(s => s.AgentId, ct);
-        var sandboxes = await db.Sandboxes.AsNoTracking().Where(s => ids.Contains(s.AgentId)).ToDictionaryAsync(s => s.AgentId, s => s.Status, ct);
+        var sandboxes = await db.Sandboxes.AsNoTracking().Where(s => s.AgentId != null && ids.Contains(s.AgentId.Value)).ToDictionaryAsync(s => s.AgentId!.Value, s => s.Status, ct);
         var summaries = agents.Select(a => AgentEndpoints.ToSummary(a, states.GetValueOrDefault(a.Id), sandboxes.TryGetValue(a.Id, out var s) ? s : null)).ToList();
 
         var running = await db.Runs.AsNoTracking()

@@ -65,7 +65,8 @@ public sealed partial class TerminalManager(SandboxdOptions options, Launcher la
         Directory.CreateDirectory(options.TerminalDir);
         if (!await ExistsAsync(session, ct))
         {
-            await CreateAsync(session, Http.Query(context, "command") ?? DefaultCommand, cols, rows, ct);
+            var envFiles = launcher.CheckEnvFiles(context.Request.Query["envFile"].OfType<string>().Select(ParseEnvFile));
+            await CreateAsync(session, Http.Query(context, "command") ?? DefaultCommand, envFiles, cols, rows, ct);
         }
 
         using var socket = await context.WebSockets.AcceptWebSocketAsync();
@@ -107,11 +108,27 @@ public sealed partial class TerminalManager(SandboxdOptions options, Launcher la
     private async Task<bool> ExistsAsync(string session, CancellationToken ct) =>
         (await TmuxAsync(["has-session", "-t", "=" + session], ct)).Code == 0;
 
-    private async Task CreateAsync(string session, string command, int cols, int rows, CancellationToken ct)
+    /// <summary><c>VAR:/path</c> from the <c>envFile</c> query parameter.</summary>
+    private static KeyValuePair<string, string> ParseEnvFile(string value)
+    {
+        var colon = value.IndexOf(':', StringComparison.Ordinal);
+        if (colon <= 0 || colon == value.Length - 1)
+        {
+            throw SandboxdException.BadRequest("invalid_request", "envFile must be VARIABLE:/path.");
+        }
+        return new(value[..colon], value[(colon + 1)..]);
+    }
+
+    private static string Quote(string value) => "'" + value.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
+
+    private async Task CreateAsync(string session, string command, IReadOnlyDictionary<string, string> envFiles, int cols, int rows, CancellationToken ct)
     {
         var exit = Path.Combine(options.TerminalDir, session + ".exit");
         File.Delete(exit);
-        var wrapped = $"{command}; echo $? > '{exit.Replace("'", "'\\''", StringComparison.Ordinal)}'";
+        // Spec 28 §5.2: the terminal's own shell reads env files, so their values never pass through sandboxd or tmux
+        // arguments; @otomo-command (the listing) keeps the plain command.
+        var prefix = string.Concat(envFiles.Select(e => $"{e.Key}=\"$(cat {Quote(e.Value)})\"; export {e.Key}; "));
+        var wrapped = $"{prefix}{command}; echo $? > {Quote(exit)}";
         var (code, _, error) = await TmuxAsync(
         [
             "start-server", ";",

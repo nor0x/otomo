@@ -385,6 +385,8 @@
 	"agents.harness.auth.SubscriptionHelp": "Sign in once in a sandbox terminal with the vendor's own login. otomo never reads the credentials.",
 	"agents.harness.auth.ApiKey": "API key",
 	"agents.harness.auth.ApiKeyHelp": "A key from your secrets, passed only to the CLI process of each run.",
+	"agents.harness.auth.Account": "CLI account",
+	"agents.harness.auth.AccountHelp": "An account connected once in Settings → Model providers. Its sign-in stays in the account's own volume.",
 	"agents.harness.secret": "API key secret",
 	"agents.harness.secretNone": "Choose a secret",
 	"agents.harness.secretHelp": "Add keys in",

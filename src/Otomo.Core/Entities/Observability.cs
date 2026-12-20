@@ -15,6 +15,12 @@ public class UsageRecord : WorkspaceEntity
     public long OutputTokens { get; set; }
     public long CachedInputTokens { get; set; }
     public long CostMicroUsd { get; set; }
+
+    /// <summary>The CLI account an external run used (spec 28 §6.9); <see cref="ConnectionId"/> is empty then.</summary>
+    public Guid? CliAccountId { get; set; }
+
+    /// <summary>Value at API prices of subscription usage; never counted as spend (spec 28 §6.9).</summary>
+    public long ValueMicroUsd { get; set; }
 }
 
 /// <summary>Table <c>log_events</c>, long identity key; written in batches by the log sink (spec 18).</summary>

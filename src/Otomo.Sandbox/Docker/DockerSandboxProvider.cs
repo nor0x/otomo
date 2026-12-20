@@ -191,7 +191,10 @@ public sealed partial class DockerSandboxProvider : ISandboxProvider, IDisposabl
         var name = SandboxNames.Container(sandbox.Id);
         var existing = await InspectContainerAsync(client, name, ct);
 
-        if (existing is not null && launch.Recreate)
+        // A stopped container with other account mounts is created again; a running one keeps them until a recreate (spec 28 §6.5).
+        var mountsDiffer = existing is not null && Get(existing.Config.Labels, SandboxNames.MountsLabel) is var current
+            && (string.IsNullOrEmpty(current) ? null : current) != launch.MountRevision;
+        if (existing is not null && (launch.Recreate || (mountsDiffer && !existing.State.Running)))
         {
             await client.Containers.RemoveContainerAsync(existing.ID, new ContainerRemoveParameters { Force = true }, ct);
             existing = null;
@@ -242,14 +245,16 @@ public sealed partial class DockerSandboxProvider : ISandboxProvider, IDisposabl
     private SandboxRuntimeInfo RuntimeInfo(ContainerInspectResponse container, Sandbox sandbox, SandboxTemplate template)
     {
         var revision = Get(container.Config.Labels, SandboxNames.TemplateRevisionLabel) ?? template.Revision;
+        var mounts = Get(container.Config.Labels, SandboxNames.MountsLabel);
+        mounts = string.IsNullOrEmpty(mounts) ? null : mounts;
         if (ConnectMode == SandboxConnectMode.ContainerNetwork)
         {
-            return new SandboxRuntimeInfo(new Uri($"http://{SandboxNames.Container(sandbox.Id)}:{SandboxdPort}/"), container.ID, null, container.Config.Image, revision);
+            return new SandboxRuntimeInfo(new Uri($"http://{SandboxNames.Container(sandbox.Id)}:{SandboxdPort}/"), container.ID, null, container.Config.Image, revision) { MountRevision = mounts };
         }
         var binding = Get(container.NetworkSettings?.Ports, $"{SandboxdPort}/tcp")?.FirstOrDefault(b => !string.IsNullOrEmpty(b.HostPort))
             ?? throw new SandboxProvisioningException(SandboxProvisioningException.ContainerStartFailed, "The container publishes no sandboxd port.");
         var port = int.Parse(binding.HostPort, CultureInfo.InvariantCulture);
-        return new SandboxRuntimeInfo(new Uri($"http://127.0.0.1:{port}/"), container.ID, port, container.Config.Image, revision);
+        return new SandboxRuntimeInfo(new Uri($"http://127.0.0.1:{port}/"), container.ID, port, container.Config.Image, revision) { MountRevision = mounts };
     }
 
     private async Task WaitForHealthAsync(Sandbox sandbox, SandboxRuntimeInfo runtime, CancellationToken ct)
@@ -366,7 +371,10 @@ public sealed partial class DockerSandboxProvider : ISandboxProvider, IDisposabl
             env[key] = value;
         }
         env["OTOMO_SANDBOX_ID"] = sandbox.Id.ToString();
-        env["OTOMO_AGENT_ID"] = sandbox.AgentId.ToString();
+        if (sandbox.AgentId is { } agentId)
+        {
+            env["OTOMO_AGENT_ID"] = agentId.ToString();
+        }
         env["OTOMO_BRIDGE_URL"] = $"http://127.0.0.1:{SandboxdApi.BridgePort}";
 
         var resources = sandbox.Resources ?? _options.DefaultResources;
@@ -386,11 +394,16 @@ public sealed partial class DockerSandboxProvider : ISandboxProvider, IDisposabl
                 [SandboxNames.WorkspaceIdLabel] = sandbox.WorkspaceId.ToString(),
                 [SandboxNames.TemplateRevisionLabel] = template.Revision,
                 [SandboxNames.TemplateIdLabel] = template.Id.ToString(),
+                [SandboxNames.MountsLabel] = launch.MountRevision ?? "",
             },
             ExposedPorts = new Dictionary<string, EmptyStruct> { [$"{SandboxdPort}/tcp"] = default },
             HostConfig = new HostConfig
             {
-                Mounts = [new Mount { Type = "volume", Source = string.IsNullOrEmpty(sandbox.VolumeName) ? SandboxNames.Volume(sandbox.Id) : sandbox.VolumeName, Target = SandboxdApi.HomePath }],
+                Mounts =
+                [
+                    new Mount { Type = "volume", Source = string.IsNullOrEmpty(sandbox.VolumeName) ? SandboxNames.Volume(sandbox.Id) : sandbox.VolumeName, Target = launch.VolumeTarget },
+                    .. launch.Mounts.Select(m => new Mount { Type = "volume", Source = m.VolumeName, Target = m.Target, ReadOnly = m.ReadOnly }),
+                ],
                 ShmSize = ShmSizeBytes,
                 PortBindings = hostPort
                     ? new Dictionary<string, IList<PortBinding>> { [$"{SandboxdPort}/tcp"] = [new PortBinding { HostIP = "127.0.0.1", HostPort = "" }] }

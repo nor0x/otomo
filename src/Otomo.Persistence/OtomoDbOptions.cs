@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Otomo.Persistence.Conventions;
 using Otomo.Persistence.Interceptors;
@@ -36,6 +37,9 @@ public static class OtomoDbOptions
             case DatabaseProvider.Sqlite:
                 builder.UseSqlite(connectionString, x => x.MigrationsAssembly(SqliteMigrationsAssembly));
                 builder.AddInterceptors(SqlitePragmaInterceptor.Instance);
+                // SQLite changes a column by rebuilding its table, which turns foreign keys off outside the migration's
+                // transaction (spec 28's nullable sandboxes.agent_id is the first). EF's rebuild is the supported path.
+                builder.ConfigureWarnings(w => w.Ignore(RelationalEventId.NonTransactionalMigrationOperationWarning));
                 break;
             case DatabaseProvider.Postgres:
                 builder.UseNpgsql(connectionString, x => x.MigrationsAssembly(PostgresMigrationsAssembly));

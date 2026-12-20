@@ -321,8 +321,8 @@ public sealed class AgentPackageService(OtomoDbContext db, AgentService agents, 
             if (auth == ExternalCliAuth.ApiKey)
             {
                 // Secrets are never exported; the user picks the key again.
-                warnings.Add("The external CLI used an API key, which is not part of the package; it now uses the subscription. Set the API key in the agent's settings to switch back.");
-                auth = ExternalCliAuth.Subscription;
+                warnings.Add("The external CLI used an API key, which is not part of the package; it now uses the CLI's default account. Set the API key in the agent's settings to switch back.");
+                auth = ExternalCliAuth.Account;
             }
             cli = new ExternalCliConfig
             {

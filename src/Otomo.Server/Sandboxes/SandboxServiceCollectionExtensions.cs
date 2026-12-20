@@ -21,6 +21,7 @@ public static class SandboxServiceCollectionExtensions
     /// <summary>Sandboxes (spec 09): provider, engine state, manager, bridge, templates, reaper. Hosted services: <see cref="AddOtomoSandboxWorkers"/>.</summary>
     public static IServiceCollection AddOtomoSandboxes(this IServiceCollection services, IConfiguration configuration)
     {
+        services.AddOptions<Otomo.Server.CliAccounts.CliAccountOptions>().Bind(configuration.GetSection(Otomo.Server.CliAccounts.CliAccountOptions.Section));
         services.AddOptions<SandboxOptions>()
             .Bind(configuration.GetSection(SandboxOptions.Section))
             .Configure<OtomoDataPaths>((o, paths) =>
@@ -55,6 +56,7 @@ public static class SandboxServiceCollectionExtensions
         services.TryAddSingleton<BridgeDispatcher>();
         services.TryAddSingleton<BridgeHub>();
         services.TryAddSingleton<SandboxManager>();
+        services.TryAddSingleton<Otomo.Server.CliAccounts.CliAccountHelper>();
         services.TryAddSingleton<ISandboxManager>(sp => sp.GetRequiredService<SandboxManager>());
         services.TryAddSingleton<TemplateBuilds>();
         services.TryAddSingleton<SandboxCommands>();

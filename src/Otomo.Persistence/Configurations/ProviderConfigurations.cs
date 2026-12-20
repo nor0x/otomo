@@ -12,6 +12,25 @@ public sealed class ProviderConnectionConfiguration() : WorkspaceEntityConfigura
         builder.Property(e => e.Name).HasMaxLength(100);
         builder.Property(e => e.BaseUrl).HasMaxLength(500);
         builder.Property(e => e.ExtraHeaders).HasJsonConversion();
+        builder.Property(e => e.Balance).HasJsonConversion();
+    }
+}
+
+public sealed class CliAccountConfiguration() : WorkspaceEntityConfiguration<CliAccount>("cli_accounts")
+{
+    protected override void ConfigureEntity(EntityTypeBuilder<CliAccount> builder)
+    {
+        builder.Property(e => e.Name).HasMaxLength(100);
+        builder.Property(e => e.VolumeName).HasMaxLength(128);
+        builder.Property(e => e.CliVersion).HasMaxLength(50);
+        builder.Property(e => e.Plan).HasMaxLength(100);
+        builder.Property(e => e.LastCheckError).HasMaxLength(500);
+        builder.Property(e => e.Limits).HasJsonConversion();
+        builder.Property(e => e.WarnedWindows).HasJsonConversion();
+        builder.HasIndex(e => new { e.WorkspaceId, e.Name }).IsUnique();
+        // At most one default account per CLI (spec 28 §4); the filter is the same SQL on SQLite and PostgreSQL.
+        builder.HasIndex(e => new { e.WorkspaceId, e.Cli }, "ix_cli_accounts_workspace_id_cli_default").IsUnique().HasFilter("is_default");
+        builder.HasIndex(e => new { e.WorkspaceId, e.Cli });
     }
 }
 

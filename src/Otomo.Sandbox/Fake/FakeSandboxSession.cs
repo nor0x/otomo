@@ -63,6 +63,9 @@ public sealed class FakeSandboxSession : ISandboxSession
     /// <summary>Terminal sessions opened, with the command each was asked to run (null: a login shell).</summary>
     public ConcurrentQueue<(string Session, string? Command)> TerminalCommands { get; } = new();
 
+    /// <summary>Environment files a terminal session was started with (spec 28 §5.2), by session.</summary>
+    public ConcurrentDictionary<string, Dictionary<string, string>> TerminalEnvFiles { get; } = new();
+
     /// <summary>Called when a terminal session opens, with the command it runs (null: a shell).</summary>
     public Action<string, string?>? OnTerminal { get; set; }
 
@@ -128,6 +131,9 @@ public sealed class FakeSandboxSession : ISandboxSession
 
     /// <summary>Whether a file or folder exists (for scripting; records no access).</summary>
     public bool Exists(string path) => _nodes.ContainsKey(Resolve(path));
+
+    /// <summary>Removes a file (for scripting; records no access).</summary>
+    public void RemoveFile(string path) => _nodes.TryRemove(Resolve(path), out _);
 
     public void AddFile(string path, byte[] content, string mode = "0644")
     {
@@ -574,9 +580,13 @@ public sealed class FakeSandboxSession : ISandboxSession
     }
 
     /// <summary>A line-echo shell: prints a prompt, echoes keys, answers <c>echo …</c> and reports other commands.</summary>
-    public Task<WebSocket> ConnectTerminalAsync(string session, int cols, int rows, string? command, CancellationToken ct)
+    public Task<WebSocket> ConnectTerminalAsync(string session, int cols, int rows, string? command, IReadOnlyDictionary<string, string>? envFiles, CancellationToken ct)
     {
         Begin();
+        if (envFiles is not null)
+        {
+            TerminalEnvFiles[session] = new Dictionary<string, string>(envFiles);
+        }
         TerminalCommands.Enqueue((session, command));
         OnTerminal?.Invoke(session, command);
         _terminals.TryAdd(session, _time.GetUtcNow());
