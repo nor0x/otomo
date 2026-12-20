@@ -1100,3 +1100,17 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 - The server keeps one snapshot per account, merged window by window with the newest observation winning, so replayed durable phases change nothing; a passed reset time shows the window as reset.
 
 **Consequences.** Limits can be minutes or hours old; the UI shows when and how each was observed. Nothing in otomo depends on undocumented vendor endpoints; when a CLI changes its output, only the adapter's tolerant parser and the helper change, and unknown windows are shown by their key. API-key accounts show spend only.
+
+---
+
+## D82 — CLI accounts reach the CLIs through a token file for Claude Code and a linked `auth.json` for Codex; both limit checks are free
+*Status: accepted, 2026-12-20 (spec 28 CA-01; Claude Code checked live, Codex from its source)*
+
+**Context.** D80 left the per-CLI credential link and D81 the Claude Code limit check to a spike. Sharing a refreshing OAuth login between containers can break when two of them rotate the refresh token at once; a check that spends part of the plan should not run on its own.
+
+**Decision.**
+- **Claude Code**: a Subscription account holds the long-lived token of `claude setup-token` in `/otomo/accounts/claude-code/oauth-token` (0600). Agent sandboxes mount the account read-only and get the token as `CLAUDE_CODE_OAUTH_TOKEN` through sandboxd's environment files, for the CLI process only. The token is never refreshed, so any number of sandboxes can use it at once. Its lifetime is taken as one year from the sign-in.
+- **Codex**: the account's `CODEX_HOME` is `/otomo/accounts/codex/home`. Agent sandboxes mount it read-write and link `~/.codex/auth.json` to its `auth.json`. Codex follows and keeps the link, locks `auth.json.lock` beside the target, reloads before refreshing and writes rotated tokens only when the file is unchanged, so concurrent sandboxes do not lose the login.
+- **Limits**: Claude Code's `claude -p /usage` answers without a model call and Codex's `codex app-server` `account/rateLimits/read` is free; both run automatically, throttled to once a minute per account. The minimal one-turn check D81 allowed for is not used. Runs add Claude Code's `rate_limit_event` (`unifiedWindows`) and the `rate_limits` of Codex's session log.
+
+**Consequences.** Claude Code `/usage` is human-readable text, so its parser is tolerant and only takes the "Current session" and "Current week" lines; a changed wording shows `limits_unavailable` until the parser follows. A real `setup-token` capture and live Codex sign-ins are on spec 28's manual checklist.

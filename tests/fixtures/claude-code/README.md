@@ -14,3 +14,11 @@ One JSON object per line; lines that are not JSON stand for stray output. `*.gol
 |---|---|
 | `session.jsonl` | init, thinking, text, a `Bash` tool call and its result, a `TodoWrite` plan, an unknown event type, partial-message events, a non-JSON line, and a `result` with usage and `total_cost_usd` |
 | `error.jsonl` | an assistant message with an `error` field, a failed tool result, and a `result` with `is_error` and `errors` |
+
+Spec 28 (limits):
+
+| File | Covers |
+|---|---|
+| `limits.jsonl` | **recorded** `rate_limit_event` of Claude Code 2.1.346 (IDs replaced), plus a hand-written `allowed_warning` event for a model window |
+| `limit-reached.jsonl` | a `rejected` five-hour window and the error result (the result text is hand-written) |
+| `usage.txt` | **recorded** answer of `claude -p /usage` (the limit lines only) |

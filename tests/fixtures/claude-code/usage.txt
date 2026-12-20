@@ -1,0 +1,5 @@
+You are currently using your subscription to power your Claude Code usage
+
+Current session: 21% used · 3h 21m of 5h · resets Dec 20, 11:40pm (Europe/Vienna)
+Current week (all models): 8% used · day 1 of 7 · resets Dec 27, 8am (Europe/Vienna)
+Current week (Fable): 0% used · resets Dec 27, 8am (Europe/Vienna)
