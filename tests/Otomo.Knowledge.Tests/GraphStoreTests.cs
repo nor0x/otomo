@@ -25,6 +25,52 @@ public sealed class GraphStoreTests
         Directory.GetFileSystemEntries(folder).ShouldBeEmpty();
     }
 
+    [Fact]
+    public async Task A_new_sqlite_database_is_not_created_with_a_commit_per_schema_statement()
+    {
+        // Each commit waits for the disk: with LiteGraph's own creation (about 190) the first document of a data folder
+        // took over 20 seconds on a busy disk, and knowledge tests timed out in CI on Windows.
+        await using var t = await TestGraphStore.CreateAsync(StoreBackend.Sqlite);
+        var file = Path.Combine(t.DataDirectory, "knowledge.db");
+        await File.WriteAllTextAsync(file + ".new", "left by a crash", TestContext.Current.CancellationToken);
+
+        await t.Store.EnsureGraphAsync(Workspace, Guid.CreateVersion7(), Dims, TestContext.Current.CancellationToken);
+
+        // Commits are appended to the write-ahead log; one per statement makes it about 2.7 MB.
+        new FileInfo(file + "-wal").Length.ShouldBeLessThan(500_000);
+        Directory.GetFiles(t.DataDirectory, "knowledge.db.new*").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Sqlite_stores_created_at_the_same_time_stay_apart()
+    {
+        // The empty databases are built in LiteGraph's in-memory database, which the whole process shares.
+        var ct = TestContext.Current.CancellationToken;
+        var stores = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => TestGraphStore.CreateAsync(StoreBackend.Sqlite)));
+        try
+        {
+            var graph = Guid.CreateVersion7();
+            var documents = stores.Select((_, i) => Document(Guid.CreateVersion7(), ($"Store number {i}.", [1, 0, 0, 0]))).ToList();
+            await Task.WhenAll(stores.Select((s, i) => Task.Run(async () =>
+            {
+                await s.Store.EnsureGraphAsync(Workspace, graph, Dims, ct);
+                await s.Store.ReplaceDocumentAsync(Workspace, graph, documents[i], ct);
+            }, ct)));
+            for (var i = 0; i < stores.Length; i++)
+            {
+                var chunks = await stores[i].Store.ListNodesAsync(Workspace, graph, KnowledgeLabels.Chunk, null, ct).ToListAsync(ct);
+                chunks.ShouldHaveSingleItem().Id.ShouldBe(documents[i].Chunks[0].ChunkId);
+            }
+        }
+        finally
+        {
+            foreach (var store in stores)
+            {
+                await store.DisposeAsync();
+            }
+        }
+    }
+
     [Theory]
     [MemberData(nameof(Backends))]
     public async Task Inserts_a_document_graph_and_finds_it_by_vector_and_keyword(StoreBackend backend)
