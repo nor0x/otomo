@@ -270,3 +270,44 @@ test('avatars: create an agent from a template with a picked face and a skill; i
 		other
 	);
 });
+
+test('new agent: a skill that runs scripts turns the sandbox on, so a blank agent with it can be created', async ({
+	page
+}) => {
+	await signIn(page, '/agents/new');
+	await page.getByTestId('blank-agent').click();
+	await page
+		.getByTestId('new-agent-meet')
+		.getByLabel('Name')
+		.fill(`Docs ${Date.now() % 100_000}`);
+
+	// A blank agent starts without a sandbox; the user may tick it.
+	const sandbox = page.getByTestId('new-agent-sandbox');
+	await expect(sandbox).not.toBeChecked();
+	await expect(sandbox).toBeEnabled();
+
+	// docx ships scripts: the sandbox ticks itself, locks and says why; unticking docx unlocks it again.
+	const docx = page.getByTestId('equip-skills').getByRole('checkbox', { name: /^docx / });
+	await docx.check();
+	await expect(sandbox).toBeChecked();
+	await expect(sandbox).toBeDisabled();
+	await expect(page.getByTestId('equip-sandbox')).toContainText(
+		'These skills run scripts in it: docx.'
+	);
+	await docx.uncheck();
+	await expect(sandbox).not.toBeChecked();
+	await expect(sandbox).toBeEnabled();
+	await docx.check();
+	await expectAccessible(page, 'new agent with a sandbox');
+
+	await page.getByTestId('create-agent').click();
+	await expect(page).toHaveURL(/\/agents\/[0-9a-f-]+\/threads\/new$/);
+	const id = /\/agents\/([0-9a-f-]+)\//.exec(page.url())![1];
+	const agent = (await (
+		await page.request.get(`/api/agents/${id}`, { headers: { 'X-Otomo-Client': 'web' } })
+	).json()) as {
+		currentVersion: { config: { skillIds: string[]; sandbox: { enabled: boolean } } };
+	};
+	expect(agent.currentVersion.config.sandbox.enabled).toBe(true);
+	expect(agent.currentVersion.config.skillIds).toHaveLength(1);
+});

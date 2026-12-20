@@ -22,12 +22,13 @@
 	} from '#lib/api/agents.ts';
 	import { knowledgeQueryKeys, listKnowledgeBases } from '#lib/api/knowledge.ts';
 	import { listSkills, skillQueryKeys } from '#lib/api/skills.ts';
+	import { session } from '#lib/state/session.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
 	import { cn } from '#lib/utils.ts';
 
 	// "New agent" (spec 23 §7.5, spec 05 §7), three steps on one page: what it should do (a template, blank, or an
-	// imported package), meeting it (name, description, face), and equipping it (skills and knowledge, optional).
-	// Create opens its empty chat, where it greets the user.
+	// imported package), meeting it (name, description, face), and equipping it (skills, knowledge and the sandbox,
+	// optional). Create opens its empty chat, where it greets the user.
 
 	const queryClient = useQueryClient();
 	const templates = createQuery(() => ({ queryKey: queryKeys.templates, queryFn: listTemplates }));
@@ -46,12 +47,27 @@
 	let pickerKey = $state(0);
 	let skillIds = $state<string[]>([]);
 	let knowledgeBaseIds = $state<string[]>([]);
+	/** The user's own sandbox choice; null keeps what the start comes with. */
+	let sandboxChoice = $state<boolean | null>(null);
 	let error = $state('');
 	let busy = $state(false);
 	let fileInput = $state<HTMLInputElement | null>(null);
 	let meetSection = $state<HTMLElement | null>(null);
 
 	const enabledSkills = $derived((skills.data ?? []).filter((s) => s.enabled));
+	const template = $derived(start && start !== 'blank' ? start : null);
+	// The server refuses an agent whose features need a sandbox it does not have (spec 05 §6.1), so the template's
+	// needs and the picked skills that ship scripts turn the sandbox on and keep it on.
+	const scriptSkills = $derived(
+		enabledSkills.filter((s) => s.hasScripts && skillIds.includes(s.id)).map((s) => s.name)
+	);
+	const sandboxRequired = $derived(
+		(template?.requirements.needsSandbox ?? false) || scriptSkills.length > 0
+	);
+	const sandbox = $derived(
+		sandboxRequired || (sandboxChoice ?? template?.requirements.needsSandbox ?? false)
+	);
+	const sandboxEngine = $derived(session.meta?.features.sandbox ?? 'unavailable');
 
 	function choose(choice: AgentTemplate | 'blank') {
 		start = choice;
@@ -59,6 +75,7 @@
 		name = template?.name ?? '';
 		description = template?.description ?? '';
 		seed = template?.appearance.avatarSeed ?? newSeed();
+		sandboxChoice = null;
 		pickerKey++;
 		error = '';
 		requestAnimationFrame(() =>
@@ -82,10 +99,16 @@
 				appearance: { avatarSeed: seed, color: Avatomo.traits(seed).colors.base },
 				templateKey: start === 'blank' ? null : start.key
 			});
-			// Equip it: a template's config comes from the template, so the chosen skills and knowledge are added to it.
-			if (skillIds.length > 0 || knowledgeBaseIds.length > 0) {
-				const current = etag ? { agent, etag } : await getAgent(agent.id);
-				const config = current.agent.currentVersion.config;
+			// Equip it: a template's config comes from the template, so the chosen skills and knowledge are added to it
+			// and the sandbox follows the choice on the page (a template's own setting when the user left it alone).
+			const current = etag ? { agent, etag } : await getAgent(agent.id);
+			const config = current.agent.currentVersion.config;
+			const sandboxEnabled = sandboxRequired || (sandboxChoice ?? config.sandbox.enabled);
+			if (
+				skillIds.length > 0 ||
+				knowledgeBaseIds.length > 0 ||
+				sandboxEnabled !== config.sandbox.enabled
+			) {
 				await saveConfig(
 					agent.id,
 					current.etag,
@@ -97,7 +120,8 @@
 							knowledgeBaseIds: [
 								...new Set([...config.knowledge.knowledgeBaseIds, ...knowledgeBaseIds])
 							]
-						}
+						},
+						sandbox: { ...config.sandbox, enabled: sandboxEnabled }
 					},
 					t('agents.new.equipNote')
 				);
@@ -326,6 +350,42 @@
 						{/if}
 					</fieldset>
 				</div>
+				<fieldset class="flex flex-col gap-2" data-testid="equip-sandbox">
+					<legend class="mb-2 text-sm font-medium">{t('agents.new.sandbox')}</legend>
+					<label
+						class={cn(
+							'flex items-start gap-3 rounded-md border p-3',
+							sandboxRequired ? 'cursor-default' : 'cursor-pointer hover:bg-muted/40'
+						)}
+					>
+						<input
+							type="checkbox"
+							class="mt-1 accent-primary"
+							checked={sandbox}
+							disabled={sandboxRequired}
+							aria-describedby="new-agent-sandbox-help"
+							data-testid="new-agent-sandbox"
+							onchange={(e) => (sandboxChoice = e.currentTarget.checked)}
+						/>
+						<span class="flex min-w-0 flex-col gap-0.5">
+							<span class="text-sm font-medium">{t('agents.new.sandboxLabel')}</span>
+							<span id="new-agent-sandbox-help" class="text-xs text-muted-foreground">
+								{t('agents.new.sandboxHelp')}
+								{#if template?.requirements.needsSandbox}
+									{t('agents.new.sandboxNeededByTemplate', { template: template.name })}
+								{/if}
+								{#if scriptSkills.length > 0}
+									{t('agents.new.sandboxNeededBySkills', { skills: scriptSkills.join(', ') })}
+								{/if}
+							</span>
+						</span>
+					</label>
+					{#if sandbox && sandboxEngine !== 'available'}
+						<p class="text-xs text-muted-foreground" data-testid="new-agent-sandbox-engine">
+							{t('agents.new.sandboxNoEngine')}
+						</p>
+					{/if}
+				</fieldset>
 			</section>
 
 			{#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
