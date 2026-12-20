@@ -17,7 +17,6 @@ cp "$root/avatomo/avatomo.js" \
 	"$root/avatomo/brand/otomo-logo-ink.svg" \
 	"$root/avatomo/brand/otomo-logo-reversed.svg" \
 	"$root/docs/images/room.png" \
-	"$root/web/static/icons/apple-touch-icon.png" \
 	"$out/assets/"
 # The header logo without SVG masks, filled with the page's background (--bg in site/index.html): WebKit renders the
 # masked o's of the logo files blurry at this size.

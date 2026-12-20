@@ -6,7 +6,9 @@
 <title>otomo — a room full of agents, run by you</title>
 <meta name="description" content="otomo is a self-hosted workspace for many AI agents. Each agent gets its own computer, knowledge, skills and tools, and you see them all in one place.">
 <meta name="theme-color" content="#f7f5fc">
-<link rel="icon" href="assets/apple-touch-icon.png">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="canonical" href="https://nor0x.github.io/otomo/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="otomo — a room full of agents, run by you">
@@ -24,7 +26,10 @@
   .wrap { max-width: 860px; margin: 0 auto; padding: 0 24px; }
 
   .bar { display: flex; justify-content: space-between; align-items: center; padding: 26px 0; max-width: 1180px; margin: 0 auto; padding-inline: 24px; }
-  .bar img { height: 28px; display: block; }
+  .logo { display: block; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 8px; }
+  .logo:focus-visible { outline: 2px solid var(--ink); outline-offset: 6px; }
+  .logo img, .logo svg { height: 28px; width: auto; display: block; }
+  .logo .o { transform-box: fill-box; transform-origin: 50% 100%; }
   .bar a.gh { font-weight: 500; font-size: 15px; text-decoration: none; padding: 8px 14px; border-radius: 999px; background: #fff; border: 1px solid var(--line); }
   .bar a.gh:hover { border-color: var(--ink); }
 
@@ -79,7 +84,7 @@
 </head>
 <body>
 <div class="bar">
-  <img src="assets/otomo-logo-site.svg" alt="otomo" width="106" height="28">
+  <button class="logo" id="logo" type="button" aria-label="otomo: new faces in the logo"><img src="assets/otomo-logo-site.svg" alt="" width="106" height="28"></button>
   <a class="gh" href="https://github.com/nor0x/otomo">GitHub ↗</a>
 </div>
 
@@ -204,6 +209,44 @@
       setTimeout(() => (button.textContent = 'Copy'), 1400);
     });
   }
+</script>
+<script type="module">
+  // The logo's faces, like the app's: a click gives the three o's new random faces (spec 23 §7.1). Drawn inline without
+  // SVG masks, on the page's background, as scripts/site.sh draws the logo file.
+  import { logoFaces, logoSVG, randomLogoFaces } from './assets/logo-svg.mjs';
+
+  const logo = document.getElementById('logo');
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const leave = still ? [{ opacity: 1 }, { opacity: 0 }] : [{ transform: 'none' }, { transform: 'scale(.2)', opacity: 0 }];
+  const enter = still
+    ? [{ opacity: 0 }, { opacity: 1 }]
+    : [{ transform: 'scale(.2)', opacity: 0 }, { transform: 'scale(1.14, .9)', opacity: 1, offset: 0.6 }, { transform: 'none' }];
+  let drawn = 0;
+  let busy = false;
+
+  // draws the logo and returns its three o's, each wrapped in a group that can be animated
+  function draw(faces) {
+    const id = `logo${drawn++}`;
+    logo.innerHTML = logoSVG(Avatomo, { faces, paper: '#f7f5fc', id }).svg;
+    return [0, 1, 2].map((i) => {
+      const o = logo.querySelector(`#${id}-o${i}`);
+      const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      group.classList.add('o');
+      group.append(...o.childNodes);
+      o.append(group);
+      return group;
+    });
+  }
+
+  let os = draw(logoFaces);
+  logo.addEventListener('click', async () => {
+    if (busy) return;
+    busy = true;
+    await Promise.all(os.map((o, i) => o.animate(leave, { duration: 170, delay: i * 60, easing: 'ease-in', fill: 'forwards' }).finished));
+    os = draw(randomLogoFaces(Avatomo));
+    await Promise.all(os.map((o, i) => o.animate(enter, { duration: 520, delay: i * 80, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'backwards' }).finished));
+    busy = false;
+  });
 </script>
 </body>
 </html>
