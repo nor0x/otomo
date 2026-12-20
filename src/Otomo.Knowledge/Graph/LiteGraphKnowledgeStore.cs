@@ -30,6 +30,12 @@ public sealed class LiteGraphKnowledgeStore(KnowledgeGraphConnection connection,
     /// <summary>Text relevance scores at most this many matches; broader queries fall back to matching all words.</summary>
     private const int MaxRelevanceCandidates = 20_000;
 
+    /// <summary>
+    /// LiteGraph's in-memory databases share one name, so a process has only one: stores take turns, and it only ever
+    /// holds the empty schema.
+    /// </summary>
+    private static readonly SemaphoreSlim InMemory = new(1, 1);
+
     private readonly SemaphoreSlim _open = new(1, 1);
 
     /// <summary>Operations per transaction; lowered by tests to exercise split writes.</summary>
@@ -525,15 +531,13 @@ public sealed class LiteGraphKnowledgeStore(KnowledgeGraphConnection connection,
                 {
                     Directory.CreateDirectory(indexes);
                 }
+                if (!File.Exists(file))
+                {
+                    await CreateSqliteFileAsync(file, ct);
+                }
                 repository = new SqliteGraphRepository(file, false);
             }
-            // Its backups folder (which the client creates) in the data folder: by default LiteGraph creates ./backups/ in the
-            // working directory, which is read-only for the server image (/app) and the systemd unit (/opt/otomo).
-            var storage = new StorageSettings { BackupsDirectory = connection.LiteGraphBackupsDirectory };
-            var opened = new LiteGraphClient(repository, new LoggingSettings { Enable = false }, new CachingSettings { Enable = false }, storage, true)
-            {
-                MaxRelevanceCandidates = MaxRelevanceCandidates,
-            };
+            var opened = NewClient(repository);
             await opened.InitializeRepositoryAsync(ct);
             _client = opened;
             log.LogInformation("Knowledge graph store opened ({Backend})", connection.Backend);
@@ -542,6 +546,42 @@ public sealed class LiteGraphKnowledgeStore(KnowledgeGraphConnection connection,
         finally
         {
             _open.Release();
+        }
+    }
+
+    /// <summary>
+    /// Its backups folder (which the client creates) is in the data folder: by default LiteGraph creates ./backups/ in the
+    /// working directory, which is read-only for the server image (/app) and the systemd unit (/opt/otomo).
+    /// </summary>
+    private LiteGraphClient NewClient(GraphRepositoryBase repository) =>
+        new(repository, new LoggingSettings { Enable = false }, new CachingSettings { Enable = false },
+            new StorageSettings { BackupsDirectory = connection.LiteGraphBackupsDirectory }, true)
+        {
+            MaxRelevanceCandidates = MaxRelevanceCandidates,
+        };
+
+    /// <summary>
+    /// Creates the empty database. LiteGraph commits each of its about 190 schema statements on its own, and each commit
+    /// waits for the disk: 20 seconds and more on a slow or busy one, with the first document waiting. So the schema is
+    /// built in memory and saved as one file, which gets its name when it is complete.
+    /// </summary>
+    private async Task CreateSqliteFileAsync(string file, CancellationToken ct)
+    {
+        var building = file + ".new";
+        await InMemory.WaitAsync(ct);
+        try
+        {
+            File.Delete(building); // left by a crash
+            using (var client = NewClient(new SqliteGraphRepository(building, true)))
+            {
+                await client.InitializeRepositoryAsync(ct);
+                await client.FlushAsync(ct);
+            }
+            File.Move(building, file);
+        }
+        finally
+        {
+            InMemory.Release();
         }
     }
 

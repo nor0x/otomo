@@ -46,6 +46,12 @@ public sealed class BackupService(
     private readonly Channel<BackupJob> _queue = Channel.CreateUnbounded<BackupJob>(new UnboundedChannelOptions { SingleReader = true });
     private int _running;
 
+    /// <summary>
+    /// Metadata files are read and replaced one at a time: Windows refuses to replace a file that is being read, and a
+    /// list request at the wrong moment would make a finished backup fail.
+    /// </summary>
+    private readonly Lock _metadata = new();
+
     internal ChannelReader<BackupJob> Queue => _queue.Reader;
 
     internal sealed record BackupJob(Guid Id, string? Passphrase, int Keep);
@@ -57,7 +63,17 @@ public sealed class BackupService(
         Read(id) ?? throw OtomoException.NotFound("backup_not_found", "The backup does not exist.");
 
     /// <summary>Queues a backup; <c>409 backup_in_progress</c> while one runs. <paramref name="keep"/> prunes older scheduled backups.</summary>
-    public async Task<BackupDto> StartAsync(string? passphrase, bool scheduled, int keep, CancellationToken ct)
+    public async Task<BackupDto> StartAsync(string? passphrase, bool scheduled, int keep, CancellationToken ct) =>
+        (await StartCoreAsync(passphrase, scheduled, keep, due: null, ct))!;
+
+    /// <summary>Queues the scheduled backup due at <paramref name="due"/>; null when one was already made since then.</summary>
+    internal Task<BackupDto?> StartScheduledAsync(string? passphrase, int keep, DateTimeOffset due, CancellationToken ct) =>
+        StartCoreAsync(passphrase, scheduled: true, keep, due, ct);
+
+    /// <summary>Whether a scheduled backup was made (or is running) for the occurrence at <paramref name="due"/>.</summary>
+    internal bool HasScheduledSince(DateTimeOffset due) => ReadAll().Any(b => b.Scheduled && b.CreatedAt >= due);
+
+    private async Task<BackupDto?> StartCoreAsync(string? passphrase, bool scheduled, int keep, DateTimeOffset? due, CancellationToken ct)
     {
         if (passphrase is not null && passphrase.Length < MinPassphraseLength)
         {
@@ -69,11 +85,17 @@ public sealed class BackupService(
         }
         try
         {
+            // Checked once no other backup can start or run: one that ended since the caller looked counts too.
+            if (due is { } since && HasScheduledSince(since))
+            {
+                Interlocked.Exchange(ref _running, 0);
+                return null;
+            }
             var id = Guid.CreateVersion7();
             var now = time.GetUtcNow();
             var encrypted = passphrase is not null;
             var backup = new BackupDto(
-                id, $"otomo-{now:yyyyMMdd-HHmmss}{(scheduled ? "-scheduled" : "")}.tar.gz{(encrypted ? ".enc" : "")}", BackupStatus.Running,
+                id, FreeFileName($"otomo-{now:yyyyMMdd-HHmmss}{(scheduled ? "-scheduled" : "")}", encrypted ? ".tar.gz.enc" : ".tar.gz"), BackupStatus.Running,
                 now, null, null, encrypted, encrypted, scheduled, database.Value.Provider.ToString(), null);
             Write(backup);
             await _queue.Writer.WriteAsync(new BackupJob(id, passphrase, keep), ct);
@@ -85,6 +107,21 @@ public sealed class BackupService(
             Interlocked.Exchange(ref _running, 0);
             throw;
         }
+    }
+
+    /// <summary>
+    /// The name, numbered (<c>-2</c>, <c>-3</c>, …) when another backup of the same second has it: an archive belongs to one
+    /// backup, so ending or deleting a backup never touches another one's archive.
+    /// </summary>
+    private string FreeFileName(string stem, string extension)
+    {
+        var taken = ReadAll().Select(b => b.FileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var name = stem + extension;
+        for (var n = 2; taken.Contains(name) || File.Exists(Path.Combine(paths.Backups, name)); n++)
+        {
+            name = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{stem}-{n}{extension}");
+        }
+        return name;
     }
 
     public async Task DeleteAsync(Guid id, CancellationToken ct)
@@ -126,6 +163,7 @@ public sealed class BackupService(
         var backup = Get(job.Id);
         var archive = Path.Combine(paths.Backups, backup.FileName);
         var work = Path.Combine(paths.Backups, $".work-{job.Id:N}");
+        var created = false;
         try
         {
             OtomoDataPaths.CreatePrivate(work);
@@ -143,6 +181,7 @@ public sealed class BackupService(
                 backup.IncludesKeys, backup.Scheduled);
             await using (var file = new FileStream(archive, FileMode.CreateNew, FileAccess.Write))
             {
+                created = true;
                 if (!OperatingSystem.IsWindows())
                 {
                     File.SetUnixFileMode(archive, UnixFileMode.UserRead | UnixFileMode.UserWrite);
@@ -160,7 +199,7 @@ public sealed class BackupService(
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             logger.LogError(ex, "Backup {BackupId} failed", backup.Id);
-            if (File.Exists(archive))
+            if (created && File.Exists(archive))
             {
                 File.Delete(archive);
             }
@@ -200,8 +239,11 @@ public sealed class BackupService(
     {
         OtomoDataPaths.CreatePrivate(paths.Backups);
         var temp = MetadataPath(backup.Id) + ".tmp";
-        File.WriteAllBytes(temp, JsonSerializer.SerializeToUtf8Bytes(backup, OtomoJson.Options));
-        File.Move(temp, MetadataPath(backup.Id), overwrite: true);
+        lock (_metadata)
+        {
+            File.WriteAllBytes(temp, JsonSerializer.SerializeToUtf8Bytes(backup, OtomoJson.Options));
+            File.Move(temp, MetadataPath(backup.Id), overwrite: true);
+        }
     }
 
     private BackupDto? Read(Guid id)
@@ -219,7 +261,12 @@ public sealed class BackupService(
     {
         try
         {
-            return JsonSerializer.Deserialize<BackupDto>(File.ReadAllBytes(path), OtomoJson.Options);
+            byte[] json;
+            lock (_metadata)
+            {
+                json = File.ReadAllBytes(path);
+            }
+            return JsonSerializer.Deserialize<BackupDto>(json, OtomoJson.Options);
         }
         catch (Exception ex) when (ex is JsonException or IOException)
         {
@@ -235,9 +282,12 @@ public sealed class BackupService(
         {
             File.Delete(archive);
         }
-        if (!keepMetadata && File.Exists(MetadataPath(backup.Id)))
+        if (!keepMetadata)
         {
-            File.Delete(MetadataPath(backup.Id));
+            lock (_metadata)
+            {
+                File.Delete(MetadataPath(backup.Id));
+            }
         }
     }
 }
@@ -295,7 +345,7 @@ public sealed class BackupScheduler(BackupService backups, IServiceScopeFactory 
         }
         var due = DueAt(schedule, Otomo.Runtime.Jobs.CronSchedule.WorkspaceZone(workspace.Settings.TimeZone, time), time.GetUtcNow());
         if (due is null || (schedule.ChangedAt is { } changed && changed > due)
-            || backups.List().Any(b => b.Scheduled && b.CreatedAt >= due))
+            || backups.HasScheduledSince(due.Value))
         {
             return;
         }
@@ -306,7 +356,7 @@ public sealed class BackupScheduler(BackupService backups, IServiceScopeFactory 
         }
         try
         {
-            await backups.StartAsync(passphrase, scheduled: true, schedule.Keep, ct);
+            await backups.StartScheduledAsync(passphrase, schedule.Keep, due.Value, ct);
         }
         catch (OtomoException ex) when (ex.ErrorCode == "backup_in_progress")
         {

@@ -27,7 +27,7 @@ import type { HubEvent } from '#lib/realtime/hub.svelte.ts';
 
 /** The part of the realtime hub the store uses; tests pass a fake. */
 export interface ThreadHub {
-	subscribe(topics: string[]): () => void;
+	subscribe(topics: string[], onSubscribed?: () => void): () => void;
 	on<T = unknown>(type: string, handler: (event: HubEvent<T>) => void): () => void;
 	onResynced(handler: () => void): () => void;
 }
@@ -79,7 +79,8 @@ interface PendingDelta {
  * - `entry.appended` adds an entry; a gap in `seq` fetches the missing entries.
  * - `entry.delta` appends streamed text to the streaming entry, creating a placeholder if the delta comes first.
  * - `entry.updated` replaces an entry. Events for an entry that is already sealed are ignored.
- * - After a reconnect (`resynced`) it fetches everything after the last sealed entry and the thread detail again.
+ * - After a reconnect (`resynced`) it fetches everything after the last sealed entry and the thread detail again; so it
+ *   does once the server confirms the thread's topic, if that comes after the load started.
  */
 export class ThreadStore {
 	readonly threadId: string;
@@ -131,6 +132,7 @@ export class ThreadStore {
 	#flushScheduled = false;
 	#fetching: Promise<void> | null = null;
 	#refetchFrom: number | null = null;
+	#resyncAfterLoad = false;
 	#detailTimer: ReturnType<typeof setTimeout> | undefined;
 	#disposed = false;
 
@@ -153,8 +155,14 @@ export class ThreadStore {
 				if (this.#queued) this.#queued.push(event);
 				else apply(event.data, event);
 			};
+		// The load below may read the thread before the server sends its events: fetch what changed meanwhile.
+		const subscribed = () => {
+			if (this.#disposed) return;
+			if (this.#queued) this.#resyncAfterLoad = true;
+			else this.resync();
+		};
 		this.#cleanup.push(
-			this.#hub.subscribe([`thread:${this.threadId}`]),
+			this.#hub.subscribe([`thread:${this.threadId}`], subscribed),
 			this.#hub.on<EntryEventData>(
 				'entry.appended',
 				handle((d) => this.#onAppended(d))
@@ -211,6 +219,7 @@ export class ThreadStore {
 		const queued = this.#queued ?? [];
 		this.#queued = null;
 		for (const event of queued) this.#dispatch(event);
+		if (this.#resyncAfterLoad && !this.#disposed && !this.error) this.resync();
 		if (this.activeRun) void this.loadRun(this.activeRun.id);
 	}
 

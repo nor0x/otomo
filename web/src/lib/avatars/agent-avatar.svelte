@@ -26,6 +26,7 @@
 		interactive = false,
 		reaction = null,
 		doze = false,
+		yieldsLive = false,
 		look: lookOverride,
 		outline: outlineOverride,
 		class: className
@@ -48,6 +49,8 @@
 		reaction?: ReactionBatch | null;
 		/** Idle in the room: dozes after 5 minutes without user input when the motion preference is lively. */
 		doze?: boolean;
+		/** The rail's avatars: with the live budget full, an avatar of the page takes this one's place (§6.3). */
+		yieldsLive?: boolean;
 		/** Overrides the avatar look preference (the picker in Settings → Appearance). */
 		look?: AvatarLook;
 		/** Overrides the avatar outline preference. */
@@ -87,7 +90,7 @@
 	$effect(() => {
 		if (wantsLive) {
 			// Reads the budget's holders, so a waiting avatar tries again when a place is given back.
-			live = liveBudget.claim(holder);
+			live = liveBudget.claim(holder, yieldsLive);
 		} else {
 			liveBudget.release(holder);
 			live = false;

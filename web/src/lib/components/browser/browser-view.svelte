@@ -72,7 +72,8 @@
 	}
 
 	onMount(() => {
-		const offTopic = hub.subscribe([`agent:${agentId}`]);
+		// A lease change before the server sent the agent's events would be missed: read the state again then.
+		const offTopic = hub.subscribe([`agent:${agentId}`], refresh);
 		const offLease = hub.on<BrowserLeaseEvent>('browser.lease', (event) => {
 			if (event.data.agentId !== agentId) return;
 			if (event.data.reason === 'idle' && driving) idleNotice = true;
