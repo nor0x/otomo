@@ -143,6 +143,7 @@
 				size={expanded ? 32 : 40}
 				expression={agentLife.expressionOf(agent)}
 				reaction={agentLife.reactions.get(agent.id)}
+				yieldsLive
 			/>
 			{#if entry.pending > 0}
 				<span
