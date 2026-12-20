@@ -1,0 +1,18 @@
+{
+	"description": "OU-09: ask_user with a form as its UI; then an answer once the form is sent.",
+	"turns": [
+		{
+			"text": ["One detail first."],
+			"toolCalls": [
+				{
+					"name": "ask_user",
+					"arguments": {
+						"question": "Where should I send the report?",
+						"ui": "root = Form(\"dest\", send, [email])\nemail = FormControl(\"Email\", Input(\"email\", \"you@example.com\", \"email\", {required: true}))\nsend = Button(\"Send\", @ToAssistant(\"Send it\", {report: 7}), \"primary\")"
+					}
+				}
+			]
+		},
+		{ "text": ["Sending it there."] }
+	]
+}

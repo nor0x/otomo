@@ -38,6 +38,9 @@
 	import ChatHeader from './chat-header.svelte';
 	import Composer from './composer.svelte';
 	import { takeComposeDraft } from '#lib/home/intents.ts';
+	import ExternalLinkDialog from '#lib/components/home-surface/external-link-dialog.svelte';
+	import { setChatActions, type UiActionBody } from '#lib/openui/chat-actions.ts';
+	import { saveUiBlockAsArtifact } from '#lib/api/openui.ts';
 	import MessageList from './message-list.svelte';
 	import PlanChecklist from './plan-checklist.svelte';
 	import RunStatusLine from './run-status-line.svelte';
@@ -124,10 +127,68 @@
 		prefill: (text: string) => Promise<void>;
 	}>();
 
+	// Clicks in the agent's UIs (spec 27 §6.3): `@ToAssistant` sends a message that waits for an active run, the others go
+	// through the same dialogs and toasts as a home design's intents (spec 26 §6.6).
+	let externalUrl = $state<string | null>(null);
+	setChatActions({
+		agentId: () => agentId,
+		send: sendUiAction,
+		compose: (text) => void composer?.prefill(text),
+		openUrl: (url) => (externalUrl = url),
+		copy: (text) =>
+			toast(t('openui.copyTitle'), {
+				description: text.length > 120 ? `${text.slice(0, 120)}…` : text,
+				action: {
+					label: t('home.intent.copy'),
+					onClick: () => void navigator.clipboard.writeText(text)
+				}
+			}),
+		goto: (path) => void goto(path),
+		refuse: (reason) => console.warn(`[openui] action refused: ${reason}`),
+		save: (seq, index) => void saveUiBlock(seq, index)
+	});
+
+	async function saveUiBlock(seq: number, index: number) {
+		if (!store) return;
+		const thread = store.threadId;
+		try {
+			const artifact = await saveUiBlockAsArtifact(thread, seq, index);
+			toast.success(t('openui.saved'), {
+				action: {
+					label: t('openui.open'),
+					onClick: () => shell.openArtifacts(thread, artifact.id)
+				}
+			});
+			shell.openArtifacts(thread, artifact.id);
+		} catch (error) {
+			toast.error(error instanceof ApiError ? error.title : t('openui.saveFailed'));
+		}
+	}
+
+	async function sendUiAction(text: string, uiAction: UiActionBody): Promise<boolean> {
+		if (!store) return false;
+		try {
+			await submitToThread(store.threadId, {
+				requestId: newRequestId(),
+				text,
+				attachments: [],
+				mode: 'Queue',
+				uiAction
+			});
+			agentLife.messageSent(agentId);
+			stick = true;
+			return true;
+		} catch (error) {
+			toast.error(error instanceof ApiError ? error.title : t('chat.composer.sendFailed'));
+			return false;
+		}
+	}
+
 	onMount(() => {
 		void store?.start();
 		// A home design's `compose` intent left text for this agent's new thread (spec 26 §6.6).
-		const draft = threadId === null ? takeComposeDraft(agentId) : null;
+		// …or an artifact UI's `@ToAssistant` in a home widget, for this thread (spec 27 §6.3).
+		const draft = takeComposeDraft(agentId, threadId);
 		if (draft) void composer?.prefill(draft);
 		// Chat preference (spec 20): on wide screens, a chat with artifacts opens with the artifacts panel.
 		if (
@@ -424,6 +485,7 @@
 		onstop={stop}
 		oncommand={command}
 	/>
+	<ExternalLinkDialog bind:url={externalUrl} />
 	<div class="sr-only" aria-live="polite">{announcement}</div>
 	<div class="sr-only" aria-live="assertive" aria-atomic="true">{urgentAnnouncement}</div>
 </div>

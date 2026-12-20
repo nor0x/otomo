@@ -5,6 +5,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
+# No install telemetry from @openuidev/lang-core when npm installs the web packages (spec 27 §8)
+export OPENUI_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1
 
 RUN_WEB=1 RUN_SERVER=1 USE_POSTGRES=0 RESET=0 REBUILD_SANDBOX=0
 for arg in "$@"; do

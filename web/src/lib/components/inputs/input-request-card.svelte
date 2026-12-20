@@ -31,6 +31,7 @@
 	import { t } from '#lib/i18n/t.ts';
 	import { cn } from '#lib/utils.ts';
 	import ApprovalPreview from './approval-preview.svelte';
+	import QuestionUi from './question-ui.svelte';
 	import SchemaForm from './schema-form.svelte';
 
 	/**
@@ -42,6 +43,9 @@
 		payload,
 		resolution = null,
 		agentName = null,
+		agentId = null,
+		threadId = null,
+		compact = false,
 		onresolved
 	}: {
 		id: string;
@@ -50,6 +54,11 @@
 		resolution?: { response: unknown; answeredBy: 'User' | 'Timeout' | 'Cancelled' } | null;
 		/** Shown in the inbox, where cards of several agents are listed. */
 		agentName?: string | null;
+		/** The request's agent and thread: a question UI's `@Compose` opens that thread's composer from the inbox. */
+		agentId?: string | null;
+		threadId?: string | null;
+		/** The inbox list: a question's UI opens on demand (spec 27 §6.6). */
+		compact?: boolean;
 		onresolved?: (request: InputRequest) => void;
 	} = $props();
 
@@ -67,8 +76,11 @@
 	const approval = $derived(payload.kind === 'Approval' ? payload : null);
 	const pending = $derived(!resolution && !submittedLocally);
 	const options = $derived(question?.options ?? []);
+	const ui = $derived(question?.ui ?? null);
+	let uiOpen = $state(false);
+	// A question with a UI takes free text only when the agent asked for it (spec 27 §5.5).
 	const freeText = $derived(
-		!!question && (question.allowFreeText || (!options.length && !question.schema))
+		!!question && (question.allowFreeText || (!options.length && !question.schema && !ui))
 	);
 	// A single choice without other inputs is answered by clicking the option.
 	const oneClick = $derived(
@@ -107,6 +119,12 @@
 		} finally {
 			busy = false;
 		}
+	}
+
+	/** A question UI's `@ToAssistant`: resolves to whether the answer was accepted. */
+	async function answerFromUi(response: QuestionResponse): Promise<boolean> {
+		await run(() => answerInputRequest(id, response));
+		return submittedLocally;
 	}
 
 	function approve(remember: ApprovalRemember) {
@@ -401,6 +419,28 @@
 					{/each}
 				</div>
 			{/if}
+			{#if ui}
+				{#if compact && !uiOpen}
+					<Button
+						variant="outline"
+						size="sm"
+						class="self-start"
+						onclick={() => (uiOpen = true)}
+						data-testid="show-question-ui"
+					>
+						{t('input.question.showUi')}
+					</Button>
+				{:else}
+					<QuestionUi
+						requestId={id}
+						program={ui.program}
+						disabled={busy}
+						{agentId}
+						{threadId}
+						onanswer={answerFromUi}
+					/>
+				{/if}
+			{/if}
 			{#if question.schema}
 				<SchemaForm schema={question.schema} values={form} idPrefix={`q-${id}`} {missing} />
 			{/if}
@@ -417,7 +457,7 @@
 					data-testid="free-text"></textarea>
 			{/if}
 			<div class="flex flex-wrap gap-2">
-				{#if !oneClick}
+				{#if !oneClick && (!ui || freeText)}
 					<Button
 						size="sm"
 						disabled={busy}

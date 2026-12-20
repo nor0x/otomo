@@ -127,6 +127,18 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **Kiosk mode** | | A home design full-screen without the rail, for wall displays: `/?kiosk`; only the user turns it on, `Esc` leaves it (spec 26 §6.5). |
 | **Gallery index** | | A JSON file (`otomo.gallery/v1`) listing packs with previews, download URLs and checksums. The server reads the indexes in `Otomo:Home:GalleryIndexes`; none is built in (spec 26 §6.9). |
 
+## Generative UI (spec 27)
+
+| Term | Type | Meaning |
+|---|---|---|
+| **OpenUI Lang** | | The line-oriented language agents write UI in (`name = expression`, starting at `root`), from thesysdev/openui; otomo implements version 1.x and checks itself against the upstream fixtures (D75, D76). |
+| **UI program** | | The OpenUI Lang text of one UI: an `openui` block in an assistant message, the `ui` of a question, or `index.oui` of an `openui` artifact. |
+| **`openui` block** | `OpenUiBlock` | A fenced block with the info string `openui` in an assistant message; rendered in the page while it streams (spec 27 §6.1). |
+| **Component library** | `otomoLibrary`, `otomo.spec.json` | The components, functions, actions and query tools a program may use, defined with Zod in `web/src/lib/openui/library/` and versioned; it only grows compatibly within a version (D75). |
+| **UI section** | `Prompts/openui.md` | The system-prompt section "Interactive UI", generated from the library at build time; in the context when `AgentConfig.Ui.Inline` is on or the output kind is `openui`. |
+| **UI action** | `UiActionPayload` | A click or form submit in a program that sends a message to the agent: a user message marked with the control's label, form state and context, shown to the model as `<ui_action>` (D77). |
+| **Query tool** | | A read-only data source a program can bind to: `home.<scope>` (spec 26 home data) or `file` (an artifact's data files). There are no mutations (D77). |
+
 ## Durable execution (spec 07)
 
 | Term | Type | Meaning |

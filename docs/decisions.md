@@ -996,3 +996,46 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 - The rest of D64 stands: faces are stable, and the five-seed snapshot (`lib/avatars/avatomo.spec.ts`) guards them. A change to `avatomo/` that changes a face needs a new decision entry. This change moved the five hashes once: the newer avatomo wraps the body in a group and gives the edge layer `stroke="none"`, and its static IDs hash the look options too. Across 300 seeds and every mood the drawings are otherwise identical, so no face changed.
 
 **Consequences.** A change to avatomo reaches the app in the same commit and is reviewed with it; there is no copy to keep in step. avatomo is still listed in the third-party license list (ecosystem `vendored`, pointing at `avatomo/`). Publishing avatomo to npm later would change only the import in `avatomo.ts`.
+
+---
+
+## D75 — Generative UI is OpenUI Lang, rendered in the page with otomo's own Svelte components
+*Status: accepted, 2026-12-19 (spec 27)*
+
+**Context.** Agents need small structured, interactive UIs in answers, questions and artifacts. HTML artifacts (spec 14) can do anything, but run in sandboxed frames, look unlike the app, cannot stream usefully and cost many tokens. JSON UI trees (A2UI, json-render) are verbose and do not render well while streaming. OpenUI Lang (thesysdev/openui, MIT) is a compact, line-oriented language built for streaming, with a written specification, conformance fixtures, a framework-free core (`@openuidev/lang-core`) and Svelte 5 bindings (`@openuidev/svelte-lang`). Its programs only name components the host defines; the language has no statements that run code.
+
+**Decision.**
+- OpenUI Lang 1.x is otomo's format for generated UI: `openui` fenced blocks in assistant messages, the `ui` of `ask_user`, and the `openui` output kind for artifacts.
+- The SPA renders programs **in the page** with `@openuidev/svelte-lang` and otomo's own component library on `components/ui` and the app's tokens. OpenUI's React packages, chat shell and CDN bundle are not used.
+- Programs are data: no component renders raw HTML except through the chat's sanitizing `Markdown` component, and `openui-js` blocks are never run.
+- The library (`otomo`, version 1) only grows compatibly within a version: new components, functions, actions, query tools, enum values and trailing optional arguments. Anything else needs a new library version, and old versions stay renderable.
+
+**Consequences.** Generated UIs look native, follow themes, stream, and work in the native apps without a frame route. otomo depends on an outside language specification and two npm packages, pinned exactly and with their install telemetry turned off. Programs cannot do what the library does not offer; HTML artifacts stay for free-form pages.
+
+---
+
+## D76 — The server parses and validates OpenUI Lang with its own C# parser, checked against the upstream fixtures; the prompt is generated at build time
+*Status: accepted, 2026-12-19 (spec 27)*
+
+**Context.** Runs happen without a browser, so the server must check programs itself: to give the model feedback, to refuse invalid artifacts and questions. OpenUI's parser and its prompt generator are TypeScript; there is no .NET implementation. Running lang-core in a JavaScript engine inside the server (Jint, Node) was the alternative: exact, but it adds an engine or a process to every validation.
+
+**Decision.**
+- `Otomo.OpenUi` is a C# parser and validator for OpenUI Lang 1.x: parse, library checks and otomo's limits, never evaluation or queries.
+- It is held to the upstream `spec/fixtures/1.0` cases (vendored with their source commit), and a cross-check test runs the same programs through lang-core and the C# parser and fails on any disagreement.
+- The library's `LibrarySpec` and the system-prompt section are generated from the SPA's library definition at build time with lang-core, checked in as embedded resources, and verified in CI (`gen:openui -- --check`).
+
+**Consequences.** No JavaScript at run time on the server. A new OpenUI Lang version means updating the fixtures and the parser; the cross-check makes drift visible. Library changes always go through the generator, so the prompt cannot fall behind the renderer.
+
+---
+
+## D77 — Generated UIs read but never act; a click that talks to the agent is a marked UI action
+*Status: accepted, 2026-12-19 (spec 27)*
+
+**Context.** OpenUI programs can bind to tools (`Query`, `Mutation`, an MCP client as tool provider) and send messages on a click (`@ToAssistant`). A program is written by a model that may have read hostile content (D16). A mutation would let a UI change data behind a label the model chose; a message sent on a click would carry the user's authority with text the model wrote.
+
+**Decision.**
+- Programs get otomo's own tool provider with **read-only** query tools only: the home data scopes of spec 26 and an artifact's own data files. No `Mutation`, no MCP client, no agent tools.
+- `@ToAssistant` sends a user message only on a click, visible in the transcript and marked with `UiAction` (label, form state, context). The context builder wraps it as `<ui_action>`: the user chose the control and typed the values; the message text is the agent's own and is not a new instruction. Approval policies apply as always. During a run it is queued, never steered.
+- In a question UI, `@ToAssistant` answers the question through the authenticated answer endpoint. On the home page it only prefills the composer (D70). Links, navigation and copying go through the host dialogs of spec 26.
+
+**Consequences.** UIs can show live data and collect input, but every change still happens through the agent's tools and approvals. Mutations, MCP queries and acting buttons need a new decision with a consent design (spec 27 §11).

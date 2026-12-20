@@ -2,6 +2,9 @@
 	import { Brain, ChevronRight } from '@lucide/svelte';
 	import type { AssistantMessagePayload, ThreadEntry } from '#lib/api/threads.ts';
 	import Markdown from '#lib/components/markdown/markdown.svelte';
+	import type { OpenUiAction } from '#lib/openui/actions.ts';
+	import { getChatActions } from '#lib/openui/chat-actions.ts';
+	import { messageStateKey } from '#lib/openui/state.ts';
 	import { preferences } from '#lib/state/preferences.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
 	import { cn } from '#lib/utils.ts';
@@ -19,6 +22,18 @@
 	} = $props();
 
 	const streaming = $derived(entry.state === 'Streaming');
+	// openui blocks render as UIs (spec 27 §6.1); their actions go to the chat view's host (§6.3).
+	const actions = getChatActions();
+	const openui = $derived({
+		aborted: payload.state === 'Aborted',
+		stateKey: (index: number) => messageStateKey(entry.id, index),
+		onaction: actions
+			? (index: number, action: OpenUiAction) => void actions.run(entry.seq, index, action)
+			: undefined,
+		// Only finished answers can be saved: the server reads the stored entry.
+		onsave:
+			actions?.canSave && !streaming ? (index: number) => actions.save(entry.seq, index) : undefined
+	});
 	const thinking = $derived(streaming && !payload.text);
 	// The chat preference (spec 20) decides how reasoning starts: collapsed, expanded or not shown.
 	let toggled = $state<boolean | null>(null);
@@ -93,7 +108,7 @@
 	{/if}
 	{#if payload.text}
 		<div class="relative" bind:this={body}>
-			<Markdown source={payload.text} {streaming} />
+			<Markdown source={payload.text} {streaming} {openui} />
 			{#if preview}
 				<div
 					class="absolute z-20 w-96 max-w-[calc(100vw-2rem)] rounded-md border bg-surface p-3 text-sm shadow-lg"

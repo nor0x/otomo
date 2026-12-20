@@ -99,6 +99,8 @@ public static class InputSignals
 
 A sleeping tool (spec 06 §6.2): creates a Question request, sleeps on `input.answer` (and `until` if a timeout is set), then returns the response as JSON (`{ "selected": ["eu"], "text": null }`) or, on timeout, the default response or `{ "timedOut": true }`.
 
+Spec 27 §5.5 adds an optional `ui` (an OpenUI Lang program) that replaces `options`, `multiSelect` and `schema` with a rendered form; its submit answers the question with `{ ui: { label, message, formName, formState, context } }`.
+
 ### 5.2 Endpoints
 
 | Method & path | Notes |

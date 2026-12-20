@@ -55,10 +55,10 @@ public static class ArtifactPublisher
           "type": "object",
           "properties": {
             "title": { "type": "string", "description": "A short title for the deliverable." },
-            "kind": { "type": "string", "enum": ["markdown", "code", "chart", "html", "pdf", "docx", "xlsx", "pptx", "json", "custom"] },
+            "kind": { "type": "string", "enum": ["markdown", "code", "chart", "html", "pdf", "docx", "xlsx", "pptx", "json", "custom", "openui"] },
             "paths": { "type": "array", "items": { "type": "string" }, "description": "Sandbox files or folders in your workspace (a code project: its folder). .git, node_modules, .venv and __pycache__ are left out." },
-            "content": { "type": "string", "description": "Instead of paths: the content itself as text (markdown, JSON, a Vega-Lite spec or HTML)." },
-            "entryPath": { "type": "string", "description": "The main file inside the artifact; default: index.html or the first file." },
+            "content": { "type": "string", "description": "Instead of paths: the content itself as text (markdown, JSON, a Vega-Lite spec, HTML, or an OpenUI program for kind openui)." },
+            "entryPath": { "type": "string", "description": "The main file inside the artifact; default: index.html or the first file. An openui artifact's is always index.oui, with data files under data/." },
             "artifactId": { "type": "string", "description": "Set to publish a new version of an artifact you published before." },
             "description": { "type": "string", "description": "Optional notes about this version." }
           },
@@ -81,7 +81,7 @@ public static class ArtifactPublisher
         }
         if (!OutputKinds.TryParse(Str(args, "kind"), out var kind))
         {
-            throw Invalid("kind must be one of markdown, code, chart, html, pdf, docx, xlsx, pptx, json, custom.");
+            throw Invalid("kind must be one of markdown, code, chart, html, pdf, docx, xlsx, pptx, json, custom, openui.");
         }
         var paths = new List<string>();
         if (args.TryGetProperty("paths", out var list) && list.ValueKind != JsonValueKind.Null)
@@ -125,6 +125,11 @@ public static class ArtifactPublisher
         if (Str(args, "artifactId") is { Length: > 0 } rawId)
         {
             artifactId = Guid.TryParse(rawId, out var id) ? id : throw Invalid("artifactId must be the ID publish_artifact returned.");
+        }
+        if (kind == OutputKind.OpenUi)
+        {
+            // Spec 27 §5.4: the entry is always index.oui.
+            entryPath = null;
         }
         var description = Str(args, "description")?.Trim();
         if (description is { Length: > MaxDescriptionLength })
@@ -193,6 +198,11 @@ public static class ArtifactPublisher
             }
         }
         var files = collector.Files.OrderBy(f => f.Path, StringComparer.Ordinal).ToList();
+        OpenUiVersionInfo? openUi = null;
+        if (request.Kind == OutputKind.OpenUi)
+        {
+            openUi = await OpenUiArtifacts.CheckAsync(files, blobs, ct);
+        }
         var entry = request.EntryPath is { } wanted
             ? files.FirstOrDefault(f => f.Path == wanted)?.Path
                 ?? throw new OtomoException("entry_not_found", $"entryPath '{wanted}' is not one of the published files: {Preview(files)}.")
@@ -205,7 +215,7 @@ public static class ArtifactPublisher
             request.Kind,
             files,
             entry,
-            new ArtifactVersionMetadata(request.Description, autoPublished, collector.Skipped));
+            new ArtifactVersionMetadata(request.Description, autoPublished, collector.Skipped) { OpenUi = openUi });
     }
 
     /// <summary>
@@ -263,6 +273,10 @@ public static class ArtifactPublisher
 
     private static string DefaultEntry(OutputKind kind, List<StoredArtifactFile> files)
     {
+        if (kind == OutputKind.OpenUi)
+        {
+            return OutputKinds.OpenUiEntry;
+        }
         if (kind is (OutputKind.Html or OutputKind.Code) && files.FirstOrDefault(f => f.Path == "index.html") is { } index)
         {
             return index.Path;

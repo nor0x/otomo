@@ -28,8 +28,10 @@ public sealed class AndroidThemeColor : IThemeColor
                 window.SetNavigationBarColor(paint);
 #pragma warning restore CS0618, CA1422
             }
-            var insets = WindowCompat.GetInsetsController(window, window.DecorView);
-            insets.AppearanceLightStatusBars = !color.Dark;
-            insets.AppearanceLightNavigationBars = !color.Dark;
+            if (WindowCompat.GetInsetsController(window, window.DecorView) is { } insets)
+            {
+                insets.AppearanceLightStatusBars = !color.Dark;
+                insets.AppearanceLightNavigationBars = !color.Dark;
+            }
         });
 }

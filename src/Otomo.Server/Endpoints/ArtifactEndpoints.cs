@@ -207,7 +207,7 @@ internal static class ArtifactEndpoints
         return TypedResults.Accepted($"/api/knowledge-bases/{document.KnowledgeBaseId}/documents/{document.Id}", KnowledgeEndpoints.ToDto(document, null));
     }
 
-    private static async Task<ArtifactDetailDto> DetailAsync(Guid id, ArtifactService service, CancellationToken ct)
+    internal static async Task<ArtifactDetailDto> DetailAsync(Guid id, ArtifactService service, CancellationToken ct)
     {
         var artifact = await service.FindAsync(id, ct);
         var versions = await service.VersionsAsync(id, ct);

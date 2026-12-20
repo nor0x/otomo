@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Otomo.Core;
 using Otomo.Core.Inputs;
 using Otomo.Durable;
+using Otomo.OpenUi;
 using Otomo.Runtime.Inputs;
 
 namespace Otomo.Runtime.Tools.Builtin;
@@ -45,6 +46,10 @@ public sealed class AskUserTool : ISleepingTool
             "allowFreeText": { "type": "boolean", "description": "Default true." },
             "multiSelect": { "type": "boolean" },
             "schema": { "type": ["object", "null"], "description": "A JSON Schema of type object: the answer is a form." },
+            "ui": {
+              "type": "string", "minLength": 1, "maxLength": 65536,
+              "description": "An OpenUI program (see Interactive UI) shown under the question, e.g. a form; its @ToAssistant answers the question and the tool returns its label, message, form state and context. Not with options, multiSelect or schema; free text only with allowFreeText: true."
+            },
             "timeoutMinutes": { "type": ["integer", "null"], "minimum": 1, "maximum": 10080 },
             "defaultResponse": {
               "type": ["object", "null"],
@@ -65,6 +70,21 @@ public sealed class AskUserTool : ISleepingTool
         ToolReplay.Safe,
         ToolNeeds.None);
 
+    /// <summary>
+    /// The schema the model sees: <c>ui</c> only for runs whose context has the "Interactive UI" section (spec 27 §5.5).
+    /// Arguments are still checked against the full schema.
+    /// </summary>
+    public JsonElement DeclarationSchema(bool ui) => ui ? Descriptor.InputSchema : _plainSchema.Value;
+
+    private readonly Lazy<JsonElement> _plainSchema;
+
+    public AskUserTool() => _plainSchema = new(() =>
+    {
+        var schema = JsonNode.Parse(Descriptor.InputSchema.GetRawText())!.AsObject();
+        schema["properties"]!.AsObject().Remove("ui");
+        return JsonSerializer.SerializeToElement(schema);
+    });
+
     public ValueTask<ToolResult> ExecuteAsync(ToolInvocation invocation, CancellationToken ct) =>
         throw new InvalidOperationException("ask_user is a sleeping tool; the tool task calls BeginAsync and ResumeAsync.");
 
@@ -80,6 +100,10 @@ public sealed class AskUserTool : ISleepingTool
         catch (ArgumentException ex)
         {
             return ToolSleep.Finished(ToolResult.Error("invalid_arguments", ex.Message));
+        }
+        catch (OtomoException ex) when (ex.ErrorCode == UiInvalid)
+        {
+            return ToolSleep.Finished(ToolResult.Error(ex.ErrorCode, ex.Message));
         }
         var host = invocation.Host;
         var now = host.Time.GetUtcNow();
@@ -121,7 +145,11 @@ public sealed class AskUserTool : ISleepingTool
         {
             return ToolResult.Text(InputRequestCommits.DismissedMessage);
         }
-        return ToolResult.Json(Render(answer.Response.Deserialize<QuestionResponse>(OtomoJson.Options) ?? new(), timedOut: false));
+        var given = answer.Response.Deserialize<QuestionResponse>(OtomoJson.Options) ?? new();
+        // An answer from the question's UI is returned as it came (spec 27 §5.5).
+        return given.Ui is { } ui
+            ? ToolResult.Json(JsonSerializer.SerializeToNode(ui, OtomoJson.Options)!.AsObject())
+            : ToolResult.Json(Render(given, timedOut: false));
     }
 
     /// <summary>The answer as the model sees it.</summary>
@@ -144,7 +172,12 @@ public sealed class AskUserTool : ISleepingTool
         return result;
     }
 
-    /// <summary>The question from the arguments; <see cref="ArgumentException"/> explains what is unusable.</summary>
+    public const string UiInvalid = "ui_invalid";
+
+    /// <summary>
+    /// The question from the arguments; <see cref="ArgumentException"/> explains what is unusable, an
+    /// <see cref="OtomoException"/> with <see cref="UiInvalid"/> what is wrong with its UI.
+    /// </summary>
     public static QuestionPayload Parse(JsonElement args)
     {
         var options = args.TryGetProperty("options", out var o) && o.ValueKind == JsonValueKind.Array
@@ -170,13 +203,32 @@ public sealed class AskUserTool : ISleepingTool
                 throw new ArgumentException("The schema is not a valid JSON Schema: " + ex.Message);
             }
         }
-        var allowFreeText = !args.TryGetProperty("allowFreeText", out var f) || f.ValueKind != JsonValueKind.False;
+        var ui = args.TryGetProperty("ui", out var u) && u.ValueKind == JsonValueKind.String ? u.GetString() : null;
+        var multi = args.TryGetProperty("multiSelect", out var m) && m.ValueKind == JsonValueKind.True;
+        if (ui is not null)
+        {
+            if (options.Length > 0 || schema is not null || multi)
+            {
+                throw new ArgumentException("A question has a ui or options and a schema, not both.");
+            }
+            var validation = new OpenUiValidator().Validate(ui, OpenUiContext.Question);
+            if (!validation.IsValid)
+            {
+                throw new OtomoException(UiInvalid,
+                    "The question's UI is not valid; nothing was asked.\n" + OpenUiFeedback.Format(validation.Errors.Select(e => (0, e))));
+            }
+        }
+        // A question with a UI takes free text only when asked for it; others default to allowing it.
+        var allowFreeText = args.TryGetProperty("allowFreeText", out var f)
+            ? f.ValueKind != JsonValueKind.False
+            : ui is null;
         var question = new QuestionPayload
         {
             Prompt = args.GetProperty("question").GetString() ?? "",
             Options = options.Length > 0 ? options : null,
-            MultiSelect = args.TryGetProperty("multiSelect", out var m) && m.ValueKind == JsonValueKind.True,
-            AllowFreeText = allowFreeText || (options.Length == 0 && schema is null),
+            MultiSelect = multi,
+            AllowFreeText = allowFreeText || (options.Length == 0 && schema is null && ui is null),
+            Ui = ui is null ? null : new QuestionUi(ui, OpenUiLibrarySpec.Otomo.Version),
             Schema = schema,
             TimeoutMinutes = args.TryGetProperty("timeoutMinutes", out var t) && t.ValueKind == JsonValueKind.Number
                 ? Math.Clamp(t.GetInt32(), 1, MaxTimeoutMinutes)
@@ -186,7 +238,15 @@ public sealed class AskUserTool : ISleepingTool
                 : null,
             Source = QuestionSources.AskUser,
         };
-        if (question.DefaultResponse is { } fallback)
+        if (question is { Ui: not null, DefaultResponse: { } uiDefault })
+        {
+            // The agent's own fallback on timeout: text only, since there is no click to stand for.
+            if (uiDefault.SelectedOptionIds is { Length: > 0 } || uiDefault.FormValues is not null || string.IsNullOrWhiteSpace(uiDefault.Text))
+            {
+                throw new ArgumentException("The default response of a question with a ui is text.");
+            }
+        }
+        else if (question.DefaultResponse is { } fallback)
         {
             var payload = JsonSerializer.SerializeToElement(question, OtomoJson.Options);
             if (InputRequestService.Validate(InputRequestKind.Question, payload, JsonSerializer.SerializeToElement(fallback, OtomoJson.Options)) is { } problem)

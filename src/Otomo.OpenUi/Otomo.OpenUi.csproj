@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- OpenUI Lang for the server (spec 27 §5.3, D76): fences, parser, library checks and otomo's rules. BCL only. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Library/otomo.spec.json" LogicalName="Otomo.OpenUi.Library.otomo.spec.json" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Otomo.OpenUi.Tests" />
+  </ItemGroup>
+</Project>

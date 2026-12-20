@@ -268,6 +268,10 @@ public static partial class AgentConfigValidator
         {
             Error("limits.maxCostUsd", "invalid_value", "Max cost cannot be negative.");
         }
+        if (config.Ui.MaxRepairs is < 0 or > UiSettings.MaxRepairsLimit)
+        {
+            Error("ui.maxRepairs", "invalid_value", $"UI repairs must be between 0 and {UiSettings.MaxRepairsLimit}.");
+        }
         if (config.Delegation.MaxDepth is < 1 or > 5)
         {
             Error("delegation.maxDepth", "invalid_value", "Delegation depth must be between 1 and 5.");

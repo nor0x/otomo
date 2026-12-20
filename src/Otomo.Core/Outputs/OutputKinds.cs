@@ -37,11 +37,18 @@ public static class OutputKinds
         OutputKind.Docx => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         OutputKind.Xlsx => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         OutputKind.Pptx => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        OutputKind.OpenUi => OpenUiMimeType,
         _ => null,
     };
 
     /// <summary>The registered media type of Vega-Lite specs (any version).</summary>
     public const string VegaLiteMimeType = "application/vnd.vegalite+json";
+
+    /// <summary>The media type of an OpenUI Lang program, <c>index.oui</c> (spec 27 §4.2).</summary>
+    public const string OpenUiMimeType = "text/x-openui; charset=utf-8";
+
+    /// <summary>The entry file of an <c>openui</c> artifact (spec 27 §4.2).</summary>
+    public const string OpenUiEntry = "index.oui";
 
     /// <summary>The file name of inline content published without one.</summary>
     public static string DefaultFileName(OutputKind kind) => kind switch
@@ -50,6 +57,7 @@ public static class OutputKinds
         OutputKind.Json => "data.json",
         OutputKind.Chart => "chart.vl.json",
         OutputKind.Html => "index.html",
+        OutputKind.OpenUi => OpenUiEntry,
         _ => "content.txt",
     };
 }

@@ -10,6 +10,7 @@ using Otomo.Core;
 using Otomo.Core.Abstractions;
 using Otomo.Core.Entities;
 using Otomo.Core.Outputs;
+using Otomo.OpenUi;
 using Otomo.Runtime.Artifacts;
 
 namespace Otomo.Runtime.Outputs;
@@ -49,6 +50,12 @@ public static class OutputFeedback
 
     public static string JsonSyntax(long line, long position) => string.Create(CultureInfo.InvariantCulture,
         $"The ```json block in your final answer is not valid JSON (line {line + 1}, position {position + 1}). Fix it and give the whole block again.");
+
+    public static string OpenUiMissing =>
+        "Your final answer must contain the deliverable as one ```openui block with an OpenUI program, as Interactive UI describes.";
+
+    public static string OpenUiErrors(string feedback) =>
+        "The ```openui block in your final answer cannot be shown. Fix it and give the whole block again.\n" + feedback;
 
     public static string ChartMissing =>
         "Your final answer must contain the chart as one ```vega-lite block with a Vega-Lite spec (inline the data values).";
@@ -144,6 +151,20 @@ public sealed partial class OutputValidator(IFileService? files = null) : IOutpu
                     }
                     return CheckJson(type, block, "Vega-Lite spec", OutputFeedback.ChartSyntax, type.Validation.ValidateJsonSchema ? VegaLiteSchema.Value : null,
                         OutputKinds.DefaultFileName(OutputKind.Chart), OutputKinds.VegaLiteMimeType);
+                }
+            case OutputKind.OpenUi:
+                {
+                    // Spec 27 §5.4: the last openui block is the deliverable, checked as an artifact program.
+                    var blocks = OpenUiFences.Extract(text);
+                    if (blocks.Count == 0)
+                    {
+                        return OutputValidationResult.Invalid(OutputFeedback.OpenUiMissing);
+                    }
+                    var program = blocks[^1].Program;
+                    var result = new OpenUiValidator().Validate(program, OpenUiContext.Artifact);
+                    return result.IsValid
+                        ? OutputValidationResult.Valid(new ExtractedOutput(OutputKind.OpenUi, program, OutputKinds.OpenUiEntry, OutputKinds.OpenUiMimeType))
+                        : OutputValidationResult.Invalid(OutputFeedback.OpenUiErrors(OpenUiFeedback.Format(result.Errors.Select(e => (0, e)))));
                 }
             case OutputKind.Custom when type.Validation.ValidateJsonSchema:
                 {

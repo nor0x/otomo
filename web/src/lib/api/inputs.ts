@@ -32,6 +32,8 @@ export interface QuestionPayload {
 	schema?: JsonSchema | null;
 	timeoutMinutes?: number | null;
 	source: string;
+	/** An OpenUI program shown with the question (spec 27 §5.5); its `@ToAssistant` answers it. */
+	ui?: { program: string; libraryVersion: number } | null;
 }
 
 /** A before/after view of the document a call changes; `kind` names it (`layout`). */
@@ -61,6 +63,14 @@ export interface QuestionResponse {
 	selectedOptionIds?: string[];
 	text?: string;
 	formValues?: Record<string, unknown>;
+	/** The answer from the question's UI: what its `@ToAssistant` sent (spec 27 §5.5). */
+	ui?: {
+		label: string;
+		message: string;
+		formName?: string | null;
+		formState?: unknown;
+		context?: unknown;
+	};
 }
 
 export type ApprovalRemember = 'once' | 'thread' | 'always';
@@ -254,6 +264,10 @@ export function summarizeResponse(
 				.map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`)
 				.join(', ')
 		);
+	if (r.ui && typeof r.ui === 'object') {
+		const ui = r.ui as { label?: unknown; formName?: unknown };
+		if (typeof ui.label === 'string') parts.push(ui.label);
+	}
 	const answer = parts.join(' · ');
 	return answeredBy === 'Timeout'
 		? { key: 'input.summary.defaulted', values: { answer } }

@@ -148,6 +148,7 @@ public static class OtomoServer
         // Output types and artifacts (spec 14)
         services.AddScoped<Outputs.OutputTypeService>();
         services.AddScoped<Artifacts.ArtifactService>();
+        services.AddScoped<Artifacts.OpenUiArtifactService>();
         services.AddScoped<Otomo.Runtime.Outputs.IOutputTemplateContent, Outputs.OutputTemplateContent>();
         services.AddScoped<ISeedContributor, Outputs.BuiltInOutputTypeSeed>();
         services.AddScoped<Otomo.Runtime.Artifacts.IArtifactStore, Artifacts.EfArtifactStore>();
@@ -405,6 +406,7 @@ public static class OtomoServer
         app.MapSecretEndpoints();
         app.MapBackupEndpoints();
         app.MapAboutEndpoints();
+        app.MapOpenUiEndpoints();
         app.MapServerUpdateEndpoints();
         app.MapInputRequestEndpoints();
         app.MapApprovalTestEndpoints();

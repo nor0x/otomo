@@ -29,7 +29,7 @@ public enum FileOrigin { ChatUpload, ToolOutput, Artifact, Knowledge, Skill, Ava
 /// <summary>Where a home pack comes from (spec 26 §3): shipped with the server, the workspace's own, or imported.</summary>
 public enum HomePackKind { BuiltIn, Local, Installed }
 
-public enum OutputKind { Markdown, Code, Chart, Html, Pdf, Docx, Xlsx, Pptx, Json, Custom }
+public enum OutputKind { Markdown, Code, Chart, Html, Pdf, Docx, Xlsx, Pptx, Json, Custom, OpenUi }
 
 public enum SandboxProviderKind { Docker }
 

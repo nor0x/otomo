@@ -68,7 +68,7 @@ public sealed class OutputTypeEndpointTests
 
         var types = (await client.GetFromJsonAsync<List<OutputTypeDto>>("/api/output-types", OtomoJson.Options, Ct))!;
         types.Where(t => t.IsBuiltIn).Select(t => t.Name).ShouldBe(
-            ["Chart", "Code project", "Excel workbook", "HTML page", "Markdown document", "PDF report", "PowerPoint deck", "Structured JSON", "Word document"]);
+            ["Chart", "Code project", "Excel workbook", "HTML page", "Interactive UI", "Markdown document", "PDF report", "PowerPoint deck", "Structured JSON", "Word document"]);
         foreach (var builtIn in BuiltInOutputTypes.All)
         {
             var type = types.Single(t => t.Id == builtIn.Id);

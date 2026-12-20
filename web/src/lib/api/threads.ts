@@ -36,6 +36,24 @@ export interface UserMessagePayload {
 	mentions?: MentionRef[];
 	/** False when the message was for guests only. */
 	addressesHost?: boolean;
+	/** Set when the message is a click in a UI the agent produced (spec 27 §4.1). */
+	uiAction?: UiActionPayload | null;
+}
+
+/** A click or form submit in an openui UI that sent a message (spec 27 §4.1). */
+export interface UiActionPayload {
+	source: {
+		kind: 'Message' | 'Artifact';
+		entrySeq?: number | null;
+		blockIndex?: number | null;
+		artifactId?: string | null;
+		versionNumber?: number | null;
+	};
+	action: string;
+	label: string;
+	formName?: string | null;
+	formState?: Record<string, unknown> | null;
+	context?: unknown;
 }
 
 export type GuestTurnStatus = 'Completed' | 'Failed' | 'Cancelled';
@@ -278,6 +296,8 @@ export function submitToThread(
 		attachments: string[];
 		mode?: SubmissionMode;
 		parseMentions?: boolean;
+		/** A click in a UI of this thread (spec 27 §5.7): the server checks it and always queues it. */
+		uiAction?: Schemas['UiActionDto'];
 	}
 ): Promise<Schemas['SubmissionDto']> {
 	return unwrap(

@@ -84,6 +84,18 @@ public sealed class ExternalRunTests
     internal static async Task<List<EntryRecord>> EntriesAsync(RuntimeFixture f, Guid threadId) => [.. await f.EntriesAsync(threadId)];
 
     [Fact]
+    public void Inline_ui_appends_the_interactive_ui_section_to_the_instructions()
+    {
+        var off = ExternalCliRunTaskDefinition.InstructionsFor(new AgentConfig { Instructions = "Be brief." });
+        off.ShouldStartWith("Be brief.\n\n");
+        off.ShouldNotContain("# Interactive UI");
+
+        var on = ExternalCliRunTaskDefinition.InstructionsFor(new AgentConfig { Instructions = "Be brief.", Ui = new UiSettings { Inline = true } });
+        on.ShouldStartWith(off.TrimEnd() + "\n\n# Interactive UI\n\n");
+        on.ShouldEndWith(Context.PromptTexts.OpenUi);
+    }
+
+    [Fact]
     public async Task A_run_starts_the_cli_once_and_maps_its_output_into_entries_tool_calls_and_usage()
     {
         var sandboxes = new FakeSandboxManager();

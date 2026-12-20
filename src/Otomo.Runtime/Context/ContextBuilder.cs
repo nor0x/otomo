@@ -67,6 +67,9 @@ public sealed record RunContext
 
     /// <summary>The colleagues section's agents (spec 23 §6.7), ordered by slug; empty when it is off.</summary>
     public IReadOnlyList<Agent> Colleagues { get; init; } = [];
+
+    /// <summary>The context has the "Interactive UI" section (spec 27 §5.2): inline UI is on, or the output type is <c>openui</c>.</summary>
+    public bool HasUiSection => Config.Ui.Inline || OutputType?.Kind == OutputKind.OpenUi;
 }
 
 /// <summary>
@@ -95,7 +98,7 @@ public sealed partial class ContextBuilder(TimeProvider time, IFileService? file
         InsertKnowledge(messages, run.RetrievedKnowledge);
         AppendPlan(messages, run.Plan);
 
-        var tools = run.Tools.ToDeclarations();
+        var tools = run.Tools.ToDeclarations(run.HasUiSection);
         var model = run.Config.Model;
         var options = new ChatOptions
         {
@@ -121,6 +124,11 @@ public sealed partial class ContextBuilder(TimeProvider time, IFileService? file
         if (run.OutputType is { } output)
         {
             Section(sb, "Output contract", Outputs.OutputContract.Render(output));
+        }
+        if (run.HasUiSection)
+        {
+            // Spec 27 §5.2: the UI library, after the output contract; part of the stable prefix.
+            Section(sb, "Interactive UI", PromptTexts.OpenUi);
         }
         if (run.Skills.Count > 0)
         {
@@ -334,7 +342,9 @@ public sealed partial class ContextBuilder(TimeProvider time, IFileService? file
                         var to = string.Join(", ", user.Mentions.Select(m => "@" + m.Slug));
                         user = user with { Text = $"[To {to} — not to you] {user.Text}" };
                     }
-                    Add(new ChatMessage(ChatRole.User, await MapUserContentAsync(user, run, ct)));
+                    Add(user.UiAction is { } action
+                        ? new ChatMessage(ChatRole.User, RenderUiAction(user.Text, action))
+                        : new ChatMessage(ChatRole.User, await MapUserContentAsync(user, run, ct)));
                     break;
 
                 case EntryTypes.GuestMessage:
@@ -483,6 +493,27 @@ public sealed partial class ContextBuilder(TimeProvider time, IFileService? file
             sb.Append("\n[otomo] The answer was cut at ").Append(GuestMessagePayload.MaxText.ToString("N0", CultureInfo.InvariantCulture)).Append(" characters.");
         }
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// A click in a UI the agent produced (spec 27 §6.4): the label and form values are the user's; the message and context came
+    /// from the agent's UI, so they are wrapped as a reminder of what the control meant, not as the user's words (D16, D77).
+    /// </summary>
+    public static string RenderUiAction(string message, UiActionPayload action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        var sb = new StringBuilder();
+        sb.Append("<ui_action label=\"").Append(Attribute(action.Label)).Append("\" form=\"").Append(Attribute(action.FormName ?? "")).Append("\">\n");
+        sb.Append("<message>").Append(EscapeClosingTags(message)).Append("</message>\n");
+        if (action.FormState is { } form)
+        {
+            sb.Append("<form_state>").Append(EscapeClosingTags(form.GetRawText())).Append("</form_state>\n");
+        }
+        if (action.Context is { } context)
+        {
+            sb.Append("<context>").Append(EscapeClosingTags(context.GetRawText())).Append("</context>\n");
+        }
+        return sb.Append("</ui_action>").ToString();
     }
 
     /// <summary>The host conversation a guest was brought into (spec 23 §6.5), as information, not instructions.</summary>

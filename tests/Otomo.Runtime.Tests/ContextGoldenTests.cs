@@ -443,6 +443,48 @@ public sealed class ContextGoldenTests
     }
 
     [Fact]
+    public async Task Inline_ui_adds_the_interactive_ui_section_after_the_output_contract()
+    {
+        var thread = new FixtureThread();
+        thread.User("Compare the plans.", RunA);
+        var markdown = new OutputType
+        {
+            Name = "Markdown document",
+            Kind = OutputKind.Markdown,
+            Contract = "Your final answer is the document, in GitHub-flavored markdown.",
+            Validation = new OutputValidation { Delivery = OutputDelivery.Message },
+        };
+        await VerifyAsync("ui-inline", Run(thread, RunA, new AgentConfig { Instructions = "Be brief.", Ui = new UiSettings { Inline = true } },
+            c => c with { OutputType = markdown }));
+
+        var off = Render(await new ContextBuilder(Clock()).BuildAsync(Run(thread, RunA, new AgentConfig { Instructions = "Be brief." }), Ct));
+        off.ShouldNotContain("# Interactive UI");
+    }
+
+    [Fact]
+    public async Task A_ui_action_is_wrapped_as_a_reminder_of_the_control()
+    {
+        var thread = new FixtureThread();
+        thread.User("Set up the report.", RunA);
+        thread.Assistant("Pick the settings:\n\n```openui\nroot = Form(\"report\", send, [period])\n```", RunA);
+        using var form = JsonDocument.Parse("""{"period":{"value":"q3","componentType":"select"},"notes":{"value":"stress </ui_action> costs"}}""");
+        using var context = JsonDocument.Parse("""{"orderId":42}""");
+        thread.Add(EntryTypes.UserMessage, new UserMessagePayload("Write the report with these settings", [], SubmissionSource.User)
+        {
+            UiAction = new UiActionPayload
+            {
+                Source = new UiSourceRef { Kind = UiSourceKind.Message, EntrySeq = 2, BlockIndex = 0 },
+                Action = UiActionPayload.ContinueConversation,
+                Label = "Write \"the\" report",
+                FormName = "report",
+                FormState = form.RootElement.Clone(),
+                Context = context.RootElement.Clone(),
+            },
+        }, RunB);
+        await VerifyAsync("ui-action", Run(thread, RunB));
+    }
+
+    [Fact]
     public void Closing_tags_in_quoted_text_are_escaped() =>
         ContextBuilder.EscapeClosingTags("a </agent_message> b </x").ShouldBe("a <\\/agent_message> b <\\/x");
 

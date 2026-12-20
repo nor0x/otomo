@@ -4,12 +4,22 @@
 	import AgentAvatar from '#lib/avatars/agent-avatar.svelte';
 	import Markdown from '#lib/components/markdown/markdown.svelte';
 	import { agentById } from '#lib/mentions/directory.svelte.ts';
+	import { messageStateKey } from '#lib/openui/state.ts';
 	import { t } from '#lib/i18n/t.ts';
 
 	// A guest's answer in the host thread (spec 23 §7.6): its avatar, name and @slug with a border in its color. A turn
 	// that failed or was cancelled shows why, with a link to the guest's thread. The ended turn is a one-line link above.
 
-	let { payload, turn }: { payload: GuestMessagePayload; turn: GuestTurnPayload | null } = $props();
+	let {
+		payload,
+		turn,
+		entryId
+	}: { payload: GuestMessagePayload; turn: GuestTurnPayload | null; entryId?: string } = $props();
+
+	// A guest's openui blocks render as UIs, as the host's do (spec 27 §6.1).
+	const openui = $derived({
+		stateKey: (index: number) => (entryId ? messageStateKey(entryId, index) : null)
+	});
 
 	const guest = $derived(agentById(payload.guestAgentId));
 	const name = $derived(guest?.name ?? t('chat.guest.unknown'));
@@ -54,7 +64,7 @@
 			</p>
 			{#if payload.status === 'Completed'}
 				{#if payload.text}
-					<Markdown source={payload.text} />
+					<Markdown source={payload.text} {openui} />
 				{/if}
 				{#if payload.truncated}
 					<p class="text-xs text-muted-foreground">{t('chat.guest.truncated')}</p>

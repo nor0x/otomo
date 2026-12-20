@@ -649,6 +649,161 @@
         }
       }
     },
+    "/api/openui/library": {
+      "get": {
+        "tags": [
+          "OpenUI"
+        ],
+        "operationId": "OpenUi_Library",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenUiLibraryDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/openui/validate": {
+      "post": {
+        "tags": [
+          "OpenUI"
+        ],
+        "operationId": "OpenUi_Validate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenUiValidateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenUiValidationDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/threads/{id}/entries/{seq}/ui-blocks/{index}/artifact": {
+      "post": {
+        "tags": [
+          "OpenUI"
+        ],
+        "operationId": "OpenUi_SaveBlock",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "seq",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SaveUiBlockRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDetailDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/agents/{id}/approval-test": {
       "post": {
         "tags": [
@@ -13628,6 +13783,10 @@
           "colleagues": {
             "description": "The colleagues section of the system prompt (spec 23 §6.7, D67); not a permission.",
             "$ref": "#/components/schemas/ColleaguesConfig"
+          },
+          "ui": {
+            "description": "Interactive UI in chat (spec 27 §4.1): the \"Interactive UI\" section and the repair loop of §6.5.",
+            "$ref": "#/components/schemas/UiSettings"
           }
         }
       },
@@ -21387,6 +21546,117 @@
           }
         }
       },
+      "OpenUiContext": {
+        "enum": [
+          "Message",
+          "Question",
+          "Artifact"
+        ],
+        "description": "Where a program is shown; it decides the query tools it may use (spec 27 §5.6).",
+        "default": "Message"
+      },
+      "OpenUiErrorDto": {
+        "required": [
+          "code",
+          "severity",
+          "message",
+          "component",
+          "path",
+          "statementId"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "component": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "path": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "statementId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "One finding: errors keep a program from being saved or answered; warnings do not."
+      },
+      "OpenUiLibraryDto": {
+        "required": [
+          "library",
+          "langVersion",
+          "libraryVersion",
+          "promptTokens"
+        ],
+        "type": "object",
+        "properties": {
+          "library": {
+            "$ref": "#/components/schemas/JsonElement"
+          },
+          "langVersion": {
+            "type": "string"
+          },
+          "libraryVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "promptTokens": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "description": "otomo's OpenUI library (spec 27 §5.7): the LibrarySpec, its versions, and `promptTokens`, the size of the\n\"Interactive UI\" section (o200k_base), which the agent editor shows next to its switch."
+      },
+      "OpenUiValidateRequest": {
+        "required": [
+          "program"
+        ],
+        "type": "object",
+        "properties": {
+          "program": {
+            "maxLength": 1048576,
+            "minLength": 0,
+            "type": "string"
+          },
+          "context": {
+            "$ref": "#/components/schemas/OpenUiContext"
+          }
+        },
+        "description": "Where a program will run: `Message`, `Question` or `Artifact` (only artifacts may read data files)."
+      },
+      "OpenUiValidationDto": {
+        "required": [
+          "valid",
+          "errors"
+        ],
+        "type": "object",
+        "properties": {
+          "valid": {
+            "type": "boolean"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpenUiErrorDto"
+            }
+          }
+        }
+      },
       "OutputContractPreviewDto": {
         "required": [
           "text"
@@ -21436,7 +21706,8 @@
           "Xlsx",
           "Pptx",
           "Json",
-          "Custom"
+          "Custom",
+          "OpenUi"
         ]
       },
       "OutputTemplateDto": {
@@ -23534,6 +23805,20 @@
           }
         }
       },
+      "SaveUiBlockRequest": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "maxLength": 200,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "\"Save as artifact\": the title defaults to the thread's."
+      },
       "SecretCreateRequest": {
         "required": [
           "name",
@@ -24677,6 +24962,16 @@
               "null",
               "boolean"
             ]
+          },
+          "uiAction": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UiActionDto"
+              }
+            ]
           }
         },
         "description": "A message for a thread: `steer` reaches the active run before its next model call, `queue` waits for it to end.\n`parseMentions`: `@slug` mentions address other agents (spec 23 §6.4); only the user's composers send it."
@@ -25194,6 +25489,95 @@
           }
         },
         "description": "A tool call; `RunningAt` is when it started to execute, after any approval wait."
+      },
+      "UiActionDto": {
+        "required": [
+          "source",
+          "action",
+          "label"
+        ],
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/UiSourceDto"
+          },
+          "action": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "formName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "formState": { },
+          "context": { }
+        },
+        "description": "A click in a UI of this thread that sends a message (spec 27 §4.1, §5.7): `text` is the action's message. The server\nchecks the source and the sizes (`422 ui_source_invalid`, `422 ui_action_invalid`) and always queues it."
+      },
+      "UiSettings": {
+        "type": "object",
+        "properties": {
+          "inline": {
+            "type": "boolean",
+            "description": "Includes the \"Interactive UI\" section: the agent may write `openui` blocks in its answers."
+          },
+          "maxRepairs": {
+            "type": "integer",
+            "description": "0–3: feedback loops for invalid blocks in the final answer (§6.5).",
+            "format": "int32"
+          }
+        },
+        "description": "Generative UI settings (spec 27 §4.1)."
+      },
+      "UiSourceDto": {
+        "required": [
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/UiSourceKind"
+          },
+          "entrySeq": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "blockIndex": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "artifactId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "versionNumber": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        },
+        "description": "Where the clicked UI is: `entrySeq` and `blockIndex` for a message, `artifactId` and `versionNumber` for an artifact."
+      },
+      "UiSourceKind": {
+        "enum": [
+          "Message",
+          "Artifact"
+        ]
       },
       "UpdateAgentRequest": {
         "required": [
@@ -25866,6 +26250,9 @@
     },
     {
       "name": "Notifications"
+    },
+    {
+      "name": "OpenUI"
     },
     {
       "name": "OutputTypes"

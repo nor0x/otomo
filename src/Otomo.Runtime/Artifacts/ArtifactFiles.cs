@@ -123,6 +123,7 @@ public static class ArtifactMimeTypes
         [".mp3"] = "audio/mpeg",
         [".mp4"] = "video/mp4",
         [".woff2"] = "font/woff2",
+        [".oui"] = OutputKinds.OpenUiMimeType,
     };
 
     public static string For(string path)

@@ -10,9 +10,13 @@
 		type OutputType
 	} from '#lib/api/output-types.ts';
 	import Label from '#lib/components/ui/label.svelte';
+	import { formatNumber } from '#lib/i18n/format.ts';
 	import { t } from '#lib/i18n/t.ts';
+	import { defaultUiSettings, getOpenUiLibrary, openUiQueryKeys } from '#lib/api/openui.ts';
+	import NumberField from './number-field.svelte';
 
-	// Agent editor → Output (spec 05 §7, spec 14): the agent's output type, with the prompt section it adds.
+	// Agent editor → Output (spec 05 §7, spec 14): the agent's output type, with the prompt section it adds; and
+	// interactive UI in chat (spec 27 §6.7) with the size of the section it adds.
 
 	let {
 		config = $bindable(),
@@ -33,6 +37,14 @@
 		queryFn: () => previewContract(requestOf(selected!), selected!.id),
 		enabled: !!selected
 	}));
+
+	const library = createQuery(() => ({
+		queryKey: openUiQueryKeys.library,
+		queryFn: getOpenUiLibrary,
+		staleTime: Infinity
+	}));
+	const ui = $derived({ ...defaultUiSettings, ...config.ui });
+	const messages = (field: string) => issuesFor(errors, field).map((i) => i.message);
 
 	function requestOf(type: OutputType) {
 		return {
@@ -93,4 +105,42 @@
 			<p class="text-sm text-muted-foreground">{t('agents.output.noneHelp')}</p>
 		{/if}
 	{/if}
+
+	<div class="flex flex-col gap-3 border-t pt-4">
+		<label class="flex items-start gap-3">
+			<input
+				type="checkbox"
+				class="mt-1 accent-primary"
+				checked={ui.inline}
+				onchange={(e) => (config.ui = { ...ui, inline: e.currentTarget.checked })}
+				data-testid="ui-inline"
+			/>
+			<span class="flex flex-col">
+				<span class="text-sm font-medium">{t('agents.ui.inline')}</span>
+				<span class="text-xs text-muted-foreground">{t('agents.ui.inlineHelp')}</span>
+				{#if library.data}
+					<span class="text-xs text-muted-foreground" data-testid="ui-inline-tokens">
+						{t('agents.ui.tokens', { tokens: formatNumber(library.data.promptTokens) })}
+					</span>
+				{/if}
+			</span>
+		</label>
+		<IssueList issues={issuesFor(errors, 'ui.inline')} />
+		{#if ui.inline}
+			<details class="text-sm" data-testid="ui-advanced">
+				<summary class="cursor-pointer text-muted-foreground">{t('agents.ui.advanced')}</summary>
+				<div class="mt-3 max-w-xs">
+					<NumberField
+						id="agent-ui-max-repairs"
+						label={t('agents.ui.maxRepairs')}
+						hint={t('agents.ui.maxRepairsHelp')}
+						bind:value={() => ui.maxRepairs, (value) => (config.ui = { ...ui, maxRepairs: value })}
+						min={0}
+						max={3}
+						errors={messages('ui.maxRepairs')}
+					/>
+				</div>
+			</details>
+		{/if}
+	</div>
 </div>

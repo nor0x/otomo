@@ -13,7 +13,8 @@
 		"eslint.config.js",
 		"playwright.config.ts",
 		"playwright.demo.config.ts",
-		"tests"
+		"tests",
+		"scripts/gen-openui.ts"
 	],
 	"exclude": ["node_modules", "src/lib/home/sdk/**/*.js"]
 }

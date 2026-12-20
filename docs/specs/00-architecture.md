@@ -88,6 +88,7 @@ src/
   Otomo.Sandboxd/                daemon inside the sandbox (Native AOT executable)
   Otomo.Knowledge/               ingestion (xberg) and retrieval (LiteGraph)
   Otomo.Mcp/                     MCP client manager and otomo's own MCP server
+  Otomo.OpenUi/                  OpenUI Lang parser and validator for generative UI (spec 27), BCL only
   Otomo.Server/                  ASP.NET Core composition: endpoints, hub, hosted services (library)
   Otomo.Server.Host/             `otomo-server` executable (thin Program.cs)
   Otomo.App.Shared/              MAUI class library (net11.0) shared by all app heads: app, page, web host, bridge,
@@ -120,18 +121,21 @@ flowchart BT
   Knowledge --> Providers
   Mcp[Otomo.Mcp] --> Core
   Mcp --> Sandbox
+  OpenUi[Otomo.OpenUi]
   Runtime[Otomo.Runtime] --> Core
   Runtime --> Durable
   Runtime --> Providers
   Runtime --> Sandbox
   Runtime --> Knowledge
   Runtime --> Mcp
+  Runtime --> OpenUi
   ExtH[Otomo.ExternalHarness] --> Runtime
   Server[Otomo.Server] --> Persist
   Server --> PSqlite
   Server --> PPg
   Server --> Runtime
   Server --> ExtH
+  Server --> OpenUi
   Host[Otomo.Server.Host] --> Server
   Sandboxd[Otomo.Sandboxd]:::standalone
   AppShared[Otomo.App.Shared]:::standalone

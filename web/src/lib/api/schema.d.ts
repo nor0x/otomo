@@ -214,6 +214,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/openui/library": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OpenUi_Library"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/openui/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["OpenUi_Validate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/threads/{id}/entries/{seq}/ui-blocks/{index}/artifact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["OpenUi_SaveBlock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agents/{id}/approval-test": {
         parameters: {
             query?: never;
@@ -3392,6 +3440,8 @@ export interface components {
             workspaceControl?: components["schemas"]["WorkspaceControlSettings"];
             /** @description The colleagues section of the system prompt (spec 23 §6.7, D67); not a permission. */
             colleagues?: components["schemas"]["ColleaguesConfig"];
+            /** @description Interactive UI in chat (spec 27 §4.1): the "Interactive UI" section and the repair loop of §6.5. */
+            ui?: components["schemas"]["UiSettings"];
         };
         /** @description One validation finding; Field is a camelCase path such as `model.fallbacks[0]`. */
         AgentConfigIssue: {
@@ -5505,6 +5555,42 @@ export interface components {
         OAuthStartResult: {
             authorizationUrl: string;
         };
+        /**
+         * @description Where a program is shown; it decides the query tools it may use (spec 27 §5.6).
+         * @default Message
+         * @enum {unknown}
+         */
+        OpenUiContext: "Message" | "Question" | "Artifact";
+        /** @description One finding: errors keep a program from being saved or answered; warnings do not. */
+        OpenUiErrorDto: {
+            code: string;
+            severity: string;
+            message: string;
+            component: null | string;
+            path: null | string;
+            statementId: null | string;
+        };
+        /**
+         * @description otomo's OpenUI library (spec 27 §5.7): the LibrarySpec, its versions, and `promptTokens`, the size of the
+         *     "Interactive UI" section (o200k_base), which the agent editor shows next to its switch.
+         */
+        OpenUiLibraryDto: {
+            library: components["schemas"]["JsonElement"];
+            langVersion: string;
+            /** Format: int32 */
+            libraryVersion: number;
+            /** Format: int32 */
+            promptTokens: number;
+        };
+        /** @description Where a program will run: `Message`, `Question` or `Artifact` (only artifacts may read data files). */
+        OpenUiValidateRequest: {
+            program: string;
+            context?: components["schemas"]["OpenUiContext"];
+        };
+        OpenUiValidationDto: {
+            valid: boolean;
+            errors: components["schemas"]["OpenUiErrorDto"][];
+        };
         /** @description The "Output contract" section of the system prompt for a draft (spec 14 §7: preview of the final prompt section). */
         OutputContractPreviewDto: {
             text: string;
@@ -5518,7 +5604,7 @@ export interface components {
         /** @enum {unknown} */
         OutputDelivery: "Message" | "Artifact";
         /** @enum {unknown} */
-        OutputKind: "Markdown" | "Code" | "Chart" | "Html" | "Pdf" | "Docx" | "Xlsx" | "Pptx" | "Json" | "Custom";
+        OutputKind: "Markdown" | "Code" | "Chart" | "Html" | "Pdf" | "Docx" | "Xlsx" | "Pptx" | "Json" | "Custom" | "OpenUi";
         /** @description An output type's template zip (spec 14 §5.3), synced to string OutputTemplateDto.Path in the sandbox. */
         OutputTemplateDto: {
             /** Format: uuid */
@@ -6074,6 +6160,10 @@ export interface components {
             webPush: boolean;
             channels: null | components["schemas"]["NotificationChannelInput"][];
         };
+        /** @description "Save as artifact": the title defaults to the thread's. */
+        SaveUiBlockRequest: {
+            title?: null | string;
+        };
         SecretCreateRequest: {
             name: string;
             value: string;
@@ -6379,6 +6469,7 @@ export interface components {
             attachments?: null | string[];
             mode?: null | components["schemas"]["SubmissionMode"];
             parseMentions?: null | boolean;
+            uiAction?: null | components["schemas"]["UiActionDto"];
         };
         TokenRequest: {
             email: string;
@@ -6518,6 +6609,42 @@ export interface components {
             /** Format: int32 */
             restartCount: number;
         };
+        /**
+         * @description A click in a UI of this thread that sends a message (spec 27 §4.1, §5.7): `text` is the action's message. The server
+         *     checks the source and the sizes (`422 ui_source_invalid`, `422 ui_action_invalid`) and always queues it.
+         */
+        UiActionDto: {
+            source: components["schemas"]["UiSourceDto"];
+            action: string;
+            label: string;
+            formName?: null | string;
+            formState?: unknown;
+            context?: unknown;
+        };
+        /** @description Generative UI settings (spec 27 §4.1). */
+        UiSettings: {
+            /** @description Includes the "Interactive UI" section: the agent may write `openui` blocks in its answers. */
+            inline?: boolean;
+            /**
+             * Format: int32
+             * @description 0–3: feedback loops for invalid blocks in the final answer (§6.5).
+             */
+            maxRepairs?: number;
+        };
+        /** @description Where the clicked UI is: `entrySeq` and `blockIndex` for a message, `artifactId` and `versionNumber` for an artifact. */
+        UiSourceDto: {
+            kind: components["schemas"]["UiSourceKind"];
+            /** Format: int64 */
+            entrySeq?: null | number;
+            /** Format: int32 */
+            blockIndex?: null | number;
+            /** Format: uuid */
+            artifactId?: null | string;
+            /** Format: int32 */
+            versionNumber?: null | number;
+        };
+        /** @enum {unknown} */
+        UiSourceKind: "Message" | "Artifact";
         UpdateAgentRequest: {
             name: string;
             slug: string;
@@ -7147,6 +7274,114 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    OpenUi_Library: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenUiLibraryDto"];
+                };
+            };
+        };
+    };
+    OpenUi_Validate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenUiValidateRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenUiValidationDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    OpenUi_SaveBlock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                seq: number;
+                index: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": null | components["schemas"]["SaveUiBlockRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactDetailDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

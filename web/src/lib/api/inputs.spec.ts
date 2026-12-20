@@ -43,6 +43,16 @@ describe('summarizeResponse', () => {
 		});
 	});
 
+	it('names the clicked control of a question UI', () => {
+		expect(
+			summarizeResponse(
+				question,
+				{ ui: { label: 'Send', message: 'Send it', formState: { dest: {} } } },
+				'User'
+			)
+		).toEqual({ key: 'input.summary.answered', values: { answer: 'Send' } });
+	});
+
 	it('describes approvals, rejections, timeouts and dismissals', () => {
 		expect(summarizeResponse(approval, { decision: 'approve' }, 'User').key).toBe(
 			'input.summary.approved'

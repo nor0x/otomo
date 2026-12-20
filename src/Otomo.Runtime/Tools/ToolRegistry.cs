@@ -26,8 +26,10 @@ public sealed class ToolSet
     public IAgentTool? Find(string name) => _byName.GetValueOrDefault(name);
 
     /// <summary>Declarations only: the model sees the tools, the runtime executes them (D3).</summary>
-    public IList<AITool> ToDeclarations() =>
-        [.. Tools.Select(t => (AITool)AIFunctionFactory.CreateDeclaration(t.Descriptor.Name, t.Descriptor.Description, t.Descriptor.InputSchema))];
+    /// <param name="ui">The run's context has the "Interactive UI" section: <c>ask_user</c> offers <c>ui</c> (spec 27 §5.5).</param>
+    public IList<AITool> ToDeclarations(bool ui = false) =>
+        [.. Tools.Select(t => (AITool)AIFunctionFactory.CreateDeclaration(t.Descriptor.Name, t.Descriptor.Description,
+            t is Builtin.AskUserTool ask ? ask.DeclarationSchema(ui) : t.Descriptor.InputSchema))];
 }
 
 /// <summary>

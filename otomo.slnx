@@ -13,6 +13,7 @@
     <Project Path="src/Otomo.Sandboxd/Otomo.Sandboxd.csproj" />
     <Project Path="src/Otomo.Knowledge/Otomo.Knowledge.csproj" />
     <Project Path="src/Otomo.Mcp/Otomo.Mcp.csproj" />
+    <Project Path="src/Otomo.OpenUi/Otomo.OpenUi.csproj" />
     <Project Path="src/Otomo.Server/Otomo.Server.csproj" />
     <Project Path="src/Otomo.Server.Host/Otomo.Server.Host.csproj" />
   </Folder>
@@ -22,6 +23,7 @@
     <Project Path="tests/Otomo.Durable.Tests/Otomo.Durable.Tests.csproj" />
     <Project Path="tests/Otomo.Knowledge.Tests/Otomo.Knowledge.Tests.csproj" />
     <Project Path="tests/Otomo.MockProvider/Otomo.MockProvider.csproj" />
+    <Project Path="tests/Otomo.OpenUi.Tests/Otomo.OpenUi.Tests.csproj" />
     <Project Path="tests/Otomo.Persistence.Tests/Otomo.Persistence.Tests.csproj" />
     <Project Path="tests/Otomo.Providers.Tests/Otomo.Providers.Tests.csproj" />
     <Project Path="tests/Otomo.Runtime.Tests/Otomo.Runtime.Tests.csproj" />

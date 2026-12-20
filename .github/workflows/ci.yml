@@ -21,6 +21,9 @@ env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  # @openuidev/lang-core sends install telemetry from its postinstall unless told not to (spec 27 §8)
+  OPENUI_TELEMETRY_DISABLED: 1
+  DO_NOT_TRACK: 1
   NODE_VERSION: '26'
   # The Xcode major the macOS and iOS workloads of global.json's SDK require (native job); the newest installed minor
   # is chosen, since `dotnet workload restore` takes the newest packs, which follow Xcode's minor releases.
@@ -118,6 +121,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run check
       - run: npm run lint
+      - name: OpenUI library spec and prompt are up to date (spec 27 §5.2)
+        run: npm run gen:openui -- --check
       - run: npm test
       - run: npm run build
 

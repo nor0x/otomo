@@ -60,21 +60,38 @@ export function parseSpec(text: string): { ok: true; spec: unknown } | { ok: fal
 	}
 }
 
+/** A Vega loader that loads nothing: charts of OpenUI programs carry their data inline (spec 27 §4.3). */
+export function inlineOnlyLoader() {
+	const sanitize = (uri: string, options?: LoaderOptions) => {
+		if (options?.context === 'href') {
+			const href = chartLink(uri);
+			if (!href) return Promise.reject(new Error('Blocked link.'));
+			return Promise.resolve({ href, target: '_blank', rel: 'noopener noreferrer' });
+		}
+		return Promise.reject(new Error('Blocked data URL.'));
+	};
+	const blocked = () => Promise.reject(new Error('No data access.'));
+	return { options: {}, sanitize, http: blocked, file: blocked, load: blocked };
+}
+
 /** Renders a Vega-Lite spec into `element`; returns a function that frees the view. */
 export async function renderChart(
 	element: HTMLElement,
 	spec: unknown,
-	source: { artifactId: string; version: number; path: string },
-	dark: boolean
+	source: { artifactId: string; version: number; path: string } | null,
+	dark: boolean,
+	options: { renderer?: 'canvas' | 'svg' } = {}
 ): Promise<() => void> {
 	const { default: embed } = await import('vega-embed');
 	const result = await embed(element, spec as never, {
 		mode: 'vega-lite',
 		ast: true,
 		actions: false,
-		renderer: 'canvas',
+		renderer: options.renderer ?? 'canvas',
 		theme: dark ? 'dark' : undefined,
-		loader: chartLoader(source.artifactId, source.version, source.path) as never
+		loader: (source
+			? chartLoader(source.artifactId, source.version, source.path)
+			: inlineOnlyLoader()) as never
 	});
 	return () => result.finalize();
 }

@@ -49,6 +49,8 @@ public sealed record OutputValidation
 | Excel workbook | Xlsx | Artifact | sandbox (`xlsx` skill) | "Use the xlsx skill; publish the .xlsx." |
 | PowerPoint deck | Pptx | Artifact | sandbox (`pptx` skill) | "Use the pptx skill; publish the .pptx." |
 
+Spec 27 adds the kind `OpenUi` (`openui`): a UI program in OpenUI Lang with optional data files, the built-in output type "Interactive UI", and its renderer (spec 27 §5.4, §6.6).
+
 Users copy a built-in to customize it (e.g. "Weekly status report" = Docx + company template + specific contract), or create `Custom` types with any contract, schema, skill and template.
 
 ## 5. Contracts

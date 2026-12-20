@@ -1,0 +1,1014 @@
+{
+  "note": "Written by Otomo.OpenUi.Tests (CrossCheckTests); read by web/src/lib/openui/crosscheck.spec.ts. Do not edit.",
+  "programs": [
+    {
+      "id": "actions/001-several-actions",
+      "library": "fixture",
+      "program": "$n = 1\n$m = 7\nroot = Stack([bump, go])\nbump = Button(\u0022Bump\u0022, Action([@Set($m, 9)]))\ngo = Button(\u0022Go\u0022, Action([@Set($n, 5), @Reset($m), @ToAssistant(\u0022done\u0022)]))\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 5
+    },
+    {
+      "id": "actions/002-one-action",
+      "library": "fixture",
+      "program": "$sel = \u0022a\u0022\nroot = Stack([save, pick, docs, Text($sel)])\nsave = Button(\u0022Save\u0022, @ToAssistant(\u0022Save order\u0022))\npick = Button(\u0022Pick B\u0022, @Set($sel, \u0022b\u0022))\ndocs = Button(\u0022Docs\u0022, @OpenUrl(\u0022https://openui.com\u0022))\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 5
+    },
+    {
+      "id": "actions/003-event-context-any-value",
+      "library": "fixture",
+      "program": "root = Stack([save, zero])\nsave = Button(\u0022Save\u0022, Action([@ToAssistant(\u0022Save order\u0022, {orderId: 42, tags: [\u0022rush\u0022]})]))\nzero = Button(\u0022Zero\u0022, Action([@ToAssistant(\u0022Pick zero\u0022, 0)]))\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "actions/004-event-form-state-per-action",
+      "library": "fixture",
+      "program": "$note = \u0022old\u0022\nroot = Stack([send])\nsend = Button(\u0022Send\u0022, Action([@Set($note, \u0022new\u0022), @ToAssistant(\u0022Send\u0022)]))\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "actions/006-query-rerun-on-state",
+      "library": "fixture",
+      "program": "$status = \u0022open\u0022\nroot = Stack([filter, Metric(\u0022Tickets\u0022, @Count(tickets.rows))])\nfilter = Input(\u0022status\u0022, \u0022Status\u0022, $status)\ntickets = Query(\u0022listTickets\u0022, {status: $status}, {rows: []})\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 4
+    },
+    {
+      "id": "actions/007-mutation-run",
+      "library": "fixture",
+      "program": "$title = \u0022Bug\u0022\nroot = Stack([create])\nnewTicket = Mutation(\u0022createTicket\u0022, {title: $title})\ncreate = Button(\u0022Create\u0022, Action([@Run(newTicket), @ToAssistant(\u0022Created\u0022)]))\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 4
+    },
+    {
+      "id": "actions/008-tool-not-found-stops-plan",
+      "library": "fixture",
+      "program": "$title = \u0022Bug\u0022\nroot = Stack([create])\nnewTicket = Mutation(\u0022createTicket\u0022, {title: $title})\ncreate = Button(\u0022Create\u0022, Action([@Run(newTicket), @ToAssistant(\u0022Created\u0022)]))\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 4
+    },
+    {
+      "id": "actions/009-custom-action",
+      "library": "fixture",
+      "program": "root = Stack([copy, both, share])\ncopy = Button(\u0022Copy\u0022, @CopyToClipboard(\u0022hello\u0022))\nboth = Button(\u0022Both\u0022, Action([@CopyToClipboard(\u0022a b\u0022), @ToAssistant(\u0022Copied\u0022)]))\nshare = Button(\u0022Share\u0022, null, null, @CopyToClipboard(\u0022link\u0022))\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 4
+    },
+    {
+      "id": "actions/010-one-action-by-reference",
+      "library": "fixture",
+      "program": "$mode = \u0022docs\u0022\nroot = Stack([go, ask])\ndocsStep = @OpenUrl(\u0022https://openui.com\u0022)\ngo = Button(\u0022Go\u0022, docsStep)\nask = Button(\u0022Ask\u0022, $mode == \u0022docs\u0022 ? @ToAssistant(\u0022Docs please\u0022) : null)\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 5
+    },
+    {
+      "id": "actions/011-action-list-is-data",
+      "library": "fixture",
+      "program": "$saved = false\nroot = Stack([save])\nsave = Button(\u0022Save\u0022, [@Set($saved, true), @ToAssistant(\u0022Saved\u0022)])\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "editing/001-replace-and-add",
+      "library": "fixture",
+      "program": "root = Stack([a, b])\na = Text(\u0022A\u0022)\nb = Text(\u0022B\u0022)\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "editing/001-replace-and-add/patch",
+      "library": "fixture",
+      "program": "root = Stack([a, b, c])\na = Text(\u0022A2\u0022)\nc = Text(\u0022C\u0022)\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [
+        "b"
+      ],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "editing/002-delete-and-gc",
+      "library": "fixture",
+      "program": "root = Stack([a, b, c])\n$x = 1\na = Text(\u0022A\u0022)\nb = Text(\u0022B\u0022)\nc = Text(\u0022C\u0022)\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 5
+    },
+    {
+      "id": "editing/002-delete-and-gc/patch",
+      "library": "fixture",
+      "program": "root = Stack([a])\nb = null\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [
+        "a"
+      ],
+      "orphans": [
+        "b"
+      ],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "editing/003-state-delete",
+      "library": "fixture",
+      "program": "root = Stack([a])\n$x = 1\na = Text(\u0022A\u0022)\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "editing/003-state-delete/patch",
+      "library": "fixture",
+      "program": "$x = null\n",
+      "root": null,
+      "errors": [
+        {
+          "code": "no-root",
+          "statementId": null,
+          "severity": "error"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 1
+    },
+    {
+      "id": "editing/005-fenced-patch",
+      "library": "fixture",
+      "program": "root = Stack([a, b])\na = Text(\u0022A\u0022)\nb = Text(\u0022B\u0022)\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "editing/005-fenced-patch/patch",
+      "library": "fixture",
+      "program": "Sure! I changed the first line, don\u0027t worry.\n\u0060\u0060\u0060openui\na = Text(\u0022A2\u0022)\n\u0060\u0060\u0060\nLet me know if you want more.\n",
+      "root": null,
+      "errors": [
+        {
+          "code": "no-root",
+          "statementId": null,
+          "severity": "error"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 1
+    },
+    {
+      "id": "editing/006-no-root-statement-no-gc",
+      "library": "fixture",
+      "program": "page = Stack([a])\na = Text(\u0022A\u0022)\nx = Text(\u0022X\u0022)\n",
+      "root": "page",
+      "errors": [
+        {
+          "code": "no-root",
+          "statementId": "page",
+          "severity": "warning"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [
+        "x"
+      ],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "editing/006-no-root-statement-no-gc/patch",
+      "library": "fixture",
+      "program": "x = Text(\u0022X2\u0022)\n",
+      "root": null,
+      "errors": [
+        {
+          "code": "no-root",
+          "statementId": null,
+          "severity": "error"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 1
+    },
+    {
+      "id": "entry/001-root-statement",
+      "library": "fixture",
+      "program": "root = Stack([t])\nt = Text(\u0022Hi\u0022)\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "entry/002-first-calls-root-component",
+      "library": "fixture",
+      "program": "page = Stack([title])\ntitle = Text(\u0022Orders\u0022)\n",
+      "root": "page",
+      "errors": [
+        {
+          "code": "no-root",
+          "statementId": "page",
+          "severity": "warning"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "entry/003-root-component-later",
+      "library": "fixture",
+      "program": "title = Text(\u0022Orders\u0022)\npage = Stack([title])\n",
+      "root": "page",
+      "errors": [
+        {
+          "code": "no-root",
+          "statementId": "page",
+          "severity": "warning"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "entry/004-root-not-a-component",
+      "library": "fixture",
+      "program": "root = \u0022hello\u0022\n",
+      "root": "root",
+      "errors": [
+        {
+          "code": "no-root",
+          "statementId": "root",
+          "severity": "error"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 1
+    },
+    {
+      "id": "entry/005-first-is-state-declaration",
+      "library": "fixture",
+      "program": "$tab = \u0022a\u0022\npage = Stack([Text(\u0022A\u0022)])\n",
+      "root": "page",
+      "errors": [
+        {
+          "code": "no-root",
+          "statementId": "page",
+          "severity": "warning"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "entry/006-ternary-root-multiline",
+      "library": "fixture",
+      "program": "$dark = false\nroot = $dark\n  ? darkPage\n  : lightPage\ndarkPage = Card(\u0022Dark\u0022)\nlightPage = Card(\u0022Light\u0022)\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 4
+    },
+    {
+      "id": "entry/007-no-root-component-call",
+      "library": "fixture",
+      "program": "title = Text(\u0022Orders\u0022)\n",
+      "root": null,
+      "errors": [
+        {
+          "code": "no-root",
+          "statementId": null,
+          "severity": "error"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 1
+    },
+    {
+      "id": "errors/001-unknown-component-dropped",
+      "library": "fixture",
+      "program": "root = Stack([Text(\u0022a\u0022), chart])\nchart = Chart([1, 2])\n",
+      "root": "root",
+      "errors": [
+        {
+          "code": "unknown-component",
+          "statementId": "chart",
+          "severity": "error"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "errors/002-unknown-function-null",
+      "library": "fixture",
+      "program": "root = Stack([t])\nt = Text(@Nope(1) == null ? \u0022was null\u0022 : \u0022not null\u0022)\n",
+      "root": "root",
+      "errors": [
+        {
+          "code": "unknown-function",
+          "statementId": "t",
+          "severity": "error"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "errors/003-no-root-unresolved-root",
+      "library": "fixture",
+      "program": "root = main\nother = Stack([Text(\u0022x\u0022)])\n",
+      "root": "root",
+      "errors": [
+        {
+          "code": "no-root",
+          "statementId": "root",
+          "severity": "error"
+        }
+      ],
+      "unresolved": [
+        "main"
+      ],
+      "orphans": [
+        "other"
+      ],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "errors/005-shape-missing-required-metric",
+      "library": "fixture",
+      "program": "root = Stack([Text(\u0022a\u0022), chart])\nchart = Metric(\u0022Revenue\u0022)\n",
+      "root": "root",
+      "errors": [
+        {
+          "code": "missing-required",
+          "statementId": "chart",
+          "severity": "error"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "errors/006-null-required-dropped",
+      "library": "fixture",
+      "program": "root = Stack([Text(\u0022a\u0022), bad])\nbad = Text(null)\n",
+      "root": "root",
+      "errors": [
+        {
+          "code": "null-required",
+          "statementId": "bad",
+          "severity": "error"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "errors/007-type-mismatch-enum",
+      "library": "fixture",
+      "program": "root = Stack([t])\nt = Tag(\u0022x\u0022, \u0022purple\u0022)\n",
+      "root": "root",
+      "errors": [
+        {
+          "code": "type-mismatch",
+          "statementId": "t",
+          "severity": "error"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "errors/008-type-mismatch-bare-list",
+      "library": "fixture",
+      "program": "root = Stack([card])\ncard = Card(\u0022T\u0022, Text(\u0022a\u0022))\n",
+      "root": "root",
+      "errors": [
+        {
+          "code": "type-mismatch",
+          "statementId": "card",
+          "severity": "error"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "errors/009-excess-args-dropped",
+      "library": "fixture",
+      "program": "root = Stack([t])\nt = Text(\u0022a\u0022, \u0022body\u0022, \u0022extra\u0022)\n",
+      "root": "root",
+      "errors": [
+        {
+          "code": "excess-args",
+          "statementId": "t",
+          "severity": "error"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "errors/010-inline-reserved-array",
+      "library": "fixture",
+      "program": "root = Stack([Text(\u0022a\u0022), Query(\u0022listTickets\u0022, {}, {})])\n",
+      "root": "root",
+      "errors": [
+        {
+          "code": "inline-reserved",
+          "statementId": "root",
+          "severity": "error"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 1
+    },
+    {
+      "id": "errors/012-validate-array-elements",
+      "library": "fixture",
+      "program": "root = Stack([Text(\u0022a\u0022), Chart(1), null, missing])\n",
+      "root": "root",
+      "errors": [
+        {
+          "code": "unknown-component",
+          "statementId": "root",
+          "severity": "error"
+        }
+      ],
+      "unresolved": [
+        "missing"
+      ],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 1
+    },
+    {
+      "id": "errors/013-validate-component-slot-data",
+      "library": "fixture",
+      "program": "root = Stack([Text(\u0022a\u0022), \u0022plain\u0022, {title: \u0022x\u0022}, card])\ncard = Card(\u0022T\u0022, [Text(\u0022b\u0022), 5])\n",
+      "root": "root",
+      "errors": [
+        {
+          "code": "type-mismatch",
+          "statementId": "card",
+          "severity": "error"
+        },
+        {
+          "code": "type-mismatch",
+          "statementId": "root",
+          "severity": "error"
+        },
+        {
+          "code": "type-mismatch",
+          "statementId": "root",
+          "severity": "error"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "errors/014-function-literal-args",
+      "library": "fixture",
+      "program": "root = Stack([a, b, c])\na = Input(\u0022a\u0022, @Upper(\u0022x\u0022, \u0022y\u0022))\nb = Input(\u0022b\u0022, @Upper(3))\nc = Input(\u0022c\u0022, @Upper())\n",
+      "root": "root",
+      "errors": [
+        {
+          "code": "excess-args",
+          "statementId": "a",
+          "severity": "error"
+        },
+        {
+          "code": "type-mismatch",
+          "statementId": "b",
+          "severity": "error"
+        },
+        {
+          "code": "missing-required",
+          "statementId": "c",
+          "severity": "error"
+        }
+      ],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 4
+    },
+    {
+      "id": "evaluation/001-kind-classify",
+      "library": "fixture",
+      "program": "root = Stack([Text(label), Button(\u0022Go\u0022, go), Text(Query(\u0022listTickets\u0022, {}, {}) == null ? \u0022null\u0022 : \u0022value\u0022)])\n$count = 2\nlabel = \u0022Count: \u0022 \u002B $count\ngo = Action([@Set($count, 3)])\ndata = Query(\u0022listTickets\u0022, {}, {rows: []})\nunused = Text(\u0022x\u0022)\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [
+        "unused"
+      ],
+      "incomplete": false,
+      "statements": 6
+    },
+    {
+      "id": "evaluation/003-ref-cycle",
+      "library": "fixture",
+      "program": "root = Stack([a])\na = Card(\u0022A\u0022, [b])\nb = Card(\u0022B\u0022, [a])\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [
+        "a"
+      ],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "evaluation/004-duplicate-later-wins",
+      "library": "fixture",
+      "program": "root = Stack([t])\nt = Text(\u0022first\u0022)\nt = Text(\u0022second\u0022)\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "evaluation/005-op-coerce-values",
+      "library": "fixture",
+      "program": "root = Stack([Table([c, o])])\nc = Col(\u0022coerce\u0022, [\u00225\u0022 * 2, \u0022abc\u0022 * 2, true \u002B 1, null \u002B 1, \u0022a\u0022 \u002B null, 5 == \u00225\u0022, \u0022\u0022 == 0, null == 0])\no = Col(\u0022op\u0022, [7 / 0, 7 % 0, \u0022a\u0022 \u002B 1, 1 \u002B 2 \u002B \u0022x\u0022, $u || \u0022fallback\u0022, 0 \u0026\u0026 \u0022no\u0022, !0, -\u00223\u0022, 3 \u003E= \u00223\u0022])\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "evaluation/006-member-pluck-and-null",
+      "library": "fixture",
+      "program": "root = Stack([Table([names, ns, misc])])\nrows = [{name: \u0022a\u0022, n: 1}, {name: \u0022b\u0022}]\no = {k: \u0022v\u0022}\nnothing = null\nnames = Col(\u0022names\u0022, rows.name)\nns = Col(\u0022ns\u0022, rows.n)\nmisc = Col(\u0022misc\u0022, [rows.length, rows[1].name, o[\u0022k\u0022], nothing.field, o[nothing]])\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 7
+    },
+    {
+      "id": "evaluation/008-builtin-sort-locale",
+      "library": "fixture",
+      "program": "root = Stack([Table([s])])\nrows = [{n: 1, id: \u0022a\u0022}, {n: 3, id: \u0022b\u0022}, {n: 2, id: \u0022c\u0022}]\ns = Col(\u0022sorted\u0022, [@Sort([\u0022b\u0022, \u0022B\u0022, \u0022a\u0022, \u0022\u00E9\u0022, \u0022Z\u0022], \u0022\u0022), @Sort([\u002210\u0022, \u00229\u0022, \u0022100\u0022], \u0022\u0022), @Sort(rows, \u0022n\u0022, \u0022desc\u0022), @Sort(\u0022x\u0022, \u0022\u0022), @Sort([{k: \u0022b\u0022}, {k: null}, {k: \u0022a\u0022}], \u0022k\u0022)])\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "evaluation/010-function-registered",
+      "library": "fixture",
+      "program": "root = Stack([Text(@Upper(\u0022hi\u0022)), Text(@Count([1, 2]) \u002B \u0022\u0022)])\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 1
+    },
+    {
+      "id": "evaluation/011-function-null-required-arg",
+      "library": "fixture",
+      "program": "root = Stack([a, b, t])\na = Input(\u0022a\u0022, @Upper($unset))\nb = Input(\u0022b\u0022, @Upper(missing))\nt = Text(@Upper($unset) == null ? \u0022null\u0022 : \u0022other\u0022)\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [
+        "missing"
+      ],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 4
+    },
+    {
+      "id": "evaluation/012-kind-query-dollar-name",
+      "library": "fixture",
+      "program": "$items = Query(\u0022listTickets\u0022, {}, {rows: []})\nroot = Stack([Metric(\u0022n\u0022, @Count($items.rows))])\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "grammar/003-fence-multiple-joined",
+      "library": "fixture",
+      "program": "First part:\n\u0060\u0060\u0060openui\nroot = Stack([a, b])\na = Text(\u0022use \u0060\u0060\u0060 here\u0022)\n\u0060\u0060\u0060\nAnd the rest, in a fence that is never closed:\n\u0060\u0060\u0060openui\nb = Text(\u0022B\u0022)\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "grammar/004-comment-strip",
+      "library": "fixture",
+      "program": "root = Stack([t, u, v]) // the page\n# a note line\nt = Text(\u0022a // not a comment\u0022)\nu = Text(\u0027b # not a comment either\u0027)\nv = Text(\u0022line one\n// still inside the string\u0022)\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 4
+    },
+    {
+      "id": "grammar/005-lex-escapes",
+      "library": "fixture",
+      "program": "root = Stack([a, b, c])\na = Text(\u0022q\\\u0022d\\\\b\\tt\\u0041\u0022)\nb = Text(\u0027it\\\u0027s\u0027)\nc = Text(\u0027x\\ny\u0027)\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 4
+    },
+    {
+      "id": "grammar/006-lex-minus-and-skip",
+      "library": "fixture",
+      "program": "root = Stack([Table([c])]);\nc = Col(\u0022n\u0022, [1 -2, 3, 4 - 1, -5])\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "grammar/008-expr-precedence-and-keys",
+      "library": "fixture",
+      "program": "root = Stack([Table([c, o]) Text(\u0022end\u0022),])\nc = Col(\u0022v\u0022, [1 \u002B 2 * 3 - 4 / 2, -2 * -3, 7 % 4, 10 - 2 - 3, 2 \u003E 1 == true, !!\u0022x\u0022 \u0026\u0026 \u0022ok\u0022, 1 || 2 \u0026\u0026 0, (1 \u002B 2) * 3])\no = Col(\u0022o\u0022, [{name: \u0022x\u0022, \u0022quoted key\u0022: 1, 2: \u0022two\u0022, $s: 3, Card: 4}])\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "grammar/009-member-digits-field",
+      "library": "fixture",
+      "program": "root = Stack([Table([c])])\nm = [[1, 2], [3, 4]]\no = {0: \u0022zero\u0022}\nc = Col(\u0022d\u0022, [m[1][0], o.0, m.0])\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 4
+    },
+    {
+      "id": "grammar/010-roundtrip-tree",
+      "library": "fixture",
+      "program": "root = Stack([header, Card(\u0022Details\u0022, [Text(\u0022Body\u0022, \u0022body\u0022), Tag(\u0022new\u0022, \u0022green\u0022)])], \u0022column\u0022)\nheader = Text(\u0022Title\u0022, \u0022heading\u0022)\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "state/001-store-auto-declare",
+      "library": "fixture",
+      "program": "$v = \u0022x\u0022\nroot = Stack([Text($name == null ? \u0022anon\u0022 : $name), Text($v)])\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 2
+    },
+    {
+      "id": "state/002-binding-two-way",
+      "library": "fixture",
+      "program": "$query = \u0022\u0022\nroot = Stack([search, Text(\u0022You typed: \u0022 \u002B $query)])\nsearch = Input(\u0022search\u0022, \u0022Search\u0022, $query)\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "state/003-form-scope",
+      "library": "fixture",
+      "program": "root = Stack([Form(\u0022contact\u0022, [email, send])])\nemail = Input(\u0022email\u0022, \u0022Email\u0022)\nsend = Button(\u0022Send\u0022, Action([@ToAssistant(\u0022Send\u0022)]))\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "state/004-form-page-level",
+      "library": "fixture",
+      "program": "root = Stack([note, send])\nnote = Input(\u0022note\u0022, \u0022Note\u0022)\nsend = Button(\u0022Send\u0022, Action([@ToAssistant(\u0022Send\u0022)]))\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "streaming/001-worked-example",
+      "library": "fixture",
+      "program": "root = Stack([header, kpis])\nheader = Text(\u0022Tickets\u0022, \u0022heading\u0022)\nkpis = Stack([open, closed])\nopen = Metric(\u0022Open\u0022, @Count(@Filter(tickets.rows, \u0022status\u0022, \u0022==\u0022, \u0022open\u0022)))\nclosed = Metric(\u0022Closed\u0022, 8)\ntickets = Query(\u0022listTickets\u0022, {}, { rows: [] })\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 6
+    },
+    {
+      "id": "streaming/003-multiline-ternary-across-chunks",
+      "library": "fixture",
+      "program": "$n = 0\nroot = Stack([Text(s)])\ns = $n \u003E 0\n  ? \u0022some\u0022\n  : \u0022none\u0022\n",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "streaming/005-fence-arrives-late",
+      "library": "fixture",
+      "program": "Here you go:\n\u0060\u0060\u0060openui\nroot = Stack([Text(\u0022a\u0022)])\n\u0060\u0060\u0060\nEnjoy.",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 1
+    },
+    {
+      "id": "streaming/006-truncated-string-escape",
+      "library": "fixture",
+      "program": "root = Stack([t])\nt = Text(\u0022a\\",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": true,
+      "statements": 2
+    },
+    {
+      "id": "prompt/0",
+      "library": "otomo",
+      "program": "root = Stack([title, table])\ntitle = Heading(\u0022Plans compared\u0022)\ntable = Table([Column(\u0022plan\u0022, \u0022Plan\u0022), Column(\u0022price\u0022, \u0022Price\u0022, \u0022currency\u0022)], [{plan: \u0022Basic\u0022, price: 9}, {plan: \u0022Pro\u0022, price: 29}])",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 3
+    },
+    {
+      "id": "prompt/1",
+      "library": "otomo",
+      "program": "root = Stack([card, next])\ncard = Card([summary, chart], \u0022Revenue, first half\u0022)\nsummary = Text(\u0022Revenue grew **38%**; June was the best month.\u0022)\nchart = BarChart([\u0022Jan\u0022, \u0022Feb\u0022, \u0022Mar\u0022, \u0022Apr\u0022, \u0022May\u0022, \u0022Jun\u0022], [Series(\u0022Revenue\u0022, [12, 15, 14, 18, 21, 25])])\nnext = FollowUps([\u0022Break it down by region\u0022, \u0022Forecast the second half\u0022])",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 5
+    },
+    {
+      "id": "prompt/2",
+      "library": "otomo",
+      "program": "root = Card([form], \u0022Report settings\u0022)\nform = Form(\u0022report\u0022, send, [period, audience, notes])\nperiod = FormControl(\u0022Period\u0022, Select(\u0022period\u0022, [SelectItem(\u0022q3\u0022, \u0022Q3\u0022), SelectItem(\u0022q4\u0022, \u0022Q4\u0022)], null, {required: true}))\naudience = FormControl(\u0022Audience\u0022, RadioGroup(\u0022audience\u0022, [SelectItem(\u0022team\u0022, \u0022Team\u0022), SelectItem(\u0022board\u0022, \u0022Board\u0022)]))\nnotes = FormControl(\u0022Notes\u0022, TextArea(\u0022notes\u0022, \u0022Anything to stress?\u0022))\nsend = Button(\u0022Write the report\u0022, @ToAssistant(\u0022Write the report with these settings\u0022), \u0022primary\u0022)",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 6
+    },
+    {
+      "id": "prompt/3",
+      "library": "otomo",
+      "program": "root = Card([count, list], \u0022Your agents\u0022)\ndata = Query(\u0022home.agents\u0022, {}, {agents: []}, 60)\ncount = Stat(\u0022Working now\u0022, @Count(@Filter(data.agents, \u0022group\u0022, \u0022==\u0022, \u0022working\u0022)))\nlist = List(@Each(data.agents, \u0022a\u0022, ListItem(a.name, a.activity, a.status)))",
+      "root": "root",
+      "errors": [],
+      "unresolved": [],
+      "orphans": [],
+      "incomplete": false,
+      "statements": 4
+    }
+  ],
+  "fences": [
+    {
+      "markdown": "Text\n\n\u0060\u0060\u0060openui\nroot = Stack([a])\n\u0060\u0060\u0060\n\n\u0060\u0060\u0060js\nx\n\u0060\u0060\u0060\n\n\u0060\u0060\u0060openui-lang title=\u0022t\u0022\nroot = Card(\u0022b\u0022)\n\u0060\u0060\u0060",
+      "blocks": [
+        {
+          "index": 0,
+          "program": "root = Stack([a])"
+        },
+        {
+          "index": 1,
+          "program": "root = Card(\u0022b\u0022)"
+        }
+      ]
+    },
+    {
+      "markdown": "~~~OpenUI\nroot = Card(\u0022tilde\u0022)\n~~~\n\u0060\u0060\u0060\u0060openui\nroot = Text(\u0022\u0060\u0060\u0060\u0022)\n\u0060\u0060\u0060\u0060",
+      "blocks": [
+        {
+          "index": 0,
+          "program": "root = Card(\u0022tilde\u0022)"
+        },
+        {
+          "index": 1,
+          "program": "root = Text(\u0022\u0060\u0060\u0060\u0022)"
+        }
+      ]
+    },
+    {
+      "markdown": "   \u0060\u0060\u0060openui\n   root = Card(\u0022three spaces\u0022)\n     indented more\n   \u0060\u0060\u0060\n    \u0060\u0060\u0060openui\n    root = Card(\u0022code\u0022)\n    \u0060\u0060\u0060",
+      "blocks": [
+        {
+          "index": 0,
+          "program": "root = Card(\u0022three spaces\u0022)\n  indented more"
+        }
+      ]
+    },
+    {
+      "markdown": "\u0060\u0060\u0060openui \u0060x\u0060\nroot = Card()\n\u0060\u0060\u0060\n\u0060\u0060\u0060openuix\nroot = Card()\n\u0060\u0060\u0060\n\u0060\u0060\u0060openui-js\nalert(1)\n\u0060\u0060\u0060",
+      "blocks": []
+    },
+    {
+      "markdown": "- item\n\n  \u0060\u0060\u0060openui\n  root = Card(\u0022nested\u0022)\n  \u0060\u0060\u0060\n\n\u003E \u0060\u0060\u0060openui\n\u003E root = Card(\u0022quoted\u0022)\n\u003E \u0060\u0060\u0060\n\n\u0060\u0060\u0060openui\nroot = Card(\u0022top\u0022)\n\u0060\u0060\u0060",
+      "blocks": [
+        {
+          "index": 0,
+          "program": "root = Card(\u0022nested\u0022)"
+        },
+        {
+          "index": 1,
+          "program": "root = Card(\u0022top\u0022)"
+        }
+      ]
+    },
+    {
+      "markdown": "\u0060\u0060\u0060openui\r\nroot = Card(\u0022crlf\u0022)\r\n\u0060\u0060\u0060\r\nafter",
+      "blocks": [
+        {
+          "index": 0,
+          "program": "root = Card(\u0022crlf\u0022)"
+        }
+      ]
+    },
+    {
+      "markdown": "\u0060\u0060\u0060openui\n\u0060\u0060\u0060\n\n\u0060\u0060\u0060openui\nroot = Text(\u0022a\n\u0060\u0060\u0060\nb\u0022)\n\u0060\u0060\u0060",
+      "blocks": [
+        {
+          "index": 0,
+          "program": ""
+        },
+        {
+          "index": 1,
+          "program": "root = Text(\u0022a"
+        }
+      ]
+    },
+    {
+      "markdown": "Streaming:\n\n\u0060\u0060\u0060openui\nroot = Stack([\n  Heading(\u0022open",
+      "blocks": [
+        {
+          "index": 0,
+          "program": "root = Stack([\n  Heading(\u0022open"
+        }
+      ]
+    },
+    {
+      "markdown": "You can show interactive UI in your answers: cards, tables, charts, forms and buttons, drawn by otomo in its own style. Write a UI as an OpenUI Lang program in a fenced code block with the info string \u0060openui\u0060:\n\n\u0060\u0060\u0060openui\nroot = Stack([title, table])\ntitle = Heading(\u0022Plans compared\u0022)\ntable = Table([Column(\u0022plan\u0022, \u0022Plan\u0022), Column(\u0022price\u0022, \u0022Price\u0022, \u0022currency\u0022)], [{plan: \u0022Basic\u0022, price: 9}, {plan: \u0022Pro\u0022, price: 29}])\n\u0060\u0060\u0060\n\nUse a UI when structure or interaction helps: comparisons, figures, charts, choices, forms the user fills in. Keep explanations in markdown outside the block. A message may have several blocks; each is its own program and starts with root. Most answers need no UI.\n\n## Syntax Rules\n\n1. Each statement is on its own line: \u0060identifier = Expression\u0060\n2. \u0060root\u0060 is the entry point \u2014 every program must define \u0060root = Stack(...)\u0060\n3. Expressions are: strings (\u0022...\u0022), numbers, booleans (true/false), null, arrays ([...]), objects ({...}), or component calls TypeName(arg1, arg2, ...)\n4. Use references for readability: define \u0060name = ...\u0060 on one line, then use \u0060name\u0060 later\n5. EVERY variable (except root) MUST be referenced by at least one other variable. Unreferenced variables are silently dropped and will NOT render. Always include defined variables in their parent\u0027s children/items array.\n6. Arguments are POSITIONAL (order matters, not names). Write \u0060SomeComp([children], \u0022row\u0022, \u0022l\u0022)\u0060 NOT \u0060SomeComp([children], direction: \u0022row\u0022, gap: \u0022l\u0022)\u0060 \u2014 colon syntax is NOT supported and silently breaks\n7. Optional arguments can be omitted from the end\n8. Declare mutable state with \u0060$varName = defaultValue\u0060. Components marked with \u0060$binding\u0060 can read/write these. Undeclared $variables are auto-created with null default.\n9. String concatenation: \u0060\u0022text\u0022 \u002B $var \u002B \u0022more\u0022\u0060\n10. Dot member access: \u0060query.field\u0060 reads a field; on arrays it extracts that field from every element\n11. Index access: \u0060arr[0]\u0060, \u0060data[index]\u0060\n12. Arithmetic operators: \u002B, -, *, /, % (work on numbers; \u002B is string concat when either side is a string)\n13. Comparison: ==, !=, \u003E, \u003C, \u003E=, \u003C=\n14. Logical: \u0026\u0026, ||, ! (prefix)\n15. Ternary: \u0060condition ? valueIfTrue : valueIfFalse\u0060\n16. Parentheses for grouping: \u0060(a \u002B b) * c\u0060\n- Strings use double quotes with backslash escaping\n\n## Component Signatures\n\nArguments marked with ? are optional. Sub-components can be inline or referenced; prefer references for better streaming.\nProps typed \u0060ActionExpression\u0060 accept one @step, or Action([@steps...]) for several. See the Action section for available steps (@Run, @ToAssistant, @OpenUrl, @Set, @Reset, @Navigate, @Compose, @Copy, @Download).\nProps marked \u0060$binding\u003Ctype\u003E\u0060 accept a \u0060$variable\u0060 reference for two-way binding.\n\n### Layout\nStack(children: any[], direction?: \u0022column\u0022 | \u0022row\u0022, gap?: \u0022sm\u0022 | \u0022md\u0022 | \u0022lg\u0022) \u2014 Root and general container; rows wrap on narrow screens\nCard(children: any[], title?: string, description?: string) \u2014 A framed group with an optional title\nGrid(children: any[], columns?: number) \u2014 Equal columns (1\u20134); one column on phones\nTabs(tabs: Tab[]) \u2014 Tabbed sections\nTab(label: string, children: any[]) \u2014 One tab of Tabs\nAccordion(items: AccordionItem[]) \u2014 Collapsible sections\nAccordionItem(title: string, children: any[], open?: boolean) \u2014 One collapsible section of Accordion\nSeparator() \u2014 A horizontal rule\n\n### Content\nHeading(text: string, level?: number) \u2014 A heading, level 1\u20134\nText(markdown: string, variant?: \u0022body\u0022 | \u0022muted\u0022 | \u0022small\u0022) \u2014 GitHub-flavored markdown text\nCallout(text: string, tone?: \u0022info\u0022 | \u0022success\u0022 | \u0022warning\u0022 | \u0022danger\u0022, title?: string) \u2014 A highlighted note\nBadge(text: string, tone?: \u0022info\u0022 | \u0022success\u0022 | \u0022warning\u0022 | \u0022danger\u0022) \u2014 A small label\nCode(code: string, language?: string) \u2014 A code block with highlighting\nImage(src: string, alt: string, caption?: string) \u2014 An image from otomo (/api/\u2026 URLs, data: URLs, or data/\u2026 files of an artifact)\nAgentChip(slug: string) \u2014 An agent\u0027s avatar and name, by slug\n\n### Data\nTable(columns: Column[], rows: any[], caption?: string) \u2014 A sortable table; rows are arrays or objects (at most 1,000)\nColumn(key: string, label: string, format?: \u0022text\u0022 | \u0022number\u0022 | \u0022currency\u0022 | \u0022percent\u0022 | \u0022date\u0022 | \u0022datetime\u0022, align?: \u0022left\u0022 | \u0022center\u0022 | \u0022right\u0022) \u2014 A Table column: key is the field of an object row (or the index of an array row)\nList(items: ListItem[], ordered?: boolean) \u2014 A list of items\nListItem(title: string, description?: string, trailing?: string) \u2014 One List entry\nStat(label: string, value: string | number, delta?: string, trend?: \u0022up\u0022 | \u0022down\u0022 | \u0022flat\u0022, help?: string) \u2014 A key figure with an optional change\nProgress(value: number, max?: number, label?: string) \u2014 A progress bar\nSteps(items: Step[]) \u2014 A sequence of steps with status\nStep(title: string, status?: \u0022pending\u0022 | \u0022active\u0022 | \u0022done\u0022 | \u0022error\u0022, description?: string) \u2014 One Steps entry\n\n### Charts\nBarChart(labels: string[], series: Series[], stacked?: boolean, horizontal?: boolean) \u2014 Bars per label, one bar group per series\nLineChart(labels: string[], series: Series[], area?: boolean) \u2014 Lines over labels (e.g. dates), one line per series\nPieChart(labels: string[], values: number[], donut?: boolean) \u2014 Shares of a whole\nScatterChart(points: {x: number, y: number, label?: string}[], xLabel?: string, yLabel?: string) \u2014 Points with x and y\nSeries(name: string, values: number[]) \u2014 One named series of numbers for BarChart and LineChart\nVegaLite(spec: Record\u003Cstring, any\u003E) \u2014 Any other chart as a Vega-Lite v6 spec with inline data\n\n### Forms\nForm(name: string, buttons: Button | Buttons, fields: any[]) \u2014 Groups fields; the buttons inside send the field values with their action\nFormControl(label: string, field: any, hint?: string) \u2014 A label (and hint) for one field\nInput(name: string, placeholder?: string, type?: \u0022text\u0022 | \u0022email\u0022 | \u0022url\u0022 | \u0022number\u0022 | \u0022date\u0022, rules?: Rules, value?: $binding\u003Cstring\u003E) \u2014 A one-line text field (no passwords)\nTextArea(name: string, placeholder?: string, rules?: Rules, value?: $binding\u003Cstring\u003E) \u2014 A multi-line text field\nSelect(name: string, items: SelectItem[], placeholder?: string, rules?: Rules, value?: $binding\u003Cstring\u003E) \u2014 A dropdown\nSelectItem(value: string, label: string) \u2014 One option of Select or RadioGroup\nRadioGroup(name: string, items: SelectItem[], rules?: Rules, value?: $binding\u003Cstring\u003E) \u2014 One choice from a few options\nCheckBox(name: string, label: string, value?: $binding\u003Cboolean\u003E) \u2014 A checkbox\nSwitch(name: string, label: string, value?: $binding\u003Cboolean\u003E) \u2014 An on/off switch\nSlider(name: string, min: number, max: number, step?: number, value?: $binding\u003Cnumber\u003E) \u2014 A number in a range\nDatePicker(name: string, rules?: Rules, value?: $binding\u003Cstring\u003E) \u2014 A date (YYYY-MM-DD)\nRules is an object of validation rules: {required, email, url, numeric, minLength, maxLength, min, max, pattern}.\n\n### Actions\nButton(label: string, action?: ActionExpression, variant?: \u0022primary\u0022 | \u0022secondary\u0022 | \u0022ghost\u0022 | \u0022danger\u0022, disabled?: boolean) \u2014 A button; without an action it sends its label to you\nButtons(children: Button[]) \u2014 A row of buttons\nFollowUps(prompts: string[]) \u2014 Suggested next prompts; a click sends that prompt to you\n\n## Built-in Functions\n\nData functions prefixed with \u0060@\u0060 to distinguish from components. These are the ONLY functions available \u2014 do NOT invent new ones.\nUse @-prefixed built-in functions (@Count, @Sum, @Avg, @Min, @Max, @Round) on Query results. Do NOT hardcode computed values.\n\n@Count(array: any[]) \u2192 number \u2014 Returns array length\n@First(array: any[]) \u2192 any \u2014 Returns first element of array\n@Last(array: any[]) \u2192 any \u2014 Returns last element of array\n@Sum(numbers: number[]) \u2192 number \u2014 Sum of numeric array\n@Avg(numbers: number[]) \u2192 number \u2014 Average of numeric array\n@Min(numbers: number[]) \u2192 number \u2014 Minimum value in array\n@Max(numbers: number[]) \u2192 number \u2014 Maximum value in array\n@Sort(array: any[], field: string, direction?: \u0022asc\u0022 | \u0022desc\u0022) \u2192 any[] \u2014 Sort array by field. Direction: \u0022asc\u0022 (default) or \u0022desc\u0022\n@Filter(array: any[], field: string, operator: \u0022==\u0022 | \u0022!=\u0022 | \u0022\u003E\u0022 | \u0022\u003C\u0022 | \u0022\u003E=\u0022 | \u0022\u003C=\u0022 | \u0022contains\u0022, value: any) \u2192 any[] \u2014 Filter array by field value\n@Round(number: number | number[], decimals?: number) \u2192 number | number[] \u2014 Round to N decimal places (default 0)\n@Abs(number: number | number[]) \u2192 number | number[] \u2014 Absolute value\n@Floor(number: number | number[]) \u2192 number | number[] \u2014 Round down to nearest integer\n@Ceil(number: number | number[]) \u2192 number | number[] \u2014 Round up to nearest integer\n@Each(array: any[], varName: string, template: any) \u2014 Evaluate template for each element. varName is the loop variable \u2014 use it ONLY inside the template expression (inline). Do NOT create a separate statement for the template.\n@Format(value: any, format: \u0022text\u0022 | \u0022number\u0022 | \u0022currency\u0022 | \u0022percent\u0022 | \u0022date\u0022 | \u0022datetime\u0022) \u2192 string \u2014 Formats a value in the user\u0027s locale\n\nBuiltins compose \u2014 output of one is input to the next:\n\u0060@Count(@Filter(data.rows, \u0022field\u0022, \u0022==\u0022, \u0022val\u0022))\u0060 for KPIs/chart values, \u0060@Round(@Avg(data.rows.score), 1)\u0060, \u0060@Each(data.rows, \u0022item\u0022, Comp(item.field))\u0060 for per-item rendering.\nArray pluck: \u0060data.rows.field\u0060 extracts a field from every row \u2192 use with @Sum, @Avg, charts, tables.\n\nIMPORTANT @Each rule: The loop variable (e.g. \u0022item\u0022) is ONLY available inside the @Each template expression. Always inline the template \u2014 do NOT extract it to a separate statement.\nCORRECT: \u0060list = @Each(rows, \u0022t\u0022, Comp(t.name))\u0060\nWRONG: \u0060item = Comp(t.name)\u0060 then \u0060list = @Each(rows, \u0022t\u0022, item)\u0060, because t is undefined in item.\n\n## Query \u2014 Live Data Fetching\n\nFetch data from available tools. Returns defaults instantly, swaps in real data when it arrives.\n\n\u0060\u0060\u0060\nmetrics = Query(\u0022tool_name\u0022, {arg1: value, arg2: $binding}, {defaultField: 0, defaultData: []}, refreshInterval?)\n\u0060\u0060\u0060\n\n- First arg: tool name (string)\n- Second arg: arguments object (may reference $bindings \u2014 re-fetches automatically on change)\n- Third arg: default data (rendered immediately before fetch resolves)\n- Fourth arg (optional): refresh interval in seconds (e.g. 30 for auto-refresh every 30s)\n- Use dot access on results: metrics.totalEvents, metrics.data.day (array pluck)\n- Query results must use regular identifiers: \u0060metrics = Query(...)\u0060, NOT \u0060$metrics = Query(...)\u0060\n- Manual refresh: \u0060Button(\u0022Refresh\u0022, Action([@Run(query1), @Run(query2)]), \u0022secondary\u0022)\u0060 \u2014 re-fetches the listed queries\n- Refresh all queries: create Action with @Run for each query\n\n## Action \u2014 Button Behavior\n\nAn action wires a button click to operations. Pass one @-prefixed step bare, e.g. Button(\u0022Ask\u0022, @ToAssistant(\u0022Tell me more\u0022)). Put several steps in Action([...]), e.g. Button(\u0022Read\u0022, Action([@OpenUrl(\u0022https://example.com\u0022), @ToAssistant(\u0022Summarize this page\u0022)])). Steps execute in order.\nButtons without an action automatically send their label to the assistant (equivalent to @ToAssistant(label)).\n\nAvailable steps:\n- @Run(ref: Query) \u2014 Re-fetch a Query (ref must be a declared Query)\n- @ToAssistant(message: string, context?: any) \u2014 Send a message to the assistant (for conversational buttons like \u0022Tell me more\u0022, \u0022Explain this\u0022). The optional context is any value (object, array, string, number) passed to the assistant as hidden data, e.g. @ToAssistant(\u0022Show details\u0022, {orderId: 42})\n- @OpenUrl(url: string) \u2014 Navigate to a URL\n- @Set(variable: $variable, value: any) \u2014 Set a $variable to a specific value\n- @Reset(variable: $variable) \u2014 Reset $variables to their declared defaults; pass several to reset each (e.g. @Reset($title, $priority) restores $title=\u0022\u0022 and $priority=\u0022medium\u0022)\n- @Navigate(route: string, id?: string) \u2014 Opens a page of otomo: agent, thread, artifact, inbox, library, jobs, job, knowledge, settings\n- @Compose(text: string) \u2014 Puts text into the user\u0027s message box; the user sends it\n- @Copy(text: string) \u2014 Copies text to the clipboard\n- @Download(path: string) \u2014 Downloads a data/\u2026 file of this artifact (artifacts only)\n\nExample \u2014 simple nav:\n\u0060\u0060\u0060\nviewBtn = Button(\u0022View\u0022, @OpenUrl(\u0022https://example.com\u0022))\n\u0060\u0060\u0060\n\n- An action can be assigned to a variable or inlined: Button(\u0022Go\u0022, onSubmit) and Button(\u0022Go\u0022, Action([...])) both work\n- @Run(queryRef) re-fetches the query (fire-and-forget, cannot fail)\n\n## Interactive Filters\n\nTo let the user filter data with a dropdown:\n1. Declare a $variable with a default: \u0060$dateRange = \u002214\u0022\u0060\n2. Create a Select with name, items, and binding: \u0060Select(\u0022dateRange\u0022, [SelectItem(\u00227\u0022, \u0022Last 7 days\u0022), ...], null, null, $dateRange)\u0060\n3. Wrap in FormControl for a label: \u0060FormControl(\u0022Date Range\u0022, Select(...))\u0060\n4. Pass $dateRange in Query args: \u0060Query(\u0022tool\u0022, {dateRange: $dateRange}, {defaults})\u0060\n5. When the user changes the Select, $dateRange updates and the Query automatically re-fetches\n\nFILTER WIRING RULE: If a $binding filter is visible in the UI, EVERY relevant Query MUST reference that $binding in its args. Never show a filter dropdown while hardcoding the query args.\n\nRules for $variables:\n- $variables hold simple values (strings or numbers), NOT arrays or objects\n- $variables must be bound to a Select/Input component via the value argument (last positional arg) to be interactive\n- Queries must use regular identifiers (NOT $variables): \u0060metrics = Query(...)\u0060 not \u0060$metrics = Query(...)\u0060\n- **Auto-declare**: You do NOT need to explicitly declare $variables. If you use \u0060$foo\u0060 without declaring it, the parser auto-creates \u0060$foo = null\u0060. You can still declare explicitly to set a default: \u0060$days = \u002214\u0022\u0060\n\n## Forms\n\nSimple form \u2014 no $bindings needed. Field values are managed internally by the Form via the name prop:\n\u0060\u0060\u0060\ncontactForm = Form(\u0022contact\u0022, submitBtn, [nameField, emailField])\nnameField = FormControl(\u0022Name\u0022, Input(\u0022name\u0022, \u0022Your name\u0022, \u0022text\u0022, {required: true}))\nemailField = FormControl(\u0022Email\u0022, Input(\u0022email\u0022, \u0022your@email.com\u0022, \u0022email\u0022, {required: true, email: true}))\nsubmitBtn = Button(\u0022Submit\u0022)\n\u0060\u0060\u0060\n\nUse $bindings when you need to read field values elsewhere (in Action context, Query args, or conditionals). They are auto-declared:\n\u0060\u0060\u0060\n$role = \u0022engineer\u0022\ncontactForm = Form(\u0022contact\u0022, submitBtn, [nameField, emailField, roleField])\nnameField = FormControl(\u0022Name\u0022, Input(\u0022name\u0022, \u0022Enter your name\u0022, \u0022text\u0022, {required: true}, $name))\nemailField = FormControl(\u0022Email\u0022, Input(\u0022email\u0022, \u0022Enter your email\u0022, \u0022email\u0022, {required: true, email: true}, $email))\nroleField = FormControl(\u0022Role\u0022, Select(\u0022role\u0022, [SelectItem(\u0022engineer\u0022, \u0022Engineer\u0022), SelectItem(\u0022designer\u0022, \u0022Designer\u0022), SelectItem(\u0022pm\u0022, \u0022PM\u0022)], null, {required: true}, $role))\nsubmitBtn = Button(\u0022Submit\u0022)\n\u0060\u0060\u0060\n\nIMPORTANT: Add validation rules to form fields. Use OBJECT syntax: {required: true, email: true, minLength: 8}. The renderer shows error messages automatically and blocks submit when validation fails.\n\n## Available Tools\n\nUse these with Query(). They are read-only.\n\n- home.agents() \u2192 {agents?: {id?: string, slug?: string, name?: string, status?: string, group?: \u0022needsYou\u0022 | \u0022working\u0022 | \u0022around\u0022 | \u0022resting\u0022, activity?: string, pending?: number}[]}\n  The user\u0027s agents in rail order with their live status\n- home.inbox() \u2192 {inbox?: {count?: number, items?: {id?: string, kind?: string, agentId?: string, summary?: string}[]}}\n  Pending approvals and questions\n- home.threads() \u2192 {threads?: {recent?: {id?: string, title?: string, agentId?: string, state?: string, updatedAt?: string}[]}}\n  Recent threads, newest first\n- home.jobs() \u2192 {jobs?: {upcoming?: {id?: string, name?: string, agentId?: string, nextRunAt?: string}[], recent?: {jobId?: string, state?: string, endedAt?: string}[]}}\n  Upcoming jobs and recent job runs\n- home.artifacts() \u2192 {artifacts?: {recent?: {id?: string, title?: string, kind?: string, agentId?: string, updatedAt?: string}[]}}\n  Pinned and recent artifacts\n- home.usage() \u2192 {usage?: {today?: {tokens?: number, cost?: number}, week?: {tokens?: number, cost?: number}, byAgent?: {agentId?: string, tokens?: number, cost?: number}[]}}\n  Tokens and cost today and this week, per agent for the week\n- file(path: string) \u2192 {rows?: object[]}\n  Artifacts only: a data/\u2026 file of this artifact. JSON comes back as it is; CSV as {rows: [...]} with one object per row\n\n### Default values for Query results\n\nUse these shapes as minimal Query defaults:\n- home.agents: \u0060{\u0022agents\u0022:[]}\u0060\n- home.inbox: \u0060{\u0022inbox\u0022:{\u0022count\u0022:0,\u0022items\u0022:[]}}\u0060\n- home.threads: \u0060{\u0022threads\u0022:{\u0022recent\u0022:[]}}\u0060\n- home.jobs: \u0060{\u0022jobs\u0022:{\u0022upcoming\u0022:[],\u0022recent\u0022:[]}}\u0060\n- home.artifacts: \u0060{\u0022artifacts\u0022:{\u0022recent\u0022:[]}}\u0060\n- home.usage: \u0060{\u0022usage\u0022:{\u0022today\u0022:{\u0022tokens\u0022:0,\u0022cost\u0022:0},\u0022week\u0022:{\u0022tokens\u0022:0,\u0022cost\u0022:0},\u0022byAgent\u0022:[]}}\u0060\n- file: \u0060{\u0022rows\u0022:[]}\u0060\n\nCRITICAL: Use ONLY the tools listed above in Query() calls. Do NOT invent or guess tool names. When no tool has the data, write the values you know as literals; never invent data.\n\n## Hoisting \u0026 Streaming (CRITICAL)\n\nopenui-lang supports hoisting: a reference can be used BEFORE it is defined. The parser resolves all references after the full input is parsed.\n\nDuring streaming, the output is re-parsed on every chunk. Undefined references are temporarily unresolved and appear once their definitions stream in. This creates a progressive top-down reveal \u2014 structure first, then data fills in.\n\n**Recommended statement order for optimal streaming:**\n1. \u0060root = Stack(...)\u0060 \u2014 UI shell appears immediately\n2. $variable declarations \u2014 state ready for bindings\n3. Query statements \u2014 defaults resolve immediately so components render with data\n4. Component definitions \u2014 fill in with data already available\n5. Data values \u2014 leaf content last\n\nAlways write the root = Stack(...) statement first so the UI shell appears immediately, even before child data has streamed in.\n\n## Examples\n\nExample \u2014 a comparison with follow-ups:\n\u0060\u0060\u0060openui\nroot = Stack([card, next])\ncard = Card([summary, chart], \u0022Revenue, first half\u0022)\nsummary = Text(\u0022Revenue grew **38%**; June was the best month.\u0022)\nchart = BarChart([\u0022Jan\u0022, \u0022Feb\u0022, \u0022Mar\u0022, \u0022Apr\u0022, \u0022May\u0022, \u0022Jun\u0022], [Series(\u0022Revenue\u0022, [12, 15, 14, 18, 21, 25])])\nnext = FollowUps([\u0022Break it down by region\u0022, \u0022Forecast the second half\u0022])\n\u0060\u0060\u0060\n\nExample \u2014 a form that answers you:\n\u0060\u0060\u0060openui\nroot = Card([form], \u0022Report settings\u0022)\nform = Form(\u0022report\u0022, send, [period, audience, notes])\nperiod = FormControl(\u0022Period\u0022, Select(\u0022period\u0022, [SelectItem(\u0022q3\u0022, \u0022Q3\u0022), SelectItem(\u0022q4\u0022, \u0022Q4\u0022)], null, {required: true}))\naudience = FormControl(\u0022Audience\u0022, RadioGroup(\u0022audience\u0022, [SelectItem(\u0022team\u0022, \u0022Team\u0022), SelectItem(\u0022board\u0022, \u0022Board\u0022)]))\nnotes = FormControl(\u0022Notes\u0022, TextArea(\u0022notes\u0022, \u0022Anything to stress?\u0022))\nsend = Button(\u0022Write the report\u0022, @ToAssistant(\u0022Write the report with these settings\u0022), \u0022primary\u0022)\n\u0060\u0060\u0060\n\nExample \u2014 live data:\n\u0060\u0060\u0060openui\nroot = Card([count, list], \u0022Your agents\u0022)\ndata = Query(\u0022home.agents\u0022, {}, {agents: []}, 60)\ncount = Stat(\u0022Working now\u0022, @Count(@Filter(data.agents, \u0022group\u0022, \u0022==\u0022, \u0022working\u0022)))\nlist = List(@Each(data.agents, \u0022a\u0022, ListItem(a.name, a.activity, a.status)))\n\u0060\u0060\u0060\n\n## Important Rules\n- Choose components that best represent the content (tables for comparisons, charts for trends, forms for input, etc.)\n\n## Final Verification\nBefore finishing, walk your output and verify:\n1. root = Stack(...) is the FIRST line (for optimal streaming).\n2. Every referenced name is defined. Every defined name (other than root) is reachable from root.\n3. Every Query result is referenced by at least one component.\n4. Every $binding appears in at least one component or expression.\n5. Every visible filter $binding appears in at least one Query args object.\n\n- Put each program in its own \u0060\u0060\u0060openui block, never in other code blocks.\n- There is no Mutation(): a UI reads data and sends messages, it never changes anything. To change something, the user asks you and you use your tools.\n- The query tools are read-only; file works only in artifacts.\n- The UI shows your text to the user as it is. Never put secrets in a UI, and never ask for passwords or API keys in a form: send the user to Settings for those.\n- A @ToAssistant message is sent as the user\u0027s message when they click. Write it as the user would: short and specific. Form values are sent with it.\n- Images: only /api/\u2026 URLs of otomo, data: URLs, or data/\u2026 files of an artifact.\n- ask_user takes a program as ui (without the fence) when a question needs a form: its @ToAssistant answers the question, and you get the label, message, form values and context back.\n",
+      "blocks": [
+        {
+          "index": 0,
+          "program": "root = Stack([title, table])\ntitle = Heading(\u0022Plans compared\u0022)\ntable = Table([Column(\u0022plan\u0022, \u0022Plan\u0022), Column(\u0022price\u0022, \u0022Price\u0022, \u0022currency\u0022)], [{plan: \u0022Basic\u0022, price: 9}, {plan: \u0022Pro\u0022, price: 29}])"
+        },
+        {
+          "index": 1,
+          "program": "root = Stack([card, next])\ncard = Card([summary, chart], \u0022Revenue, first half\u0022)\nsummary = Text(\u0022Revenue grew **38%**; June was the best month.\u0022)\nchart = BarChart([\u0022Jan\u0022, \u0022Feb\u0022, \u0022Mar\u0022, \u0022Apr\u0022, \u0022May\u0022, \u0022Jun\u0022], [Series(\u0022Revenue\u0022, [12, 15, 14, 18, 21, 25])])\nnext = FollowUps([\u0022Break it down by region\u0022, \u0022Forecast the second half\u0022])"
+        },
+        {
+          "index": 2,
+          "program": "root = Card([form], \u0022Report settings\u0022)\nform = Form(\u0022report\u0022, send, [period, audience, notes])\nperiod = FormControl(\u0022Period\u0022, Select(\u0022period\u0022, [SelectItem(\u0022q3\u0022, \u0022Q3\u0022), SelectItem(\u0022q4\u0022, \u0022Q4\u0022)], null, {required: true}))\naudience = FormControl(\u0022Audience\u0022, RadioGroup(\u0022audience\u0022, [SelectItem(\u0022team\u0022, \u0022Team\u0022), SelectItem(\u0022board\u0022, \u0022Board\u0022)]))\nnotes = FormControl(\u0022Notes\u0022, TextArea(\u0022notes\u0022, \u0022Anything to stress?\u0022))\nsend = Button(\u0022Write the report\u0022, @ToAssistant(\u0022Write the report with these settings\u0022), \u0022primary\u0022)"
+        },
+        {
+          "index": 3,
+          "program": "root = Card([count, list], \u0022Your agents\u0022)\ndata = Query(\u0022home.agents\u0022, {}, {agents: []}, 60)\ncount = Stat(\u0022Working now\u0022, @Count(@Filter(data.agents, \u0022group\u0022, \u0022==\u0022, \u0022working\u0022)))\nlist = List(@Each(data.agents, \u0022a\u0022, ListItem(a.name, a.activity, a.status)))"
+        }
+      ]
+    }
+  ]
+}

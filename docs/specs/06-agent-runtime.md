@@ -196,6 +196,8 @@ Message layout (stable prefix first, for prompt caching):
 
 Spec 23 adds to this layout: a colleagues section after the skills index (§6.7), guest answers as `<agent_message>` blocks and a guest thread's `mention.context` in the history (§6.6), and one preamble paragraph on `<agent_message>`.
 
+Spec 27 adds the "Interactive UI" section after the output contract when `AgentConfig.Ui.Inline` is on or the output kind is `openui` (§5.2), UI action messages as `<ui_action>` blocks in the history, and one preamble paragraph on `<ui_action>` (§6.4).
+
 `ChatOptions`: tools from the `ToolSet`, `ToolMode = Auto`, model settings from `ModelSelection`, `AllowMultipleToolCalls = true`.
 
 Token estimation: `Microsoft.ML.Tokenizers` (`o200k_base`) for all models (close enough for budgeting) plus 4 tokens per message overhead.

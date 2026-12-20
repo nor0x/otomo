@@ -29,6 +29,9 @@ public sealed class RunState
 
     public int OutputValidationAttempts { get; set; }
 
+    /// <summary>Feedback loops for invalid <c>openui</c> blocks in the final answer so far (spec 27 §6.5).</summary>
+    public int UiRepairAttempts { get; set; }
+
     /// <summary>Time spent in the run's phases and its tools; sleeping and waiting are excluded.</summary>
     public TimeSpan ActiveDuration { get; set; }
 

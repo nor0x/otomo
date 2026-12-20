@@ -34,6 +34,7 @@
     <ProjectReference Include="../Otomo.Persistence.Postgres/Otomo.Persistence.Postgres.csproj" />
     <ProjectReference Include="../Otomo.Runtime/Otomo.Runtime.csproj" />
     <ProjectReference Include="../Otomo.ExternalHarness/Otomo.ExternalHarness.csproj" />
+    <ProjectReference Include="../Otomo.OpenUi/Otomo.OpenUi.csproj" />
   </ItemGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />

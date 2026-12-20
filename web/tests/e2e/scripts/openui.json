@@ -1,0 +1,33 @@
+{
+	"description": "OU-05: a streamed openui block with a query and XSS strings, then an openui-js block.",
+	"turns": [
+		{
+			"text": [
+				"Here is the overview.\n\n",
+				"```openui\n",
+				"root = Stack([title, st",
+				"at, note, table, pic])\n",
+				"title = Heading(\"<img src=x onerror=",
+				"\\\"window.__xss=1\\\">Agents overview\")\n",
+				"stat = Stat(\"Agents\",",
+				" @Count(data.agents))\n",
+				"data = Query(\"home.agen",
+				"ts\", {}, {agents: []})\n",
+				"note = Text(\"**Bold** and [a link](javascript:wi",
+				"ndow.__xss=3) <script>window.__xss=2</script>\")\n",
+				"table = Table([Column(\"name\", \"Name\")], [{name: \"<img sr",
+				"c=x onerror=\\\"window.__xss=4\\\">\"}, {name: \"Plain row\"}])\n",
+				"pic = Image(\"javascript:win",
+				"dow.__xss=5\", \"A picture\")\n",
+				"```\n\n",
+				"And a script, which only shows as code:\n\n",
+				"```openui-js\nwindow.__xss = 6\n```\n"
+			],
+			"usage": {
+				"inputTokens": 200,
+				"outputTokens": 120
+			},
+			"delayMs": 350
+		}
+	]
+}

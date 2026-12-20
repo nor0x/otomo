@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Otomo.Core;
 using Otomo.Core.Abstractions;
 using Otomo.Core.Entities;
+using Otomo.Core.Entries;
 using Otomo.Durable;
 using Otomo.Persistence;
 using Otomo.Runtime;
@@ -75,19 +76,29 @@ internal sealed class ThreadService(OtomoDbContext db, DurableHarness harness, I
         return await SubmitAsync(threadId.Value, requestId, text ?? "", attachmentRefs, SubmissionMode.Steer, ct, parseMentions);
     }
 
-    /// <summary>Submits a message; with <c>parseMentions</c> (the user's own composers only) it may address other agents (spec 23 §6.4.1).</summary>
+    /// <summary>
+    /// Submits a message; with <c>parseMentions</c> (the user's own composers only) it may address other agents (spec 23 §6.4.1).
+    /// A message with <paramref name="uiAction"/> is a click in a UI of this thread (spec 27 §5.7): it is checked here and queued.
+    /// </summary>
     public async Task<SubmissionOutcome> SubmitAsync(
-        Guid threadId, string requestId, string? text, Guid[]? attachments, SubmissionMode mode, CancellationToken ct, bool parseMentions = false)
+        Guid threadId, string requestId, string? text, Guid[]? attachments, SubmissionMode mode, CancellationToken ct, bool parseMentions = false,
+        UiActionPayload? uiAction = null)
     {
         ValidateRequestId(requestId);
         await RequireThreadAsync(threadId, ct);
+        if (uiAction is not null)
+        {
+            await ValidateUiActionAsync(threadId, text, attachments, uiAction, ct);
+            return await SubmitAsync(threadId, requestId, text!, Array.Empty<FileRef>(), SubmissionMode.Queue, ct, parseMentions: false, uiAction);
+        }
         var refs = await ResolveAttachmentsAsync(text, attachments, ct);
         return await SubmitAsync(threadId, requestId, text ?? "", refs, mode, ct, parseMentions);
     }
 
     /// <summary>Submits with already resolved attachments (e.g. a retry of an earlier message, which never parses mentions).</summary>
     public async Task<SubmissionOutcome> SubmitAsync(
-        Guid threadId, string requestId, string text, FileRef[] attachments, SubmissionMode mode, CancellationToken ct, bool parseMentions = false)
+        Guid threadId, string requestId, string text, FileRef[] attachments, SubmissionMode mode, CancellationToken ct, bool parseMentions = false,
+        UiActionPayload? uiAction = null)
     {
         var payload = new ThreadSubmission
         {
@@ -97,6 +108,7 @@ internal sealed class ThreadService(OtomoDbContext db, DurableHarness harness, I
             RunId = Guid.CreateVersion7(time.GetUtcNow()),
             UserId = workspace.UserId,
             ParseMentions = parseMentions,
+            UiAction = uiAction,
         }.ToJson();
         SubmitResult result;
         for (var attempt = 1; ; attempt++)
@@ -128,6 +140,69 @@ internal sealed class ThreadService(OtomoDbContext db, DurableHarness harness, I
         return run is { } runId
             ? new SubmissionOutcome(threadId, result.SubmissionId, runId, AttachedToActiveRun: runId != taskId, mentions)
             : new SubmissionOutcome(threadId, result.SubmissionId, taskId, AttachedToActiveRun: true, mentions);
+    }
+
+    /// <summary>
+    /// The checks of spec 27 §5.7: the shape and sizes of §4.4, and that the source is a UI of this thread: an openui block of one
+    /// of its assistant messages, or an artifact version it published. A UI action carries no attachments.
+    /// </summary>
+    private async Task ValidateUiActionAsync(Guid threadId, string? text, Guid[]? attachments, UiActionPayload action, CancellationToken ct)
+    {
+        static OtomoException Invalid(string message) => new("ui_action_invalid", message, 422);
+        if (string.IsNullOrWhiteSpace(text) || text.Length > UiActionPayload.MaxMessage)
+        {
+            throw Invalid($"A UI action needs a message of 1 to {UiActionPayload.MaxMessage} characters.");
+        }
+        if (attachments is { Length: > 0 })
+        {
+            throw Invalid("A UI action has no attachments.");
+        }
+        if (action.Action != UiActionPayload.ContinueConversation)
+        {
+            throw Invalid($"The only UI action that sends a message is {UiActionPayload.ContinueConversation}.");
+        }
+        if (string.IsNullOrWhiteSpace(action.Label) || action.Label.Length > UiActionPayload.MaxLabel)
+        {
+            throw Invalid($"A UI action needs a label of 1 to {UiActionPayload.MaxLabel} characters.");
+        }
+        if (action.FormName is { Length: > UiActionPayload.MaxLabel })
+        {
+            throw Invalid($"A form name has at most {UiActionPayload.MaxLabel} characters.");
+        }
+        foreach (var (name, value) in new[] { ("formState", action.FormState), ("context", action.Context) })
+        {
+            if (value is { } json && System.Text.Encoding.UTF8.GetByteCount(json.GetRawText()) > UiActionPayload.MaxJsonBytes)
+            {
+                throw Invalid($"The UI action's {name} is larger than {UiActionPayload.MaxJsonBytes / 1024} KB.");
+            }
+        }
+
+        var source = action.Source;
+        var valid = source.Kind switch
+        {
+            UiSourceKind.Message => source is { EntrySeq: > 0 and var seq, BlockIndex: >= 0 and < OpenUi.OpenUiLimits.BlocksPerMessage and var block }
+                && await HasBlockAsync(threadId, seq, block, ct),
+            UiSourceKind.Artifact => source is { ArtifactId: { } artifactId, VersionNumber: { } number }
+                && await db.Artifacts.AsNoTracking().AnyAsync(a => a.Id == artifactId && a.ThreadId == threadId, ct)
+                && await db.ArtifactVersions.AsNoTracking().AnyAsync(v => v.ArtifactId == artifactId && v.Number == number, ct),
+            _ => false,
+        };
+        if (!valid)
+        {
+            throw new OtomoException("ui_source_invalid", "The UI action does not come from a UI of this thread.", 422);
+        }
+    }
+
+    private async Task<bool> HasBlockAsync(Guid threadId, long seq, int block, CancellationToken ct)
+    {
+        var entries = await harness.ReadEntriesAsync(threadId, seq - 1, 1, ct);
+        var entry = entries.Count > 0 ? entries[0] : null;
+        if (entry is not { Type: EntryTypes.AssistantMessage } || entry.Seq != seq)
+        {
+            return false;
+        }
+        var message = EntryJson.Read<AssistantMessagePayload>(entry.Payload);
+        return message is not null && OpenUi.OpenUiFences.Extract(message.Text).Count > block;
     }
 
     public async Task<AgentThread> RequireThreadAsync(Guid threadId, CancellationToken ct) =>
