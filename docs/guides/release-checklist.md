@@ -61,13 +61,15 @@ a documented exception with a reason and a follow-up issue.
 `release.yml` does the release (spec 22 §5.5, D51, D52); these are the checks around it.
 
 - [ ] **Once per repository:** the environments exist (Settings → Environments).
-  - `release`: deployment rule "tags `v*`" only. Optional Android signing secrets: `ANDROID_KEYSTORE_BASE64`,
-    `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` (all four or none, D46).
+  - `release` (only with the Android app, D78): deployment rule "tags `v*`" only. Optional Android signing secrets:
+    `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` (all four or
+    none, D46). The Android job runs only when the repository variable `RELEASE_ANDROID` is `true`.
   - `production` (only for the optional deployment): required reviewers, deployment rule "tags `v*`", the
     `PRODUCTION_*` secrets and variables listed in `.github/workflows/deploy.yml`, and the repository variable
     `PRODUCTION_DEPLOY=true`. Its VM's `.env` names `ghcr.io/<owner>/otomo-server:latest`.
 - [ ] **A dry run** of the release commit passed: Actions → Release → Run workflow, on the branch you will tag, with a
-      version such as `0.1.0-rc.1`. It builds the server binaries, the AppImage, the debug-key APK, the SBOMs,
+      version such as `0.1.0-rc.1`. It builds the server binaries, the AppImage, the debug-key APK (with
+      `RELEASE_ANDROID`), the SBOMs,
       `SHA256SUMS` and the notes, and uploads them as the artifact `release-<version>`, without images or a release.
       Locally, the Linux part:
 
@@ -75,7 +77,7 @@ a documented exception with a reason and a follow-up issue.
   scripts/release.sh --fetch-tools syft git-cliff
   ```
   ```bash
-  scripts/release.sh dry-run --tag v0.1.0
+  scripts/release.sh dry-run --tag v0.1.0 --skip-android
   ```
 
 - [ ] CI is green for the release commit, including the compose smoke test and e2e. `release.yml` checks this itself
@@ -87,5 +89,6 @@ a documented exception with a reason and a follow-up issue.
 - [ ] Server and sandbox images of the release use the same version tag, and the server image's default sandbox image
       is `otomo-sandbox-full:<version>` (spec 22 §5.4).
 - [ ] The release notes list the image digests, and the release has every file: the four `otomo-server-<version>-*`
-      archives, the AppImage, the Android APK (release-signed, or `-debugkey`), the `*.spdx.json` SBOMs and `SHA256SUMS`.
+      archives, the AppImage, the Android APK (release-signed, or `-debugkey`; only with `RELEASE_ANDROID`, D78), the
+      `*.spdx.json` SBOMs and `SHA256SUMS`.
       `sha256sum -c SHA256SUMS` passes in a folder with all of them.

@@ -1039,3 +1039,18 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 - In a question UI, `@ToAssistant` answers the question through the authenticated answer endpoint. On the home page it only prefills the composer (D70). Links, navigation and copying go through the host dialogs of spec 26.
 
 **Consequences.** UIs can show live data and collect input, but every change still happens through the agent's tools and approvals. Mutations, MCP queries and acting buttons need a new decision with a consent design (spec 27 §11).
+
+---
+
+## D78 — The first releases ship without the mobile apps
+*Status: accepted, 2026-12-20 (the owner's choice for the first release, spec 22 DP-06)*
+
+**Context.** `release.yml` builds the Android APK (and the AAB with the release keystore) in every release (DP-06, D46). The mobile apps have never been checked on a phone (spec 21 NA-07 to NA-09 are open there), there is no `release` environment with the Android keystore, so a release would carry only a debug-key APK that a later release-signed build cannot replace, and the intended channels are TestFlight and a Google Play testing track, which need store accounts, signing and upload steps that do not exist yet. iOS is not built at all.
+
+**Decision.**
+- The release workflow's Android job runs only when the repository variable `RELEASE_ANDROID` is `true`. Unset, the job is skipped, the release goes on without it, and the release notes name only the AppImage under the apps and list Android with the packages not built yet (`scripts/release.sh notes` looks for an APK among the assets).
+- The mobile apps come back in a later version together with store distribution: TestFlight for iOS and a Google Play testing track for Android, each with its own decision on signing secrets and upload (D46's Apple secrets are for Developer ID, not App Store distribution).
+- `scripts/release.sh dry-run` still builds the debug-key APK locally unless `--skip-android`; the packaging scripts and the CI's native job are unchanged.
+
+**Consequences.** The first releases have no Android download; `docs/guides/installing-apps.md` says so. Nobody installs a debug-key APK from a release that the first store build could not update. Turning Android back on is setting the variable (with the `release` environment and its keystore secrets of D46) and changing this decision's consequences for the notes and the guide.
+
