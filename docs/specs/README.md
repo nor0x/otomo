@@ -40,7 +40,7 @@ Read first, in this order:
 | 25 | [Server updates and version compatibility](25-server-updates.md) | M9 | 03, 19, 20, 22, 24 | `SU` | Done |
 | 26 | [Home designs: themes, templates, blocks and packs](26-home-designs.md) | M11 | 10–12, 14–17, 19, 20, 23 | `HD` | Done (HD-01 to HD-14: packs with versions, the validator, home data and the catalog, the home surface with grid and template designs, built-in and script blocks, the editors, sharing with URL, GitHub and gallery imports, agent tools with D71's draft exemption, app-wide themes, and the six built-in designs with the guide. Not verified yet: D73's frame route on macOS, Windows and Android, and the Android status bar color. Open from §7: the editor's axe check and the command palette entries, see §9.1) |
 | 27 | [Generative UI with OpenUI](27-generative-ui.md) | M12 | 05, 06, 08, 14, 15, 19, 20, 26 | `OU` | Done |
-| 28 | [CLI accounts, plan limits and costs](28-cli-accounts.md) | M13 | 02–05, 08, 09, 15, 18–20 | `CA` | Not started |
+| 28 | [CLI accounts, plan limits and costs](28-cli-accounts.md) | M13 | 02–05, 08, 09, 15, 18–20 | `CA` | Done |
 
 Status values: `Not started` → `In progress` → `Done`. Update the row as work lands, and mark finished tasks in the spec's task table by prefixing their ID with ✅.
 
