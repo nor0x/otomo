@@ -345,6 +345,14 @@ check "every file is listed, the debug-key APK as such" bash -c '
 check "the update feed and its package are described" bash -c '
   [[ "$1" == *"releases.linux-x64.json\`: the update feed"* && "$1" == *"io.otomo.app-0.2.0-linux-x64-full.nupkg\`: the desktop app as its update"* ]]' _ "$full_notes"
 check "and the packages not built yet are named" contains "$full_notes" "Windows, macOS and iOS app packages are not part of this release yet."
+check "with the APK, the apps line names it" contains "$full_notes" "the Linux AppImage and the Android APK;"
+mkdir -p "$WORK/notes-desktop"
+for f in otomo-0.2.0-x86_64.AppImage otomo-server-0.2.0-win-x64.zip SHA256SUMS; do printf x > "$WORK/notes-desktop/$f"; done
+desktop_notes="$("$NOTES" notes v0.2.0 --images "$WORK/images.txt" --assets "$WORK/notes-desktop")"
+check "without the APK (D78), the apps line names only the AppImage" bash -c '
+  [[ "$1" == *"**Apps:** the Linux AppImage;"* && "$1" != *"Android APK"* ]]' _ "$desktop_notes"
+check "and Android is among the packages not built yet" contains "$desktop_notes" \
+  "Windows, macOS, Android and iOS app packages are not part of this release yet."
 printf 'ghcr.io/example/otomo-server:0.2.0 latest\n' > "$WORK/images-bad.txt"
 check "an image without a digest is refused" fails "$NOTES" notes v0.2.0 --images "$WORK/images-bad.txt" --out "$WORK/bad.md"
 

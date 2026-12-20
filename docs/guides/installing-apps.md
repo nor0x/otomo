@@ -64,6 +64,9 @@ Without the entry, pairing links from the browser do not reach the app and notif
 
 ## 3. Android (APK)
 
+The first releases have no Android app (D78): it comes back with a Google Play testing track. Until then a release
+lists no APK, and the files below appear only in releases built with `RELEASE_ANDROID` set.
+
 - `otomo-<version>-android.apk`: signed with the project's release key. Updates install over it.
 - `otomo-<version>-android-debugkey.apk`: built without the release key, signed with the build machine's debug key.
   It installs and works the same, but a build signed with another key cannot replace it: Android then refuses the

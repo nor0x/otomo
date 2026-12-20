@@ -90,6 +90,7 @@
 			<Menu
 				align="start"
 				items={agents.map((agent) => ({
+					key: agent.id,
 					label: agent.name,
 					onselect: () => (chosen = agent.id)
 				}))}

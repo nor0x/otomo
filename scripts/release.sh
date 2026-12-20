@@ -460,6 +460,10 @@ cmd_notes() {
     fi
   }
 
+  # The Android app is in a release only when release.yml built it (RELEASE_ANDROID, D78).
+  local android=false
+  if [[ -n "$assets" ]] && compgen -G "$assets/otomo-*-android*.apk" >/dev/null; then android=true; fi
+
   cliff="$(tool git-cliff)"
   local changes
   # Every tag is ignored: the commits since the previous release (one range, prereleases folded in) all become one
@@ -478,7 +482,9 @@ cmd_notes() {
       "see $(link 'deploy/README.md' deploy/README.md)."
     echo "- **Server on bare metal:** the \`otomo-server-$v-<runtime>\` archive for your system; unpack it and run" \
       "\`otomo-server\` (\`.exe\` on Windows), which needs no .NET installation."
-    echo "- **Apps:** the Linux AppImage and the Android APK; $(link 'Installing the otomo apps' docs/guides/installing-apps.md)" \
+    local apps="the Linux AppImage"
+    [[ "$android" == false ]] || apps="the Linux AppImage and the Android APK"
+    echo "- **Apps:** $apps; $(link 'Installing the otomo apps' docs/guides/installing-apps.md)" \
       "says what to install and what an unsigned or debug-key package shows. An AppImage from an earlier release" \
       "offers this one itself (Settings → This device → Updates)."
     echo "- **Check a download:** put \`SHA256SUMS\` next to it and run \`sha256sum -c SHA256SUMS --ignore-missing\`."
@@ -508,7 +514,11 @@ cmd_notes() {
       while IFS= read -r f; do [[ "$f" == SHA256SUMS ]] || asset_line "$f"; done < <(cd "$assets" && LC_ALL=C ls -A)
       asset_line SHA256SUMS
       echo
-      echo "Windows, macOS and iOS app packages are not part of this release yet."
+      if [[ "$android" == true ]]; then
+        echo "Windows, macOS and iOS app packages are not part of this release yet."
+      else
+        echo "Windows, macOS, Android and iOS app packages are not part of this release yet."
+      fi
       echo
     fi
     if [[ -n "$prev" ]]; then echo "## Changes since $prev"; else echo "## Changes"; fi

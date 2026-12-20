@@ -3,6 +3,8 @@
 
 	export interface MenuItem {
 		label: string;
+		/** Tells items apart when labels can repeat (names people choose); else the label. */
+		key?: string;
 		icon?: Component;
 		onselect: () => void;
 		destructive?: boolean;
@@ -42,7 +44,7 @@
 			sideOffset={4}
 			class="z-50 min-w-44 rounded-lg border bg-surface p-1 text-sm shadow-lg"
 		>
-			{#each items as item (item.label)}
+			{#each items as item (item.key ?? item.label)}
 				<DropdownMenu.Item
 					disabled={item.disabled}
 					onSelect={item.onselect}

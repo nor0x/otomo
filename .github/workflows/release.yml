@@ -1,19 +1,23 @@
 # Release (spec 22 §5.5, DP-06, D51, D52): on a `v*` tag, check that CI passed for the commit, then build and publish
 # the server and sandbox images with the release tags, the self-contained server binaries (linux-x64, linux-arm64,
-# osx-arm64, win-x64) as archives, the Linux AppImage and the Android packages (spec 21 §6.7), SBOMs of the binaries,
-# the app and the images, SHA256SUMS over every file and the release notes, and create the GitHub Release with all of
-# them. An optional production deployment follows, approved through the `production` environment.
+# osx-arm64, win-x64) as archives, the Linux AppImage, the Android packages when enabled (spec 21 §6.7, D78), SBOMs of
+# the binaries, the app and the images, SHA256SUMS over every file and the release notes, and create the GitHub Release
+# with all of them. An optional production deployment follows, approved through the `production` environment.
 #
-# A manual run is a dry run (D51): it builds the binaries, the packages (Android with the debug key), the SBOMs of the
-# files, SHA256SUMS and the notes for v<version>, and uploads them as the workflow artifact release-<version>; it
-# builds no images, creates no release and deploys nothing.
+# A manual run is a dry run (D51): it builds the binaries, the packages (Android, when enabled, with the debug key), the
+# SBOMs of the files, SHA256SUMS and the notes for v<version>, and uploads them as the workflow artifact
+# release-<version>; it builds no images, creates no release and deploys nothing.
+#
+# The Android job runs only when the repository variable RELEASE_ANDROID is `true` (D78): the mobile apps are left out
+# of the first releases and come back with store distribution.
 #
 # The release logic is scripts/release.sh (tested by scripts/test-release.sh); the images and the deployment are the
 # reusable workflows images.yml, server-image.yml and deploy.yml. Windows, macOS and iOS app packages have no
 # packaging scripts yet (spec 21 NA-10) and are not part of a release.
 #
 # Environments (Settings → Environments):
-#   release     deployment rule: tags `v*` only. Secrets for Android release signing (D46), all four or none:
+#   release     deployment rule: tags `v*` only; used only by the Android job. Secrets for Android release signing
+#               (D46), all four or none:
 #               ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD.
 #               Without them the APK is signed with the runner's debug key (otomo-<version>-android-debugkey.apk).
 #   production  optional; required reviewers, deployment rule: tags `v*` only; the PRODUCTION_* secrets and variables
@@ -215,6 +219,7 @@ jobs:
   android:
     name: Android app
     needs: [prepare, spa]
+    if: vars.RELEASE_ANDROID == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     # The signing secrets exist only in the `release` environment, which only v* tags may use (D46); a dry run uses none
@@ -348,7 +353,8 @@ jobs:
     needs: [prepare, server, linux-app, android, sbom, sandbox-images, server-image]
     if: >-
       !cancelled() && needs.server.result == 'success' && needs.linux-app.result == 'success' &&
-      needs.android.result == 'success' && needs.sbom.result == 'success' &&
+      (needs.android.result == 'success' || (needs.android.result == 'skipped' && vars.RELEASE_ANDROID != 'true')) &&
+      needs.sbom.result == 'success' &&
       (needs.prepare.outputs.publish != 'true' ||
        (needs.sandbox-images.result == 'success' && needs.server-image.result == 'success'))
     runs-on: ubuntu-24.04

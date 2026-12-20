@@ -504,6 +504,45 @@ public sealed class HarnessTests
     }
 
     [Fact]
+    public async Task An_abort_whose_commit_meets_a_concurrent_state_doc_write_runs_again_on_fresh_state()
+    {
+        // A run's abort reads the thread's docs and writes them with their versions; a message submitted in between
+        // (steer or queue while the user stops the run) must not leave the task running until its lease expires.
+        var scope = Guid.CreateVersion7();
+        TestHarness? harness = null;
+        var aborts = 0;
+        async ValueTask OnAbort(TaskContext<Counter> ctx, AbortReason reason)
+        {
+            aborts++;
+            var inbox = await harness!.Storage.GetStateDocAsync(scope, "inbox", CancellationToken.None);
+            if (aborts == 1)
+            {
+                await harness.Harness.CommitAsync(tx => tx.SetStateDoc(scope, "inbox", new { n = 2 }), CancellationToken.None);
+            }
+            ctx.State.Children!.Add(Guid.CreateVersion7());
+            ctx.Tx.SetStateDoc(scope, "inbox", new { n = 0 }, expectedVersion: inbox?.Version ?? 0);
+        }
+        var def = Task("stoppable", new Phases
+        {
+            ["wait"] = (ctx, _) => System.Threading.Tasks.Task.FromResult(PhaseOutcome<Counter>.Sleep("never", ctx.State, null, Answer.Wait("forever"))),
+            ["never"] = (ctx, _) => System.Threading.Tasks.Task.FromResult(PhaseOutcome<Counter>.Complete(ctx.State)),
+        }, OnAbort);
+        await using var h = new TestHarness(new TaskRegistry().Register(def));
+        harness = h;
+        await h.Harness.CommitAsync(tx => tx.SetStateDoc(scope, "inbox", new { n = 1 }), Ct);
+        var id = await h.Harness.StartTaskAsync(def, new Counter(Children: []), null, Ct);
+        await h.StartAsync();
+        await h.WaitForAsync(id, DurableTaskStatus.Sleeping);
+
+        (await h.Harness.CancelTaskAsync(id, "The user stopped it.", Ct)).ShouldBe(CancelResult.Requested);
+
+        var done = await h.WaitForAsync(id, DurableTaskStatus.Cancelled);
+        aborts.ShouldBe(2);
+        done.State["children"]!.AsArray().Count.ShouldBe(1);
+        (await h.Harness.ReadStateDocAsync<JsonObject>(scope, "inbox", Ct))!["n"]!.GetValue<int>().ShouldBe(0);
+    }
+
+    [Fact]
     public async Task Cancelling_a_parent_cancels_its_children_and_calls_OnAbort_once_each()
     {
         var aborts = new ConcurrentQueue<(string Kind, AbortReason Reason)>();

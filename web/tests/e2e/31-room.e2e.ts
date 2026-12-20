@@ -21,6 +21,8 @@ test('room: groups follow the status, inline approval, stop, crew composer', asy
 	});
 	const runner = await scriptedAgent(page.request, `Room runner ${stamp}`, 'slow');
 	const idler = await scriptedAgent(page.request, `Room idler ${stamp}`, 'echo');
+	// Two agents may share a name: the composer's menu lists both.
+	for (let i = 0; i < 2; i++) await scriptedAgent(page.request, `Room twin ${stamp}`, 'echo');
 	await page.reload();
 
 	// An agent that changes groups is in both for the moment of the move: find it by its group.
@@ -70,6 +72,7 @@ test('room: groups follow the status, inline approval, stop, crew composer', asy
 
 	// The crew composer: to the idler, and the new thread opens.
 	await page.getByTestId('crew-to').click();
+	await expect(page.getByRole('menuitem', { name: `Room twin ${stamp}` })).toHaveCount(2);
 	await page.getByRole('menuitem', { name: `Room idler ${stamp}` }).click();
 	await expect(page.getByTestId('crew-to')).toHaveAttribute('data-agent', idler.id);
 	await page.getByTestId('crew-text').fill('Hello from the room');
