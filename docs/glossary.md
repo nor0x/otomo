@@ -139,6 +139,21 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **UI action** | `UiActionPayload` | A click or form submit in a program that sends a message to the agent: a user message marked with the control's label, form state and context, shown to the model as `<ui_action>` (D77). |
 | **Query tool** | | A read-only data source a program can bind to: `home.<scope>` (spec 26 home data) or `file` (an artifact's data files). There are no mutations (D77). |
 
+## CLI accounts (spec 28)
+
+| Term | Type | Meaning |
+|---|---|---|
+| **CLI account** | `CliAccount` | One sign-in of a vendor CLI (Claude Code, Codex) made once for the workspace in Settings → Model providers, by subscription or API key, and used by the external CLI agents that choose it (or by all, when it is their CLI's **default account**) (D80). |
+| **Account volume** | `CliAccount.VolumeName` | The Docker volume `otomo-cliacct-<id>` with the account's credential, its CLI install and `account.json`; mounted at `/otomo/accounts/<cli>`. The server never reads the credential on it. |
+| **Account sandbox** | `Sandbox.Purpose = CliAccount` | A small container of a CLI account with only its account volume, where sign-in, sign-out, status and limit checks run through `otomo-cli-account`; stopped after 5 idle minutes (spec 28 §6.6). |
+| **Account helper** | `otomo-cli-account` | The script in otomo's sandbox base image that is the only code handling an account's credential: install, login, status, limits, logout; it prints JSON without secrets (spec 28 §5.3). |
+| **Credential link** | `CliAccountSpec` | How an agent's sandbox uses a mounted account: env files and links per CLI, settled by spec 28 CA-01. |
+| **Environment file** | `ProcessStart.EnvFiles` | A variable sandboxd sets for one process from a file inside the container; the value never leaves that process (spec 28 §5.2). |
+| **Limit window** | `LimitWindow` | One rolling usage limit of a subscription (5-hour, weekly, weekly per model): used percentage, reset time and state `Ok`, `Warning` or `Reached`. |
+| **Limit snapshot** | `CliLimitSnapshot` | A CLI account's last known limit windows, observed in a run or by a check, merged window by window (D81). |
+| **Value at API prices** | `UsageRecord.ValueMicroUsd` | What a subscription account's usage would have cost on the vendor's API; shown as a value, never counted as spend. |
+| **Provider balance** | `ProviderConnection.Balance` | The credit a provider reports for an API key (OpenRouter in v1). |
+
 ## Durable execution (spec 07)
 
 | Term | Type | Meaning |

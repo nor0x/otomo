@@ -6,7 +6,7 @@ Let the user connect model providers and give the rest of otomo one way to get a
 
 **In scope:** provider connections (OpenAI, Anthropic, OpenRouter, any OpenAI-compatible endpoint, Ollama), the client factory and middleware pipeline, the model catalog (discovery, capabilities, prices), connection testing, usage records, endpoints and settings UI.
 
-**Out of scope:** subscription logins (D4 — only through external CLIs, spec 08); the agent loop (06); fallback logic between models (06 decides when to fall back; this spec only exposes the clients).
+**Out of scope:** subscription logins (D4 — only through external CLIs, spec 08; signed in once per workspace as CLI accounts, spec 28); the agent loop (06); fallback logic between models (06 decides when to fall back; this spec only exposes the clients).
 
 ## 2. Depends on
 
