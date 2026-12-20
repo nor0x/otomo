@@ -958,6 +958,7 @@
 	"input.question.title": "Question",
 	"input.question.answer": "Your answer",
 	"input.question.otherAnswer": "Or write your own answer",
+	"input.question.showUi": "Show the form",
 	"input.question.submit": "Send answer",
 	"input.question.dismiss": "Dismiss",
 	"input.question.timeout": "Times out after {minutes} min",

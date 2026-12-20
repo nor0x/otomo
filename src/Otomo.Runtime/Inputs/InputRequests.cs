@@ -227,6 +227,12 @@ public sealed class InputRequestService(
     public async Task<AnswerResult> AnswerAsync(Guid requestId, JsonElement response, Guid userId, CancellationToken ct)
     {
         var request = await PendingAsync(requestId, ct);
+        // A UI answer to a question without a UI, or another answer to one with a UI, is a 422 (spec 27 §5.7).
+        if (request.Kind == InputRequestKind.Question && response.ValueKind == JsonValueKind.Object
+            && UiProblem(request.Payload, response) is { } uiProblem)
+        {
+            throw new OtomoException("ui_answer_invalid", uiProblem, 422);
+        }
         if (Validate(request.Kind, request.Payload, response) is { } problem)
         {
             throw OtomoException.Validation("invalid_response", problem);
@@ -378,9 +384,70 @@ public sealed class InputRequestService(
         return null;
     }
 
+    /// <summary>
+    /// Null when the answer fits the question's UI (spec 27 §5.5): a question with a UI takes <c>ui</c> (or text, with
+    /// <c>allowFreeText</c>), one without takes no <c>ui</c>; a <c>ui</c> answer keeps the limits of a UI action.
+    /// </summary>
+    public static string? UiProblem(JsonElement payload, JsonElement response)
+    {
+        try
+        {
+            return UiProblem(payload.Deserialize<QuestionPayload>(OtomoJson.Options) ?? new(), response.Deserialize<QuestionResponse>(OtomoJson.Options) ?? new());
+        }
+        catch (JsonException ex)
+        {
+            return "The response does not have the expected shape: " + ex.Message;
+        }
+    }
+
+    private static string? UiProblem(QuestionPayload question, QuestionResponse answer)
+    {
+        if (answer.Ui is { } ui)
+        {
+            if (question.Ui is null)
+            {
+                return "This question has no UI.";
+            }
+            if (answer.SelectedOptionIds is { Length: > 0 } || answer.FormValues is not null || !string.IsNullOrEmpty(answer.Text))
+            {
+                return "An answer from the UI has nothing else.";
+            }
+            if (string.IsNullOrWhiteSpace(ui.Label) || ui.Label.Length > UiActionPayload.MaxLabel)
+            {
+                return $"The label needs 1 to {UiActionPayload.MaxLabel} characters.";
+            }
+            if (ui.Message.Length > UiActionPayload.MaxMessage || ui.FormName is { Length: > UiActionPayload.MaxLabel })
+            {
+                return $"The message can have at most {UiActionPayload.MaxMessage} characters.";
+            }
+            if (TooLarge(ui.FormState) || TooLarge(ui.Context))
+            {
+                return $"Form values and context can have at most {UiActionPayload.MaxJsonBytes / 1024} KB each.";
+            }
+            return null;
+        }
+        if (question.Ui is not null)
+        {
+            var textOnly = !string.IsNullOrWhiteSpace(answer.Text) && answer.SelectedOptionIds is not { Length: > 0 } && answer.FormValues is null;
+            return textOnly && question.AllowFreeText ? null : "Answer this question with its UI.";
+        }
+        return null;
+    }
+
+    private static bool TooLarge(JsonElement? value) =>
+        value is { } v && System.Text.Encoding.UTF8.GetByteCount(v.GetRawText()) > UiActionPayload.MaxJsonBytes;
+
     private static string? ValidateQuestion(QuestionPayload question, JsonElement response)
     {
         var answer = response.Deserialize<QuestionResponse>(OtomoJson.Options)!;
+        if (UiProblem(question, answer) is { } uiProblem)
+        {
+            return uiProblem;
+        }
+        if (answer.Ui is not null)
+        {
+            return null;
+        }
         var selected = answer.SelectedOptionIds ?? [];
         var options = question.Options ?? [];
         if (selected.Length > 0)

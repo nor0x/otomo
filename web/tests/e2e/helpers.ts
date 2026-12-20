@@ -52,6 +52,8 @@ export async function scriptedAgent(
 		workspaceControl?: boolean;
 		/** Lets it delegate to any agent (spec 17). */
 		delegation?: boolean;
+		/** Turns on inline interactive UI (spec 27). */
+		ui?: boolean;
 	} = {}
 ): Promise<{ id: string; slug: string }> {
 	const connectionId = await fakeConnection(request);
@@ -68,7 +70,8 @@ export async function scriptedAgent(
 					...(options.sandbox || options.browser ? { sandbox: { enabled: true } } : {}),
 					...(options.browser ? { browser: { mode: options.browser } } : {}),
 					...(options.workspaceControl ? { workspaceControl: { enabled: true } } : {}),
-					...(options.delegation ? { delegation: { enabled: true } } : {})
+					...(options.delegation ? { delegation: { enabled: true } } : {}),
+					...(options.ui ? { ui: { inline: true } } : {})
 				}
 			}
 		})

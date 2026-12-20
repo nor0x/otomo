@@ -152,6 +152,9 @@
 									payload={request.payload as QuestionPayload | ApprovalPayload}
 									resolution={resolution(request)}
 									agentName={request.agentName}
+									agentId={request.agentId}
+									threadId={request.threadId}
+									compact
 									onresolved={() => void inbox.refreshCount()}
 								/>
 							</li>

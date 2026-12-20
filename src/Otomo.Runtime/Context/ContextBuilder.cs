@@ -67,6 +67,9 @@ public sealed record RunContext
 
     /// <summary>The colleagues section's agents (spec 23 §6.7), ordered by slug; empty when it is off.</summary>
     public IReadOnlyList<Agent> Colleagues { get; init; } = [];
+
+    /// <summary>The context has the "Interactive UI" section (spec 27 §5.2): inline UI is on, or the output type is <c>openui</c>.</summary>
+    public bool HasUiSection => Config.Ui.Inline || OutputType?.Kind == OutputKind.OpenUi;
 }
 
 /// <summary>
@@ -95,7 +98,7 @@ public sealed partial class ContextBuilder(TimeProvider time, IFileService? file
         InsertKnowledge(messages, run.RetrievedKnowledge);
         AppendPlan(messages, run.Plan);
 
-        var tools = run.Tools.ToDeclarations();
+        var tools = run.Tools.ToDeclarations(run.HasUiSection);
         var model = run.Config.Model;
         var options = new ChatOptions
         {
@@ -122,7 +125,7 @@ public sealed partial class ContextBuilder(TimeProvider time, IFileService? file
         {
             Section(sb, "Output contract", Outputs.OutputContract.Render(output));
         }
-        if (run.Config.Ui.Inline || run.OutputType?.Kind == OutputKind.OpenUi)
+        if (run.HasUiSection)
         {
             // Spec 27 §5.2: the UI library, after the output contract; part of the stable prefix.
             Section(sb, "Interactive UI", PromptTexts.OpenUi);

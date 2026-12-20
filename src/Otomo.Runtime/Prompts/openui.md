@@ -292,3 +292,4 @@ Before finishing, walk your output and verify:
 - The UI shows your text to the user as it is. Never put secrets in a UI, and never ask for passwords or API keys in a form: send the user to Settings for those.
 - A @ToAssistant message is sent as the user's message when they click. Write it as the user would: short and specific. Form values are sent with it.
 - Images: only /api/… URLs of otomo, data: URLs, or data/… files of an artifact.
+- ask_user takes a program as ui (without the fence) when a question needs a form: its @ToAssistant answers the question, and you get the label, message, form values and context back.

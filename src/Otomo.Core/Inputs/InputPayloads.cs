@@ -36,6 +36,25 @@ public sealed record QuestionPayload
 
     /// <summary>One of <see cref="QuestionSources"/>.</summary>
     public string Source { get; init; } = QuestionSources.AskUser;
+
+    /// <summary>An OpenUI program shown with the question (spec 27 §5.5); exclusive with options and schema.</summary>
+    public QuestionUi? Ui { get; init; }
+}
+
+/// <summary>A question's UI: the program (at most 64 KB) and the version of otomo's library it was written for.</summary>
+public sealed record QuestionUi(string Program, int LibraryVersion);
+
+/// <summary>
+/// The answer from a question's UI (spec 27 §5.5): what <c>@ToAssistant</c> sends, with the limits of
+/// <see cref="Entries.UiActionPayload"/>.
+/// </summary>
+public sealed record QuestionUiAnswer
+{
+    public string Label { get; init; } = "";
+    public string Message { get; init; } = "";
+    public string? FormName { get; init; }
+    public JsonElement? FormState { get; init; }
+    public JsonElement? Context { get; init; }
 }
 
 /// <summary>A tool call that waits for the user's approval.</summary>
@@ -80,6 +99,9 @@ public sealed record QuestionResponse
     public string[]? SelectedOptionIds { get; init; }
     public string? Text { get; init; }
     public Dictionary<string, JsonElement>? FormValues { get; init; }
+
+    /// <summary>The answer from the question's UI; only for questions that have one.</summary>
+    public QuestionUiAnswer? Ui { get; init; }
 }
 
 /// <summary>Serialized as <c>approve</c> / <c>reject</c> (spec 15 §4).</summary>

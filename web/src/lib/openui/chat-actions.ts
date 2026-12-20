@@ -73,6 +73,16 @@ export class ChatActionRunner {
 		private readonly cooldownMs = 1000
 	) {}
 
+	/** The host's agent, for UIs outside a message (question cards). */
+	get agentId(): string {
+		return this.host.agentId();
+	}
+
+	/** Prefills the host's composer (a question UI's `@Compose` in the chat). */
+	compose(text: string): void {
+		this.host.compose(text);
+	}
+
 	/** Whether the host can save a block as an artifact. */
 	get canSave(): boolean {
 		return !!this.host.save;
