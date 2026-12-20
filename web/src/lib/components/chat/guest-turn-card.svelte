@@ -43,8 +43,13 @@
 		refetchOnMount: 'always' as const
 	}));
 
-	// The guest run's topic while the card is on screen: toolCall.status has no tool name, so the run is refetched.
-	$effect(() => hub.subscribe([`run:${payload.guestRunId}`]));
+	// The guest run's topic while the card is on screen: toolCall.status has no tool name, so the run is refetched,
+	// also once the topic is confirmed (a tool call that started before then sent its event to no one).
+	$effect(() =>
+		hub.subscribe([`run:${payload.guestRunId}`], () => {
+			void queryClient.invalidateQueries({ queryKey: runKey });
+		})
+	);
 	$effect(() => {
 		const refetchRun = (event: { data: { runId?: string } }) => {
 			if (event.data.runId === payload.guestRunId)

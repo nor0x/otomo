@@ -57,6 +57,9 @@ export class RealtimeHub {
 	readonly #topics = new Map<string, number>();
 	readonly #handlers = new Map<string, Set<Handler>>();
 	readonly #resynced = new Set<() => void>();
+	/** Topics the server has confirmed on the current connection. */
+	readonly #confirmed = new Set<string>();
+	readonly #waiting = new Set<{ topics: string[]; call: () => void }>();
 	/* eslint-enable svelte/prefer-svelte-reactivity */
 	#connection: HubConnectionLike | undefined;
 	#presence: string | null = null;
@@ -84,6 +87,7 @@ export class RealtimeHub {
 		const connection = this.#connection;
 		this.#connection = undefined;
 		this.status = 'offline';
+		this.#confirmed.clear();
 		await connection?.stop();
 	}
 
@@ -111,25 +115,36 @@ export class RealtimeHub {
 		if (this.status === 'connected') void this.#sendPresence();
 	}
 
-	/** Subscribes to topics until the returned function is called. Topics are ref-counted. */
-	subscribe(topics: string[]): () => void {
+	/**
+	 * Subscribes to topics until the returned function is called. Topics are ref-counted.
+	 *
+	 * The server sends a topic's events only once it has the subscription, which takes a round trip, and after a page
+	 * load only once the hub has connected. Data loaded before then may miss a change. `onSubscribed` is called once
+	 * when the server has confirmed every topic, unless they were confirmed already: a caller that loaded data
+	 * refetches it there. (After a reconnect, `resynced` follows as well.)
+	 */
+	subscribe(topics: string[], onSubscribed?: () => void): () => void {
 		const added = topics.filter((topic) => {
 			const count = this.#topics.get(topic) ?? 0;
 			this.#topics.set(topic, count + 1);
 			return count === 0;
 		});
-		if (added.length && this.status === 'connected') void this.#invoke('Subscribe', added);
+		const waiter = onSubscribed && { topics, call: onSubscribed };
+		if (waiter && !topics.every((topic) => this.#confirmed.has(topic))) this.#waiting.add(waiter);
+		if (added.length && this.status === 'connected') void this.#subscribeNow(added);
 
 		let done = false;
 		return () => {
 			if (done) return;
 			done = true;
+			if (waiter) this.#waiting.delete(waiter);
 			const removed = topics.filter((topic) => {
 				const count = (this.#topics.get(topic) ?? 1) - 1;
 				if (count <= 0) this.#topics.delete(topic);
 				else this.#topics.set(topic, count);
 				return count <= 0;
 			});
+			for (const topic of removed) this.#confirmed.delete(topic);
 			if (removed.length && this.status === 'connected') void this.#invoke('Unsubscribe', removed);
 		};
 	}
@@ -171,7 +186,9 @@ export class RealtimeHub {
 			if (current()) this.#dispatch(event);
 		});
 		connection.onreconnecting(() => {
-			if (current()) this.status = 'reconnecting';
+			if (!current()) return;
+			this.status = 'reconnecting';
+			this.#confirmed.clear();
 		});
 		connection.onreconnected(() => {
 			if (current()) void this.#afterReconnect();
@@ -179,6 +196,7 @@ export class RealtimeHub {
 		connection.onclose(() => {
 			if (!current()) return;
 			this.status = 'reconnecting';
+			this.#confirmed.clear();
 			this.#scheduleStart();
 		});
 		return connection;
@@ -194,6 +212,7 @@ export class RealtimeHub {
 		const old = this.#connection;
 		this.#open();
 		this.status = 'reconnecting';
+		this.#confirmed.clear();
 		this.#attempt = 0;
 		void old?.stop().catch(() => {});
 		await this.#tryStart(true);
@@ -254,8 +273,20 @@ export class RealtimeHub {
 
 	async #resubscribe(): Promise<void> {
 		const topics = this.topics;
-		if (topics.length) await this.#invoke('Subscribe', topics);
+		if (topics.length) await this.#subscribeNow(topics);
 		if (this.#currentPresence()) await this.#sendPresence();
+	}
+
+	/** Subscribes on the current connection; confirmed topics release the subscribers that waited for them. */
+	async #subscribeNow(topics: string[]): Promise<void> {
+		const connection = this.#connection;
+		if (!(await this.#invoke('Subscribe', topics)) || connection !== this.#connection) return;
+		for (const topic of topics) if (this.#topics.has(topic)) this.#confirmed.add(topic);
+		for (const waiter of [...this.#waiting]) {
+			if (!waiter.topics.every((topic) => this.#confirmed.has(topic))) continue;
+			this.#waiting.delete(waiter);
+			waiter.call();
+		}
 	}
 
 	async #sendPresence(): Promise<void> {
@@ -270,11 +301,15 @@ export class RealtimeHub {
 		for (const handler of this.#resynced) handler();
 	}
 
-	async #invoke(method: 'Subscribe' | 'Unsubscribe', topics: string[]): Promise<void> {
+	/** False when the call failed (the next reconnect resubscribes everything) or there is no connection. */
+	async #invoke(method: 'Subscribe' | 'Unsubscribe', topics: string[]): Promise<boolean> {
+		const connection = this.#connection;
+		if (!connection) return false;
 		try {
-			await this.#connection?.invoke<SubscribeResult>(method, topics);
+			await connection.invoke<SubscribeResult>(method, topics);
+			return true;
 		} catch {
-			// The next reconnect resubscribes everything.
+			return false;
 		}
 	}
 

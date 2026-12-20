@@ -15,9 +15,11 @@ class FakeHub implements ThreadHub {
 	topics: string[] = [];
 	#handlers = new Map<string, Set<(event: HubEvent) => void>>();
 	#resynced = new Set<() => void>();
+	#subscribed: (() => void)[] = [];
 
-	subscribe(topics: string[]) {
+	subscribe(topics: string[], onSubscribed?: () => void) {
 		this.topics.push(...topics);
+		if (onSubscribed) this.#subscribed.push(onSubscribed);
 		return () => {
 			this.topics = this.topics.filter((t) => !topics.includes(t));
 		};
@@ -44,6 +46,10 @@ class FakeHub implements ThreadHub {
 	}
 	resync() {
 		for (const handler of this.#resynced) handler();
+	}
+	/** The server confirmed the subscriptions. */
+	confirm() {
+		for (const handler of this.#subscribed.splice(0)) handler();
 	}
 }
 
@@ -373,6 +379,28 @@ describe('ThreadStore', () => {
 		expect(store.toolCalls.tc1.status).toBe('Succeeded');
 		expect(server.threadCalls).toBe(calls + 1);
 		expect(store.activeRun).toBeNull();
+	});
+
+	it('fetches what changed before the server confirmed the thread topic', async () => {
+		server.transcript = [user(1, 'hi')];
+		const store = createStore();
+		await store.start();
+		// The answer was appended after the load and before the server sent the thread's events.
+		server.transcript = [user(1, 'hi'), assistant(2, 'Hello')];
+		hub.confirm();
+		await settle();
+		expect(store.entries.map((e) => e.seq)).toEqual([1, 2]);
+	});
+
+	it('fetches again after the load when the topic is confirmed while loading', async () => {
+		server.transcript = [user(1, 'hi')];
+		const store = createStore();
+		const started = store.start();
+		hub.confirm();
+		server.transcript = [user(1, 'hi'), assistant(2, 'Hello')];
+		await started;
+		await settle();
+		expect(store.entries.map((e) => e.seq)).toEqual([1, 2]);
 	});
 
 	it('pages through a long gap after a reconnect', async () => {
