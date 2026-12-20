@@ -119,6 +119,36 @@ External CLI agents (Claude Code, Codex) think inside the sandbox, so some of ot
   not ready in 10 s, or that the host's long-task observer blames for blocking the page for more than 2 s, is unloaded
   with "Reload block", and at most 8 frames load at once.
 
+### Interactive UI (spec 27, D75–D77)
+
+- **Programs are data.** Agents write OpenUI Lang; the SPA maps component names to otomo's own Svelte components.
+  There is no `{@html}` except through the markdown component's DOMPurify path, no way to set CSS or colors beyond
+  the `tone` and `variant` enums, and blocks tagged `openui-js` are shown as code and never run. The renderer works
+  under the production CSP without `'unsafe-eval'` or `'unsafe-inline'` scripts (zod runs `jitless`), in the browser
+  and in the native apps (D38).
+- **Generated UIs read but never act** (D77). There are no mutations and no custom actions that change anything.
+  `@ToAssistant` sends a visible user message only on a click, queued behind a running answer, never steering it; on
+  the home page it only fills in the composer (D70). The message is marked as a UI action and reaches the model as
+  `<ui_action>` with the D16 note, because its text and context were written by the agent's UI: it grants nothing, and
+  approvals and block lists apply. The server checks that the action's source is a block or artifact of that thread
+  and keeps labels, form state and context within their limits.
+- **No exfiltration from a program.** Images load only from otomo's `/api/…` URLs, `data:` URLs and the shown
+  artifact's `data/` files; `@OpenUrl` takes `https:` only and shows the full URL in a dialog first; programs reach no
+  network except otomo's read-only query tools (`home.*`, the data the home page already shows, and `file`, the shown
+  artifact's own data files). A Playwright test checks that rendering sends no request to another host.
+- **No secrets in forms.** Programs have no password or file inputs (`forbidden-input-type`), and the prompt tells
+  agents to send users to Settings for keys. Form values are ordinary message content: stored in the transcript and
+  sent to the model.
+- **Checked on the server.** `Otomo.OpenUi` parses and validates every program the server stores (questions, artifacts,
+  "Save as artifact") against the library and the limits of spec 27 §4.4 (64 KB, 2,000 statements, depth 32);
+  `openui` artifacts accept only `index.oui` and `data/*.json|csv` files, served as text with `nosniff`.
+- **Supply chain and privacy.** `@openuidev/lang-core` and `@openuidev/svelte-lang` are pinned exactly and listed in
+  `third-party-licenses.json`. Their install-time telemetry is turned off where otomo installs packages
+  (`OPENUI_TELEMETRY_DISABLED=1`, `DO_NOT_TRACK=1`); their runtime telemetry is opt-in and never set.
+- **Residual risks.** A UI can show misleading content and buttons with persuasive messages; the transcript shows what
+  a click sent, and it can only ever reach the agent as a marked message. Large programs cost CPU; the renderer stops
+  at 5,000 nodes and queries refresh at most every 30 s and pause while the page is hidden.
+
 ## 5. HTTP security headers (DP-09)
 
 Every response the server sends carries (unless the endpoint sets the header itself):

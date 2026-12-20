@@ -18,7 +18,8 @@
 | **Skills** | Reusable know-how in the open Agent Skills format, loaded on demand. |
 | **MCP servers** | Tools from any MCP server — stdio inside the sandbox or remote over HTTP with OAuth. |
 | **Instructions** | Markdown instructions with variables, versioned with the rest of the configuration. |
-| **Output type** | What it must deliver: markdown, a code project from a template, a chart, HTML, PDF, Word, Excel, PowerPoint, structured JSON, or your own format — validated before the run ends. |
+| **Output type** | What it must deliver: markdown, a code project from a template, a chart, HTML, PDF, Word, Excel, PowerPoint, structured JSON, an interactive UI, or your own format — validated before the run ends. |
+| **Interactive UI** | Optionally answers with cards, tables, charts, forms and buttons that otomo draws in the chat, in questions and as artifacts, written in [OpenUI Lang](https://github.com/thesysdev/openui) ([guide](docs/guides/generative-ui.md)). |
 | **Browser** | Headless or headful Chromium in its sandbox, with a live view where you can watch and take over. |
 | **Human in the loop** | It can ask you questions, offer options or forms, and request approval before risky actions. Runs can wait for days. |
 | **Jobs** | Cron schedules, webhooks and manual runs with parameters. |
@@ -160,6 +161,7 @@ Before you change code, read [`AGENTS.md`](AGENTS.md): how specs are implemented
 | [`docs/guides/sandbox-templates.md`](docs/guides/sandbox-templates.md) | Sandbox templates and the sandbox security model |
 | [`docs/guides/browser.md`](docs/guides/browser.md) | The agent's browser, the live view and logging in for an agent |
 | [`docs/guides/home-designs.md`](docs/guides/home-designs.md) | Home designs: themes, templates, script blocks, packs and galleries |
+| [`docs/guides/generative-ui.md`](docs/guides/generative-ui.md) | Interactive UI from agents: where it shows, turning it on, artifacts, security and the component reference |
 | [`docs/guides/native-testing.md`](docs/guides/native-testing.md) | Testing the native apps |
 | [`docs/guides/release-checklist.md`](docs/guides/release-checklist.md) | Security checklist before every release |
 | [`docs/notes/original-ideas.md`](docs/notes/original-ideas.md) | The original idea list |

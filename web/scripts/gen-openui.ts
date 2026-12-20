@@ -8,20 +8,35 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const { buildLibrarySpec, buildPrompt } = await import('../src/lib/openui/library/build.ts');
+const { buildLibrarySpec, buildPrompt, buildReference, referenceMarkers } =
+	await import('../src/lib/openui/library/build.ts');
 const { compatibilityProblems } = await import('../src/lib/openui/library/compat.ts');
 type LibrarySpecFile = import('../src/lib/openui/library/compat.ts').LibrarySpecFile;
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const specPath = join(root, 'src', 'Otomo.OpenUi', 'Library', 'otomo.spec.json');
 const promptPath = join(root, 'src', 'Otomo.Runtime', 'Prompts', 'openui.md');
+const guidePath = join(root, 'docs', 'guides', 'generative-ui.md');
 const check = process.argv.includes('--check');
 
 const spec = buildLibrarySpec();
 const outputs: [string, string][] = [
 	[specPath, JSON.stringify(spec, null, '\t') + '\n'],
-	[promptPath, buildPrompt(spec)]
+	[promptPath, buildPrompt(spec)],
+	[guidePath, withReference(readFileSync(guidePath, 'utf8'), buildReference(spec))]
 ];
+
+/** The guide with its library reference between the markers replaced. */
+function withReference(guide: string, reference: string): string {
+	const [begin, end] = referenceMarkers;
+	const from = guide.indexOf(begin);
+	const to = guide.indexOf(end);
+	if (from < 0 || to < from) {
+		console.error(`gen:openui: ${relative(root, guidePath)} needs the library reference markers`);
+		process.exit(1);
+	}
+	return `${guide.slice(0, from + begin.length)}\n\n${reference}\n${guide.slice(to)}`;
+}
 
 if (existsSync(specPath)) {
 	const previous = JSON.parse(readFileSync(specPath, 'utf8')) as LibrarySpecFile;

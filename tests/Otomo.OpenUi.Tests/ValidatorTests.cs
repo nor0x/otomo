@@ -12,6 +12,16 @@ public sealed class ValidatorTests
     private IReadOnlyList<string> Codes(string program, OpenUiContext context = OpenUiContext.Message) =>
         [.. _validator.Validate(program, context).Errors.Where(e => e.IsError).Select(e => e.Code)];
 
+    [Fact]
+    public void The_gallery_program_of_the_accessibility_check_is_valid()
+    {
+        // web/tests/e2e/scripts/openui-gallery.json: every component of the library (OU-10); the web test checks coverage.
+        using var script = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(RepoPaths.Root, "web", "tests", "e2e", "scripts", "openui-gallery.json")));
+        var text = string.Concat(script.RootElement.GetProperty("turns")[0].GetProperty("text").EnumerateArray().Select(t => t.GetString()));
+        var block = OpenUiFences.Extract(text).ShouldHaveSingleItem();
+        _validator.Validate(block.Program, OpenUiContext.Message).Errors.ShouldBeEmpty();
+    }
+
     public static TheoryData<int, string> PromptExamples()
     {
         var data = new TheoryData<int, string>();
