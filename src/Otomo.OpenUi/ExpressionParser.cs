@@ -134,12 +134,12 @@ internal sealed class ExpressionParser
                 Advance();
                 return new UnaryNode("-", ParseExpr(PrecUnary));
             case TokenKind.LParen:
-            {
-                Advance();
-                var inner = ParseExpr(0);
-                Eat(TokenKind.RParen);
-                return inner;
-            }
+                {
+                    Advance();
+                    var inner = ParseExpr(0);
+                    Eat(TokenKind.RParen);
+                    return inner;
+                }
             default:
                 Advance();
                 return NullNode.Instance;
@@ -174,32 +174,32 @@ internal sealed class ExpressionParser
         switch (kind)
         {
             case TokenKind.Question:
-            {
-                Advance();
-                var then = ParseExpr(0);
-                Eat(TokenKind.Colon);
-                var otherwise = ParseExpr(0);
-                return new TernaryNode(left, then, otherwise);
-            }
-            case TokenKind.Dot:
-            {
-                Advance();
-                var field = Advance();
-                var name = field.Kind switch
                 {
-                    TokenKind.Ident or TokenKind.Type or TokenKind.Str or TokenKind.Num => Lexer.TokenText(field),
-                    TokenKind.StateVar => field.Text![1..],
-                    _ => "?",
-                };
-                return new MemberNode(left, name);
-            }
+                    Advance();
+                    var then = ParseExpr(0);
+                    Eat(TokenKind.Colon);
+                    var otherwise = ParseExpr(0);
+                    return new TernaryNode(left, then, otherwise);
+                }
+            case TokenKind.Dot:
+                {
+                    Advance();
+                    var field = Advance();
+                    var name = field.Kind switch
+                    {
+                        TokenKind.Ident or TokenKind.Type or TokenKind.Str or TokenKind.Num => Lexer.TokenText(field),
+                        TokenKind.StateVar => field.Text![1..],
+                        _ => "?",
+                    };
+                    return new MemberNode(left, name);
+                }
             case TokenKind.LBrack:
-            {
-                Advance();
-                var index = ParseExpr(0);
-                Eat(TokenKind.RBrack);
-                return new IndexNode(left, index);
-            }
+                {
+                    Advance();
+                    var index = ParseExpr(0);
+                    Eat(TokenKind.RBrack);
+                    return new IndexNode(left, index);
+                }
             default:
                 return left;
         }

@@ -128,7 +128,10 @@ NAME="otomo-$NAME_VERSION-windows-$ARCH"
 VPK_OUT="$WORK/vpk"
 vpk_args=(pack --packId io.otomo.app --packVersion "$NAME_VERSION" --packTitle otomo --packAuthors otomo
   --channel "$RID" --runtime "$RID" --packDir "$(winpath "$PUBLISHED")" --mainExe Otomo.App.exe
-  --delta None --shortcuts StartMenuRoot --outputDir "$(winpath "$VPK_OUT")" --yes)
+  --delta None --shortcuts StartMenuRoot --outputDir "$(winpath "$VPK_OUT")" --yes
+  # vpk looks for VelopackApp in Otomo.App.exe's own code; the hooks run first in Program.Main through
+  # Otomo.App.Shared (AppUpdateStartup.Run), which that check cannot see.
+  --skipVeloAppCheck)
 # The app's icon, as the MAUI build made it for this head, for the installer and the uninstall entry.
 ICON="$(find "$ROOT/src/Otomo.App/obj/Release" -path "*windows*" -name appicon.ico 2>/dev/null | head -n 1 || true)"
 [[ -z "$ICON" ]] || vpk_args+=(--icon "$(winpath "$ICON")")

@@ -276,28 +276,28 @@ internal sealed class Materializer(
             case RefNode r:
                 return scoped.Contains(r.Name) ? r : (AstNode)ResolveRef(r.Name, true)!;
             case CompNode c:
-            {
-                if (c.Fn && !library.IsRuntimeCall(c.Name))
                 {
-                    Report(c.Name, "", "unknown-function", $"Unknown function \"@{c.Name}\": not a built-in or action step. The call evaluates to null");
-                    return NullNode.Instance;
+                    if (c.Fn && !library.IsRuntimeCall(c.Name))
+                    {
+                        Report(c.Name, "", "unknown-function", $"Unknown function \"@{c.Name}\": not a built-in or action step. The call evaluates to null");
+                        return NullNode.Instance;
+                    }
+                    if (MaterializeLazyBuiltin(c, scoped) is { } lazy)
+                    {
+                        return lazy;
+                    }
+                    if (library.IsRuntimeCall(c.Name))
+                    {
+                        return MaterializeCall(c, a => MaterializeExpression(a, scoped));
+                    }
+                    var args = c.Args.Select(a => MaterializeExpression(a, scoped)).ToList();
+                    if (library.Components.TryGetValue(c.Name, out var parameters))
+                    {
+                        return c with { Args = args, MappedProps = NameArgs(args, parameters) };
+                    }
+                    ReportUnknownComponent(c.Name);
+                    return c with { Args = args };
                 }
-                if (MaterializeLazyBuiltin(c, scoped) is { } lazy)
-                {
-                    return lazy;
-                }
-                if (library.IsRuntimeCall(c.Name))
-                {
-                    return MaterializeCall(c, a => MaterializeExpression(a, scoped));
-                }
-                var args = c.Args.Select(a => MaterializeExpression(a, scoped)).ToList();
-                if (library.Components.TryGetValue(c.Name, out var parameters))
-                {
-                    return c with { Args = args, MappedProps = NameArgs(args, parameters) };
-                }
-                ReportUnknownComponent(c.Name);
-                return c with { Args = args };
-            }
             case ArrNode a:
                 return new ArrNode([.. a.Elements.Select(e => MaterializeExpression(e, scoped))]);
             case ObjNode o:
@@ -356,32 +356,32 @@ internal sealed class Materializer(
             case NullNode or PlaceholderNode:
                 return null;
             case ArrNode a:
-            {
-                var items = new List<object?>();
-                foreach (var e in a.Elements)
                 {
-                    if (e is PlaceholderNode)
+                    var items = new List<object?>();
+                    foreach (var e in a.Elements)
                     {
-                        continue;
+                        if (e is PlaceholderNode)
+                        {
+                            continue;
+                        }
+                        var value = MaterializeValue(e);
+                        if (value is null && e is CompNode or RefNode)
+                        {
+                            continue;
+                        }
+                        items.Add(value);
                     }
-                    var value = MaterializeValue(e);
-                    if (value is null && e is CompNode or RefNode)
-                    {
-                        continue;
-                    }
-                    items.Add(value);
+                    return items;
                 }
-                return items;
-            }
             case ObjNode o:
-            {
-                var dict = new Dictionary<string, object?>(StringComparer.Ordinal);
-                foreach (var (k, v) in o.Entries)
                 {
-                    dict[k] = MaterializeValue(v);
+                    var dict = new Dictionary<string, object?>(StringComparer.Ordinal);
+                    foreach (var (k, v) in o.Entries)
+                    {
+                        dict[k] = MaterializeValue(v);
+                    }
+                    return dict;
                 }
-                return dict;
-            }
             case CompNode c:
                 return MaterializeComponent(c);
             default:

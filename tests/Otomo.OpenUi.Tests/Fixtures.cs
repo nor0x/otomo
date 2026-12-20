@@ -233,17 +233,17 @@ internal static partial class Fixtures
             case Dictionary<string, object?> dict:
                 return "{" + string.Join(", ", dict.Select(p => JsonSerializer.Serialize(p.Key) + ": " + Write(p.Value))) + "}";
             case OpenUiElement element:
-            {
-                var parameters = Library.Components[element.TypeName];
-                var args = parameters.Select(p => element.Props.GetValueOrDefault(p.Name)).ToList();
-                while (args.Count > 0 && args[^1] is null)
                 {
-                    args.RemoveAt(args.Count - 1);
+                    var parameters = Library.Components[element.TypeName];
+                    var args = parameters.Select(p => element.Props.GetValueOrDefault(p.Name)).ToList();
+                    while (args.Count > 0 && args[^1] is null)
+                    {
+                        args.RemoveAt(args.Count - 1);
+                    }
+                    var builder = new StringBuilder(element.TypeName).Append('(');
+                    builder.AppendJoin(", ", args.Select(Write));
+                    return builder.Append(')').ToString();
                 }
-                var builder = new StringBuilder(element.TypeName).Append('(');
-                builder.AppendJoin(", ", args.Select(Write));
-                return builder.Append(')').ToString();
-            }
             default:
                 throw new InvalidOperationException("Cannot write " + value.GetType().Name);
         }

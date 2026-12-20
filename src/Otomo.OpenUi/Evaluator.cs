@@ -61,14 +61,14 @@ internal sealed class Evaluator(
             case ArrNode a:
                 return a.Elements.Select(Evaluate).ToList();
             case ObjNode o:
-            {
-                var dict = new Dictionary<string, object?>(StringComparer.Ordinal);
-                foreach (var (k, v) in o.Entries)
                 {
-                    dict[k] = Evaluate(v);
+                    var dict = new Dictionary<string, object?>(StringComparer.Ordinal);
+                    foreach (var (k, v) in o.Entries)
+                    {
+                        dict[k] = Evaluate(v);
+                    }
+                    return dict;
                 }
-                return dict;
-            }
             case CompNode c:
                 return EvaluateCall(c);
             case BinaryNode b:
@@ -78,32 +78,32 @@ internal sealed class Evaluator(
             case TernaryNode t:
                 return JsValues.Truthy(Evaluate(t.Condition)) ? Evaluate(t.Then) : Evaluate(t.Else);
             case MemberNode m:
-            {
-                var target = Evaluate(m.Target);
-                return target switch
                 {
-                    null => null,
-                    List<object?> list when m.Field == "length" => (double)list.Count,
-                    List<object?> list => list.Select(item => Field(item, m.Field)).ToList(),
-                    string s when m.Field == "length" => (double)s.Length,
-                    _ => Field(target, m.Field),
-                };
-            }
+                    var target = Evaluate(m.Target);
+                    return target switch
+                    {
+                        null => null,
+                        List<object?> list when m.Field == "length" => (double)list.Count,
+                        List<object?> list => list.Select(item => Field(item, m.Field)).ToList(),
+                        string s when m.Field == "length" => (double)s.Length,
+                        _ => Field(target, m.Field),
+                    };
+                }
             case IndexNode i:
-            {
-                var target = Evaluate(i.Target);
-                var index = Evaluate(i.Index);
-                if (target is null || index is null)
                 {
-                    return null;
+                    var target = Evaluate(i.Target);
+                    var index = Evaluate(i.Index);
+                    if (target is null || index is null)
+                    {
+                        return null;
+                    }
+                    if (target is List<object?> list)
+                    {
+                        var n = JsValues.ToNumber(index);
+                        return n >= 0 && n < list.Count && n == Math.Floor(n) ? list[(int)n] : null;
+                    }
+                    return Field(target, JsValues.ToJsString(index));
                 }
-                if (target is List<object?> list)
-                {
-                    var n = JsValues.ToNumber(index);
-                    return n >= 0 && n < list.Count && n == Math.Floor(n) ? list[(int)n] : null;
-                }
-                return Field(target, JsValues.ToJsString(index));
-            }
             case AssignNode a:
                 return new Binding(a.Target);
             default:
@@ -216,15 +216,15 @@ internal sealed class Evaluator(
             case StateRefNode s when reactive:
                 return new Binding(s.Name);
             case AstNode node:
-            {
-                return Evaluate(node) switch
                 {
-                    Binding b when !reactive => getState(b.Target),
-                    OpenUiElement e => EvaluateElement(e),
-                    List<object?> l => l.Select(x => x is OpenUiElement el ? EvaluateElement(el) : x).ToList(),
-                    var result => result,
-                };
-            }
+                    return Evaluate(node) switch
+                    {
+                        Binding b when !reactive => getState(b.Target),
+                        OpenUiElement e => EvaluateElement(e),
+                        List<object?> l => l.Select(x => x is OpenUiElement el ? EvaluateElement(el) : x).ToList(),
+                        var result => result,
+                    };
+                }
             case OpenUiElement element:
                 return EvaluateElement(element);
             case List<object?> list:
@@ -290,10 +290,10 @@ internal sealed class Evaluator(
         switch (c.Name)
         {
             case "Action":
-            {
-                var list = c.Args.Count > 0 ? Evaluate(c.Args[0]) : null;
-                return new ActionPlan(list is List<object?> items ? [.. items.OfType<ActionPlan>().SelectMany(p => p.Steps)] : []);
-            }
+                {
+                    var list = c.Args.Count > 0 ? Evaluate(c.Args[0]) : null;
+                    return new ActionPlan(list is List<object?> items ? [.. items.OfType<ActionPlan>().SelectMany(p => p.Steps)] : []);
+                }
             case "Run":
                 return new ActionPlan(c.Args.Count > 0 && c.Args[0] is RuntimeRefNode r
                     ? [new ActionStep("run", new Dictionary<string, object?> { ["statementId"] = r.Name })]
@@ -303,19 +303,19 @@ internal sealed class Evaluator(
                     ? [new ActionStep("set", new Dictionary<string, object?> { ["target"] = s.Name, ["value"] = Evaluate(c.Args[1]) })]
                     : []);
             case "Reset":
-            {
-                var targets = c.Args.OfType<StateRefNode>().Select(s => (object?)s.Name).ToList();
-                return new ActionPlan(targets.Count > 0 ? [new ActionStep("reset", new Dictionary<string, object?> { ["targets"] = targets })] : []);
-            }
+                {
+                    var targets = c.Args.OfType<StateRefNode>().Select(s => (object?)s.Name).ToList();
+                    return new ActionPlan(targets.Count > 0 ? [new ActionStep("reset", new Dictionary<string, object?> { ["targets"] = targets })] : []);
+                }
             case "ToAssistant":
-            {
-                var args = Args(c, def.Params);
-                return new ActionPlan([new ActionStep("continue_conversation", new Dictionary<string, object?>
+                {
+                    var args = Args(c, def.Params);
+                    return new ActionPlan([new ActionStep("continue_conversation", new Dictionary<string, object?>
                 {
                     ["message"] = JsValues.ToJsString(args.GetValueOrDefault("message")),
                     ["context"] = args.GetValueOrDefault("context"),
                 })]);
-            }
+                }
             case "OpenUrl":
                 return new ActionPlan([new ActionStep("open_url", new Dictionary<string, object?> { ["url"] = JsValues.ToJsString(Args(c, def.Params).GetValueOrDefault("url")) })]);
             default:
@@ -349,11 +349,11 @@ internal sealed class Evaluator(
             case "Filter":
                 return Filter(array, JsValues.ToJsString(args.GetValueOrDefault("field")), JsValues.ToJsString(args.GetValueOrDefault("operator") ?? "=="), args.GetValueOrDefault("value"));
             case "Round":
-            {
-                var decimals = args.GetValueOrDefault("decimals") is { } d ? JsValues.ToNumber(d) : 0;
-                var factor = Math.Pow(10, decimals);
-                return Elementwise(number, n => JsRound(n * factor) / factor);
-            }
+                {
+                    var decimals = args.GetValueOrDefault("decimals") is { } d ? JsValues.ToNumber(d) : 0;
+                    var factor = Math.Pow(10, decimals);
+                    return Elementwise(number, n => JsRound(n * factor) / factor);
+                }
             case "Abs":
                 return Elementwise(number, Math.Abs);
             case "Floor":

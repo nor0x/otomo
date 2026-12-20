@@ -106,35 +106,35 @@ internal static class Ast
                 value = null;
                 return true;
             case ArrNode a:
-            {
-                var list = new List<object?>(a.Elements.Count);
-                foreach (var e in a.Elements)
                 {
-                    if (!TryLiteral(e, out var item))
+                    var list = new List<object?>(a.Elements.Count);
+                    foreach (var e in a.Elements)
                     {
-                        value = null;
-                        return false;
+                        if (!TryLiteral(e, out var item))
+                        {
+                            value = null;
+                            return false;
+                        }
+                        list.Add(item);
                     }
-                    list.Add(item);
+                    value = list;
+                    return true;
                 }
-                value = list;
-                return true;
-            }
             case ObjNode o:
-            {
-                var dict = new Dictionary<string, object?>(StringComparer.Ordinal);
-                foreach (var (k, e) in o.Entries)
                 {
-                    if (!TryLiteral(e, out var item))
+                    var dict = new Dictionary<string, object?>(StringComparer.Ordinal);
+                    foreach (var (k, e) in o.Entries)
                     {
-                        value = null;
-                        return false;
+                        if (!TryLiteral(e, out var item))
+                        {
+                            value = null;
+                            return false;
+                        }
+                        dict[k] = item;
                     }
-                    dict[k] = item;
+                    value = dict;
+                    return true;
                 }
-                value = dict;
-                return true;
-            }
             default:
                 value = null;
                 return false;
