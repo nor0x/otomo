@@ -17,7 +17,10 @@
 	import type { Snippet } from 'svelte';
 	import { cn } from '#lib/utils.ts';
 
-	/** A dropdown menu of actions; `trigger` renders the button with the props bits-ui gives it. */
+	/**
+	 * A dropdown menu of actions; `trigger` renders the button with the props bits-ui gives it. A menu taller than the
+	 * room below (or above) its trigger scrolls, so long lists (every agent of a big workspace) stay reachable.
+	 */
 	let {
 		items,
 		align = 'end',
@@ -42,7 +45,7 @@
 			{align}
 			{side}
 			sideOffset={4}
-			class="z-50 min-w-44 rounded-lg border bg-surface p-1 text-sm shadow-lg"
+			class="z-50 max-h-(--bits-dropdown-menu-content-available-height) min-w-44 overflow-y-auto rounded-lg border bg-surface p-1 text-sm shadow-lg"
 		>
 			{#each items as item (item.key ?? item.label)}
 				<DropdownMenu.Item
