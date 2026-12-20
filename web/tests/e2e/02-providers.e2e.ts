@@ -15,7 +15,7 @@ test('add an OpenAI-compatible provider, test it and see its models', async ({ p
 
 	const settings = page.getByTestId('providers-settings');
 	await expect(settings.getByText('No model providers yet')).toBeVisible();
-	await settings.getByRole('button', { name: 'Add provider' }).first().click();
+	await settings.getByRole('button', { name: 'Add provider' }).last().click(); // the empty state's button; the header's opens a menu
 
 	const dialog = page.getByTestId('provider-dialog');
 	await dialog.locator('label', { hasText: 'OpenAI-compatible' }).click();

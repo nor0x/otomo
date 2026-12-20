@@ -132,7 +132,8 @@
 					<span class="hidden max-w-64 truncate text-muted-foreground md:inline">{activity}</span>
 				{/if}
 			</div>
-			{#if external && cli.data}
+			<!-- With a CLI account the agent needs no install or sign-in of its own (spec 28 §6.5). -->
+			{#if external && cli.data && cli.data.auth !== 'Account'}
 				{@const state = cliState(cli.data)}
 				<span
 					class={cn(

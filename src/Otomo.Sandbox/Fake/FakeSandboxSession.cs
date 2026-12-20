@@ -142,6 +142,24 @@ public sealed class FakeSandboxSession : ISandboxSession
         _nodes[full] = new Node(false, content, Convert.ToInt32(mode, 8), _time.GetUtcNow(), null);
     }
 
+    /// <summary>
+    /// Copies the files under <paramref name="path"/> from <paramref name="source"/> (for the provider's emulation of a
+    /// volume mounted into two sandboxes, spec 28 §6.5); files this session already has are kept.
+    /// </summary>
+    public void CopyFrom(FakeSandboxSession source, string path)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var prefix = Resolve(path).TrimEnd('/') + "/";
+        foreach (var (key, node) in source._nodes)
+        {
+            if (key.StartsWith(prefix, StringComparison.Ordinal) && !node.IsDir && !_nodes.ContainsKey(key))
+            {
+                EnsureParents(key);
+                _nodes[key] = node;
+            }
+        }
+    }
+
     /// <summary>A symbolic link: <see cref="StatAsync"/> reports it as <c>symlink</c> and archives contain it as a link entry.</summary>
     public void AddSymlink(string path, string target)
     {

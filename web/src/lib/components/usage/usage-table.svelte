@@ -27,8 +27,12 @@
 	const agentOf = $derived(new Map((agents ?? []).map((a) => [a.id, a])));
 
 	const rows = $derived(
-		[...(query.data?.rows ?? [])].sort((a, b) => b.costUsd - a.costUsd || b.calls - a.calls)
+		[...(query.data?.rows ?? [])].sort(
+			(a, b) => b.costUsd + b.valueUsd - (a.costUsd + a.valueUsd) || b.calls - a.calls
+		)
 	);
+	// Subscription accounts (spec 28 §6.9): their value at API prices, beside what was spent.
+	const showValue = $derived(rows.some((r) => r.valueUsd > 0));
 </script>
 
 <Card class="flex flex-col gap-3 p-4" data-testid={testid}>
@@ -49,6 +53,11 @@
 						<th class="px-3 py-1.5 text-right font-medium">{t('usage.tokensIn')}</th>
 						<th class="px-3 py-1.5 text-right font-medium">{t('usage.tokensOut')}</th>
 						<th class="py-1.5 pl-3 text-right font-medium">{t('usage.cost')}</th>
+						{#if showValue}
+							<th class="py-1.5 pl-3 text-right font-medium" title={t('usage.valueHelp')}>
+								{t('usage.value')}
+							</th>
+						{/if}
 					</tr>
 				</thead>
 				<tbody>
@@ -79,6 +88,11 @@
 							<td class="py-1.5 pl-3 text-right font-medium tabular-nums">
 								{formatUsd(row.costUsd)}
 							</td>
+							{#if showValue}
+								<td class="py-1.5 pl-3 text-right text-muted-foreground tabular-nums">
+									{formatUsd(row.valueUsd)}
+								</td>
+							{/if}
 						</tr>
 					{/each}
 				</tbody>

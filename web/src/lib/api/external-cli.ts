@@ -11,7 +11,8 @@ export type TerminalLaunch = Schemas['TerminalLaunchDto'];
 export type CliProcessOutput = Schemas['CliProcessOutputDto'];
 
 export const cliKinds: ExternalCliKind[] = ['ClaudeCode', 'Codex'];
-export const authModes: ExternalCliAuth[] = ['Subscription', 'ApiKey'];
+/** A connected CLI account first: the default for new external agents (spec 28 §7). */
+export const authModes: ExternalCliAuth[] = ['Account', 'Subscription', 'ApiKey'];
 export const permissionModes: ExternalPermissionMode[] = ['AskOtomo', 'AcceptEdits', 'BypassAll'];
 
 export const queryKeys = {

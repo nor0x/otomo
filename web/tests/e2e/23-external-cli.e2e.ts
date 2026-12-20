@@ -25,7 +25,7 @@ test('external CLI agent: harness, terms, install, sign-in, a run and the termin
 	const section = page.getByTestId('section-harness');
 	await section.getByTestId('harness-ExternalCli').check();
 	await expect(section.getByTestId('harness-cli-ClaudeCode')).toBeChecked();
-	await expect(section.getByTestId('harness-auth-Subscription')).toBeChecked();
+	await expect(section.getByTestId('harness-auth-Account')).toBeChecked();
 	await expect(section.getByTestId('harness-permission-AskOtomo')).toBeChecked();
 
 	// The warnings: an API key bills the vendor's API; "Allow everything" leaves the sandbox as the only boundary.
