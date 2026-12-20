@@ -351,7 +351,15 @@ internal sealed class TaskRunner<TState>(TaskDefinition<TState> definition) : IT
         }
     }
 
-    /// <summary>Calls <see cref="TaskDefinition{TState}.OnAbortAsync"/> and commits the terminal status, cancelling open children.</summary>
+    /// <summary>How often an abort is tried when its commit meets a concurrent state doc write.</summary>
+    private const int AbortCommitAttempts = 5;
+
+    /// <summary>
+    /// Calls <see cref="TaskDefinition{TState}.OnAbortAsync"/> and commits the terminal status, cancelling open children.
+    /// A state doc written between OnAbortAsync's reads and the commit (a message submitted to the thread while its run
+    /// is stopped) rejects the commit: then OnAbortAsync runs again on a fresh copy of the state, since it may change it,
+    /// instead of leaving the task to its lease.
+    /// </summary>
     private async Task AbortAsync(
         DurableHarness harness,
         TaskExecution exec,
@@ -363,6 +371,35 @@ internal sealed class TaskRunner<TState>(TaskDefinition<TState> definition) : IT
         string message,
         CommitBuilder? phaseTx = null,
         int attempts = 0)
+    {
+        var stateNode = DurableJson.ToRequiredNode(state, exec.Json);
+        for (var attempt = 1; ; attempt++)
+        {
+            var fresh = DurableJson.FromNode<TState>(stateNode.DeepClone(), exec.Json);
+            var result = await TryAbortAsync(harness, exec, phase, fresh, wakeSignals, reason, code, message, phaseTx, attempts);
+            if (result.Succeeded)
+            {
+                return;
+            }
+            if (result.Failure != CommitFailure.StateDocConflict || attempt == AbortCommitAttempts)
+            {
+                harness.Log.LogWarning("Could not end task {TaskId}: {Failure}", exec.TaskId, result.Failure);
+                return;
+            }
+        }
+    }
+
+    private async Task<CommitResult> TryAbortAsync(
+        DurableHarness harness,
+        TaskExecution exec,
+        string phase,
+        TState state,
+        IReadOnlyList<SignalRecord> wakeSignals,
+        AbortReason reason,
+        string code,
+        string message,
+        CommitBuilder? phaseTx,
+        int attempts)
     {
         await using var scope = harness.Scopes.CreateAsyncScope();
         var ctx = new TaskContext<TState>(exec, phase, state, isRerun: false, 0, wakeSignals, [], scope.ServiceProvider);
@@ -397,10 +434,6 @@ internal sealed class TaskRunner<TState>(TaskDefinition<TState> definition) : IT
             Error = new TaskError(code, message, attempts),
             ConsumeSignals = [.. wakeSignals.Select(s => s.Id)],
         }));
-        var result = await exec.TryCommitAsync(builder, CancellationToken.None);
-        if (!result.Succeeded)
-        {
-            harness.Log.LogWarning("Could not end task {TaskId}: {Failure}", exec.TaskId, result.Failure);
-        }
+        return await exec.TryCommitAsync(builder, CancellationToken.None);
     }
 }
