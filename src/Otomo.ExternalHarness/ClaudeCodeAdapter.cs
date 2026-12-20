@@ -18,6 +18,12 @@ public sealed class ClaudeCodeAdapter : ExternalCliAdapterBase
     public const string Source = "claude-code";
     public const string PermissionPromptTool = "mcp__otomo__permission_prompt";
 
+    /// <summary>
+    /// Every tool of otomo's MCP server: allowed without Claude Code's own prompt, because otomo's server applies the
+    /// agent's approval policy to them under their own names (D79).
+    /// </summary>
+    public const string OtomoTools = "mcp__otomo";
+
     public override ExternalCliKind Kind => ExternalCliKind.ClaudeCode;
 
     public override CliInstallSpec Install { get; } = new(
@@ -71,10 +77,11 @@ public sealed class ClaudeCodeAdapter : ExternalCliAdapterBase
                 break;
             case ExternalPermissionMode.AcceptEdits:
                 // Edits are allowed; anything else that would prompt is denied (print mode has nobody to ask).
-                args.AddRange(["--permission-mode", "acceptEdits"]);
+                // otomo's own tools are approved by otomo's server (D79).
+                args.AddRange(["--permission-mode", "acceptEdits", "--allowedTools", OtomoTools]);
                 break;
             default:
-                args.AddRange(["--permission-mode", "default", "--permission-prompt-tool", PermissionPromptTool]);
+                args.AddRange(["--permission-mode", "default", "--permission-prompt-tool", PermissionPromptTool, "--allowedTools", OtomoTools]);
                 break;
         }
         args.AddRange(config.ExtraArgs);

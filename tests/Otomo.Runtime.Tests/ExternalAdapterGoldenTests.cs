@@ -130,7 +130,7 @@ public sealed class ExternalAdapterGoldenTests
         var dir = ExternalCliAdapterBase.RunDirectory(RunId);
         spec.Command.ShouldBe("exec claude -p --output-format stream-json --input-format stream-json --verbose --resume 5d1c7a52 --model claude-sonnet-4-6 "
             + $"--append-system-prompt-file {dir}/instructions.md --mcp-config {dir}/mcp.json "
-            + "--permission-mode default --permission-prompt-tool mcp__otomo__permission_prompt --max-turns 20");
+            + "--permission-mode default --permission-prompt-tool mcp__otomo__permission_prompt --allowedTools mcp__otomo --max-turns 20");
         spec.Shell.ShouldBeTrue();
         spec.Cwd.ShouldBe("/home/agent/workspace");
         spec.Name.ShouldBe(ExternalProcessNames.Run(RunId));
@@ -141,7 +141,9 @@ public sealed class ExternalAdapterGoldenTests
         spec.Env!.Keys.ShouldBe(["OTOMO_RUN_ID"]);
 
         adapter.BuildStart(Context(config with { PermissionMode = ExternalPermissionMode.BypassAll })).Command.ShouldContain("--permission-mode bypassPermissions");
-        adapter.BuildStart(Context(config with { PermissionMode = ExternalPermissionMode.AcceptEdits })).Command.ShouldContain("--permission-mode acceptEdits");
+        adapter.BuildStart(Context(config with { PermissionMode = ExternalPermissionMode.BypassAll })).Command.ShouldNotContain("--allowedTools");
+        // otomo's own MCP tools are approved by otomo's server, so Claude Code neither asks nor refuses them (D79).
+        adapter.BuildStart(Context(config with { PermissionMode = ExternalPermissionMode.AcceptEdits })).Command.ShouldContain("--permission-mode acceptEdits --allowedTools mcp__otomo");
         adapter.BuildStart(Context(config with { PermissionMode = ExternalPermissionMode.AcceptEdits })).Command.ShouldNotContain("--resume");
 
         var files = adapter.BuildFiles(Context(config));
