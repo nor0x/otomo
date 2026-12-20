@@ -33,6 +33,9 @@ internal sealed class EfProviderStore(OtomoDbContext db) : IProviderStore
             .FirstOrDefaultAsync(ct);
     }
 
+    public async Task SaveBalanceAsync(Guid connectionId, ProviderBalance balance, CancellationToken ct) =>
+        await db.ProviderConnections.Where(c => c.Id == connectionId).ExecuteUpdateAsync(u => u.SetProperty(c => c.Balance, balance), ct);
+
     public async Task SaveModelsAsync(Guid connectionId, IReadOnlyCollection<ModelInfo> models, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(models);

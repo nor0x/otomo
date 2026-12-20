@@ -138,6 +138,10 @@ public sealed class ClaudeCodeAdapter : ExternalCliAdapterBase
             case "result":
                 MapResult(evt, map);
                 break;
+            case "rate_limit_event" when json.TryGetProperty("rate_limit_info", out var info) && info.ValueKind == JsonValueKind.Object:
+                // The account's plan limits (spec 28 §6.7): every window in unifiedWindows, or one at the top level.
+                map.Limit(CliLimits.FromClaudeRateLimitInfo(info, map.Now));
+                break;
             case "stream_event":
                 // Partial messages (only with --include-partial-messages): the whole message follows as "assistant".
                 break;
@@ -228,7 +232,7 @@ public sealed class ClaudeCodeAdapter : ExternalCliAdapterBase
             message = !string.IsNullOrWhiteSpace(errors) ? errors
                 : evt.String("result") is { Length: > 0 } result ? result
                 : string.Create(CultureInfo.InvariantCulture, $"Claude Code ended the turn with {evt.String("subtype") ?? "an error"}.");
-            map.Error(ExternalCliErrors.CliError, message);
+            map.Error(ExternalCliErrorText.Classify(message), message);
         }
         map.Completed(!isError, message);
     }

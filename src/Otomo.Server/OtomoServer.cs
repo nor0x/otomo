@@ -179,6 +179,7 @@ public static class OtomoServer
         services.AddSingleton<About.AboutService>();
         services.AddScoped<RunTraceService>();
         services.AddScoped<UsageReportService>();
+        services.AddSingleton<UsageTotalsCache>();
         services.AddScoped<LogQueryService>();
         services.AddSingleton<ServerUptime>();
         services.AddScoped<DiagnosticsService>();
@@ -322,6 +323,10 @@ public static class OtomoServer
         services.AddSingleton<TerminalLaunches>();
         services.AddSingleton<Otomo.Server.CliAccounts.CliAccountService>();
         services.AddSingleton<Otomo.ExternalHarness.ICliAccountRuntime, Otomo.Server.CliAccounts.CliAccountRuntime>();
+        services.AddSingleton<Otomo.Server.CliAccounts.CliAccountChanges>();
+        services.AddSingleton<Otomo.Server.CliAccounts.CliAccountBroadcaster>();
+        services.AddSingleton<IOutboxListener>(sp => sp.GetRequiredService<Otomo.Server.CliAccounts.CliAccountBroadcaster>());
+        services.AddHostedService(sp => sp.GetRequiredService<Otomo.Server.CliAccounts.CliAccountBroadcaster>());
         // Orchestration (spec 17)
         services.AddScoped<Orchestration.DelegationDirectory>();
         services.AddScoped<Otomo.Runtime.Tools.IToolProvider, Orchestration.DelegationToolProvider>();

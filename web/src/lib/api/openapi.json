@@ -4878,7 +4878,7 @@
         "tags": [
           "Usage"
         ],
-        "description": "Usage over [from, to) (default: the last 30 days), grouped by day, agent, model or purpose, optionally split by agent, model or purpose, optionally of one agent only (agentId).",
+        "description": "Usage over [from, to) (default: the last 30 days), grouped by day, agent, model, purpose or source (connection or CLI account), optionally split by agent, model, purpose or source, optionally of one agent only (agentId).",
         "operationId": "Usage_Get",
         "parameters": [
           {
@@ -15891,7 +15891,8 @@
           "limits",
           "lastCheckedAt",
           "lastCheckError",
-          "agentCount"
+          "agentCount",
+          "usage"
         ],
         "type": "object",
         "properties": {
@@ -15986,6 +15987,9 @@
           "agentCount": {
             "type": "integer",
             "format": "int32"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/UsagePeriodsDto"
           }
         },
         "description": "A CLI account (spec 28 §5.1). `Limits` are as of now: a window whose reset passed shows as reset.\n`AgentCount` counts agents that name the account and, for the default account, agents that use their CLI's default."
@@ -22407,7 +22411,8 @@
           "JobFailed",
           "SandboxFailed",
           "System",
-          "GuestReplied"
+          "GuestReplied",
+          "CliLimit"
         ]
       },
       "NotificationPageDto": {
@@ -23454,6 +23459,43 @@
           }
         }
       },
+      "ProviderBalance": {
+        "type": "object",
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "limitUsd": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "usedUsd": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "remainingUsd": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "isFreeTier": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        },
+        "description": "A provider's report of an API key's credit (spec 28 §6.10). Amounts in USD."
+      },
       "ProviderConnectionDto": {
         "required": [
           "id",
@@ -23466,7 +23508,8 @@
           "enabled",
           "lastTestedAt",
           "lastTestError",
-          "modelCount"
+          "modelCount",
+          "usage"
         ],
         "type": "object",
         "properties": {
@@ -23520,6 +23563,19 @@
           "modelCount": {
             "type": "integer",
             "format": "int32"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/UsagePeriodsDto"
+          },
+          "balance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProviderBalance"
+              }
+            ]
           }
         }
       },
@@ -26676,9 +26732,30 @@
           "Day",
           "Agent",
           "Model",
-          "Purpose"
+          "Purpose",
+          "Source"
         ],
-        "description": "What usage rows are grouped (or split) by (spec 18 §5.3)."
+        "description": "What usage rows are grouped (or split) by (spec 18 §5.3). `Source`: the provider connection or CLI account that\npaid for the usage (spec 28 §5.1)."
+      },
+      "UsagePeriodsDto": {
+        "required": [
+          "today",
+          "last7Days",
+          "last30Days"
+        ],
+        "type": "object",
+        "properties": {
+          "today": {
+            "$ref": "#/components/schemas/UsageTotalsDto"
+          },
+          "last7Days": {
+            "$ref": "#/components/schemas/UsageTotalsDto"
+          },
+          "last30Days": {
+            "$ref": "#/components/schemas/UsageTotalsDto"
+          }
+        },
+        "description": "Usage of one connection or CLI account (spec 28 §5.1): today, the last 7 and the last 30 days."
       },
       "UsageReportDto": {
         "required": [
@@ -26785,9 +26862,14 @@
           "calls": {
             "type": "integer",
             "format": "int32"
+          },
+          "valueUsd": {
+            "type": "number",
+            "format": "double",
+            "default": 0
           }
         },
-        "description": "One row of a usage report. `Key` is the local date (`yyyy-MM-dd` in the workspace's time zone), the agent\nID, the model ID or the purpose; `none` for usage without an agent. `Series` is the same for the split.\n`Label` is the agent's name or the model's display name where known."
+        "description": "One row of a usage report. `Key` is the local date (`yyyy-MM-dd` in the workspace's time zone), the agent\nID, the model ID, the purpose or the source (`connection:&lt;id&gt;`, `cli-account:&lt;id&gt;`); `none` for\nusage without an agent or source. `Series` is the same for the split. `Label` is the agent's name, the model's\ndisplay name or the connection's or account's name where known. `ValueUsd` is subscription usage at API prices\n(spec 28 §6.9); `CostUsd` is spend."
       },
       "UsageSummaryDto": {
         "required": [
@@ -26854,6 +26936,11 @@
           "calls": {
             "type": "integer",
             "format": "int32"
+          },
+          "valueUsd": {
+            "type": "number",
+            "format": "double",
+            "default": 0
           }
         }
       },

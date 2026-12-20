@@ -13,6 +13,7 @@ using Otomo.Persistence;
 using Otomo.Persistence.References;
 using Otomo.Server.Api;
 using Otomo.Server.CliAccounts;
+using Otomo.Server.Observability;
 
 namespace Otomo.Server.Endpoints;
 
@@ -38,7 +39,8 @@ public sealed record CliAccountDto(
     CliLimitSnapshot? Limits,
     DateTimeOffset? LastCheckedAt,
     string? LastCheckError,
-    int AgentCount);
+    int AgentCount,
+    UsagePeriodsDto Usage);
 
 /// <summary>A new account; <c>acknowledgeTerms</c> must be true (the terms notice of spec 08 §8).</summary>
 public sealed record CliAccountRequest(
@@ -91,38 +93,39 @@ internal static class CliAccountEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status429TooManyRequests);
     }
 
-    private static async Task<Ok<List<CliAccountDto>>> ListAsync(OtomoDbContext db, TimeProvider time, CancellationToken ct)
+    private static async Task<Ok<List<CliAccountDto>>> ListAsync(OtomoDbContext db, TimeProvider time, UsageTotalsCache usageTotals, CancellationToken ct)
     {
         var accounts = await db.CliAccounts.AsNoTracking().OrderBy(a => a.Cli).ThenBy(a => a.Name).ToListAsync(ct);
         var configs = await AgentConfigsAsync(db, ct);
         var hints = await HintsAsync(db, accounts, ct);
-        return TypedResults.Ok(accounts.Select(a => ToDto(a, configs, hints, time.GetUtcNow())).ToList());
+        var usage = await usageTotals.GetAsync(db, ct);
+        return TypedResults.Ok(accounts.Select(a => ToDto(a, configs, hints, usage, time.GetUtcNow())).ToList());
     }
 
-    private static async Task<Ok<CliAccountDto>> GetAsync(Guid id, HttpResponse response, OtomoDbContext db, TimeProvider time, CancellationToken ct)
+    private static async Task<Ok<CliAccountDto>> GetAsync(Guid id, HttpResponse response, OtomoDbContext db, TimeProvider time, UsageTotalsCache usageTotals, CancellationToken ct)
     {
         var account = await CliAccountService.FindAsync(db, id, tracking: false, ct);
         ETags.Set(response, account.ConcurrencyStamp);
-        return TypedResults.Ok(await ToDtoAsync(db, account, time, ct));
+        return TypedResults.Ok(await ToDtoAsync(db, account, time, usageTotals, ct));
     }
 
     private static async Task<Created<CliAccountDto>> CreateAsync(
-        CliAccountRequest request, HttpResponse response, OtomoDbContext db, ISecretStore secrets, CliAccountService service, TimeProvider time, CancellationToken ct)
+        CliAccountRequest request, HttpResponse response, OtomoDbContext db, ISecretStore secrets, CliAccountService service, TimeProvider time, UsageTotalsCache usageTotals, CancellationToken ct)
     {
         var account = await service.CreateAsync(db, secrets, request, ct);
         ETags.Set(response, account.ConcurrencyStamp);
-        return TypedResults.Created($"/api/cli-accounts/{account.Id}", await ToDtoAsync(db, account, time, ct));
+        return TypedResults.Created($"/api/cli-accounts/{account.Id}", await ToDtoAsync(db, account, time, usageTotals, ct));
     }
 
     private static async Task<Ok<CliAccountDto>> UpdateAsync(
         Guid id, CliAccountUpdateRequest request, HttpRequest http, HttpResponse response, OtomoDbContext db, ISecretStore secrets, CliAccountService service,
-        TimeProvider time, CancellationToken ct)
+        TimeProvider time, UsageTotalsCache usageTotals, CancellationToken ct)
     {
         var current = await CliAccountService.FindAsync(db, id, tracking: false, ct);
         ETags.RequireIfMatch(http, current.ConcurrencyStamp);
         var account = await service.UpdateAsync(db, secrets, id, request, current.ConcurrencyStamp, ct);
         ETags.Set(response, account.ConcurrencyStamp);
-        return TypedResults.Ok(await ToDtoAsync(db, account, time, ct));
+        return TypedResults.Ok(await ToDtoAsync(db, account, time, usageTotals, ct));
     }
 
     private static async Task<NoContent> DeleteAsync(
@@ -150,31 +153,32 @@ internal static class CliAccountEndpoints
         return TypedResults.Accepted((string?)null, new TerminalLaunchDto(launch.SandboxId, launch.Session, launch.Command));
     }
 
-    private static async Task<Ok<CliAccountDto>> SignOutAsync(Guid id, CliAccountService service, OtomoDbContext db, TimeProvider time, CancellationToken ct)
+    private static async Task<Ok<CliAccountDto>> SignOutAsync(Guid id, CliAccountService service, OtomoDbContext db, TimeProvider time, UsageTotalsCache usageTotals, CancellationToken ct)
     {
         await service.SignOutAsync(id, ct);
-        return TypedResults.Ok(await ToDtoAsync(db, await CliAccountService.FindAsync(db, id, tracking: false, ct), time, ct));
+        return TypedResults.Ok(await ToDtoAsync(db, await CliAccountService.FindAsync(db, id, tracking: false, ct), time, usageTotals, ct));
     }
 
     private static async Task<Results<Ok<CliAccountDto>, Accepted<CliAccountDto>>> CheckAsync(
-        Guid id, CliAccountCheckRequest? request, CliAccountService service, OtomoDbContext db, TimeProvider time, CancellationToken ct)
+        Guid id, CliAccountCheckRequest? request, CliAccountService service, OtomoDbContext db, TimeProvider time, UsageTotalsCache usageTotals, CancellationToken ct)
     {
         var done = await service.CheckAsync(id, request?.Limits ?? false, ct);
-        var dto = await ToDtoAsync(db, await CliAccountService.FindAsync(db, id, tracking: false, ct), time, ct);
+        var dto = await ToDtoAsync(db, await CliAccountService.FindAsync(db, id, tracking: false, ct), time, usageTotals, ct);
         return done ? TypedResults.Ok(dto) : TypedResults.Accepted((string?)null, dto);
     }
 
     // ---- mapping ----------------------------------------------------------------------------------------------------
 
-    internal static async Task<CliAccountDto> ToDtoAsync(OtomoDbContext db, CliAccount account, TimeProvider time, CancellationToken ct) =>
-        ToDto(account, await AgentConfigsAsync(db, ct), await HintsAsync(db, [account], ct), time.GetUtcNow());
+    internal static async Task<CliAccountDto> ToDtoAsync(OtomoDbContext db, CliAccount account, TimeProvider time, UsageTotalsCache usage, CancellationToken ct) =>
+        ToDto(account, await AgentConfigsAsync(db, ct), await HintsAsync(db, [account], ct), await usage.GetAsync(db, ct), time.GetUtcNow());
 
-    private static CliAccountDto ToDto(CliAccount a, List<AgentConfig> configs, Dictionary<Guid, string> hints, DateTimeOffset now) => new(
+    private static CliAccountDto ToDto(CliAccount a, List<AgentConfig> configs, Dictionary<Guid, string> hints, SourceTotals usage, DateTimeOffset now) => new(
         a.Id, a.Name, a.Cli, a.Auth,
         a.ApiKeySecretId is { } secret && hints.TryGetValue(secret, out var hint) && hint.Length > 0 ? hint : null,
         a.IsDefault, a.ShareWithAllSandboxes, a.WarnAtPercent, a.Status, a.Plan, a.CliVersion, a.SignedInAt, a.CredentialExpiresAt,
         a.TermsAcknowledgedAt, CliLimits.Present(a.Limits, now), a.LastCheckedAt, a.LastCheckError,
-        configs.Count(c => UsesAccount(c, a)));
+        configs.Count(c => UsesAccount(c, a)),
+        usage.OfAccount(a.Id));
 
     /// <summary>Whether an agent's config resolves to the account (its own, or the CLI's default).</summary>
     internal static bool UsesAccount(AgentConfig config, CliAccount account) =>

@@ -65,7 +65,7 @@ public enum JobTriggerKind { Cron, Webhook, Manual }
 
 public enum JobRunStatus { Queued, Running, Succeeded, Failed, Skipped, Cancelled }
 
-public enum NotificationKind { InputRequested, RunFailed, RunCompleted, JobFailed, SandboxFailed, System, GuestReplied }
+public enum NotificationKind { InputRequested, RunFailed, RunCompleted, JobFailed, SandboxFailed, System, GuestReplied, CliLimit }
 
 public enum PushSubscriptionKind { WebPush, Native }
 

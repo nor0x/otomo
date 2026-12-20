@@ -1,0 +1,7 @@
+session "fake-claude-session" model="claude-sonnet-4-6"
+limit five_hour "5-hour" 300m used=100 resets=2026-12-20T22:40:00.0000000+00:00 Reached
+limit seven_day "Weekly" 10080m used=42 resets=2026-12-27T07:00:00.0000000+00:00 Ok
+session "fake-claude-session" model=null
+usage in=0 out=0 cached=0 cost=0
+error external_cli_limit_reached "You\u0027ve hit your limit \u00B7 resets 11:40pm (UTC)"
+completed failure "You\u0027ve hit your limit \u00B7 resets 11:40pm (UTC)"

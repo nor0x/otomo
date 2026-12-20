@@ -22,7 +22,8 @@ const row = (key: string, series: string | null, costUsd: number, calls = 1): Us
 	outputTokens: 10 * calls,
 	cachedInputTokens: 0,
 	costUsd,
-	calls
+	calls,
+	valueUsd: 0
 });
 
 describe('usage helpers (spec 18 OB-05)', () => {

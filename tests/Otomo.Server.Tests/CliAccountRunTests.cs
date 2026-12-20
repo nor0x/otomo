@@ -15,9 +15,9 @@ public sealed class CliAccountRunTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static OtomoAppFactory Create()
+    private static OtomoAppFactory Create(string? transcripts = null)
     {
-        var app = SandboxTestApp.Create(new() { [SandboxServiceCollectionExtensions.FakeCliDirKey] = Path.GetTempPath() });
+        var app = SandboxTestApp.Create(new() { [SandboxServiceCollectionExtensions.FakeCliDirKey] = transcripts ?? Path.GetTempPath() });
         app.ExtraServices = services => services.Remove(services.Single(d => d.ImplementationType == typeof(SandboxReaperService)));
         return app;
     }
@@ -189,5 +189,134 @@ public sealed class CliAccountRunTests
         manager.IsLive(sandboxId).ShouldBeFalse();
         await manager.GetSessionAsync(agentId, Ct);
         app.Provider().Launches.Last(l => l.SandboxId == sandboxId).Launch.Mounts.ShouldBeEmpty();
+    }
+
+    /// <summary>A folder with <c>claude.jsonl</c> for the fake CLI: the given lines.</summary>
+    private static string Transcripts(params string[] lines)
+    {
+        var folder = Directory.CreateTempSubdirectory("otomo-cli-transcripts-").FullName;
+        File.WriteAllText(Path.Combine(folder, "claude.jsonl"), string.Join('\n', lines) + "\n");
+        return folder;
+    }
+
+    private static async Task<T> EventuallyAsync<T>(Func<Task<T>> read, Func<T, bool> done)
+    {
+        for (var i = 0; ; i++)
+        {
+            var value = await read();
+            if (done(value) || i == 100)
+            {
+                return value;
+            }
+            await Task.Delay(50, Ct);
+        }
+    }
+
+    [Fact]
+    public async Task A_reached_limit_fails_the_run_updates_the_snapshot_and_notifies_once_per_period()
+    {
+        var resets = DateTimeOffset.UtcNow.AddHours(2).ToUnixTimeSeconds();
+        var weekly = DateTimeOffset.UtcNow.AddDays(5).ToUnixTimeSeconds();
+        var folder = Transcripts(
+            """{"type":"system","subtype":"init","session_id":"s-limit","model":"claude-sonnet-4-6"}""",
+            """{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":""" + resets + ""","rateLimitType":"five_hour","unifiedWindows":{"five_hour":{"utilization":1.0,"resetsAt":""" + resets + ""","status":"rejected"},"seven_day":{"utilization":0.42,"resetsAt":""" + weekly + ""","status":"allowed"}}},"session_id":"s-limit"}""",
+            """{"type":"result","subtype":"error_during_execution","is_error":true,"result":"You've hit your limit · resets 11:40pm (UTC)","session_id":"s-limit","total_cost_usd":0,"usage":{"input_tokens":0,"output_tokens":0}}""");
+        await using var app = Create(folder);
+        using var client = await app.AuthenticatedClientAsync();
+        await RuntimeTestApp.AddConnectionAsync(app);
+        var account = await AddAccountAsync(app, ExternalCliKind.ClaudeCode, CliAccountStatus.SignedIn);
+        var agentId = await RuntimeTestApp.CreateAgentAsync(client, AccountConfig(ExternalCliKind.ClaudeCode), "Claude");
+        Mounted(app, await SandboxIdAsync(app, agentId), ExternalCliKind.ClaudeCode);
+
+        // The run fails with the reset time and an action that opens the account's limits.
+        var (code, payload) = await FailedRunAsync(client, agentId);
+        code.ShouldBe(ExternalHarness.ExternalCliErrors.LimitReached);
+        payload.GetProperty("action").GetString().ShouldBe("limits");
+        payload.GetProperty("accountId").GetGuid().ShouldBe(account.Id);
+        payload.GetProperty("resetsAt").GetDateTimeOffset().ShouldBe(DateTimeOffset.FromUnixTimeSeconds(resets));
+
+        // The snapshot holds the run's windows; the reached window is notified once (the weekly one is below 90 %).
+        async Task<List<Notification>> NotesAsync()
+        {
+            await using var db = app.CreateDbContext();
+            return await db.Notifications.Where(n => n.Kind == NotificationKind.CliLimit).ToListAsync(Ct);
+        }
+        var notes = await EventuallyAsync(NotesAsync, n => n.Count > 0);
+        var note = notes.ShouldHaveSingleItem();
+        note.Title.ShouldBe("ClaudeCode account: 5-hour limit reached");
+        note.Route.ShouldBe("/settings/providers");
+        await using (var db = app.CreateDbContext())
+        {
+            var limits = (await db.CliAccounts.AsNoTracking().SingleAsync(a => a.Id == account.Id, Ct)).Limits.ShouldNotBeNull();
+            limits.Windows.Select(w => (w.Key, w.State)).ShouldBe([("five_hour", LimitState.Reached), ("seven_day", LimitState.Ok)]);
+        }
+
+        // A second run in the same period reports the same window: no second notification.
+        await FailedRunAsync(client, agentId);
+        var accounts = app.Services.GetRequiredService<CliAccounts.CliAccountService>();
+        await accounts.NotifyLimitsAsync(account.Id, Ct);
+        (await NotesAsync()).Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Limit_warnings_come_at_the_threshold_once_and_never_with_a_zero_threshold()
+    {
+        await using var app = Create();
+        using var client = await app.AuthenticatedClientAsync(); // the workspace's member gets the notifications
+        var account = await AddAccountAsync(app, ExternalCliKind.Codex, CliAccountStatus.SignedIn);
+        var now = app.Clock.GetUtcNow();
+        LimitWindow Window(string key, double used, LimitState state) => new()
+        {
+            Key = key, Label = key == "five_hour" ? "5-hour" : "Weekly", DurationMinutes = key == "five_hour" ? 300 : 10080,
+            UsedPercent = used, ResetsAt = now.AddHours(3), State = state, ObservedAt = now, Source = LimitSource.Check,
+        };
+        async Task SetAsync(int warnAt, params LimitWindow[] windows)
+        {
+            await using var db = app.CreateDbContext();
+            var snapshot = CliLimits.Snapshot(windows, now, LimitSource.Check);
+            await db.CliAccounts.Where(a => a.Id == account.Id)
+                .ExecuteUpdateAsync(u => u.SetProperty(a => a.Limits, snapshot).SetProperty(a => a.WarnAtPercent, warnAt), Ct);
+        }
+        async Task<List<string>> TitlesAsync()
+        {
+            await using var db = app.CreateDbContext();
+            return await db.Notifications.Where(n => n.Kind == NotificationKind.CliLimit).OrderBy(n => n.Id).Select(n => n.Title).ToListAsync(Ct);
+        }
+        var accounts = app.Services.GetRequiredService<CliAccounts.CliAccountService>();
+
+        // Turned off: nothing, however close the limit.
+        await SetAsync(0, Window("five_hour", 99, LimitState.Warning));
+        await accounts.NotifyLimitsAsync(account.Id, Ct);
+        (await TitlesAsync()).ShouldBeEmpty();
+
+        // At the threshold: one warning; checked again, still one; reached later in the same period: one more.
+        await SetAsync(80, Window("five_hour", 85, LimitState.Warning), Window("seven_day", 10, LimitState.Ok));
+        await accounts.NotifyLimitsAsync(account.Id, Ct);
+        await accounts.NotifyLimitsAsync(account.Id, Ct);
+        (await TitlesAsync()).ShouldBe(["Codex account: 5-hour limit at 85 %"]);
+        await SetAsync(80, Window("five_hour", 100, LimitState.Reached), Window("seven_day", 10, LimitState.Ok));
+        await accounts.NotifyLimitsAsync(account.Id, Ct);
+        await accounts.NotifyLimitsAsync(account.Id, Ct);
+        (await TitlesAsync()).ShouldBe(["Codex account: 5-hour limit at 85 %", "Codex account: 5-hour limit reached"]);
+    }
+
+    [Fact]
+    public async Task A_rejected_credential_marks_the_account_expired()
+    {
+        var folder = Transcripts(
+            """{"type":"system","subtype":"init","session_id":"s-auth","model":"claude-sonnet-4-6"}""",
+            """{"type":"result","subtype":"success","is_error":true,"result":"Failed to authenticate. API Error: 401 {\"type\":\"error\",\"error\":{\"type\":\"authentication_error\",\"message\":\"OAuth token has expired.\"}}","session_id":"s-auth","usage":{"input_tokens":0,"output_tokens":0}}""");
+        await using var app = Create(folder);
+        using var client = await app.AuthenticatedClientAsync();
+        await RuntimeTestApp.AddConnectionAsync(app);
+        var account = await AddAccountAsync(app, ExternalCliKind.ClaudeCode, CliAccountStatus.SignedIn);
+        var agentId = await RuntimeTestApp.CreateAgentAsync(client, AccountConfig(ExternalCliKind.ClaudeCode), "Claude");
+        Mounted(app, await SandboxIdAsync(app, agentId), ExternalCliKind.ClaudeCode);
+
+        var (code, payload) = await FailedRunAsync(client, agentId);
+        code.ShouldBe(ExternalHarness.ExternalCliErrors.NotSignedIn);
+        payload.GetProperty("action").GetString().ShouldBe("signInAccount");
+        await using var db = app.CreateDbContext();
+        (await db.CliAccounts.AsNoTracking().SingleAsync(a => a.Id == account.Id, Ct)).Status.ShouldBe(CliAccountStatus.Expired);
     }
 }

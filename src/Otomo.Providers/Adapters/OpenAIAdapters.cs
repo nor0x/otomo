@@ -134,7 +134,7 @@ public sealed class OpenAICompatibleAdapter(ProviderHttpClients http) : OpenAISd
 }
 
 /// <summary>OpenRouter: Chat Completions on <c>https://openrouter.ai/api/v1</c> with its attribution headers.</summary>
-public sealed class OpenRouterAdapter(ProviderHttpClients http, IOptions<ProviderOptions> options) : OpenAISdkAdapter(http)
+public sealed class OpenRouterAdapter(ProviderHttpClients http, IOptions<ProviderOptions> options) : OpenAISdkAdapter(http), IProviderAdapter
 {
     private static readonly Uri DefaultBase = new("https://openrouter.ai/api/v1");
 
@@ -196,6 +196,35 @@ public sealed class OpenRouterAdapter(ProviderHttpClients http, IOptions<Provide
         element.ValueKind == JsonValueKind.Object && element.TryGetProperty(property, out var array) && array.ValueKind == JsonValueKind.Array
             ? array.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!).ToHashSet(StringComparer.Ordinal)
             : [];
+
+    /// <summary>
+    /// <c>GET /key</c>: the key's own limit and spend in USD (<c>limit</c> and <c>limit_remaining</c> null for no limit).
+    /// It is the key's credit, not the account's balance, which needs a management key.
+    /// </summary>
+    public async Task<ProviderBalance?> ReadBalanceAsync(ProviderConnection connection, string apiKey, DateTimeOffset now, CancellationToken ct)
+    {
+        using var document = await GetJsonAsync(connection, apiKey, Combine(ApiBase(connection), "key"), ct);
+        return ParseBalance(document.RootElement, now);
+    }
+
+    public static ProviderBalance? ParseBalance(JsonElement root, DateTimeOffset now)
+    {
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+        static decimal? Usd(JsonElement e, string name) =>
+            e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDecimal(out var d) && d >= 0 && d < 1_000_000_000m
+                ? Math.Round(d, 6) : null;
+        return new ProviderBalance
+        {
+            CheckedAt = now,
+            LimitUsd = Usd(data, "limit"),
+            UsedUsd = Usd(data, "usage"),
+            RemainingUsd = Usd(data, "limit_remaining"),
+            IsFreeTier = data.TryGetProperty("is_free_tier", out var free) && free.ValueKind is JsonValueKind.True or JsonValueKind.False ? free.GetBoolean() : null,
+        };
+    }
 
     /// <summary>OpenRouter prices are USD per token, as strings.</summary>
     private static decimal? PerMillion(JsonElement pricing, string property) =>

@@ -36,6 +36,18 @@ public sealed class ModelCatalog(
         }
 
         var now = time.GetUtcNow();
+        // The key's credit (spec 28 §6.10): best effort, a failed read leaves the last one.
+        try
+        {
+            if (await adapter.ReadBalanceAsync(connection, apiKey, now, ct) is { } balance)
+            {
+                await store.SaveBalanceAsync(connectionId, balance, ct);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogInformation(ex, "Reading the balance of connection {ConnectionId} failed", connectionId);
+        }
         var existing = (await store.ListModelsAsync(new ModelQuery(connectionId, IncludeHidden: true), ct)).ToDictionary(m => m.ModelId, StringComparer.Ordinal);
         var changed = new List<ModelInfo>();
         int added = 0, updated = 0, removed = 0;

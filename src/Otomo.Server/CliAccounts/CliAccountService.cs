@@ -389,6 +389,7 @@ public sealed partial class CliAccountService(
                     a.Plan = plan ?? a.Plan;
                     a.LastCheckError = windows.Count == 0 ? "The CLI reported no limits." : null;
                 }, CancellationToken.None);
+                await NotifyLimitsAsync(id, CancellationToken.None);
             }
             catch (OtomoException ex)
             {
@@ -487,6 +488,111 @@ public sealed partial class CliAccountService(
             }
         }, CancellationToken.None);
     }
+
+    /// <summary>
+    /// A run's commit changed the account's limits (spec 28 §6.7): publishes <c>cliAccount.updated</c>. Idempotent; the
+    /// broadcaster may call it twice for one change.
+    /// </summary>
+    public async Task LimitsObservedAsync(Guid id, CancellationToken ct)
+    {
+        await PublishAsync(id, ct);
+        await NotifyLimitsAsync(id, ct);
+    }
+
+    /// <summary>
+    /// <c>cliLimit</c> notifications (spec 28 §6.8): once per window and reset period when its use reaches
+    /// <c>WarnAtPercent</c>, and once when it is reached. <c>WarnedWindows</c> holds <c>&lt;key&gt;@&lt;reset&gt;:warn|reached</c>
+    /// marks of the current periods only. <c>WarnAtPercent = 0</c> turns them off. Idempotent.
+    /// </summary>
+    public async Task NotifyLimitsAsync(Guid id, CancellationToken ct)
+    {
+        var gate = _updateLocks.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));
+        var notes = new List<(string Title, string Body)>();
+        await gate.WaitAsync(ct);
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<OtomoDbContext>();
+            var a = await db.CliAccounts.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+            if (a is null || a.WarnAtPercent <= 0 || CliLimits.Present(a.Limits, time.GetUtcNow()) is not { } snapshot)
+            {
+                return;
+            }
+            var marks = new List<string>();
+            foreach (var w in snapshot.Windows)
+            {
+                var period = $"{w.Key}@{w.ResetsAt?.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture) ?? "-"}:";
+                marks.AddRange(a.WarnedWindows.Where(m => m.StartsWith(period, StringComparison.Ordinal)));
+                var reached = w.State == LimitState.Reached;
+                var warn = reached || (w.UsedPercent is { } used && used >= a.WarnAtPercent);
+                var resets = w.ResetsAt is { } at ? $"Resets {at.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} UTC." : "";
+                if (reached && !marks.Contains(period + "reached"))
+                {
+                    notes.Add(($"{a.Name}: {w.Label} limit reached", resets));
+                }
+                else if (warn && !reached && !marks.Contains(period + "warn"))
+                {
+                    notes.Add(($"{a.Name}: {w.Label} limit at {w.UsedPercent?.ToString("0", CultureInfo.InvariantCulture)} %", resets));
+                }
+                // Reached also counts as warned: a later report below 100 % in the same period stays quiet.
+                if (warn && !marks.Contains(period + "warn"))
+                {
+                    marks.Add(period + "warn");
+                }
+                if (reached && !marks.Contains(period + "reached"))
+                {
+                    marks.Add(period + "reached");
+                }
+            }
+            if (marks.SequenceEqual(a.WarnedWindows))
+            {
+                return;
+            }
+            var now = time.GetUtcNow();
+            await db.CliAccounts.Where(x => x.Id == id).ExecuteUpdateAsync(u => u.SetProperty(x => x.WarnedWindows, marks), ct);
+            if (notes.Count == 0)
+            {
+                return;
+            }
+            var owners = await db.WorkspaceMembers.AsNoTracking().Where(m => m.WorkspaceId == db.CurrentWorkspaceId).Select(m => m.UserId).ToListAsync(ct);
+            var created = new List<Notification>();
+            foreach (var (title, body) in notes)
+            {
+                foreach (var owner in owners)
+                {
+                    created.Add(new Notification
+                    {
+                        UserId = owner,
+                        Kind = NotificationKind.CliLimit,
+                        Title = title.Length > 200 ? title[..200] : title,
+                        Body = body,
+                        Route = LimitsRoute,
+                        CreatedAt = now,
+                    });
+                }
+            }
+            db.Notifications.AddRange(created);
+            await db.SaveChangesAsync(ct);
+            var events = scope.ServiceProvider.GetRequiredService<IEventPublisher>();
+            foreach (var n in created.DistinctBy(n => (n.Title, n.Body)))
+            {
+                await events.PublishAsync(Topics.Workspace, Otomo.Runtime.RuntimeEvents.NotificationCreated,
+                    new Otomo.Runtime.Tasks.NotificationEventData(n.Id, n.Kind, n.Title, n.Body, n.Route, now, null), ct);
+            }
+        }
+        finally
+        {
+            gate.Release();
+        }
+        if (notes.Count > 0)
+        {
+            using var wake = scopes.CreateScope();
+            wake.ServiceProvider.GetService<Notifications.NotificationDispatcher>()?.Wake();
+        }
+    }
+
+    /// <summary>Where a limit notification leads: the CLI accounts in Settings → Model providers.</summary>
+    public const string LimitsRoute = "/settings/providers";
 
     // ---- events -----------------------------------------------------------------------------------------------------------
 

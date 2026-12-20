@@ -72,6 +72,9 @@ public abstract partial class ExternalCliAdapterBase : IExternalCliAdapter
 
     public abstract CliAccountSpec AccountSpec(CliAccountAuth auth);
 
+    public virtual Task<IReadOnlyList<Otomo.Core.Entities.LimitWindow>?> ReadLimitsAsync(ISandboxSession sandbox, string? sessionId, DateTimeOffset now, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Otomo.Core.Entities.LimitWindow>?>(null);
+
     public async IAsyncEnumerable<CliEvent> ParseAsync(Stream stdout, [EnumeratorCancellation] CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(stdout);

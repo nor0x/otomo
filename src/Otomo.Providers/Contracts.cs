@@ -61,6 +61,10 @@ public interface IProviderAdapter
 
     /// <summary>Inputs per embedding call (spec 04 §6.2).</summary>
     int EmbeddingBatchSize => 96;
+
+    /// <summary>The API key's credit where the provider documents an endpoint for it (spec 28 §6.10); null otherwise.</summary>
+    Task<ProviderBalance?> ReadBalanceAsync(ProviderConnection connection, string apiKey, DateTimeOffset now, CancellationToken ct) =>
+        Task.FromResult<ProviderBalance?>(null);
 }
 
 /// <summary>What discovery learned about a model; null fields are unknown and filled from the catalog.</summary>
@@ -98,6 +102,9 @@ public interface IProviderStore
     Task SaveModelsAsync(Guid connectionId, IReadOnlyCollection<ModelInfo> models, CancellationToken ct);
 
     Task AddUsageAsync(UsageRecord record, CancellationToken ct);
+
+    /// <summary>Stores a balance read (spec 28 §6.10) without changing the connection's ETag.</summary>
+    Task SaveBalanceAsync(Guid connectionId, ProviderBalance balance, CancellationToken ct);
 }
 
 /// <summary>Filters shared by the stores (spec 04 §5.3 <c>capability</c>, <c>includeHidden</c>).</summary>

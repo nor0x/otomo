@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Otomo.Core;
 using Otomo.Core.Agents;
+using Otomo.Core.Entities;
 using Otomo.ExternalHarness;
 using Otomo.TestKit;
 using Shouldly;
@@ -19,6 +20,9 @@ public sealed class ExternalAdapterGoldenTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static readonly Guid RunId = Guid.Parse("01900000-0000-7000-8000-0000000000e1");
+
+    /// <summary>When the recorder says limit reports were seen.</summary>
+    private static readonly DateTimeOffset Observed = new(2026, 12, 20, 21, 0, 0, TimeSpan.Zero);
 
     /// <summary>Writes every mapping call as one line.</summary>
     private sealed class Recorder : ExternalMappingContext
@@ -50,6 +54,17 @@ public sealed class ExternalAdapterGoldenTests
         public override void Completed(bool success, string? errorMessage) => Line($"completed {(success ? "success" : "failure")} {Q(errorMessage)}");
 
         public override void Unmapped(string source, JsonElement evt) => Line($"external.event {source} {evt.GetRawText()}");
+
+        public override DateTimeOffset Now => Observed;
+
+        public override void Limit(IReadOnlyList<LimitWindow> windows)
+        {
+            foreach (var w in windows)
+            {
+                Line(string.Create(CultureInfo.InvariantCulture,
+                    $"limit {w.Key} {Q(w.Label)} {w.DurationMinutes}m used={w.UsedPercent?.ToString(CultureInfo.InvariantCulture) ?? "none"} resets={w.ResetsAt?.ToString("O", CultureInfo.InvariantCulture) ?? "none"} {w.State}"));
+            }
+        }
     }
 
     private static async Task<string> MapAsync(IExternalCliAdapter adapter, string folder, string name)
@@ -79,12 +94,15 @@ public sealed class ExternalAdapterGoldenTests
     [Theory]
     [InlineData("session")]
     [InlineData("error")]
+    [InlineData("limits")]
+    [InlineData("limit-reached")]
     public async Task Claude_code_transcripts_map_as_recorded(string name) =>
         await VerifyAsync("claude-code", name, await MapAsync(new ClaudeCodeAdapter(), "claude-code", name));
 
     [Theory]
     [InlineData("session")]
     [InlineData("error")]
+    [InlineData("limit-reached")]
     public async Task Codex_transcripts_map_as_recorded(string name) =>
         await VerifyAsync("codex", name, await MapAsync(new CodexAdapter(), "codex", name));
 

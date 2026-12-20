@@ -37,6 +37,21 @@ public sealed class ExternalRunMapper(ExternalRunState state, AgentThread? threa
 
     // ---------- ExternalMappingContext ----------
 
+    public override DateTimeOffset Now => time.GetUtcNow();
+
+    public override void Limit(IReadOnlyList<LimitWindow> windows)
+    {
+        ArgumentNullException.ThrowIfNull(windows);
+        if (windows.FirstOrDefault(w => w.State == LimitState.Reached) is { } reached)
+        {
+            state.LimitResetsAt = reached.ResetsAt ?? state.LimitResetsAt;
+        }
+        if (state.AccountId is { } accountId && windows.Count > 0)
+        {
+            _ops.Add(tx => tx.Project(new CliLimitsObserved(accountId, windows)));
+        }
+    }
+
     public override void SessionStarted(string sessionId, string? model)
     {
         if (!string.IsNullOrWhiteSpace(model) && state.StepId is null)
@@ -142,7 +157,27 @@ public sealed class ExternalRunMapper(ExternalRunState state, AgentThread? threa
         }
         Seal(AssistantMessageState.Complete);
         state.LastError = message;
-        AppendEntry(EntryTypes.Error, new ErrorPayload(string.IsNullOrWhiteSpace(code) ? ExternalCliErrors.CliError : code, message, false));
+        code = string.IsNullOrWhiteSpace(code) ? ExternalCliErrors.CliError : code;
+        if (code == ExternalCliErrors.CliError && state.LimitResetsAt is not null)
+        {
+            code = ExternalCliErrors.LimitReached; // the CLI reported the window as rejected before the error
+        }
+        string? action = null;
+        if (code == ExternalCliErrors.LimitReached)
+        {
+            state.LimitHit = true;
+            action = state.AccountId is null ? null : ExternalCliActions.Limits;
+        }
+        else if (code == ExternalCliErrors.NotSignedIn)
+        {
+            state.AuthRejected = true;
+            action = state.AccountId is null ? ExternalCliActions.SignIn : ExternalCliActions.SignInAccount;
+        }
+        AppendEntry(EntryTypes.Error, new ErrorPayload(code, message, false, action)
+        {
+            AccountId = state.AccountId,
+            ResetsAt = code == ExternalCliErrors.LimitReached ? state.LimitResetsAt : null,
+        });
     }
 
     public override void Usage(long inputTokens, long outputTokens, long cachedInputTokens, decimal? costUsd)
@@ -153,6 +188,7 @@ public sealed class ExternalRunMapper(ExternalRunState state, AgentThread? threa
         if (costUsd is { } usd)
         {
             state.CostMicroUsd = UsageCost.ToMicroUsd(usd);
+            state.CostReported = true;
         }
         state.UsageReported = true;
     }
@@ -162,8 +198,8 @@ public sealed class ExternalRunMapper(ExternalRunState state, AgentThread? threa
         state.TurnCompleted = true;
         if (!success && state.Outcome is null)
         {
-            state.Outcome = new RunOutcome(RunStatus.Failed, ExternalCliErrors.CliError,
-                errorMessage ?? state.LastError ?? "The CLI reported an error.");
+            var code = state.LimitHit ? ExternalCliErrors.LimitReached : state.AuthRejected ? ExternalCliErrors.NotSignedIn : ExternalCliErrors.CliError;
+            state.Outcome = new RunOutcome(RunStatus.Failed, code, errorMessage ?? state.LastError ?? "The CLI reported an error.");
         }
     }
 

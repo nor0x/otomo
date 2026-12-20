@@ -1,0 +1,8 @@
+session "fake-claude-session" model="claude-haiku-4-5"
+text [msg_limits_1] "OK"
+limit five_hour "5-hour" 300m used=20 resets=2026-12-20T22:40:00.0000000+00:00 Ok
+limit seven_day "Weekly" 10080m used=7 resets=2026-12-27T07:00:00.0000000+00:00 Ok
+limit seven_day_opus "Weekly \u00B7 Opus" 10080m used=91 resets=2026-12-27T07:00:00.0000000+00:00 Warning
+session "fake-claude-session" model=null
+usage in=12 out=2 cached=0 cost=0.0012
+completed success null

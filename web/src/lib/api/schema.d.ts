@@ -1346,7 +1346,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Usage over [from, to) (default: the last 30 days), grouped by day, agent, model or purpose, optionally split by agent, model or purpose, optionally of one agent only (agentId). */
+        /** @description Usage over [from, to) (default: the last 30 days), grouped by day, agent, model, purpose or source (connection or CLI account), optionally split by agent, model, purpose or source, optionally of one agent only (agentId). */
         get: operations["Usage_Get"];
         put?: never;
         post?: never;
@@ -4032,6 +4032,7 @@ export interface components {
             lastCheckError: null | string;
             /** Format: int32 */
             agentCount: number;
+            usage: components["schemas"]["UsagePeriodsDto"];
         };
         CliAccountInstallRequest: {
             version?: null | string;
@@ -5759,7 +5760,7 @@ export interface components {
             readAt: null | string;
         };
         /** @enum {unknown} */
-        NotificationKind: "InputRequested" | "RunFailed" | "RunCompleted" | "JobFailed" | "SandboxFailed" | "System" | "GuestReplied";
+        NotificationKind: "InputRequested" | "RunFailed" | "RunCompleted" | "JobFailed" | "SandboxFailed" | "System" | "GuestReplied" | "CliLimit";
         /** @description A page of the user's notifications and how many are unread (for the bell's badge). */
         NotificationPageDto: {
             items: components["schemas"]["NotificationDto"][];
@@ -6036,6 +6037,18 @@ export interface components {
             delegation: components["schemas"]["ProfileDelegationDto"];
             recent: components["schemas"]["ProfileColleagueDto"][];
         };
+        /** @description A provider's report of an API key's credit (spec 28 §6.10). Amounts in USD. */
+        ProviderBalance: {
+            /** Format: date-time */
+            checkedAt?: string;
+            /** Format: double */
+            limitUsd?: null | number;
+            /** Format: double */
+            usedUsd?: null | number;
+            /** Format: double */
+            remainingUsd?: null | number;
+            isFreeTier?: null | boolean;
+        };
         ProviderConnectionDto: {
             /** Format: uuid */
             id: string;
@@ -6051,6 +6064,8 @@ export interface components {
             lastTestError: null | string;
             /** Format: int32 */
             modelCount: number;
+            usage: components["schemas"]["UsagePeriodsDto"];
+            balance?: null | components["schemas"]["ProviderBalance"];
         };
         /**
          * @description Create or update a connection. On update, a null `apiKey` keeps the stored key and an empty one removes it;
@@ -6897,10 +6912,17 @@ export interface components {
             pinned?: null | boolean;
         };
         /**
-         * @description What usage rows are grouped (or split) by (spec 18 §5.3).
+         * @description What usage rows are grouped (or split) by (spec 18 §5.3). `Source`: the provider connection or CLI account that
+         *     paid for the usage (spec 28 §5.1).
          * @enum {unknown}
          */
-        UsageGroupBy: "Day" | "Agent" | "Model" | "Purpose";
+        UsageGroupBy: "Day" | "Agent" | "Model" | "Purpose" | "Source";
+        /** @description Usage of one connection or CLI account (spec 28 §5.1): today, the last 7 and the last 30 days. */
+        UsagePeriodsDto: {
+            today: components["schemas"]["UsageTotalsDto"];
+            last7Days: components["schemas"]["UsageTotalsDto"];
+            last30Days: components["schemas"]["UsageTotalsDto"];
+        };
         /** @description A usage report over `[from, to)`; day keys use `TimeZone`. */
         UsageReportDto: {
             /** Format: date-time */
@@ -6916,8 +6938,10 @@ export interface components {
         };
         /**
          * @description One row of a usage report. `Key` is the local date (`yyyy-MM-dd` in the workspace's time zone), the agent
-         *     ID, the model ID or the purpose; `none` for usage without an agent. `Series` is the same for the split.
-         *     `Label` is the agent's name or the model's display name where known.
+         *     ID, the model ID, the purpose or the source (`connection:&lt;id&gt;`, `cli-account:&lt;id&gt;`); `none` for
+         *     usage without an agent or source. `Series` is the same for the split. `Label` is the agent's name, the model's
+         *     display name or the connection's or account's name where known. `ValueUsd` is subscription usage at API prices
+         *     (spec 28 §6.9); `CostUsd` is spend.
          */
         UsageRowDto: {
             key: string;
@@ -6934,6 +6958,11 @@ export interface components {
             costUsd: number;
             /** Format: int32 */
             calls: number;
+            /**
+             * Format: double
+             * @default 0
+             */
+            valueUsd: number;
         };
         /** @description Today, the last 7 and 30 days (each ending now, starting at a local midnight) and the top agents of the last 30 days. */
         UsageSummaryDto: {
@@ -6956,6 +6985,11 @@ export interface components {
             costUsd: number;
             /** Format: int32 */
             calls: number;
+            /**
+             * Format: double
+             * @default 0
+             */
+            valueUsd: number;
         };
         VapidPublicKeyDto: {
             publicKey: string;

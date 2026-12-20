@@ -184,6 +184,7 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
                 return Fail(ctx, ExternalCliErrors.ApiKeyMissing, $"The account \"{account.Name}\" has no API key.", null, account.Id);
             }
             s.AccountId = account.Id;
+            s.AccountAuth = account.Auth;
         }
         else
         {
@@ -197,6 +198,8 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
                 return Fail(ctx, ExternalCliErrors.ApiKeyMissing, "The agent uses an API key, but no secret is selected for it.");
             }
             s.AccountId = null;
+            s.AccountAuth = null;
+            s.ApiKeyAuth = cli.Auth == ExternalCliAuth.ApiKey;
         }
 
         var adapter = ctx.Services.GetRequiredService<ExternalCliAdapters>().Get(cli.Cli);
@@ -611,6 +614,12 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
         await CancelOpenPromptsAsync(ctx, storage, now, ct);
         await StopProcessAsync(ctx, signal: "SIGTERM", wait: false, ct);
         await CleanUpAsync(ctx, ct);
+        await ReadLimitsAsync(ctx, ct);
+        if (s is { AuthRejected: true, AccountId: { } expired, AccountAuth: CliAccountAuth.Subscription, ExpiredReported: false })
+        {
+            ctx.Tx.Project(new CliAccountExpired(expired, now));
+            s.ExpiredReported = true;
+        }
 
         await RunFinalizer.FinalizeAsync(ctx.Tx, ctx.Services, s.Totals(), outcome, now, ct);
         s.Finalized = true;
@@ -625,6 +634,33 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
         return PhaseOutcome<ExternalRunState>.Complete(s, JsonSerializer.SerializeToNode(new { status = outcome.Status, errorCode = outcome.ErrorCode }, ctx.Json));
     }
 
+    /// <summary>
+    /// Limits the CLI wrote outside its output (Codex's session log, spec 28 §6.7), projected with the finish commit.
+    /// Best effort: a sandbox that is gone or a log without limits changes nothing.
+    /// </summary>
+    private async Task ReadLimitsAsync(TaskContext<ExternalRunState> ctx, CancellationToken ct)
+    {
+        var s = ctx.State;
+        if (s.AccountId is not { } accountId || s.LimitsRead || s.ProcessId is null)
+        {
+            return;
+        }
+        s.LimitsRead = true;
+        try
+        {
+            var sandbox = await ctx.Services.GetRequiredService<ISandboxManager>().GetSessionAsync(s.AgentId, ct);
+            var adapter = ctx.Services.GetRequiredService<ExternalCliAdapters>().Get(s.Cli);
+            if (await adapter.ReadLimitsAsync(sandbox, s.SessionId, ctx.Time.GetUtcNow(), ct) is { Count: > 0 } windows)
+            {
+                ctx.Tx.Project(new CliLimitsObserved(accountId, windows));
+            }
+        }
+        catch (OtomoException ex)
+        {
+            LogLimitsUnread(s.RunId, ex.ErrorCode);
+        }
+    }
+
     /// <summary>Seals the open entry, ends the run's step and records the usage the CLI reported (once).</summary>
     private static void EndStep(TaskContext<ExternalRunState> ctx, string finishReason, DateTimeOffset now, AssistantMessageState final = AssistantMessageState.Complete)
     {
@@ -632,6 +668,11 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
         var map = new ExternalRunMapper(s, null, ctx.Time);
         map.Seal(final);
         map.Apply(ctx.Tx);
+        if (s.UsageReported && !s.Priced)
+        {
+            ExternalUsagePricing.Price(s);
+            s.Priced = true;
+        }
         if (s.StepId is { } step && !s.StepCompleted)
         {
             ctx.Tx.Project(new RunStepCompleted(step, now, s.InputTokens, s.OutputTokens, s.CachedInputTokens, s.CostMicroUsd, finishReason));
@@ -639,7 +680,8 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
         }
         if (s.UsageReported && !s.UsageRecorded)
         {
-            ctx.Tx.Project(new ExternalUsageRecorded(s.RunId, s.AgentId, s.StepId, s.ModelId, s.InputTokens, s.OutputTokens, s.CachedInputTokens, s.CostMicroUsd));
+            ctx.Tx.Project(new ExternalUsageRecorded(s.RunId, s.AgentId, s.StepId, s.ModelId, s.InputTokens, s.OutputTokens, s.CachedInputTokens, s.CostMicroUsd,
+                s.AccountId, s.ValueMicroUsd));
             s.UsageRecorded = true;
         }
     }
@@ -927,6 +969,9 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
 
     [LoggerMessage(Level = LogLevel.Information, Message = "External run {RunId} finished: {Status}")]
     private partial void LogFinished(Guid runId, RunStatus status);
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "External run {RunId}: the CLI's limits could not be read ({ErrorCode})")]
+    private partial void LogLimitsUnread(Guid runId, string errorCode);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "External run {RunId} failed: {Code}")]
     private partial void LogFailed(Guid runId, string code);

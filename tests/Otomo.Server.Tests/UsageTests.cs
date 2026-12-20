@@ -177,6 +177,55 @@ public sealed class UsageTests
         await ProblemAsync(client, "/api/usage?from=2024-01-01T00:00:00Z&to=2026-01-01T00:00:00Z", "invalid_range");
     }
 
+    [Theory]
+    [MemberData(nameof(Providers))]
+    public async Task Usage_is_grouped_by_source_and_totalled_on_connections_and_cli_accounts(DatabaseProvider provider)
+    {
+        await using var database = await TestDatabase.CreateAsync(provider);
+        await using var app = CreateApp(database);
+        var client = await app.AuthenticatedClientAsync();
+        await SeedAsync(app, "UTC");
+        var account = new CliAccount { Name = "Claude Max", Cli = ExternalCliKind.ClaudeCode, IsDefault = true, VolumeName = "otomo-cliacct-usage" };
+        await using (var db = app.CreateDbContext())
+        {
+            db.CliAccounts.Add(account);
+            await db.SaveChangesAsync(Ct);
+        }
+        var at = app.Clock.GetUtcNow().AddMinutes(-5);
+        UsageRecord Cli(Guid? accountId, long cost, long value) => new()
+        {
+            ConnectionId = Guid.Empty, CliAccountId = accountId, ModelId = "claude-code:claude-sonnet-4-6", Purpose = ModelPurpose.Chat,
+            InputTokens = 100, OutputTokens = 10, CostMicroUsd = cost, ValueMicroUsd = value, CreatedAt = at,
+        };
+        await AddUsageAsync(app,
+            Usage(at, null, "m1", ModelPurpose.Chat, 100, 10, 0, 1_000),
+            Cli(account.Id, 0, 5_000),   // a subscription: value at API prices, no cost
+            Cli(account.Id, 0, 2_500),
+            Cli(null, 300, 0));          // an agent signed in inside its own sandbox
+
+        var sources = await GetAsync<UsageReportDto>(client, "/api/usage?groupBy=source");
+        sources.Rows.Select(r => (r.Key, r.Label, r.Calls, r.CostUsd, r.ValueUsd)).OrderBy(r => r.Key, StringComparer.Ordinal).ShouldBe([
+            ($"cli-account:{account.Id}", "Claude Max", 2, 0m, 0.0075m),
+            ($"connection:{ConnectionId}", "Usage", 1, 0.001m, 0m),
+            ("none", null, 1, 0.0003m, 0m),
+        ]);
+        (await GetAsync<UsageSummaryDto>(client, "/api/usage/summary")).Last30Days.ValueUsd.ShouldBe(0.0075m);
+
+        // The account and the connection carry their own totals.
+        var accountDto = await GetAsync<System.Text.Json.JsonElement>(client, $"/api/cli-accounts/{account.Id}");
+        var month = accountDto.GetProperty("usage").GetProperty("last30Days");
+        (month.GetProperty("calls").GetInt32(), month.GetProperty("costUsd").GetDecimal(), month.GetProperty("valueUsd").GetDecimal()).ShouldBe((2, 0m, 0.0075m));
+        accountDto.GetProperty("usage").GetProperty("today").GetProperty("calls").GetInt32().ShouldBe(2);
+        var connectionDto = await GetAsync<System.Text.Json.JsonElement>(client, $"/api/providers/{ConnectionId}");
+        connectionDto.GetProperty("usage").GetProperty("last7Days").GetProperty("costUsd").GetDecimal().ShouldBe(0.001m);
+
+        // The totals are cached briefly; new usage shows once the cache has expired.
+        await AddUsageAsync(app, Cli(account.Id, 0, 1_000));
+        app.Clock.Advance(TimeSpan.FromSeconds(31));
+        (await GetAsync<System.Text.Json.JsonElement>(client, $"/api/cli-accounts/{account.Id}"))
+            .GetProperty("usage").GetProperty("last30Days").GetProperty("calls").GetInt32().ShouldBe(3);
+    }
+
     private static OtomoAppFactory CreateApp(TestDatabase database) => database.Provider == DatabaseProvider.Sqlite
         ? new OtomoAppFactory()
         : new OtomoAppFactory(new Dictionary<string, string?>

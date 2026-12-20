@@ -32,6 +32,12 @@ public interface IExternalCliAdapter
     /// <summary>The command a terminal runs to continue a vendor session interactively (spec 08 §6.6).</summary>
     IReadOnlyList<string> ResumeCommand(string? sessionId);
 
+    /// <summary>
+    /// Limits the CLI wrote outside its output, read after the turn (spec 28 §6.7: Codex's session log); null when there
+    /// are none. Reads only the CLI's own session files, never a credential.
+    /// </summary>
+    Task<IReadOnlyList<Otomo.Core.Entities.LimitWindow>?> ReadLimitsAsync(ISandboxSession sandbox, string? sessionId, DateTimeOffset now, CancellationToken ct);
+
     /// <summary>How a run uses a CLI account (spec 28 §6.4): links to create and env files for the CLI process.</summary>
     CliAccountSpec AccountSpec(CliAccountAuth auth);
 
@@ -206,6 +212,12 @@ public abstract class ExternalMappingContext
 
     /// <summary>An event with no better mapping.</summary>
     public abstract void Unmapped(string source, JsonElement evt);
+
+    /// <summary>The time of a report that carries none of its own (spec 28 §6.7).</summary>
+    public abstract DateTimeOffset Now { get; }
+
+    /// <summary>Plan-limit windows the CLI reported (spec 28 §6.7); ignored for runs without a CLI account.</summary>
+    public abstract void Limit(IReadOnlyList<Otomo.Core.Entities.LimitWindow> windows);
 }
 
 /// <summary>Error codes of external CLI runs (spec 08).</summary>
