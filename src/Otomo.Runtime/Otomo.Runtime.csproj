@@ -22,5 +22,6 @@
     <ProjectReference Include="../Otomo.Sandbox/Otomo.Sandbox.csproj" />
     <ProjectReference Include="../Otomo.Knowledge/Otomo.Knowledge.csproj" />
     <ProjectReference Include="../Otomo.Mcp/Otomo.Mcp.csproj" />
+    <ProjectReference Include="../Otomo.OpenUi/Otomo.OpenUi.csproj" />
   </ItemGroup>
 </Project>

@@ -63,6 +63,22 @@ public sealed class AgentConfigValidatorTests
         result.Requirements.NeedsToolModel.ShouldBeTrue();
     }
 
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(0, true)]
+    [InlineData(3, true)]
+    [InlineData(4, false)]
+    public void Ui_repairs_are_between_0_and_3(int repairs, bool valid)
+    {
+        var result = Validate(Valid with { Ui = new UiSettings { Inline = true, MaxRepairs = repairs } });
+
+        result.IsValid.ShouldBe(valid);
+        if (!valid)
+        {
+            result.Errors.ShouldContain(e => e.Field == "ui.maxRepairs");
+        }
+    }
+
     public static TheoryData<string, AgentConfig, string> SandboxCases() => new()
     {
         { "shell tool", Valid with { Tools = new ToolSettings { EnabledBuiltins = ["shell"] } }, "the shell tool" },

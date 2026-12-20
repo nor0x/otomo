@@ -708,11 +708,18 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
         AgentId = s.AgentId,
         Config = cli,
         Prompt = prompt,
-        Instructions = string.IsNullOrWhiteSpace(config.Instructions) ? Preamble : config.Instructions.TrimEnd() + "\n\n" + Preamble,
+        Instructions = InstructionsFor(config),
         SessionId = s.SessionId,
         RunDirectory = ExternalCliAdapterBase.RunDirectory(s.RunId),
         ApiKey = apiKey,
     };
+
+    /// <summary>The agent's instructions, otomo's preamble and, with <c>Ui.Inline</c>, the "Interactive UI" section (spec 27 §5.2).</summary>
+    public static string InstructionsFor(AgentConfig config)
+    {
+        var text = string.IsNullOrWhiteSpace(config.Instructions) ? Preamble : config.Instructions.TrimEnd() + "\n\n" + Preamble;
+        return config.Ui.Inline ? text.TrimEnd() + "\n\n# Interactive UI\n\n" + Otomo.Runtime.Context.PromptTexts.OpenUi : text;
+    }
 
     private sealed record Prompt(string Text, int Attachments);
 

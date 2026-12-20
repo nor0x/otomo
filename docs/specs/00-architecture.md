@@ -128,6 +128,7 @@ flowchart BT
   Runtime --> Sandbox
   Runtime --> Knowledge
   Runtime --> Mcp
+  Runtime --> OpenUi
   ExtH[Otomo.ExternalHarness] --> Runtime
   Server[Otomo.Server] --> Persist
   Server --> PSqlite

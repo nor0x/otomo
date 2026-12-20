@@ -443,6 +443,25 @@ public sealed class ContextGoldenTests
     }
 
     [Fact]
+    public async Task Inline_ui_adds_the_interactive_ui_section_after_the_output_contract()
+    {
+        var thread = new FixtureThread();
+        thread.User("Compare the plans.", RunA);
+        var markdown = new OutputType
+        {
+            Name = "Markdown document",
+            Kind = OutputKind.Markdown,
+            Contract = "Your final answer is the document, in GitHub-flavored markdown.",
+            Validation = new OutputValidation { Delivery = OutputDelivery.Message },
+        };
+        await VerifyAsync("ui-inline", Run(thread, RunA, new AgentConfig { Instructions = "Be brief.", Ui = new UiSettings { Inline = true } },
+            c => c with { OutputType = markdown }));
+
+        var off = Render(await new ContextBuilder(Clock()).BuildAsync(Run(thread, RunA, new AgentConfig { Instructions = "Be brief." }), Ct));
+        off.ShouldNotContain("# Interactive UI");
+    }
+
+    [Fact]
     public async Task A_ui_action_is_wrapped_as_a_reminder_of_the_control()
     {
         var thread = new FixtureThread();

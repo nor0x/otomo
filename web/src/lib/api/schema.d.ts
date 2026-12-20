@@ -214,6 +214,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/openui/library": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["OpenUi_Library"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/agents/{id}/approval-test": {
         parameters: {
             query?: never;
@@ -3392,6 +3408,8 @@ export interface components {
             workspaceControl?: components["schemas"]["WorkspaceControlSettings"];
             /** @description The colleagues section of the system prompt (spec 23 §6.7, D67); not a permission. */
             colleagues?: components["schemas"]["ColleaguesConfig"];
+            /** @description Interactive UI in chat (spec 27 §4.1): the "Interactive UI" section and the repair loop of §6.5. */
+            ui?: components["schemas"]["UiSettings"];
         };
         /** @description One validation finding; Field is a camelCase path such as `model.fallbacks[0]`. */
         AgentConfigIssue: {
@@ -5505,6 +5523,18 @@ export interface components {
         OAuthStartResult: {
             authorizationUrl: string;
         };
+        /**
+         * @description otomo's OpenUI library (spec 27 §5.7): the LibrarySpec, its versions, and `promptTokens`, the size of the
+         *     "Interactive UI" section (o200k_base), which the agent editor shows next to its switch.
+         */
+        OpenUiLibraryDto: {
+            library: components["schemas"]["JsonElement"];
+            langVersion: string;
+            /** Format: int32 */
+            libraryVersion: number;
+            /** Format: int32 */
+            promptTokens: number;
+        };
         /** @description The "Output contract" section of the system prompt for a draft (spec 14 §7: preview of the final prompt section). */
         OutputContractPreviewDto: {
             text: string;
@@ -6531,6 +6561,16 @@ export interface components {
             formState?: unknown;
             context?: unknown;
         };
+        /** @description Generative UI settings (spec 27 §4.1). */
+        UiSettings: {
+            /** @description Includes the "Interactive UI" section: the agent may write `openui` blocks in its answers. */
+            inline?: boolean;
+            /**
+             * Format: int32
+             * @description 0–3: feedback loops for invalid blocks in the final answer (§6.5).
+             */
+            maxRepairs?: number;
+        };
         /** @description Where the clicked UI is: `entrySeq` and `blockIndex` for a message, `artifactId` and `versionNumber` for an artifact. */
         UiSourceDto: {
             kind: components["schemas"]["UiSourceKind"];
@@ -7179,6 +7219,26 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    OpenUi_Library: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenUiLibraryDto"];
                 };
             };
         };

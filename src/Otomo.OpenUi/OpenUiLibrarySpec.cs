@@ -9,12 +9,19 @@ namespace Otomo.OpenUi;
 /// </summary>
 public sealed class OpenUiLibrarySpec
 {
-    private static readonly Lazy<OpenUiLibrarySpec> s_otomo = new(() =>
+    private static readonly Lazy<string> s_otomoJson = new(() =>
     {
         using var stream = typeof(OpenUiLibrarySpec).Assembly.GetManifestResourceStream("Otomo.OpenUi.Library.otomo.spec.json")
             ?? throw new InvalidOperationException("The otomo library spec is not embedded.");
-        return Parse(JsonNode.Parse(stream) ?? throw new InvalidOperationException("The otomo library spec is empty."));
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
     });
+
+    private static readonly Lazy<OpenUiLibrarySpec> s_otomo = new(() =>
+        Parse(JsonNode.Parse(s_otomoJson.Value) ?? throw new InvalidOperationException("The otomo library spec is empty.")));
+
+    /// <summary>The checked-in LibrarySpec of otomo's library as JSON (for <c>GET /api/openui/library</c>).</summary>
+    public static string OtomoJson => s_otomoJson.Value;
 
     internal Dictionary<string, IReadOnlyList<ParamDef>> Components { get; } = new(StringComparer.Ordinal);
 
@@ -26,6 +33,9 @@ public sealed class OpenUiLibrarySpec
     public string? Id { get; private init; }
 
     public int Version { get; private init; }
+
+    /// <summary>The OpenUI Lang version the library is written for, e.g. <c>1.0</c>.</summary>
+    public string? LangVersion { get; private init; }
 
     /// <summary>The names of the query tools the library declares.</summary>
     public IReadOnlyList<string> Tools { get; private init; } = [];
@@ -47,6 +57,7 @@ public sealed class OpenUiLibrarySpec
             Root = spec["root"]?.GetValue<string>(),
             Id = spec["id"]?.GetValue<string>(),
             Version = spec["version"] is JsonValue v && v.TryGetValue<int>(out var version) ? version : 0,
+            LangVersion = spec["langVersion"] is JsonValue lv && lv.TryGetValue<string>(out var lang) ? lang : null,
             Tools = spec["tools"] is JsonArray tools ? [.. tools.Select(t => t?["name"]?.GetValue<string>() ?? "")] : [],
         };
 

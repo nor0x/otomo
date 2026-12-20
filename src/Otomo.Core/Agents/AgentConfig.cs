@@ -24,6 +24,21 @@ public sealed record AgentConfig
 
     /// <summary>The colleagues section of the system prompt (spec 23 §6.7, D67); not a permission.</summary>
     public ColleaguesConfig Colleagues { get; init; } = new();
+
+    /// <summary>Interactive UI in chat (spec 27 §4.1): the "Interactive UI" section and the repair loop of §6.5.</summary>
+    public UiSettings Ui { get; init; } = new();
+}
+
+/// <summary>Generative UI settings (spec 27 §4.1).</summary>
+public sealed record UiSettings
+{
+    public const int MaxRepairsLimit = 3;
+
+    /// <summary>Includes the "Interactive UI" section: the agent may write <c>openui</c> blocks in its answers.</summary>
+    public bool Inline { get; init; }
+
+    /// <summary>0–3: feedback loops for invalid blocks in the final answer (§6.5).</summary>
+    public int MaxRepairs { get; init; } = 1;
 }
 
 public sealed record ModelSelection

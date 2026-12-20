@@ -405,6 +405,7 @@ public static class OtomoServer
         app.MapSecretEndpoints();
         app.MapBackupEndpoints();
         app.MapAboutEndpoints();
+        app.MapOpenUiEndpoints();
         app.MapServerUpdateEndpoints();
         app.MapInputRequestEndpoints();
         app.MapApprovalTestEndpoints();

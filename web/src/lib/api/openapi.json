@@ -649,6 +649,26 @@
         }
       }
     },
+    "/api/openui/library": {
+      "get": {
+        "tags": [
+          "OpenUI"
+        ],
+        "operationId": "OpenUi_Library",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenUiLibraryDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/agents/{id}/approval-test": {
       "post": {
         "tags": [
@@ -13628,6 +13648,10 @@
           "colleagues": {
             "description": "The colleagues section of the system prompt (spec 23 §6.7, D67); not a permission.",
             "$ref": "#/components/schemas/ColleaguesConfig"
+          },
+          "ui": {
+            "description": "Interactive UI in chat (spec 27 §4.1): the \"Interactive UI\" section and the repair loop of §6.5.",
+            "$ref": "#/components/schemas/UiSettings"
           }
         }
       },
@@ -21387,6 +21411,32 @@
           }
         }
       },
+      "OpenUiLibraryDto": {
+        "required": [
+          "library",
+          "langVersion",
+          "libraryVersion",
+          "promptTokens"
+        ],
+        "type": "object",
+        "properties": {
+          "library": {
+            "$ref": "#/components/schemas/JsonElement"
+          },
+          "langVersion": {
+            "type": "string"
+          },
+          "libraryVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "promptTokens": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "description": "otomo's OpenUI library (spec 27 §5.7): the LibrarySpec, its versions, and `promptTokens`, the size of the\n\"Interactive UI\" section (o200k_base), which the agent editor shows next to its switch."
+      },
       "OutputContractPreviewDto": {
         "required": [
           "text"
@@ -25233,6 +25283,21 @@
         },
         "description": "A click in a UI of this thread that sends a message (spec 27 §4.1, §5.7): `text` is the action's message. The server\nchecks the source and the sizes (`422 ui_source_invalid`, `422 ui_action_invalid`) and always queues it."
       },
+      "UiSettings": {
+        "type": "object",
+        "properties": {
+          "inline": {
+            "type": "boolean",
+            "description": "Includes the \"Interactive UI\" section: the agent may write `openui` blocks in its answers."
+          },
+          "maxRepairs": {
+            "type": "integer",
+            "description": "0–3: feedback loops for invalid blocks in the final answer (§6.5).",
+            "format": "int32"
+          }
+        },
+        "description": "Generative UI settings (spec 27 §4.1)."
+      },
       "UiSourceDto": {
         "required": [
           "kind"
@@ -25950,6 +26015,9 @@
     },
     {
       "name": "Notifications"
+    },
+    {
+      "name": "OpenUI"
     },
     {
       "name": "OutputTypes"

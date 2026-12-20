@@ -122,6 +122,11 @@ public sealed partial class ContextBuilder(TimeProvider time, IFileService? file
         {
             Section(sb, "Output contract", Outputs.OutputContract.Render(output));
         }
+        if (run.Config.Ui.Inline)
+        {
+            // Spec 27 §5.2: the UI library, after the output contract; part of the stable prefix.
+            Section(sb, "Interactive UI", PromptTexts.OpenUi);
+        }
         if (run.Skills.Count > 0)
         {
             // Spec 12 §5.2: an index only; the model loads a skill's instructions with load_skill when it needs them.

@@ -12,6 +12,7 @@ using Otomo.Core.Agents;
 using Otomo.Core.Entities;
 using Otomo.Core.Entries;
 using Otomo.Durable;
+using Otomo.OpenUi;
 using Otomo.Providers;
 using Otomo.Providers.Pipeline;
 using Otomo.Runtime.Artifacts;
@@ -571,6 +572,13 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
             return PhaseOutcome<RunState>.Next("generate", s);
         }
 
+        // Invalid openui blocks in the final answer (spec 27 §6.5): feedback and another model call while repairs are left.
+        if (outcome.Status == RunStatus.Completed && await CheckUiAsync(ctx, storage, now, ct))
+        {
+            Track(ctx, now);
+            return PhaseOutcome<RunState>.Next("generate", s);
+        }
+
         // The output type's checks (spec 14 §5.2): feedback and another model call while retries are left.
         if (outcome.Status == RunStatus.Completed && await CheckOutputAsync(ctx, storage, now, ct))
         {
@@ -590,6 +598,43 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
         }
         // Failed runs end as completed tasks too: the run row carries the failure (§9.1).
         return PhaseOutcome<RunState>.Complete(s, JsonSerializer.SerializeToNode(new { status = outcome.Status, errorCode = outcome.ErrorCode }, ctx.Json));
+    }
+
+    /// <summary>
+    /// Validates the <c>openui</c> blocks of the run's final answer when the agent has <c>Ui.Inline</c> (spec 27 §6.5). Returns
+    /// true when the model gets a <c>ui_invalid</c> notice with the feedback and another turn; when the repairs are used up the
+    /// run completes and the blocks render with their errors. Validation is deterministic, so a rerun decides the same.
+    /// </summary>
+    private static async Task<bool> CheckUiAsync(TaskContext<RunState> ctx, IDurableStorage storage, DateTimeOffset now, CancellationToken ct)
+    {
+        var s = ctx.State;
+        var store = ctx.Services.GetRequiredService<IRuntimeStore>();
+        var config = (await store.GetAgentVersionAsync(s.AgentVersionId, ct))?.Config.Normalize();
+        if (config is not { Ui.Inline: true } || s.UiRepairAttempts >= Math.Clamp(config.Ui.MaxRepairs, 0, UiSettings.MaxRepairsLimit))
+        {
+            return false;
+        }
+        var entries = await RunContextLoader.ReadEntriesAsync(storage, s.ThreadId, 0, ct);
+        var final = entries.LastOrDefault(e => e.RunId == s.RunId && e.Type == EntryTypes.AssistantMessage) is { } entry
+            ? EntryJson.Read<AssistantMessagePayload>(entry.Payload)
+            : null;
+        if (final is null || final.ToolCalls.Length > 0 || string.IsNullOrEmpty(final.Text))
+        {
+            return false;
+        }
+        var validator = ctx.Services.GetService<IOpenUiValidator>() ?? new OpenUiValidator();
+        var errors = OpenUiFences.Extract(final.Text)
+            .SelectMany(block => validator.Validate(block.Program, OpenUiContext.Message).Errors.Select(e => (block.Index, e)))
+            .Where(e => e.e.IsError)
+            .ToList();
+        if (errors.Count == 0)
+        {
+            return false;
+        }
+        s.UiRepairAttempts++;
+        var feedback = "Your answer has interactive UI that cannot be shown. Fix it and answer again.\n" + OpenUiFeedback.Format(errors);
+        ThreadEvents.AppendEntry(ctx.Tx, s.ThreadId, EntryTypes.Notice, new NoticePayload(NoticeLevel.Warning, "ui_invalid", feedback), s.RunId, now);
+        return true;
     }
 
     /// <summary>
