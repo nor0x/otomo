@@ -22,8 +22,11 @@ ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
     OTOMO_CHROMIUM=/usr/bin/chromium \
     NODE_PATH=/usr/local/lib/node_modules \
     OTOMO_CAPABILITIES=shell,office-gen,office-convert,browser,desktop
-RUN npm install -g --no-audit --no-fund playwright@1.66.0 \
- && npm cache clean --force
+# As root with HOME=/root: under the image's HOME (/home/agent) npm would leave a root-owned ~/.npm that Docker copies
+# into every new sandbox volume, and the agent's own npm (the external harness install, spec 08) then fails with EACCES.
+RUN HOME=/root npm install -g --no-audit --no-fund playwright@1.66.0 \
+ && rm -rf /root/.npm \
+ && test ! -e /home/agent/.npm
 
 # The browser service (spec 10 §5.1); sandboxd starts it on demand.
 COPY sandbox/browser/package.json sandbox/browser/server.mjs sandbox/browser/browser.mjs /opt/otomo/browser/
