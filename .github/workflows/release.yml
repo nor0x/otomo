@@ -410,7 +410,9 @@ jobs:
   publish:
     name: GitHub Release
     needs: [prepare, assemble]
-    if: needs.prepare.outputs.publish == 'true'
+    # !cancelled(): a skipped job upstream (Android without RELEASE_ANDROID, D78) would otherwise skip this job through
+    # the implicit success() check, even though assemble ran.
+    if: "!cancelled() && needs.assemble.result == 'success' && needs.prepare.outputs.publish == 'true'"
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -445,6 +447,7 @@ jobs:
     name: Production
     needs: [prepare, publish]
     if: >-
+      !cancelled() && needs.publish.result == 'success' &&
       needs.prepare.outputs.publish == 'true' && needs.prepare.outputs.prerelease == 'false' &&
       vars.PRODUCTION_DEPLOY == 'true'
     permissions:
