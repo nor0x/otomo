@@ -79,7 +79,7 @@
 		{:else if detail.data && !detail.data.currentVersion}
 			<p class="text-sm text-muted-foreground">{t('artifacts.empty')}</p>
 		{:else if detail.data && version.data}
-			<ArtifactRenderer artifact={detail.data} version={version.data} />
+			<ArtifactRenderer artifact={detail.data} version={version.data} surface="widget" />
 		{:else}
 			<p class="text-sm text-muted-foreground">{t('common.loading')}</p>
 		{/if}

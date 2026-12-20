@@ -34,6 +34,14 @@ describe('intents', () => {
 		expect(takeComposeDraft(a)).toHaveLength(4000);
 		expect(takeComposeDraft(a)).toBeNull();
 	});
+
+	it('leave a compose draft for one thread of an agent', () => {
+		setComposeDraft(a, 'Pick Pro', 'thread-1');
+		expect(takeComposeDraft(a)).toBeNull();
+		expect(takeComposeDraft(a, 'thread-2')).toBeNull();
+		expect(takeComposeDraft(a, 'thread-1')).toBe('Pick Pro');
+		expect(takeComposeDraft(a, 'thread-1')).toBeNull();
+	});
 });
 
 describe('runIntent', () => {

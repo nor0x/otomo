@@ -20,7 +20,8 @@
 		<button
 			type="button"
 			class="rounded-full border bg-surface px-3 py-1 text-left text-sm hover:bg-muted disabled:opacity-50"
-			disabled={ui.isStreaming}
+			disabled={ui.isStreaming || !!host.sendBlocked}
+			title={host.sendBlocked ?? undefined}
 			onclick={() => ask(prompt)}
 		>
 			{prompt}

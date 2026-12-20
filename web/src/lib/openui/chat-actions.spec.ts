@@ -70,6 +70,29 @@ describe('ChatActionRunner', () => {
 		expect(h.refuse).toHaveBeenCalledTimes(2);
 		expect(h.send).not.toHaveBeenCalled();
 	});
+	it('sends from an artifact version and downloads only where the host can', async () => {
+		const { h, finish } = host();
+		const runner = new ChatActionRunner(h, 0);
+		const sent = runner.runFrom({ kind: 'Artifact', artifactId: 'a1', versionNumber: 2 }, send);
+		finish();
+		await sent;
+		expect(h.send).toHaveBeenCalledWith(
+			'Go on',
+			expect.objectContaining({ source: { kind: 'Artifact', artifactId: 'a1', versionNumber: 2 } })
+		);
+		await runner.run(1, 0, { kind: 'download', path: 'data/sales.csv' });
+		expect(h.refuse).toHaveBeenCalledWith('Downloads work in artifacts only.');
+		expect(runner.canSave).toBe(false);
+
+		const download = vi.fn();
+		const save = vi.fn();
+		const artifact = new ChatActionRunner({ ...h, download, save });
+		await artifact.run(1, 0, { kind: 'download', path: 'data/sales.csv' });
+		expect(download).toHaveBeenCalledWith('data/sales.csv');
+		expect(artifact.canSave).toBe(true);
+		artifact.save(3, 1);
+		expect(save).toHaveBeenCalledWith(3, 1);
+	});
 });
 
 describe('navigatePath', () => {

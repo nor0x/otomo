@@ -49,7 +49,12 @@ public static class OutputContract
         if (delivery == OutputDelivery.Artifact)
         {
             sb.Append("When the output is ready, call publish_artifact with kind \"").Append(kind).Append('"')
-                .Append(output.Kind == OutputKind.Code ? " and the project folder in `paths`." : " and the file in `paths`.")
+                .Append(output.Kind switch
+                {
+                    OutputKind.Code => " and the project folder in `paths`.",
+                    OutputKind.OpenUi => " and the program as `content`, or a folder with index.oui and its data/ files in `paths`.",
+                    _ => " and the file in `paths`.",
+                })
                 .Append(" To change something you already published, publish again with the artifactId it returned: that adds a new version.");
             if (output.Validation.AllowedMimeTypes.Length > 0)
             {

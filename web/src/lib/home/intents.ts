@@ -81,16 +81,23 @@ export function findAgent<T extends { id: string; slug: string }>(
 
 export const maxComposeText = 4000;
 
-let draft: { agentId: string; text: string } | null = null;
+let draft: { agentId: string; threadId: string | null; text: string } | null = null;
 
-/** Leaves text for the next new-thread composer of `agentId` (the `compose` intent). */
-export function setComposeDraft(agentId: string, text: string): void {
-	draft = { agentId, text: text.slice(0, maxComposeText) };
+/**
+ * Leaves text for the next composer of `agentId`: its new-thread composer (the `compose` intent), or with `threadId`
+ * that thread's composer (an artifact UI's `@ToAssistant` in a home widget, spec 27 §6.3).
+ */
+export function setComposeDraft(
+	agentId: string,
+	text: string,
+	threadId: string | null = null
+): void {
+	draft = { agentId, threadId, text: text.slice(0, maxComposeText) };
 }
 
-/** The draft for `agentId`, once. */
-export function takeComposeDraft(agentId: string): string | null {
-	if (!draft || draft.agentId !== agentId) return null;
+/** The draft for `agentId` and `threadId` (null: a new thread), once. */
+export function takeComposeDraft(agentId: string, threadId: string | null = null): string | null {
+	if (!draft || draft.agentId !== agentId || draft.threadId !== threadId) return null;
 	const text = draft.text;
 	draft = null;
 	return text;

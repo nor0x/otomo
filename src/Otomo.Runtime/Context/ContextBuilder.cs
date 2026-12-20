@@ -122,7 +122,7 @@ public sealed partial class ContextBuilder(TimeProvider time, IFileService? file
         {
             Section(sb, "Output contract", Outputs.OutputContract.Render(output));
         }
-        if (run.Config.Ui.Inline)
+        if (run.Config.Ui.Inline || run.OutputType?.Kind == OutputKind.OpenUi)
         {
             // Spec 27 §5.2: the UI library, after the output contract; part of the stable prefix.
             Section(sb, "Interactive UI", PromptTexts.OpenUi);

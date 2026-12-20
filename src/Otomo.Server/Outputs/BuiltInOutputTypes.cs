@@ -57,6 +57,10 @@ public static class BuiltInOutputTypes
             "A PowerPoint deck made with the pptx skill.",
             "Use the pptx skill; publish the .pptx.",
             new OutputValidation { AllowedMimeTypes = [OutputKinds.MimeTypeOf(OutputKind.Pptx)!] }, "pptx"),
+        new("openui", "Interactive UI", OutputKind.OpenUi,
+            "An interactive view (cards, tables, charts, forms) drawn by otomo, saved as an artifact.",
+            "Your final answer contains exactly one `openui` block: the deliverable. Use markdown around it only for short context.",
+            Message),
     ];
 
     public static bool IsBuiltInId(Guid id) => All.Any(b => b.Id == id);

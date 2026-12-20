@@ -39,6 +39,7 @@
 		tools,
 		onaction,
 		onsave,
+		sendBlocked = null,
 		library = otomoLibrary,
 		oninspect
 	}: {
@@ -59,6 +60,8 @@
 		onaction?: (action: OpenUiAction) => void;
 		/** Shows "Save as artifact" in the menu. */
 		onsave?: () => void;
+		/** Why `@ToAssistant` cannot send here; its controls are disabled with this tooltip (spec 27 §6.3). */
+		sendBlocked?: string | null;
 		/** Another library than otomo's: the conformance fixtures' test library. */
 		library?: Library;
 		/** The parse result and the errors after every change (tests). */
@@ -71,6 +74,9 @@
 		},
 		get artifact() {
 			return artifact;
+		},
+		get sendBlocked() {
+			return sendBlocked;
 		},
 		pressed: null
 	});

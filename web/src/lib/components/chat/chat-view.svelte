@@ -40,6 +40,7 @@
 	import { takeComposeDraft } from '#lib/home/intents.ts';
 	import ExternalLinkDialog from '#lib/components/home-surface/external-link-dialog.svelte';
 	import { setChatActions, type UiActionBody } from '#lib/openui/chat-actions.ts';
+	import { saveUiBlockAsArtifact } from '#lib/api/openui.ts';
 	import MessageList from './message-list.svelte';
 	import PlanChecklist from './plan-checklist.svelte';
 	import RunStatusLine from './run-status-line.svelte';
@@ -143,8 +144,26 @@
 				}
 			}),
 		goto: (path) => void goto(path),
-		refuse: (reason) => console.warn(`[openui] action refused: ${reason}`)
+		refuse: (reason) => console.warn(`[openui] action refused: ${reason}`),
+		save: (seq, index) => void saveUiBlock(seq, index)
 	});
+
+	async function saveUiBlock(seq: number, index: number) {
+		if (!store) return;
+		const thread = store.threadId;
+		try {
+			const artifact = await saveUiBlockAsArtifact(thread, seq, index);
+			toast.success(t('openui.saved'), {
+				action: {
+					label: t('openui.open'),
+					onClick: () => shell.openArtifacts(thread, artifact.id)
+				}
+			});
+			shell.openArtifacts(thread, artifact.id);
+		} catch (error) {
+			toast.error(error instanceof ApiError ? error.title : t('openui.saveFailed'));
+		}
+	}
 
 	async function sendUiAction(text: string, uiAction: UiActionBody): Promise<boolean> {
 		if (!store) return false;
@@ -168,7 +187,8 @@
 	onMount(() => {
 		void store?.start();
 		// A home design's `compose` intent left text for this agent's new thread (spec 26 §6.6).
-		const draft = threadId === null ? takeComposeDraft(agentId) : null;
+		// …or an artifact UI's `@ToAssistant` in a home widget, for this thread (spec 27 §6.3).
+		const draft = takeComposeDraft(agentId, threadId);
 		if (draft) void composer?.prefill(draft);
 		// Chat preference (spec 20): on wide screens, a chat with artifacts opens with the artifacts panel.
 		if (

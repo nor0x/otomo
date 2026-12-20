@@ -669,6 +669,141 @@
         }
       }
     },
+    "/api/openui/validate": {
+      "post": {
+        "tags": [
+          "OpenUI"
+        ],
+        "operationId": "OpenUi_Validate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenUiValidateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenUiValidationDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/threads/{id}/entries/{seq}/ui-blocks/{index}/artifact": {
+      "post": {
+        "tags": [
+          "OpenUI"
+        ],
+        "operationId": "OpenUi_SaveBlock",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "seq",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "index",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SaveUiBlockRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDetailDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/agents/{id}/approval-test": {
       "post": {
         "tags": [
@@ -21411,6 +21546,56 @@
           }
         }
       },
+      "OpenUiContext": {
+        "enum": [
+          "Message",
+          "Question",
+          "Artifact"
+        ],
+        "description": "Where a program is shown; it decides the query tools it may use (spec 27 §5.6).",
+        "default": "Message"
+      },
+      "OpenUiErrorDto": {
+        "required": [
+          "code",
+          "severity",
+          "message",
+          "component",
+          "path",
+          "statementId"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "component": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "path": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "statementId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "One finding: errors keep a program from being saved or answered; warnings do not."
+      },
       "OpenUiLibraryDto": {
         "required": [
           "library",
@@ -21436,6 +21621,41 @@
           }
         },
         "description": "otomo's OpenUI library (spec 27 §5.7): the LibrarySpec, its versions, and `promptTokens`, the size of the\n\"Interactive UI\" section (o200k_base), which the agent editor shows next to its switch."
+      },
+      "OpenUiValidateRequest": {
+        "required": [
+          "program"
+        ],
+        "type": "object",
+        "properties": {
+          "program": {
+            "maxLength": 1048576,
+            "minLength": 0,
+            "type": "string"
+          },
+          "context": {
+            "$ref": "#/components/schemas/OpenUiContext"
+          }
+        },
+        "description": "Where a program will run: `Message`, `Question` or `Artifact` (only artifacts may read data files)."
+      },
+      "OpenUiValidationDto": {
+        "required": [
+          "valid",
+          "errors"
+        ],
+        "type": "object",
+        "properties": {
+          "valid": {
+            "type": "boolean"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpenUiErrorDto"
+            }
+          }
+        }
       },
       "OutputContractPreviewDto": {
         "required": [
@@ -21486,7 +21706,8 @@
           "Xlsx",
           "Pptx",
           "Json",
-          "Custom"
+          "Custom",
+          "OpenUi"
         ]
       },
       "OutputTemplateDto": {
@@ -23583,6 +23804,20 @@
             }
           }
         }
+      },
+      "SaveUiBlockRequest": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "maxLength": 200,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "\"Save as artifact\": the title defaults to the thread's."
       },
       "SecretCreateRequest": {
         "required": [

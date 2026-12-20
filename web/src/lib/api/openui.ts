@@ -12,3 +12,18 @@ export const defaultUiSettings: Required<UiSettings> = { inline: false, maxRepai
 export function getOpenUiLibrary(): Promise<OpenUiLibrary> {
 	return unwrap(api.GET('/api/openui/library'));
 }
+
+/** "Save as artifact": block `index` of the assistant message at `seq` becomes a new `openui` artifact of the thread. */
+export function saveUiBlockAsArtifact(
+	threadId: string,
+	seq: number,
+	index: number,
+	title?: string
+): Promise<Schemas['ArtifactDetailDto']> {
+	return unwrap(
+		api.POST('/api/threads/{id}/entries/{seq}/ui-blocks/{index}/artifact', {
+			params: { path: { id: threadId, seq, index } },
+			body: { title: title ?? null }
+		})
+	);
+}

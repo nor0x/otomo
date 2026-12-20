@@ -7,6 +7,7 @@ import {
 	FileText,
 	FileType,
 	Globe,
+	LayoutDashboard,
 	Presentation,
 	ScrollText
 } from '@lucide/svelte';
@@ -24,5 +25,6 @@ export const kindIcons: Record<OutputKind, Component> = {
 	Xlsx: FileSpreadsheet,
 	Pptx: Presentation,
 	Json: Braces,
-	Custom: FileBox
+	Custom: FileBox,
+	OpenUi: LayoutDashboard
 };

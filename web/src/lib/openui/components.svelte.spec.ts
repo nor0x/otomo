@@ -26,6 +26,20 @@ const tested = new Set<string>();
 const covers = (...names: string[]) => names.forEach((n) => tested.add(n));
 
 describe('OpenUI components', () => {
+	it('disables controls that send when the host cannot send, with the reason as tooltip', async () => {
+		const { root } = await show(
+			`root = Stack([Button("Pick", @ToAssistant("Pick")), Button("Docs", @OpenUrl("https://example.com")), FollowUps(["More"])])`,
+			{ sendBlocked: 'The thread of this artifact is archived.' }
+		);
+		const buttons = [...root.querySelectorAll('button')];
+		const pick = buttons.find((b) => b.textContent?.trim() === 'Pick')!;
+		const docs = buttons.find((b) => b.textContent?.trim() === 'Docs')!;
+		const more = buttons.find((b) => b.textContent?.trim() === 'More')!;
+		expect([pick.disabled, pick.title]).toEqual([true, 'The thread of this artifact is archived.']);
+		expect([more.disabled, more.title]).toEqual([true, 'The thread of this artifact is archived.']);
+		expect(docs.disabled).toBe(false);
+	});
+
 	it('lays out Stack, Card, Grid and Separator', async () => {
 		covers('Stack', 'Card', 'Grid', 'Separator');
 		const { root } = await show(`root = Stack([card, grid, line], "row", "lg")

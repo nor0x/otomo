@@ -1,0 +1,15 @@
+{
+	"description": "OU-08: an answer with a UI that is saved as an artifact; then an answer to its button.",
+	"turns": [
+		{
+			"text": [
+				"Here are the plans:\n\n```openui\n",
+				"root = Stack([title, pick])\n",
+				"title = Heading(\"Plans\")\n",
+				"pick = Button(\"Pick Pro\", @ToAssistant(\"Pick Pro\"))\n",
+				"```\n"
+			]
+		},
+		{ "text": ["Pro it is."] }
+	]
+}

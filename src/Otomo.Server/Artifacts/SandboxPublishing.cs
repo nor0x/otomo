@@ -79,6 +79,7 @@ internal static class SandboxPublishing
             ".xlsx" => OutputKind.Xlsx,
             ".pptx" => OutputKind.Pptx,
             ".json" => OutputKind.Json,
+            ".oui" => OutputKind.OpenUi,
             _ => OutputKind.Custom,
         };
     }

@@ -609,8 +609,13 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
     {
         var s = ctx.State;
         var store = ctx.Services.GetRequiredService<IRuntimeStore>();
-        var config = (await store.GetAgentVersionAsync(s.AgentVersionId, ct))?.Config.Normalize();
+        var config = (await store.GetAgentVersionAsync(s.AgentVersionId, ct))?.Config is { } stored ? EffectiveConfig(stored, s.OutputTypeId) : null;
         if (config is not { Ui.Inline: true } || s.UiRepairAttempts >= Math.Clamp(config.Ui.MaxRepairs, 0, UiSettings.MaxRepairsLimit))
+        {
+            return false;
+        }
+        // An openui output type checks its block itself, with its own retries (spec 27 §6.5).
+        if (config.OutputTypeId is { } outputTypeId && (await store.GetOutputTypeAsync(outputTypeId, ct))?.Kind == OutputKind.OpenUi)
         {
             return false;
         }

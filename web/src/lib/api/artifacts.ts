@@ -22,7 +22,8 @@ export const outputKinds: OutputKind[] = [
 	'Xlsx',
 	'Pptx',
 	'Json',
-	'Custom'
+	'Custom',
+	'OpenUi'
 ];
 
 export interface ArtifactFilter {

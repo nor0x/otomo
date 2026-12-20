@@ -33,6 +33,10 @@ export interface ChatUiHost {
 	goto(path: string): void;
 	/** Tells the user why an action did nothing. */
 	refuse(reason: string): void;
+	/** Downloads a `data/…` file of the shown artifact version; absent where downloads are refused (messages). */
+	download?(path: string): void;
+	/** "Save as artifact" for block `blockIndex` of the message at `entrySeq` (spec 27 §6.6); absent: no menu item. */
+	save?(entrySeq: number, blockIndex: number): void;
 }
 
 const key = Symbol('openui-chat-actions');
@@ -69,16 +73,30 @@ export class ChatActionRunner {
 		private readonly cooldownMs = 1000
 	) {}
 
+	/** Whether the host can save a block as an artifact. */
+	get canSave(): boolean {
+		return !!this.host.save;
+	}
+
+	save(entrySeq: number, blockIndex: number): void {
+		this.host.save?.(entrySeq, blockIndex);
+	}
+
 	async run(entrySeq: number, blockIndex: number, action: OpenUiAction): Promise<void> {
+		return this.runFrom({ kind: 'Message', entrySeq, blockIndex }, action);
+	}
+
+	/** Runs a checked action of the UI at `source`: a block of a message or an artifact version. */
+	async runFrom(source: UiSource, action: OpenUiAction): Promise<void> {
 		const host = this.host;
 		switch (action.kind) {
 			case 'send': {
-				const busy = `${entrySeq}:${blockIndex}:${action.label}`;
+				const busy = `${JSON.stringify(source)}:${action.label}`;
 				if (this.#sending.has(busy)) return;
 				this.#sending.add(busy);
 				try {
 					await host.send(action.message, {
-						source: { kind: 'Message', entrySeq, blockIndex },
+						source,
 						action: 'continue_conversation',
 						label: action.label,
 						formName: action.formName,
@@ -106,7 +124,8 @@ export class ChatActionRunner {
 				host.copy(action.text);
 				return;
 			case 'download':
-				host.refuse('Downloads work in artifacts only.');
+				if (host.download) host.download(action.path);
+				else host.refuse('Downloads work in artifacts only.');
 				return;
 		}
 	}

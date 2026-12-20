@@ -15,6 +15,17 @@ export interface OpenUiHost {
 	 * because lang-core's event of a `@ToAssistant` step carries only the message.
 	 */
 	pressed: string | null;
+	/**
+	 * Why `@ToAssistant` cannot send here (an artifact without a thread, or with an archived one): controls that send are
+	 * disabled with it as their tooltip. Null: they send.
+	 */
+	readonly sendBlocked?: string | null;
+}
+
+/** Whether a control's action sends a message to the assistant (`@ToAssistant` in any of its steps). */
+export function sendsToAssistant(action: unknown): boolean {
+	const steps = (action as { steps?: { type?: string }[] } | null | undefined)?.steps;
+	return Array.isArray(steps) && steps.some((step) => step?.type === 'continue_conversation');
 }
 
 const key = Symbol('openui-host');

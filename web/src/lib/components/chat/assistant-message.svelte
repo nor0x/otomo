@@ -29,7 +29,10 @@
 		stateKey: (index: number) => messageStateKey(entry.id, index),
 		onaction: actions
 			? (index: number, action: OpenUiAction) => void actions.run(entry.seq, index, action)
-			: undefined
+			: undefined,
+		// Only finished answers can be saved: the server reads the stored entry.
+		onsave:
+			actions?.canSave && !streaming ? (index: number) => actions.save(entry.seq, index) : undefined
 	});
 	const thinking = $derived(streaming && !payload.text);
 	// The chat preference (spec 20) decides how reasoning starts: collapsed, expanded or not shown.

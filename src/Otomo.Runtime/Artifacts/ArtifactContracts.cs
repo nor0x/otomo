@@ -85,5 +85,11 @@ public sealed record PublishArtifactResult(Guid ArtifactId, int VersionNumber, s
 /// <summary>Metadata of a version, stored in <see cref="ArtifactVersion.Metadata"/>.</summary>
 public sealed record ArtifactVersionMetadata(string? Description, bool AutoPublished, int SkippedEntries)
 {
+    /// <summary>For <c>openui</c> versions: the library the program was checked against (spec 27 §4.1).</summary>
+    public OpenUiVersionInfo? OpenUi { get; init; }
+
     public JsonElement ToJson() => JsonSerializer.SerializeToElement(this, OtomoJson.Options);
 }
+
+/// <summary><c>{ "library": "otomo", "libraryVersion": 1, "langVersion": "1.0" }</c> of an <c>openui</c> version.</summary>
+public sealed record OpenUiVersionInfo(string Library, int LibraryVersion, string LangVersion);
