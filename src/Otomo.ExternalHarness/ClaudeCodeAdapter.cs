@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Otomo.Core;
+using Otomo.Core.CliAccounts;
 using Otomo.Runtime;
 using Otomo.Sandbox.Contracts;
 
@@ -97,10 +98,11 @@ public sealed class ClaudeCodeAdapter : ExternalCliAdapterBase
         };
         return new ProcessStartSpec
         {
-            Command = "exec " + ShellLine(args),
+            Command = AccountPath + " exec " + ShellLine(args),
             Shell = true,
             Cwd = SandboxdApi.WorkspacePath,
             Env = Environment(ctx),
+            EnvFiles = EnvFiles(ctx),
             Stdin = message.ToJsonString() + "\n",
             Name = ExternalProcessNames.Run(ctx.RunId),
         };
@@ -108,6 +110,11 @@ public sealed class ClaudeCodeAdapter : ExternalCliAdapterBase
 
     public override IReadOnlyList<string> ResumeCommand(string? sessionId) =>
         string.IsNullOrEmpty(sessionId) ? [Install.Binary] : [Install.Binary, "--resume", sessionId];
+
+    /// <summary>A subscription account's long-lived token reaches the CLI through an env file (D82); an API-key account through the key.</summary>
+    public override CliAccountSpec AccountSpec(CliAccountAuth auth) => auth == CliAccountAuth.Subscription
+        ? new CliAccountSpec([], new Dictionary<string, string> { ["CLAUDE_CODE_OAUTH_TOKEN"] = CliAccountPaths.ClaudeToken })
+        : CliAccountSpec.None;
 
     public override void Map(CliEvent evt, ExternalMappingContext map)
     {

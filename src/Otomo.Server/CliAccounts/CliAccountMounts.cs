@@ -31,17 +31,18 @@ public static class CliAccountMounts
 
     /// <summary>
     /// The account volumes of an agent's sandbox: the account its harness uses, then every account offered to all
-    /// sandboxes, one per CLI (the agent's own wins).
+    /// sandboxes, one per CLI (the agent's own wins). <paramref name="without"/> leaves out an account that is being deleted.
     /// </summary>
-    public static async Task<IReadOnlyList<SandboxMount>> ForAgentAsync(OtomoDbContext db, AgentConfig? config, CancellationToken ct)
+    public static async Task<IReadOnlyList<SandboxMount>> ForAgentAsync(OtomoDbContext db, AgentConfig? config, Guid? without, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(db);
         var chosen = new Dictionary<ExternalCliKind, CliAccount>();
-        if (config?.Harness.Kind == HarnessKind.ExternalCli && await ResolveAsync(db, config.Harness.ExternalCli, ct) is { } own && own.Cli == config.Harness.ExternalCli!.Cli)
+        if (config?.Harness.Kind == HarnessKind.ExternalCli && await ResolveAsync(db, config.Harness.ExternalCli, ct) is { } own
+            && own.Cli == config.Harness.ExternalCli!.Cli && own.Id != without)
         {
             chosen[own.Cli] = own;
         }
-        var shared = await db.CliAccounts.AsNoTracking().Where(a => a.ShareWithAllSandboxes)
+        var shared = await db.CliAccounts.AsNoTracking().Where(a => a.ShareWithAllSandboxes && a.Id != without)
             .OrderByDescending(a => a.IsDefault).ThenBy(a => a.CreatedAt).ToListAsync(ct);
         foreach (var account in shared)
         {

@@ -120,7 +120,7 @@ public sealed class ExternalRunTests
         var processId = await ProcessAsync(session);
 
         var spec = session.ProcessCalls.Single(p => p.Name?.StartsWith("otomo-run-", StringComparison.Ordinal) == true);
-        spec.Command.ShouldStartWith("exec claude -p --output-format stream-json --input-format stream-json --verbose");
+        spec.Command.ShouldContain("; exec claude -p --output-format stream-json --input-format stream-json --verbose");
         spec.Command.ShouldContain("--permission-mode acceptEdits");
         spec.Stdin.ShouldNotBeNull().ShouldContain("List the files");
         session.StdinWrites.ShouldContain(w => w.ProcessId == processId && w.Close);

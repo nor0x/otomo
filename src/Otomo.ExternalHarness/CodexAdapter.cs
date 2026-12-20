@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Otomo.Core;
+using Otomo.Core.CliAccounts;
 using Otomo.Runtime;
 using Otomo.Sandbox.Contracts;
 
@@ -55,10 +56,11 @@ public sealed class CodexAdapter : ExternalCliAdapterBase
         args.Add("-"); // the prompt comes on stdin
         return new ProcessStartSpec
         {
-            Command = "exec " + ShellLine(args),
+            Command = AccountPath + " exec " + ShellLine(args),
             Shell = true,
             Cwd = SandboxdApi.WorkspacePath,
             Env = Environment(ctx),
+            EnvFiles = EnvFiles(ctx),
             Stdin = ctx.Prompt,
             Name = ExternalProcessNames.Run(ctx.RunId),
         };
@@ -66,6 +68,17 @@ public sealed class CodexAdapter : ExternalCliAdapterBase
 
     public override IReadOnlyList<string> ResumeCommand(string? sessionId) =>
         string.IsNullOrEmpty(sessionId) ? [Install.Binary] : [Install.Binary, "resume", sessionId];
+
+    /// <summary>
+    /// A subscription account's <c>auth.json</c> is linked into the agent's <c>~/.codex</c>; Codex writes refreshed tokens
+    /// onto the link's target, the shared account volume (D82). The rest of <c>~/.codex</c> stays the agent's own.
+    /// </summary>
+    public override CliAccountSpec AccountSpec(CliAccountAuth auth) => auth == CliAccountAuth.Subscription
+        ? new CliAccountSpec([new CliLink(AuthPath, CliAccountPaths.CodexAuth)], new Dictionary<string, string>())
+        : CliAccountSpec.None;
+
+    /// <summary>Codex's credential in the agent's home.</summary>
+    public static string AuthPath => $"{SandboxdApi.HomePath}/.codex/auth.json";
 
     public override void Map(CliEvent evt, ExternalMappingContext map)
     {

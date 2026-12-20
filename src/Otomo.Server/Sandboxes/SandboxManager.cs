@@ -65,6 +65,88 @@ public sealed partial class SandboxManager(
         return await EnsureRunningAsync(sandboxId, recreate: false, ct);
     }
 
+    /// <summary>
+    /// The agent's sandbox for an external CLI run (spec 28 §6.5): when the running container's account mounts differ
+    /// from the agent's current ones and nothing else uses it (no other run, no attached client), it is recreated first;
+    /// otherwise the run gets the container as it is.
+    /// </summary>
+    public async Task<ISandboxSession> PrepareRunSandboxAsync(Guid agentId, Guid runId, CancellationToken ct)
+    {
+        var session = await GetSessionAsync(agentId, ct);
+        Guid sandboxId;
+        await using (var scope = scopes.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<OtomoDbContext>();
+            var agent = await db.Agents.AsNoTracking().FirstAsync(a => a.Id == agentId, ct);
+            sandboxId = agent.SandboxId!.Value;
+            var config = await db.AgentVersions.AsNoTracking().Where(v => v.Id == agent.CurrentVersionId).Select(v => v.Config).FirstOrDefaultAsync(ct);
+            var desired = SandboxMount.Revision(await Otomo.Server.CliAccounts.CliAccountMounts.ForAgentAsync(db, config, without: null, ct));
+            if (!_live.TryGetValue(sandboxId, out var live) || live.Runtime.MountRevision == desired)
+            {
+                return session;
+            }
+            if (IsAttached(sandboxId) || await db.Runs.AnyAsync(r => r.AgentId == agentId && r.Id != runId && r.Status == RunStatus.Running, ct))
+            {
+                LogMountsDeferred(sandboxId);
+                return session;
+            }
+        }
+        LogMountsChanged(sandboxId);
+        return await EnsureRunningAsync(sandboxId, recreate: true, ct);
+    }
+
+    /// <summary>
+    /// Brings every agent sandbox's account mounts up to date (spec 28 §6.5): an idle running sandbox is recreated, a
+    /// stopped container is removed (the next start creates it). A sandbox in use keeps its mounts; the result counts
+    /// those. <paramref name="without"/> leaves out an account that is being deleted: its row still exists, so idle
+    /// containers that mount it are removed rather than recreated.
+    /// </summary>
+    public async Task<int> RefreshMountsAsync(Guid? without, CancellationToken ct)
+    {
+        var stale = new List<(Guid Id, Guid AgentId, SandboxStatus Status)>();
+        HashSet<Guid> busyAgents;
+        await using (var scope = scopes.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<OtomoDbContext>();
+            var rows = await db.Sandboxes.AsNoTracking()
+                .Where(s => s.Purpose == SandboxPurpose.Agent && s.AgentId != null && s.ProviderRef != null && s.Status != SandboxStatus.Deleting)
+                .Join(db.Agents, s => s.AgentId, a => (Guid?)a.Id, (s, a) => new { s.Id, AgentId = a.Id, s.Status, s.MountRevision, a.CurrentVersionId })
+                .ToListAsync(ct);
+            foreach (var row in rows)
+            {
+                var config = await db.AgentVersions.AsNoTracking().Where(v => v.Id == row.CurrentVersionId).Select(v => v.Config).FirstOrDefaultAsync(ct);
+                var desired = SandboxMount.Revision(await Otomo.Server.CliAccounts.CliAccountMounts.ForAgentAsync(db, config, without, ct));
+                var current = _live.TryGetValue(row.Id, out var live) ? live.Runtime.MountRevision : row.MountRevision;
+                if ((string.IsNullOrEmpty(current) ? null : current) != desired)
+                {
+                    stale.Add((row.Id, row.AgentId, row.Status));
+                }
+            }
+            var agentIds = stale.Select(s => s.AgentId).Distinct().ToArray();
+            busyAgents = [.. await db.Runs.Where(r => agentIds.Contains(r.AgentId) && (r.Status == RunStatus.Running || r.Status == RunStatus.Queued))
+                .Select(r => r.AgentId).Distinct().ToListAsync(ct)];
+        }
+        var busy = 0;
+        foreach (var (id, agentId, status) in stale)
+        {
+            if (busyAgents.Contains(agentId) || IsAttached(id))
+            {
+                LogMountsDeferred(id);
+                busy++;
+            }
+            else if (IsLive(id) && without is null)
+            {
+                LogMountsChanged(id);
+                await EnsureRunningAsync(id, recreate: true, touch: false, ct);
+            }
+            else
+            {
+                await StopAsync(id, status is SandboxStatus.Running or SandboxStatus.Provisioning ? SandboxStatus.Stopped : status, removeContainer: true, ct);
+            }
+        }
+        return busy;
+    }
+
     /// <summary>A session for a sandbox that runs now, without starting it; null otherwise.</summary>
     public ISandboxSession? TryGetLiveSession(Guid sandboxId) => _live.TryGetValue(sandboxId, out var live) ? live.Session : null;
 
@@ -292,7 +374,7 @@ public sealed partial class SandboxManager(
         var template = await db.SandboxTemplates.AsNoTracking().FirstOrDefaultAsync(t => t.Id == sandbox.TemplateId, ct)
             ?? throw OtomoException.Conflict("template_not_found", "The sandbox's template no longer exists. Pick another template in the agent's settings.");
         var agentConfig = await db.AgentVersions.AsNoTracking().Where(v => v.Id == agent.CurrentVersionId).Select(v => v.Config).FirstOrDefaultAsync(ct);
-        var mounts = await Otomo.Server.CliAccounts.CliAccountMounts.ForAgentAsync(db, agentConfig, ct);
+        var mounts = await Otomo.Server.CliAccounts.CliAccountMounts.ForAgentAsync(db, agentConfig, without: null, ct);
 
         await ForgetAsync(sandboxId);
         sandbox.Status = SandboxStatus.Provisioning;
@@ -609,4 +691,10 @@ public sealed partial class SandboxManager(
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Saving LastActiveAt of sandbox {SandboxId} failed")]
     private partial void LogTouchFailed(Exception ex, Guid sandboxId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Sandbox {SandboxId} is recreated with its current CLI account mounts")]
+    private partial void LogMountsChanged(Guid sandboxId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Sandbox {SandboxId} is in use; its CLI account mounts change at its next start")]
+    private partial void LogMountsDeferred(Guid sandboxId);
 }

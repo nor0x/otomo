@@ -32,6 +32,9 @@ public interface IExternalCliAdapter
     /// <summary>The command a terminal runs to continue a vendor session interactively (spec 08 §6.6).</summary>
     IReadOnlyList<string> ResumeCommand(string? sessionId);
 
+    /// <summary>How a run uses a CLI account (spec 28 §6.4): links to create and env files for the CLI process.</summary>
+    CliAccountSpec AccountSpec(CliAccountAuth auth);
+
     /// <summary>One JSON object per line; lines that are not JSON become <see cref="CliEvent.Text"/> events.</summary>
     IAsyncEnumerable<CliEvent> ParseAsync(Stream stdout, CancellationToken ct);
 
@@ -51,6 +54,50 @@ public sealed record CliInstallSpec(
     IReadOnlyList<string> ApiKeyEnv,
     IReadOnlyList<string> LoginCommand,
     string SkillsRoot);
+
+/// <summary>
+/// How a run uses a CLI account (spec 28 §6.4, D82): symbolic links in the agent's sandbox (path → target on the mounted
+/// account volume) and env files (variable → file on the account volume) for the CLI process. Neither holds a credential.
+/// </summary>
+public sealed record CliAccountSpec(IReadOnlyList<CliLink> Links, IReadOnlyDictionary<string, string> EnvFiles)
+{
+    public static readonly CliAccountSpec None = new([], new Dictionary<string, string>());
+}
+
+/// <summary>A symbolic link at <paramref name="Path"/> to <paramref name="Target"/>.</summary>
+public sealed record CliLink(string Path, string Target);
+
+/// <summary>The CLI account a run resolved to (spec 28 §6.11).</summary>
+public sealed record RunAccount(
+    Guid Id,
+    string Name,
+    ExternalCliKind Cli,
+    CliAccountAuth Auth,
+    CliAccountStatus Status,
+    Guid? ApiKeySecretId,
+    DateTimeOffset? TermsAcknowledgedAt);
+
+/// <summary>CLI accounts as external runs see them (spec 28); the server implements it.</summary>
+public interface ICliAccountRuntime
+{
+    /// <summary>The agent's account (its <c>AccountId</c>, else the CLI's default); null when there is none.</summary>
+    Task<RunAccount?> ResolveAsync(ExternalCliConfig cli, CancellationToken ct);
+
+    /// <summary>The account by ID; null when it was deleted.</summary>
+    Task<RunAccount?> FindAsync(Guid id, CancellationToken ct);
+
+    /// <summary>
+    /// The agent's sandbox with its current account mounts (spec 28 §6.5): a running container with other mounts is
+    /// recreated when no other run uses it.
+    /// </summary>
+    Task<ISandboxSession> PrepareSandboxAsync(Guid agentId, Guid runId, CancellationToken ct);
+
+    /// <summary>Merges limit windows a run reported into the account's snapshot (newer wins, so a rerun changes nothing).</summary>
+    Task ObserveLimitsAsync(Guid accountId, IReadOnlyList<Otomo.Core.Entities.LimitWindow> windows, CancellationToken ct);
+
+    /// <summary>The CLI rejected the account's credential (spec 28 §6.11 step 5).</summary>
+    Task MarkExpiredAsync(Guid accountId, CancellationToken ct);
+}
 
 /// <summary>What a status check found. <paramref name="SignedIn"/>: a credential file exists.</summary>
 public sealed record CliStatus(bool Installed, string? Version, bool SignedIn);
@@ -80,8 +127,14 @@ public sealed record ExternalRunContext
     /// <summary>The otomo MCP server inside the sandbox (the host bridge, spec 09 §5.4).</summary>
     public string McpUrl { get; init; } = $"http://127.0.0.1:{SandboxdApi.BridgePort}/mcp";
 
-    /// <summary>Only with <see cref="ExternalCliAuth.ApiKey"/>; goes into the CLI process's environment and nowhere else.</summary>
+    /// <summary>
+    /// With <see cref="ExternalCliAuth.ApiKey"/> or an API-key account; goes into the CLI process's environment and
+    /// nowhere else.
+    /// </summary>
     public string? ApiKey { get; init; }
+
+    /// <summary>Env files of a CLI account (spec 28 §5.2): read by sandboxd when the process starts, never by otomo.</summary>
+    public IReadOnlyDictionary<string, string>? EnvFiles { get; init; }
 
     /// <summary>Never prints the API key.</summary>
     public override string ToString() => $"ExternalRunContext {{ RunId = {RunId}, Cli = {Config.Cli}, ApiKey = {(ApiKey is null ? "none" : "***")} }}";
@@ -167,6 +220,10 @@ public static class ExternalCliErrors
     public const string CliError = "external_cli_error";
     public const string ProcessLost = "external_cli_process_lost";
     public const string ApiKeyMissing = "external_cli_api_key_missing";
+    public const string NoAccount = "external_cli_no_account";
+    public const string AccountMismatch = "cli_account_mismatch";
+    public const string LimitReached = "external_cli_limit_reached";
+    public const string AccountNotMounted = "cli_account_not_mounted";
 }
 
 /// <summary>What the UI offers next to an error entry of an external run (spec 08 §6.2 <c>start</c>).</summary>
@@ -175,4 +232,7 @@ public static class ExternalCliActions
     public const string Install = "install";
     public const string SignIn = "signIn";
     public const string AcknowledgeTerms = "acknowledgeTerms";
+    public const string ChooseAccount = "chooseAccount";
+    public const string SignInAccount = "signInAccount";
+    public const string Limits = "limits";
 }

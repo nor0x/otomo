@@ -321,6 +321,7 @@ public static class OtomoServer
         services.AddOtomoExternalHarness();
         services.AddSingleton<TerminalLaunches>();
         services.AddSingleton<Otomo.Server.CliAccounts.CliAccountService>();
+        services.AddSingleton<Otomo.ExternalHarness.ICliAccountRuntime, Otomo.Server.CliAccounts.CliAccountRuntime>();
         // Orchestration (spec 17)
         services.AddScoped<Orchestration.DelegationDirectory>();
         services.AddScoped<Otomo.Runtime.Tools.IToolProvider, Orchestration.DelegationToolProvider>();

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading.Channels;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -150,23 +151,75 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
         {
             s.SessionId = session;
         }
-        if (agent.ExternalCliTermsAcknowledgedAt is null)
+        var accounts = ctx.Services.GetService<ICliAccountRuntime>();
+        RunAccount? account = null;
+        if (cli.Auth == ExternalCliAuth.Account)
         {
-            return Fail(ctx, ExternalCliErrors.TermsNotAcknowledged,
-                "Acknowledge the terms-of-service notice in the agent's harness settings before this agent runs.", ExternalCliActions.AcknowledgeTerms);
+            // Spec 28 §6.11: the account, its terms and its sign-in stand in for the agent's own.
+            account = accounts is null ? null : await accounts.ResolveAsync(cli, ct);
+            if (account is null)
+            {
+                return Fail(ctx, ExternalCliErrors.NoAccount, cli.AccountId is null
+                    ? $"There is no {CliTitle(cli.Cli)} account. Connect one in Settings → Model providers, or choose one in the agent's harness settings."
+                    : "The agent's CLI account no longer exists. Choose another one in the agent's harness settings.", ExternalCliActions.ChooseAccount);
+            }
+            if (account.Cli != cli.Cli)
+            {
+                return Fail(ctx, ExternalCliErrors.AccountMismatch,
+                    $"The account \"{account.Name}\" is for {CliTitle(account.Cli)}, but this agent runs {CliTitle(cli.Cli)}.", ExternalCliActions.ChooseAccount);
+            }
+            if (account.TermsAcknowledgedAt is null)
+            {
+                return Fail(ctx, ExternalCliErrors.TermsNotAcknowledged,
+                    $"Acknowledge the terms-of-service notice of the account \"{account.Name}\" before its agents run.", ExternalCliActions.AcknowledgeTerms, account.Id);
+            }
+            if (account.Status != CliAccountStatus.SignedIn)
+            {
+                return Fail(ctx, ExternalCliErrors.NotSignedIn, account.Status == CliAccountStatus.Expired
+                    ? $"The sign-in of the account \"{account.Name}\" has expired. Sign in again in Settings → Model providers."
+                    : $"The account \"{account.Name}\" is not signed in. Sign in in Settings → Model providers.", ExternalCliActions.SignInAccount, account.Id);
+            }
+            if (account.Auth == CliAccountAuth.ApiKey && account.ApiKeySecretId is null)
+            {
+                return Fail(ctx, ExternalCliErrors.ApiKeyMissing, $"The account \"{account.Name}\" has no API key.", null, account.Id);
+            }
+            s.AccountId = account.Id;
         }
-        if (cli.Auth == ExternalCliAuth.ApiKey && cli.ApiKeySecretId is null)
+        else
         {
-            return Fail(ctx, ExternalCliErrors.ApiKeyMissing, "The agent uses an API key, but no secret is selected for it.");
+            if (agent.ExternalCliTermsAcknowledgedAt is null)
+            {
+                return Fail(ctx, ExternalCliErrors.TermsNotAcknowledged,
+                    "Acknowledge the terms-of-service notice in the agent's harness settings before this agent runs.", ExternalCliActions.AcknowledgeTerms);
+            }
+            if (cli.Auth == ExternalCliAuth.ApiKey && cli.ApiKeySecretId is null)
+            {
+                return Fail(ctx, ExternalCliErrors.ApiKeyMissing, "The agent uses an API key, but no secret is selected for it.");
+            }
+            s.AccountId = null;
         }
 
+        var adapter = ctx.Services.GetRequiredService<ExternalCliAdapters>().Get(cli.Cli);
         ISandboxSession sandbox;
         CliStatus status;
         try
         {
-            sandbox = await ctx.Services.GetRequiredService<ISandboxManager>().GetSessionAsync(s.AgentId, ct);
+            // The sandbox with the agent's current account mounts (spec 28 §6.5).
+            sandbox = accounts is null
+                ? await ctx.Services.GetRequiredService<ISandboxManager>().GetSessionAsync(s.AgentId, ct)
+                : await accounts.PrepareSandboxAsync(s.AgentId, s.RunId, ct);
             var checked_ = await ctx.Services.GetRequiredService<ExternalCliStatusService>().CheckAsync(s.AgentId, cli, sandbox, ct);
             status = new CliStatus(checked_.Installed, checked_.Version, checked_.SignedIn);
+            if (account is not null && await AccountLinksAsync(sandbox, adapter, account) is { } missing)
+            {
+                return Fail(ctx, ExternalCliErrors.AccountNotMounted,
+                    $"The account \"{account.Name}\" is not mounted in the agent's sandbox yet ({missing} is missing): the sandbox is in use. Try again when its other runs have ended.",
+                    null, account.Id);
+            }
+            if (account is null && accounts is not null)
+            {
+                await UnlinkAccountAsync(sandbox, adapter, ct);
+            }
         }
         catch (OtomoException ex) when (ex.StatusCode is >= 400 and < 600)
         {
@@ -194,7 +247,6 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
         }
 
         // The CLI's files: skills, instructions, the otomo MCP server (rewritten each run; writing them again is harmless).
-        var adapter = ctx.Services.GetRequiredService<ExternalCliAdapters>().Get(cli.Cli);
         try
         {
             await ExternalCliFiles.SyncSkillsAsync(sandbox, ctx.Services, version.Config, adapter, ct);
@@ -238,8 +290,22 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
                 }
                 var storage = ctx.Services.GetRequiredService<IDurableStorage>();
                 var prompt = await PromptAsync(ctx, storage, ct);
-                var apiKey = cli.Auth == ExternalCliAuth.ApiKey ? await ApiKeyAsync(ctx, cli, ct) : null;
-                var spec = ctx.Services.GetRequiredService<ExternalCliAdapters>().Get(cli.Cli).BuildStart(Context(s, cli, config, prompt.Text, apiKey));
+                var adapter = ctx.Services.GetRequiredService<ExternalCliAdapters>().Get(cli.Cli);
+                RunAccount? account = null;
+                if (s.AccountId is { } accountId)
+                {
+                    account = await ctx.Services.GetRequiredService<ICliAccountRuntime>().FindAsync(accountId, ct);
+                    if (account is null)
+                    {
+                        return Fail(ctx, ExternalCliErrors.NoAccount, "The agent's CLI account was deleted. Choose another one in the agent's harness settings.", ExternalCliActions.ChooseAccount);
+                    }
+                }
+                var apiKey = await RunApiKeyAsync(ctx, cli, ct);
+                var spec = adapter.BuildStart(Context(s, cli, config, prompt.Text, apiKey) with
+                {
+                    // Read by sandboxd when the process starts; the value never passes through otomo (D82).
+                    EnvFiles = account is null ? null : adapter.AccountSpec(account.Auth).EnvFiles,
+                });
                 s.LaunchIntent = true;
                 await ctx.CommitNowAsync(_ => { }, s, ct);
                 var process = await sandbox.StartProcessAsync(spec, ct);
@@ -403,28 +469,37 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
     private static async Task<Func<byte[], byte[]>> RedactionAsync(TaskContext<ExternalRunState> ctx, CancellationToken ct)
     {
         var (cli, _) = await ConfigAsync(ctx, ct);
-        if (cli is not { Auth: ExternalCliAuth.ApiKey })
-        {
-            return line => line;
-        }
-        string key;
+        string? key = null;
         try
         {
-            key = await ApiKeyAsync(ctx, cli, ct);
+            key = cli is null ? null : await RunApiKeyAsync(ctx, cli, ct);
         }
         catch (OtomoException)
         {
-            return line => line; // without a key, the CLI was never started with one
+            // Without a key, the CLI was never started with one.
         }
-        if (key.Length < 8)
+        if (key is { Length: < 8 })
         {
-            return line => line; // too short to tell apart from ordinary output
+            key = null; // too short to tell apart from ordinary output
         }
-        var needle = Encoding.UTF8.GetBytes(key);
-        return line => line.AsSpan().IndexOf(needle) < 0
-            ? line
-            : Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(line).Replace(key, "[redacted]", StringComparison.Ordinal));
+        var needle = key is null ? null : Encoding.UTF8.GetBytes(key);
+        return line =>
+        {
+            if (needle is not null && line.AsSpan().IndexOf(needle) >= 0)
+            {
+                line = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(line).Replace(key!, "[redacted]", StringComparison.Ordinal));
+            }
+            // A subscription account's token is in the CLI's environment (an env file, D82); otomo never reads it, so it
+            // is recognized by its shape.
+            return line.AsSpan().IndexOf("sk-ant-oat"u8) < 0 ? line : Encoding.UTF8.GetBytes(RedactTokens(Encoding.UTF8.GetString(line)));
+        };
     }
+
+    /// <summary>Replaces Claude Code OAuth tokens (<c>sk-ant-oat01-…</c>) in <paramref name="text"/>.</summary>
+    public static string RedactTokens(string text) => OAuthToken().Replace(text, "[redacted]");
+
+    [GeneratedRegex(@"sk-ant-oat\d{2}-[A-Za-z0-9_\-]+")]
+    private static partial Regex OAuthToken();
 
     private static async Task FlushAsync(TaskContext<ExternalRunState> ctx, ExternalRunMapper map, long offset, CancellationToken ct)
     {
@@ -491,11 +566,12 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
         }
         var text = Encoding.UTF8.GetString([.. bytes.Skip(start)]).Trim();
         var (cli, _) = await ConfigAsync(ctx, ct);
-        if (cli is { Auth: ExternalCliAuth.ApiKey } && text.Length > 0)
+        text = RedactTokens(text);
+        if (cli is { Auth: ExternalCliAuth.ApiKey or ExternalCliAuth.Account } && text.Length > 0)
         {
             try
             {
-                var key = await ApiKeyAsync(ctx, cli, ct);
+                var key = await RunApiKeyAsync(ctx, cli, ct);
                 if (!string.IsNullOrEmpty(key))
                 {
                     text = text.Replace(key, "[redacted]", StringComparison.Ordinal);
@@ -684,10 +760,10 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
 
     // ---------- helpers ----------
 
-    private PhaseOutcome<ExternalRunState> Fail(TaskContext<ExternalRunState> ctx, string code, string message, string? action = null)
+    private PhaseOutcome<ExternalRunState> Fail(TaskContext<ExternalRunState> ctx, string code, string message, string? action = null, Guid? accountId = null)
     {
         var s = ctx.State;
-        ThreadEvents.AppendEntry(ctx.Tx, s.ThreadId, EntryTypes.Error, new ErrorPayload(code, message, false, action), s.RunId, ctx.Time.GetUtcNow());
+        ThreadEvents.AppendEntry(ctx.Tx, s.ThreadId, EntryTypes.Error, new ErrorPayload(code, message, false, action) { AccountId = accountId }, s.RunId, ctx.Time.GetUtcNow());
         s.Outcome = new RunOutcome(RunStatus.Failed, code, message);
         LogFailed(s.RunId, code);
         return PhaseOutcome<ExternalRunState>.Next("finish", s);
@@ -701,13 +777,91 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
         return (version?.Config.Harness.ExternalCli, version?.Config);
     }
 
-    private static async Task<string> ApiKeyAsync(TaskContext<ExternalRunState> ctx, ExternalCliConfig cli, CancellationToken ct)
+    /// <summary>The API key of the run: the agent's (<c>Auth = ApiKey</c>) or its API-key account's; null for subscriptions.</summary>
+    private static async Task<string?> RunApiKeyAsync(TaskContext<ExternalRunState> ctx, ExternalCliConfig cli, CancellationToken ct)
+    {
+        if (cli.Auth == ExternalCliAuth.ApiKey)
+        {
+            return await ApiKeyAsync(ctx, cli.ApiKeySecretId, ct);
+        }
+        if (cli.Auth != ExternalCliAuth.Account || ctx.State.AccountId is not { } accountId)
+        {
+            return null;
+        }
+        var account = await ctx.Services.GetRequiredService<ICliAccountRuntime>().FindAsync(accountId, ct);
+        return account is { Auth: CliAccountAuth.ApiKey } ? await ApiKeyAsync(ctx, account.ApiKeySecretId, ct) : null;
+    }
+
+    private static async Task<string> ApiKeyAsync(TaskContext<ExternalRunState> ctx, Guid? secretId, CancellationToken ct)
     {
         var secrets = ctx.Services.GetService<ISecretStore>()
             ?? throw OtomoException.Conflict(ExternalCliErrors.ApiKeyMissing, "This server has no secret store for the agent's API key.");
-        var id = cli.ApiKeySecretId ?? throw OtomoException.Conflict(ExternalCliErrors.ApiKeyMissing, "The agent uses an API key, but no secret is selected for it.");
+        var id = secretId ?? throw OtomoException.Conflict(ExternalCliErrors.ApiKeyMissing, "The agent uses an API key, but no secret is selected for it.");
         return await secrets.RevealAsync(id, $"external CLI run {ctx.State.RunId}", ct);
     }
+
+    /// <summary>
+    /// Creates the account's links in the agent's sandbox (spec 28 §6.4); a file of the agent's own in a link's place is
+    /// kept as <c>&lt;path&gt;.otomo-own</c>. Returns the first env file or link target that is not mounted, else null.
+    /// Never reads a credential: <c>stat</c> and <c>ln</c> only.
+    /// </summary>
+    private static async Task<string?> AccountLinksAsync(ISandboxSession sandbox, IExternalCliAdapter adapter, RunAccount account)
+    {
+        var spec = adapter.AccountSpec(account.Auth);
+        foreach (var path in spec.EnvFiles.Values.Concat(spec.Links.Select(l => l.Target)))
+        {
+            if (!await ExistsAsync(sandbox, path))
+            {
+                return path;
+            }
+        }
+        if (spec.Links.Count > 0)
+        {
+            var script = string.Join(" && ", spec.Links.Select(l =>
+                $"mkdir -p {Quote(Path.GetDirectoryName(l.Path)!)} && {{ if [ -e {Quote(l.Path)} ] && [ ! -L {Quote(l.Path)} ]; then mv -f {Quote(l.Path)} {Quote(l.Path + OwnSuffix)}; fi; }} && ln -sfn {Quote(l.Target)} {Quote(l.Path)}"));
+            await RequireOkAsync(sandbox, script);
+        }
+        return null;
+    }
+
+    /// <summary>A run without an account removes links an account run left and puts the agent's own file back.</summary>
+    private static async Task UnlinkAccountAsync(ISandboxSession sandbox, IExternalCliAdapter adapter, CancellationToken ct)
+    {
+        var links = adapter.AccountSpec(CliAccountAuth.Subscription).Links;
+        if (links.Count == 0)
+        {
+            return;
+        }
+        var script = string.Join("; ", links.Select(l =>
+            $"if [ -L {Quote(l.Path)} ] && [ \"$(readlink {Quote(l.Path)})\" = {Quote(l.Target)} ]; then rm -f {Quote(l.Path)}; if [ -e {Quote(l.Path + OwnSuffix)} ]; then mv -f {Quote(l.Path + OwnSuffix)} {Quote(l.Path)}; fi; fi"));
+        await sandbox.ExecAsync(new ExecRequest { Command = script + "; true", TimeoutSeconds = 30, MaxOutputBytes = 4096 }, ct);
+    }
+
+    private const string OwnSuffix = ".otomo-own";
+
+    private static async Task<bool> ExistsAsync(ISandboxSession sandbox, string path)
+    {
+        try
+        {
+            var stat = await sandbox.StatAsync(path, CancellationToken.None);
+            return stat.Type is FileTypes.File or FileTypes.Symlink;
+        }
+        catch (OtomoException ex) when (ex.StatusCode == 404)
+        {
+            return false;
+        }
+    }
+
+    private static async Task RequireOkAsync(ISandboxSession sandbox, string script)
+    {
+        var result = await sandbox.ExecAsync(new ExecRequest { Command = script, TimeoutSeconds = 30, MaxOutputBytes = 4096 }, CancellationToken.None);
+        if (result.ExitCode != 0)
+        {
+            throw new OtomoException(ExternalCliErrors.CliFailed, "Linking the CLI account into the agent's sandbox failed.", 502);
+        }
+    }
+
+    private static string Quote(string value) => "'" + value.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
 
     private static ExternalRunContext Context(ExternalRunState s, ExternalCliConfig cli, AgentConfig config, string prompt, string? apiKey) => new()
     {

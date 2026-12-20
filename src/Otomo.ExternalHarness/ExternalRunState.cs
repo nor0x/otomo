@@ -22,6 +22,9 @@ public sealed class ExternalRunState
 
     public ExternalCliKind Cli { get; set; }
 
+    /// <summary>The CLI account the run resolved to in <c>start</c> (spec 28 §6.11); null without one.</summary>
+    public Guid? AccountId { get; set; }
+
     /// <summary>The <c>launch</c> phase is about to start the process: a rerun looks for it by name before starting one.</summary>
     public bool LaunchIntent { get; set; }
 

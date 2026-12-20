@@ -213,6 +213,14 @@ public sealed class FakeSandboxSession : ISandboxSession
     {
         ArgumentNullException.ThrowIfNull(spec);
         Begin();
+        // Like sandboxd: every env file must exist (its content is not looked at).
+        foreach (var (name, path) in spec.EnvFiles ?? [])
+        {
+            if (!(_nodes.TryGetValue(Resolve(path), out var file) && !file.IsDir))
+            {
+                throw new OtomoException("env_file_missing", $"The env file for {name} does not exist.", 400);
+            }
+        }
         ExecResult? scripted;
         lock (_processHandlers)
         {

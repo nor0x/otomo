@@ -94,6 +94,7 @@ public sealed partial class CliAccountService(
         await db.SaveChangesAsync(ct);
         await CliAccountHelper.EnsureSandboxAsync(db, account, ct);
         await PublishAsync(account.Id, ct);
+        RefreshMountsSoon();
         return account;
     }
 
@@ -143,6 +144,7 @@ public sealed partial class CliAccountService(
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         await PublishAsync(account.Id, ct);
+        RefreshMountsSoon();
         return account;
     }
 
@@ -165,6 +167,11 @@ public sealed partial class CliAccountService(
                 // The volume goes away below; the credential goes with it.
                 LogSignOutFailed(ex, id);
             }
+        }
+        // Agent sandboxes let go of the account's volume first; one in use would keep it (spec 28 §6.3).
+        if (await sandboxes.RefreshMountsAsync(without: id, ct) > 0)
+        {
+            throw OtomoException.Conflict("cli_account_busy", "A sandbox that is in use still mounts this account. Try again when its runs have ended.");
         }
         if (account.SandboxId is { } sandboxId && await db.Sandboxes.AnyAsync(s => s.Id == sandboxId, ct))
         {
@@ -462,6 +469,25 @@ public sealed partial class CliAccountService(
         await PublishAsync(id, ct);
     }
 
+    /// <summary>
+    /// Agent sandboxes follow a new, changed or no longer default account in the background (spec 28 §6.5); a sandbox in
+    /// use changes at its next start or run.
+    /// </summary>
+    private void RefreshMountsSoon()
+    {
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await sandboxes.RefreshMountsAsync(without: null, CancellationToken.None);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                LogRefreshFailed(ex);
+            }
+        }, CancellationToken.None);
+    }
+
     // ---- events -----------------------------------------------------------------------------------------------------------
 
     /// <summary><c>cliAccount.updated</c>, at most once per second per account; a later change inside the second is sent at its end.</summary>
@@ -505,4 +531,7 @@ public sealed partial class CliAccountService(
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Publishing the update of CLI account {AccountId} failed")]
     private partial void LogEventFailed(Exception ex, Guid accountId);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Updating the CLI account mounts of agent sandboxes failed")]
+    private partial void LogRefreshFailed(Exception ex);
 }

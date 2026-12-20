@@ -116,7 +116,10 @@ public static class FakeCliEmulator
             {
                 if (request.Command.Contains($"command -v {cli.Binary}", StringComparison.Ordinal))
                 {
-                    return session.Exists(Marker(cli))
+                    // The agent's own install, or a mounted account's when the command puts it on PATH (spec 28 §6.5).
+                    var account = AccountClis.First(a => a.Binary == cli.Binary).Slug;
+                    var onPath = request.Command.Contains($"/otomo/accounts/{account}/cli/bin", StringComparison.Ordinal);
+                    return session.Exists(Marker(cli)) || (onPath && session.Exists(AccountMarker(account, cli.Binary)))
                         ? new ExecResult(0, cli.Version + "\n", "", 5, false, false)
                         : new ExecResult(127, "", "", 5, false, false);
                 }

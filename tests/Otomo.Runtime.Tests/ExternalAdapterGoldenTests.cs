@@ -128,7 +128,7 @@ public sealed class ExternalAdapterGoldenTests
         var config = new ExternalCliConfig { Cli = ExternalCliKind.ClaudeCode, Model = "claude-sonnet-4-6", ExtraArgs = ["--max-turns", "20"] };
         var spec = adapter.BuildStart(Context(config, session: "5d1c7a52"));
         var dir = ExternalCliAdapterBase.RunDirectory(RunId);
-        spec.Command.ShouldBe("exec claude -p --output-format stream-json --input-format stream-json --verbose --resume 5d1c7a52 --model claude-sonnet-4-6 "
+        spec.Command.ShouldBe("export PATH=\"$PATH:/otomo/accounts/claude-code/cli/bin\"; exec claude -p --output-format stream-json --input-format stream-json --verbose --resume 5d1c7a52 --model claude-sonnet-4-6 "
             + $"--append-system-prompt-file {dir}/instructions.md --mcp-config {dir}/mcp.json "
             + "--permission-mode default --permission-prompt-tool mcp__otomo__permission_prompt --allowedTools mcp__otomo --max-turns 20");
         spec.Shell.ShouldBeTrue();
@@ -162,7 +162,7 @@ public sealed class ExternalAdapterGoldenTests
         var adapter = new CodexAdapter();
         var config = new ExternalCliConfig { Cli = ExternalCliKind.Codex, Model = "gpt-5-codex" };
         var spec = adapter.BuildStart(Context(config, session: "0199a213"));
-        spec.Command.ShouldBe("exec codex exec --json --skip-git-repo-check --sandbox danger-full-access -c 'approval_policy=\"never\"' "
+        spec.Command.ShouldBe("export PATH=\"$PATH:/otomo/accounts/codex/cli/bin\"; exec codex exec --json --skip-git-repo-check --sandbox danger-full-access -c 'approval_policy=\"never\"' "
             + "-c 'mcp_servers.otomo.url=\"http://127.0.0.1:7001/mcp\"' "
             + $"-c 'mcp_servers.otomo.http_headers={{ \"X-Otomo-Run\" = \"{RunId}\" }}' -m gpt-5-codex resume 0199a213 -");
         spec.Stdin.ShouldBe("Summarize 'notes.md'");
