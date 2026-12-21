@@ -16,6 +16,8 @@ The home page (`/`) shows a **design** from a **pack**. You write designs, theme
 5. Ask the user to look: the write result gives the preview link `/?preview=local%2Flocal%23<name>`.
 6. Only when the user agrees: `set_home_design` with `local/local#<name>` (`device: "phone"` for phones only). The user approves it.
 
+On Claude Code or Codex the home tools are tools of the `otomo` MCP server (in Claude Code `mcp__otomo__get_home` and so on), and they work only during a run started by otomo.
+
 Every write is a version of the pack; the user can restore any earlier one in Settings → Home → Packs → History.
 
 ## Files of a pack

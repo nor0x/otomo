@@ -34,7 +34,7 @@ public sealed class HomeToolTests
         Approval = new ApprovalPolicy { Mode = ApprovalMode.Ask },
     };
 
-    private const string Wall = """
+    internal const string Wall = """
         { "title": "Wall", "layout": { "kind": "grid", "blocks": [
           { "id": "hello", "type": "greeting", "x": 0, "y": 0, "w": 12, "h": 1 } ] } }
         """;
@@ -72,7 +72,7 @@ public sealed class HomeToolTests
         return (await client.GetFromJsonAsync<HomePackDto>($"/api/home/packs/{page.Items.Single(p => p.Key == HomeRef.LocalKey).Id}", OtomoJson.Options, Ct))!;
     }
 
-    private static Dictionary<string, byte[]> AuroraPack(string version) => new()
+    internal static Dictionary<string, byte[]> AuroraPack(string version) => new()
     {
         ["pack.json"] = Encoding.UTF8.GetBytes($$"""
             { "schema": "otomo.pack/v1", "name": "aurora", "title": "Aurora", "version": "{{version}}", "author": { "id": "ana" }, "homeApi": 1,
@@ -81,7 +81,7 @@ public sealed class HomeToolTests
         ["designs/wall.json"] = Encoding.UTF8.GetBytes(Wall),
     };
 
-    private static byte[] Zip(IReadOnlyDictionary<string, byte[]> files)
+    internal static byte[] Zip(IReadOnlyDictionary<string, byte[]> files)
     {
         using var buffer = new MemoryStream();
         using (var zip = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
@@ -95,7 +95,7 @@ public sealed class HomeToolTests
         return buffer.ToArray();
     }
 
-    private sealed class FakeFetcher : IHomePackFetcher
+    internal sealed class FakeFetcher : IHomePackFetcher
     {
         public Dictionary<string, byte[]> Responses { get; } = new(StringComparer.Ordinal);
 

@@ -54,10 +54,13 @@ They are written in the same format and are the best examples to copy from (**Cu
 
 ## Asking an agent
 
-An agent with **Workspace control** can design your home page with its home tools (`get_home`, `read_home_files`,
+An agent with **Workspace control** (Agent editor → Delegation & workspace control → "Let this agent manage the
+workspace") can design your home page with its home tools (`get_home`, `read_home_files`,
 `validate_home_files`, `write_home_files`, `edit_home_file`, `upload_home_asset`, `set_home_design`,
 `install_home_pack`) and the built-in skill `home-design`. Ask for what you want ("a wall display for the research
-crew, dark, with their screens"). It writes into your local pack and validates before saving.
+crew, dark, with their screens"). It writes into your local pack and validates before saving. Attaching the
+`home-design` skill alone gives an agent no tools. Claude Code and Codex agents get the same tools from otomo's MCP
+server, during runs that otomo starts.
 
 Approvals (D71): drafts are free. Writing files of the design on your home page (or its theme, template, CSS, script
 blocks and their assets) asks you first, with the page before and after side by side. Switching your home page and
