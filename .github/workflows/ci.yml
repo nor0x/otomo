@@ -205,6 +205,13 @@ jobs:
         run: docker build --build-arg OTOMO_COMMIT=${{ github.sha }} -t "$OTOMO_IMAGE" .
       - name: The image runs as a non-root user
         run: test "$(docker run --rm --entrypoint id "$OTOMO_IMAGE" -u)" = 10001
+      # server-image.yml publishes only images whose labels name the commit and version they were built with.
+      - name: The image's labels name its commit and version
+        env:
+          COMMIT: ${{ github.sha }}
+        run: |
+          labels="$(docker image inspect "$OTOMO_IMAGE" --format '{{json .Config.Labels}}')"
+          jq -e --arg c "$COMMIT" '.["org.opencontainers.image.revision"] == $c and .["org.opencontainers.image.version"] == ""' <<< "$labels"
       - name: docker compose up
         run: |
           echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock)" >> "$GITHUB_ENV"

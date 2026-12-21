@@ -4,8 +4,8 @@
 # Multi-arch (the build stages run on the build machine, only the runtime stage runs per platform):
 #   docker buildx build --platform linux/amd64,linux/arm64 -t otomo-server:dev .
 # Optional build args: OTOMO_VERSION (SemVer, default from Directory.Build.props), OTOMO_COMMIT (git SHA shown in
-# Settings → About), OTOMO_SANDBOX_IMAGE_REPOSITORY (e.g. ghcr.io/nor0x) and OTOMO_SANDBOX_IMAGE_TAG (`edge` for main
-# builds, empty for releases): the default sandbox image becomes <repository>/otomo-sandbox-full:<tag or version>
+# Settings → About; both also become the image's version and revision labels), OTOMO_SANDBOX_IMAGE_REPOSITORY
+# (e.g. ghcr.io/nor0x) and OTOMO_SANDBOX_IMAGE_TAG (`edge` for main builds, empty for releases): the default sandbox image becomes <repository>/otomo-sandbox-full:<tag or version>
 # (spec 22 §5.4, D36). Without a repository it is the locally built otomo-sandbox-full:dev.
 
 ARG NODE_IMAGE=node:26-slim
@@ -93,8 +93,14 @@ ENV OTOMO__DATADIR=/var/lib/otomo \
     ASPNETCORE_HTTP_PORTS= \
     DOTNET_NOLOGO=true \
     DOTNET_CLI_TELEMETRY_OPTOUT=true
+# The version (empty for builds without OTOMO_VERSION) and the commit: server-image.yml checks them before it publishes
+# an image, and they replace the base image's own version label.
+ARG OTOMO_VERSION=
+ARG OTOMO_COMMIT=
 LABEL org.opencontainers.image.title="otomo server" \
-      org.opencontainers.image.description="Self-hosted workspace for AI agents"
+      org.opencontainers.image.description="Self-hosted workspace for AI agents" \
+      org.opencontainers.image.version="${OTOMO_VERSION}" \
+      org.opencontainers.image.revision="${OTOMO_COMMIT}"
 VOLUME /var/lib/otomo
 EXPOSE 8080
 USER otomo
