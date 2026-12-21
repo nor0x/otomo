@@ -69,7 +69,10 @@ public enum NotificationKind { InputRequested, RunFailed, RunCompleted, JobFaile
 
 public enum PushSubscriptionKind { WebPush, Native }
 
-public enum ModelPurpose { Chat, Embedding, GraphExtraction, Compaction, Title, Approval }
+public enum ModelPurpose { Chat, Embedding, GraphExtraction, Compaction, Title, Approval, Transcription }
+
+/// <summary>Where speech is turned into text (spec 29 §4.1, D83).</summary>
+public enum SpeechMode { Off, Local, Hosted }
 
 public enum LogLevelName { Trace, Debug, Information, Warning, Error, Critical }
 

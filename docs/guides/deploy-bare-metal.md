@@ -13,9 +13,10 @@ or [Caddy](deploy-caddy.md).
 - Linux with systemd and glibc, x86-64 (`linux-x64`) or ARM64 (`linux-arm64`).
 - ICU and the CA certificates; OpenSSL 3 is part of every current distribution. On Debian and Ubuntu:
   ```bash
-  sudo apt-get install -y ca-certificates curl "$(apt-cache search --names-only '^libicu[0-9]+$' | cut -d' ' -f1 | sort -V | tail -n 1)"
+  sudo apt-get install -y ca-certificates curl libgomp1 "$(apt-cache search --names-only '^libicu[0-9]+$' | cut -d' ' -f1 | sort -V | tail -n 1)"
   ```
-  (`libicu76` on Debian 13, `libicu74` on Ubuntu 24.04.)
+  (`libicu76` on Debian 13, `libicu74` on Ubuntu 24.04.) `libgomp1` is for voice input on this server
+  ([voice input](voice-input.md)); without it, Settings → Speech offers only a provider.
 - Docker Engine for sandboxes ([Docker's install guide](https://docs.docker.com/engine/install/)), which creates the
   `docker` group. Install it before the service: the unit runs the server with that group, and without the group
   systemd does not start it (`status=216/GROUP`; `install-service` warns). Without Docker, write the unit with

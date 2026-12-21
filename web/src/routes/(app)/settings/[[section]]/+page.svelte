@@ -12,6 +12,7 @@
 	import HomeSettings from '#lib/components/settings/home-settings.svelte';
 	import GeneralSettings from '#lib/components/settings/general-settings.svelte';
 	import ChatSettings from '#lib/components/settings/chat-settings.svelte';
+	import SpeechSettings from '#lib/components/settings/speech-settings.svelte';
 	import LayoutSettings from '#lib/components/settings/layout-settings.svelte';
 	import SlashCommandsSettings from '#lib/components/settings/slash-commands-settings.svelte';
 	import SecretsSettings from '#lib/components/settings/secrets-settings.svelte';
@@ -41,6 +42,7 @@
 		{ id: 'appearance', href: '/settings/appearance', label: 'settings.appearance' },
 		{ id: 'home', href: '/settings/home', label: 'settings.home' },
 		{ id: 'chat', href: '/settings/chat', label: 'settings.chat' },
+		{ id: 'speech', href: '/settings/speech', label: 'settings.speech' },
 		{ id: 'layout', href: '/settings/layout', label: 'settings.layout' },
 		{ id: 'notifications', href: '/settings/notifications', label: 'settings.notifications' },
 		// The native app's own settings on this device (spec 21 NA-09); not in the browser.
@@ -139,6 +141,8 @@
 			<HomeSettings />
 		{:else if current === 'chat'}
 			<ChatSettings />
+		{:else if current === 'speech'}
+			<SpeechSettings />
 		{:else if current === 'layout'}
 			<LayoutSettings />
 		{:else if current === 'slash-commands'}

@@ -36,6 +36,7 @@ using Otomo.Server.Realtime;
 using Otomo.Server.Runtime;
 using Otomo.Server.Sandboxes;
 using Otomo.Server.Skills;
+using Otomo.Speech;
 using Scalar.AspNetCore;
 
 namespace Otomo.Server;
@@ -201,6 +202,10 @@ public static class OtomoServer
 
         // Knowledge (spec 11)
         services.AddOtomoKnowledge(builder.Configuration);
+
+        // Speech to text (spec 29)
+        services.AddOtomoSpeech(builder.Configuration, sp => Path.Combine(sp.GetRequiredService<OtomoDataPaths>().Root, "speech", "models"));
+        services.AddScoped<Speech.SpeechSettingsService>();
 
         // API conventions
         services.AddProblemDetails(o => o.CustomizeProblemDetails = Problems.Customize);
@@ -413,6 +418,7 @@ public static class OtomoServer
         app.MapHomeEndpoints();
         app.MapSecretEndpoints();
         app.MapBackupEndpoints();
+        app.MapSpeechEndpoints();
         app.MapAboutEndpoints();
         app.MapOpenUiEndpoints();
         app.MapServerUpdateEndpoints();

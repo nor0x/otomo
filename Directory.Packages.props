@@ -28,6 +28,9 @@
   </ItemGroup>
   <ItemGroup Label="Knowledge">
     <PackageVersion Include="LiteGraph" Version="10.4.0" />
+    <PackageVersion Include="Whisper.net" Version="1.9.6" />
+    <PackageVersion Include="Whisper.net.Runtime" Version="1.9.6" />
+    <PackageVersion Include="Whisper.net.Runtime.Metal" Version="1.9.6" />
     <PackageVersion Include="XbergIo.Xberg" Version="1.5.4" />
     <PackageVersion Include="XbergIo.Xberg.runtime.linux-x64" Version="1.5.4" />
     <PackageVersion Include="XbergIo.Xberg.runtime.linux-arm64" Version="1.5.4" />

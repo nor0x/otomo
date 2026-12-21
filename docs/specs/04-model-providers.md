@@ -179,6 +179,10 @@ API keys never leave the server process (D5) and are never logged. `OpenAICompat
 - A mock OpenAI-compatible server (minimal ASP.NET endpoint in `Otomo.TestKit`) for e2e tests.
 - Test-only provider kind `Fake`: registered only when `Otomo:Testing:EnableFakeProvider=true` (never in Release builds of the Docker image or apps). Its "models" replay scripted responses from JSON files (`tests/e2e/scripts/*.json`), so Playwright tests (spec 19) can drive full runs. The API rejects `Fake` connections when the flag is off.
 
+### 10.1 Later additions
+
+- Speech to text (spec 29 §5.3): `IProviderAdapter.CreateSpeechToTextClient`, `IModelClientFactory.GetSpeechToTextClientAsync` and `ModelPurpose.Transcription`; `DELETE /api/providers/{id}` also checks the workspace's speech settings.
+
 ## 11. Open questions / later
 
 - Azure OpenAI, Google Gemini, AWS Bedrock adapters (fit the same interface).

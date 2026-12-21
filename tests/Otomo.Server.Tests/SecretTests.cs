@@ -227,9 +227,11 @@ public sealed class SecretTests
                 var body = await response.Content.ReadAsStringAsync(timeout.Token);
                 body.ShouldNotContain(Value, customMessage: path);
             }
-            catch (OperationCanceledException) when (!Ct.IsCancellationRequested)
+            catch (Exception e) when (timeout.IsCancellationRequested && !Ct.IsCancellationRequested
+                && e is OperationCanceledException or HttpRequestException or IOException)
             {
-                // A stream (events, logs) that stays open; it carries no stored values.
+                // A stream (events, logs) that stays open; it carries no stored values. Cut off while its body is read,
+                // the test host reports "the client aborted the request" instead of a cancellation.
             }
         }
 

@@ -125,6 +125,27 @@ export async function uploadFile(file: File, origin = 'ChatUpload'): Promise<Sch
 	return (await response.json()) as Schemas['FileDto'];
 }
 
+/** Posts multipart form data to an API path with the connection's headers; throws `ApiError` on failure. */
+export async function postForm<T>(path: string, form: FormData, signal?: AbortSignal): Promise<T> {
+	const headers = new Headers({ 'X-Otomo-Client': connection.client });
+	if (connection.token) headers.set('Authorization', `Bearer ${connection.token}`);
+	let response: Response;
+	try {
+		response = await fetch(`${connection.baseUrl}${path}`, {
+			method: 'POST',
+			body: form,
+			headers,
+			signal,
+			credentials: connection.token ? 'omit' : 'include'
+		});
+	} catch (error) {
+		if (error instanceof DOMException && error.name === 'AbortError') throw error;
+		throw toApiError(0, error instanceof Error ? error.message : undefined);
+	}
+	if (!response.ok) throw await readApiError(response);
+	return (await response.json()) as T;
+}
+
 /** An upload that reports progress (0–1) and can be aborted. */
 export interface UploadJob {
 	done: Promise<Schemas['FileDto']>;

@@ -22,6 +22,9 @@ namespace Otomo.App.Linux;
 /// <see cref="NativeBridgeDispatcher"/>. .NET → JS: the backend's <c>RunJavaScriptAsync</c>.</item>
 /// <item>One user script (<see cref="NativeHostScript"/>) at document start in the top frame, on the allowed origins only.</item>
 /// <item><c>decide-policy</c> applies <see cref="WebNavigationPolicy"/>; other pages go to <see cref="IExternalLauncher"/>.</item>
+/// <item><c>permission-request</c> grants audio-only user media to the allowed origins (<see cref="MediaCapturePolicy"/>,
+/// spec 29 SP-09) and denies every other request. Desktop Linux has no app-level microphone permission; the
+/// portal or the sound server applies the system's own.</item>
 /// </list>
 /// </remarks>
 internal sealed partial class WebViewBridgeHost : IOtomoWebHost
@@ -140,6 +143,9 @@ internal sealed partial class WebViewBridgeHost : IOtomoWebHost
         }
         content.OnScriptMessageWithReplyReceived += OnScriptMessage;
         view.OnDecidePolicy += OnDecidePolicy;
+        // Voice input (spec 29): getUserMedia, which WebKitGTK keeps off unless the app turns it on.
+        view.GetSettings().SetEnableMediaStream(true);
+        view.OnPermissionRequest += OnPermissionRequest;
         // Deep links wait for the page: its injected receiver exists once the load has finished (DeepLinkRouter).
         view.OnLoadChanged += (_, e) =>
         {
@@ -248,6 +254,23 @@ internal sealed partial class WebViewBridgeHost : IOtomoWebHost
         // The dispatcher never throws; calls run until they finish (the app has no shorter lifetime to cancel them with).
         var answer = await _dispatcher.DispatchAsync(request, CancellationToken.None).ConfigureAwait(false);
         _control.Dispatcher.Dispatch(() => reply.ReturnValue(JavaScriptCore.Value.NewString(context, answer)));
+    }
+
+    private bool OnPermissionRequest(WebKit.WebView sender, WebKit.WebView.PermissionRequestSignalArgs e)
+    {
+        // WebKitGTK does not say which frame asks; untrusted frames are sandboxed and their Permissions-Policy has no
+        // microphone, so a request reaching this handler comes from the page itself.
+        var allowed = e.Request is WebKit.UserMediaPermissionRequest media
+            && MediaCapturePolicy.Allows(_navigation, WebOrigin.OfNavigation(sender.GetUri() ?? ""), media.IsForAudioDevice, media.IsForVideoDevice);
+        if (allowed)
+        {
+            e.Request.Allow();
+        }
+        else
+        {
+            e.Request.Deny();
+        }
+        return true;
     }
 
     private bool OnDecidePolicy(WebKit.WebView sender, WebKit.WebView.DecidePolicySignalArgs e)

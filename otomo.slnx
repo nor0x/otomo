@@ -14,6 +14,7 @@
     <Project Path="src/Otomo.Knowledge/Otomo.Knowledge.csproj" />
     <Project Path="src/Otomo.Mcp/Otomo.Mcp.csproj" />
     <Project Path="src/Otomo.OpenUi/Otomo.OpenUi.csproj" />
+    <Project Path="src/Otomo.Speech/Otomo.Speech.csproj" />
     <Project Path="src/Otomo.Server/Otomo.Server.csproj" />
     <Project Path="src/Otomo.Server.Host/Otomo.Server.Host.csproj" />
   </Folder>
@@ -28,6 +29,7 @@
     <Project Path="tests/Otomo.Providers.Tests/Otomo.Providers.Tests.csproj" />
     <Project Path="tests/Otomo.Runtime.Tests/Otomo.Runtime.Tests.csproj" />
     <Project Path="tests/Otomo.Sandbox.Tests/Otomo.Sandbox.Tests.csproj" />
+    <Project Path="tests/Otomo.Speech.Tests/Otomo.Speech.Tests.csproj" />
     <Project Path="tests/Otomo.Server.Tests/Otomo.Server.Tests.csproj" />
   </Folder>
 </Solution>

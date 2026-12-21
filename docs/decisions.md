@@ -1114,3 +1114,19 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 - **Limits**: Claude Code's `claude -p /usage` answers without a model call and Codex's `codex app-server` `account/rateLimits/read` is free; both run automatically, throttled to once a minute per account. The minimal one-turn check D81 allowed for is not used. Runs add Claude Code's `rate_limit_event` (`unifiedWindows`) and the `rate_limits` of Codex's session log.
 
 **Consequences.** Claude Code `/usage` is human-readable text, so its parser is tolerant and only takes the "Current session" and "Current week" lines; a changed wording shows `limits_unavailable` until the parser follows. A real `setup-token` capture and live Codex sign-ins are on spec 28's manual checklist.
+
+---
+
+## D83 — Voice input: the client records, the server transcribes, locally with whisper.cpp or with a provider
+*Status: accepted, 2026-12-21 (spec 29; replaces "Voice input" in spec 00 §9's non-goals, voice output stays one)*
+
+**Context.** Users want to talk to agents. Speech can be turned into text in three places: in the browser or app on the device (Whisper in WebAssembly or WebGPU, or the platform's own recognizer), on the otomo server, or at a provider. On-device Whisper needs `'wasm-unsafe-eval'` in the SPA's Content-Security-Policy (spec 22 §9.1, D38), a 40–150 MB model download on every device and a fast device; the Web Speech API sends audio to the browser vendor in most browsers and is missing in some web views. The owner chose that "local" means the otomo server.
+
+**Decision.**
+- Clients only **record**. They send one recording per request as **WAV, 16-bit PCM, mono, 16 kHz**, which they make from `MediaRecorder` output with the Web Audio API, so the server needs no audio decoder.
+- The server **transcribes**, with one of two engines chosen in the workspace's speech settings: `Local`, whisper.cpp in the server process through Whisper.net (CPU runtime) with a Whisper ggml model from a fixed catalog with pinned SHA-256 hashes, downloaded into `<DataDir>/speech/models/`; or `Hosted`, a transcription model on a provider connection through Microsoft.Extensions.AI's `ISpeechToTextClient` (OpenAI and OpenAI-compatible kinds). `Off` is the default.
+- A transcription is a **synchronous request** (`POST /api/speech/transcriptions` returns the text), not a durable task and not `202`: it is short, interactive, has no side effects and is not agent work; a crash loses nothing but the recording the user still remembers.
+- The transcript goes **into the message box**, never straight to the agent: the user sends it like typed text. Audio and transcripts are never stored or logged.
+- `Permissions-Policy` allows the microphone for the SPA's own origin only (`microphone=(self)`); frames stay without it.
+
+**Consequences.** Voice input works the same in browsers, the desktop apps and the mobile apps, with no CSP change and no per-device model. `otomo-server` carries whisper.cpp's native libraries (a few MB per runtime ID) and, when used, a model of 78–574 MB in the data folder; local transcription costs server CPU and is limited to one at a time by default. Recording in a browser needs a secure context, so a server reached over plain `http` on a LAN address cannot offer it there. Streaming captions, voice output and GPU runtimes need their own decisions (spec 29 §11).

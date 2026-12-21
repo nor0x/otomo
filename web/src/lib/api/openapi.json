@@ -7459,6 +7459,290 @@
         }
       }
     },
+    "/api/speech/settings": {
+      "get": {
+        "tags": [
+          "Speech"
+        ],
+        "operationId": "Speech_GetSettings",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechSettingsDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Speech"
+        ],
+        "operationId": "Speech_SaveSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeechSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeechSettingsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/speech/models": {
+      "get": {
+        "tags": [
+          "Speech"
+        ],
+        "operationId": "Speech_ListModels",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LocalSpeechModelDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/speech/models/{id}/download": {
+      "post": {
+        "tags": [
+          "Speech"
+        ],
+        "operationId": "Speech_DownloadModel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalSpeechModelDto"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalSpeechModelDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/speech/models/{id}": {
+      "delete": {
+        "tags": [
+          "Speech"
+        ],
+        "operationId": "Speech_DeleteModel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/speech/transcriptions": {
+      "post": {
+        "tags": [
+          "Speech"
+        ],
+        "operationId": "Speech_Transcribe",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/IFormFile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscriptionDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Payload Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/server-update": {
       "get": {
         "tags": [
@@ -21225,6 +21509,51 @@
         },
         "description": "One rolling usage limit of a subscription (spec 28 §4.2)."
       },
+      "LocalSpeechModelDto": {
+        "required": [
+          "id",
+          "fileName",
+          "sizeBytes",
+          "state",
+          "downloadedBytes",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "$ref": "#/components/schemas/LocalSpeechModelState"
+          },
+          "downloadedBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "A local speech model and its download (spec 29 §5.2)."
+      },
+      "LocalSpeechModelState": {
+        "enum": [
+          "NotDownloaded",
+          "Downloading",
+          "Ready",
+          "Failed"
+        ]
+      },
       "LogEventDto": {
         "required": [
           "id",
@@ -22137,7 +22466,8 @@
           "GraphExtraction",
           "Compaction",
           "Title",
-          "Approval"
+          "Approval",
+          "Transcription"
         ]
       },
       "ModelRef": {
@@ -25376,6 +25706,143 @@
           }
         }
       },
+      "SpeechMode": {
+        "enum": [
+          "Off",
+          "Local",
+          "Hosted"
+        ],
+        "description": "Where speech is turned into text (spec 29 §4.1, D83)."
+      },
+      "SpeechSettings": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/SpeechMode"
+          },
+          "localModel": {
+            "type": "string",
+            "description": "The local model's catalog ID (spec 29 §4.2)."
+          },
+          "hostedModel": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The transcription model for SpeechMode.Hosted.",
+                "$ref": "#/components/schemas/ModelRef"
+              }
+            ]
+          },
+          "language": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "ISO 639-1 code given to the model as a hint; null means detect."
+          }
+        },
+        "description": "The workspace's speech-to-text engine (spec 29 §4.1, D83)."
+      },
+      "SpeechSettingsDto": {
+        "required": [
+          "mode",
+          "localModel",
+          "hostedModel",
+          "language",
+          "ready",
+          "notReadyReason",
+          "notReadyMessage",
+          "localAvailable",
+          "maxAudioSeconds"
+        ],
+        "type": "object",
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/SpeechMode"
+          },
+          "localModel": {
+            "type": "string"
+          },
+          "hostedModel": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ModelRef"
+              }
+            ]
+          },
+          "language": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "notReadyReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "notReadyMessage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "localAvailable": {
+            "type": "boolean"
+          },
+          "maxAudioSeconds": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "description": "The speech settings with their readiness (spec 29 §5.2)."
+      },
+      "SpeechSettingsRequest": {
+        "required": [
+          "mode",
+          "localModel",
+          "hostedModel",
+          "language"
+        ],
+        "type": "object",
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/SpeechMode"
+          },
+          "localModel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hostedModel": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ModelRef"
+              }
+            ]
+          },
+          "language": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "What `PUT /api/speech/settings` saves (spec 29 §5.2)."
+      },
       "Stream": {
         "type": "string",
         "format": "binary"
@@ -26492,6 +26959,27 @@
         },
         "description": "A tool call; `RunningAt` is when it started to execute, after any approval wait."
       },
+      "TranscriptionDto": {
+        "required": [
+          "text",
+          "durationMs",
+          "engine"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "durationMs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "engine": {
+            "type": "string"
+          }
+        },
+        "description": "One transcription (spec 29 §5.2): `engine` is `local` or `hosted`."
+      },
       "UiActionDto": {
         "required": [
           "source",
@@ -27170,6 +27658,10 @@
           "backup": {
             "description": "Scheduled backups (spec 20 §6.4); changed only through `PUT /api/backup/schedule`.",
             "$ref": "#/components/schemas/BackupSchedule"
+          },
+          "speech": {
+            "description": "Voice input (spec 29 §4.1); changed only through `PUT /api/speech/settings`.",
+            "$ref": "#/components/schemas/SpeechSettings"
           }
         }
       },
@@ -27319,6 +27811,9 @@
     },
     {
       "name": "Slash commands"
+    },
+    {
+      "name": "Speech"
     },
     {
       "name": "Threads"

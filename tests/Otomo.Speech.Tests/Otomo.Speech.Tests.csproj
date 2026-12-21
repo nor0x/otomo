@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Shouldly" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Otomo.Speech/Otomo.Speech.csproj" />
+    <ProjectReference Include="../Otomo.TestKit/Otomo.TestKit.csproj" />
+  </ItemGroup>
+</Project>

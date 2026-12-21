@@ -17,6 +17,7 @@
 	import { mode } from 'mode-watcher';
 	import { appTheme } from '#lib/home/app-theme.svelte.ts';
 	import { homePreference } from '#lib/home/preference.svelte.ts';
+	import { speechStatus } from '#lib/speech/speech-status.svelte.ts';
 	import { preferences } from '#lib/state/preferences.svelte.ts';
 	import type { LayoutProps } from './$types';
 
@@ -39,7 +40,10 @@
 			now: () => Date.now()
 		});
 		// Events may have been missed while disconnected: everything on screen is fetched again (D44).
-		const stopRefetch = hub.onResynced(() => void queryClient.invalidateQueries());
+		const stopRefetch = hub.onResynced(() => {
+			void queryClient.invalidateQueries();
+			speechStatus.invalidate();
+		});
 		const stopInbox = inbox.start(hub);
 		// Live avatars: agent states and one-shot reactions (spec 23 §6.2).
 		const stopLife = agentLife.start(hub);

@@ -19,10 +19,13 @@ internal static partial class SecurityHeaders
 {
     public const string ReferrerPolicy = "same-origin";
 
-    /// <summary>Features otomo does not use are off for the SPA and every frame in it; passkeys and fullscreen stay usable.</summary>
+    /// <summary>
+    /// Features otomo does not use are off for the SPA and every frame in it; passkeys and fullscreen stay usable, and the
+    /// microphone is the SPA's own for voice input (spec 29 §8, D83): frames, which are other or opaque origins, get none.
+    /// </summary>
     public const string PermissionsPolicy =
         "accelerometer=(), autoplay=(), bluetooth=(), camera=(), display-capture=(), encrypted-media=(), " +
-        "fullscreen=(self), geolocation=(), gyroscope=(), hid=(), idle-detection=(), magnetometer=(), microphone=(), " +
+        "fullscreen=(self), geolocation=(), gyroscope=(), hid=(), idle-detection=(), magnetometer=(), microphone=(self), " +
         "midi=(), payment=(), picture-in-picture=(), publickey-credentials-create=(self), publickey-credentials-get=(self), " +
         "screen-wake-lock=(), serial=(), usb=(), xr-spatial-tracking=()";
 

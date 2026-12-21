@@ -27,6 +27,7 @@ public static class ProvidersServiceCollectionExtensions
                 o.CaptureContent = configuration.GetValue("Otomo:Telemetry:CaptureContent", false);
                 o.EnableFakeProvider = configuration.GetValue("Otomo:Testing:EnableFakeProvider", false);
                 o.FakeScriptsDir = configuration["Otomo:Testing:FakeScriptsDir"];
+                o.FakeTranscript = configuration["Otomo:Testing:FakeTranscript"];
             })
             .Validate(o => o.RequestTimeoutSeconds > 0 && o.MaxRetries is >= 0 and <= 10, "Otomo:Providers needs RequestTimeoutSeconds > 0 and MaxRetries between 0 and 10.")
             .ValidateOnStart();

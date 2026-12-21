@@ -71,9 +71,10 @@ RUN --mount=type=cache,target=/root/.nuget/packages \
 FROM ${DOTNET_ASPNET_IMAGE} AS runtime
 ARG DEBIAN_FRONTEND=noninteractive
 # xberg's native libraries (libxberg_ffi, libonnxruntime) only need libc, libstdc++ and libgcc_s, which the ASP.NET
-# image already has; OCR is not enabled (spec 11). curl is only for the HEALTHCHECK.
+# image already has; OCR is not enabled (spec 11). whisper.cpp for local voice input also needs libgomp1 (OpenMP,
+# spec 29 SP-05). curl is only for the HEALTHCHECK.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends curl \
+ && apt-get install -y --no-install-recommends curl libgomp1 \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd --system --gid 10001 otomo \
  && useradd --system --uid 10001 --gid otomo --home-dir /var/lib/otomo --no-create-home --shell /usr/sbin/nologin otomo \

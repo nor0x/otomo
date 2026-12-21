@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Speech to text (spec 29, D83): WAV parsing, the local Whisper models and engine (Whisper.net, CPU), the transcriber. -->
+  <ItemGroup>
+    <PackageReference Include="Whisper.net" />
+    <PackageReference Include="Whisper.net.Runtime" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Otomo.Core/Otomo.Core.csproj" />
+    <ProjectReference Include="../Otomo.Providers/Otomo.Providers.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Otomo.Speech.Tests" />
+  </ItemGroup>
+  <!--
+    whisper.cpp's native libraries (spec 29 SP-05). Whisper.net.Runtime's own targets copy every platform it supports
+    (mobile, WebAssembly, x86) and its Metal dependency adds shader sources to every output, so neither package's build
+    assets are used. The CPU libraries of the platforms otomo-server runs on go to runtimes/<platform>/ (Whisper.net's
+    folder names: macos-*, not osx-*), where Whisper.net looks for them; Otomo.Server.Host keeps only the publish
+    runtime's folder in a runtime-specific publish. Not bundled into the single-file server (D40).
+  -->
+  <ItemGroup>
+    <PackageReference Update="Whisper.net.Runtime" ExcludeAssets="build" GeneratePathProperty="true" />
+    <PackageReference Include="Whisper.net.Runtime.Metal" ExcludeAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <_OtomoWhisperNative Include="$(PkgWhisper_net_Runtime)/build/linux-x64/*.so" Platform="linux-x64" />
+    <_OtomoWhisperNative Include="$(PkgWhisper_net_Runtime)/build/linux-arm64/*.so" Platform="linux-arm64" />
+    <_OtomoWhisperNative Include="$(PkgWhisper_net_Runtime)/build/win-x64/*.dll" Platform="win-x64" />
+    <_OtomoWhisperNative Include="$(PkgWhisper_net_Runtime)/build/win-arm64/*.dll" Platform="win-arm64" />
+    <_OtomoWhisperNative Include="$(PkgWhisper_net_Runtime)/build/macos-x64/*.dylib" Platform="macos-x64" />
+    <_OtomoWhisperNative Include="$(PkgWhisper_net_Runtime)/build/macos-arm64/*.dylib" Platform="macos-arm64" />
+    <None Include="@(_OtomoWhisperNative)" Link="runtimes/%(Platform)/%(Filename)%(Extension)" TargetPath="runtimes/%(Platform)/%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" Visible="false" />
+  </ItemGroup>
+</Project>

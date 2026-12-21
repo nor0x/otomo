@@ -17,6 +17,22 @@ public interface IModelClientFactory
 
     /// <summary>Drops cached clients of a connection (after it was updated, disabled or deleted).</summary>
     void Evict(Guid connectionId);
+
+    /// <summary>
+    /// Transcription client for a model with telemetry and usage metering (spec 29 §5.3); no retries. Throws
+    /// <c>speech_not_supported</c> when the connection's kind has no transcription.
+    /// </summary>
+    ValueTask<ISpeechToTextClient> GetSpeechToTextClientAsync(ModelRef model, ModelCallContext context, CancellationToken ct) =>
+        throw SpeechSupport.NotSupported("This model client factory");
+}
+
+/// <summary>Which provider kinds offer transcription (spec 29 §5.3).</summary>
+public static class SpeechSupport
+{
+    public static bool Offers(ProviderKind kind) => kind is ProviderKind.OpenAI or ProviderKind.OpenAICompatible or ProviderKind.Fake;
+
+    public static OtomoException NotSupported(string name) =>
+        OtomoException.Validation("speech_not_supported", $"{name} does not offer speech to text.");
 }
 
 /// <summary>Why a model call is made and on whose behalf; recorded on each usage record.</summary>
@@ -58,6 +74,9 @@ public interface IProviderAdapter
 
     /// <summary>Maps an SDK or HTTP exception to a <see cref="ModelCallException"/> (spec 04 §6.3).</summary>
     ModelCallException Classify(Exception exception);
+
+    /// <summary>Null when the provider has no transcription (spec 29 §5.3).</summary>
+    ISpeechToTextClient? CreateSpeechToTextClient(ProviderConnection connection, string apiKey, string modelId) => null;
 
     /// <summary>Inputs per embedding call (spec 04 §6.2).</summary>
     int EmbeddingBatchSize => 96;
