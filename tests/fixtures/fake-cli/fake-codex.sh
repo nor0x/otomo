@@ -34,7 +34,7 @@ case "${1:-}" in
         *'"id":0'*|*'"id": 0'*) echo '{"id":0,"result":{"userAgent":"fake-codex/0.177.4"}}' ;;
         *'"account/read"'*) echo '{"id":1,"result":{"account":{"type":"chatgpt","email":"fake@example.invalid","planType":"plus"},"requiresOpenaiAuth":true}}' ;;
         *'"account/rateLimits/read"'*)
-          echo '{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":12,"windowDurationMins":300,"resetsAt":1798412400},"secondary":{"usedPercent":40,"windowDurationMins":10080,"resetsAt":1798930800}}}}' ;;
+          echo '{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":12,"windowDurationMins":300,"resetsAt":1893456000},"secondary":{"usedPercent":40,"windowDurationMins":10080,"resetsAt":1893801600}}}}' ;;
       esac
     done
     exit 0 ;;

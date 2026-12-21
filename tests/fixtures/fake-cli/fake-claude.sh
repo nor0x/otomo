@@ -48,7 +48,7 @@ for arg in "$@"; do
       echo '{"type":"result","subtype":"success","is_error":true,"result":"Not logged in","session_id":"fake-usage"}'
       exit 1
     fi
-    printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"Current session: 21% used · resets Dec 20, 11:40pm (UTC)\nCurrent week (all models): 4% used · resets Dec 25, 9am (UTC)","session_id":"fake-usage","total_cost_usd":0}'
+    printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"Current session: 21% used · resets 11:40pm (UTC)\nCurrent week (all models): 4% used · resets Dec 25, 9am (UTC)","session_id":"fake-usage","total_cost_usd":0}'
     exit 0
   fi
 done

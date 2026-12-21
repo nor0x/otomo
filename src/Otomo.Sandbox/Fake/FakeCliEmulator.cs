@@ -46,7 +46,7 @@ public static class FakeCliEmulator
         slug == "codex" ? "/otomo/accounts/codex/home/auth.json" : "/otomo/accounts/claude-code/oauth-token";
 
     /// <summary>The fake Claude Code <c>/usage</c> text the helper prints for <c>limits</c>.</summary>
-    public const string FakeUsage = "Current session: 21% used · resets Dec 20, 11:40pm (UTC)\nCurrent week (all models): 4% used · resets Dec 25, 9am (UTC)";
+    public const string FakeUsage = "Current session: 21% used · resets 11:40pm (UTC)\nCurrent week (all models): 4% used · resets Dec 25, 9am (UTC)";
 
     private static ExecResult Answer(string json, int exitCode = 0) => new(exitCode, json + "\n", "", 5, false, false);
 
@@ -91,7 +91,7 @@ public static class FakeCliEmulator
             case "limits" when !signedIn:
                 return Answer("""{"error":{"code":"not_signed_in","message":"The account is not signed in."}}""", 1);
             case "limits" when slug == "codex":
-                return Answer("""{"cli":"codex","observedAt":"2026-12-20T21:00:00Z","plan":"plus","rateLimits":{"primary":{"usedPercent":12,"windowDurationMins":300,"resetsAt":1798412400},"secondary":{"usedPercent":40,"windowDurationMins":10080,"resetsAt":1798930800}}}""");
+                return Answer("""{"cli":"codex","observedAt":"2026-12-20T21:00:00Z","plan":"plus","rateLimits":{"primary":{"usedPercent":12,"windowDurationMins":300,"resetsAt":1893456000},"secondary":{"usedPercent":40,"windowDurationMins":10080,"resetsAt":1893801600}}}""");
             case "limits":
                 return Answer(JsonSerializer.Serialize(new { cli = slug, observedAt = "2026-12-20T21:00:00Z", usage = FakeUsage }));
             case "logout":
