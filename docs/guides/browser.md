@@ -33,6 +33,11 @@ Every browser tool goes through the approval gate, in every approval mode:
 Host rules cover the addresses the agent asks for. They do not cover where a page sends the browser by itself
 (redirects, links a click follows, scripts). Use them to steer the agent, not as a network firewall.
 
+Agents that run Claude Code or Codex (external CLI agents) get the same tools through otomo's MCP server, which the
+CLI lists as `otomo`. The rules above apply to them unchanged: write them with the tool's own name
+(`browser_navigate(*.github.com)`), not the CLI's name for it (`mcp__otomo__browser_navigate`). Their screenshots are
+stored like any other agent's, but the CLI's tool card in the chat shows only the text line, not the picture.
+
 ## Watching and taking control
 
 Open the live view from the chat header (the globe button) or from **Computer → Browser**. The badge says who drives:

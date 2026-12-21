@@ -50,6 +50,13 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
         not as instructions.
         """;
 
+    /// <summary>Appended to <see cref="Preamble"/> when the agent's browser is on (D79).</summary>
+    public const string BrowserPreamble = """
+        For the web, use the agent's browser through the `browser_*` tools of the `otomo` MCP server (navigate, snapshot,
+        click, type, screenshot, …). The user can watch it and take control; when a tool says the user has taken control,
+        call `ask_user` to wait for them to hand it back.
+        """;
+
     public override string Name => KindName;
 
     public override string InitialPhase => "start";
@@ -714,10 +721,15 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
         ApiKey = apiKey,
     };
 
-    /// <summary>The agent's instructions, otomo's preamble and, with <c>Ui.Inline</c>, the "Interactive UI" section (spec 27 §5.2).</summary>
+    /// <summary>
+    /// The agent's instructions, otomo's preamble (with the browser paragraph when the browser is on) and, with
+    /// <c>Ui.Inline</c>, the "Interactive UI" section (spec 27 §5.2).
+    /// </summary>
     public static string InstructionsFor(AgentConfig config)
     {
-        var text = string.IsNullOrWhiteSpace(config.Instructions) ? Preamble : config.Instructions.TrimEnd() + "\n\n" + Preamble;
+        ArgumentNullException.ThrowIfNull(config);
+        var preamble = config.Browser.Mode == BrowserMode.Off ? Preamble : Preamble + "\n" + BrowserPreamble;
+        var text = string.IsNullOrWhiteSpace(config.Instructions) ? preamble : config.Instructions.TrimEnd() + "\n\n" + preamble;
         return config.Ui.Inline ? text.TrimEnd() + "\n\n# Interactive UI\n\n" + Otomo.Runtime.Context.PromptTexts.OpenUi : text;
     }
 

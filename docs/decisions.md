@@ -1054,3 +1054,19 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 
 **Consequences.** The first releases have no Android download; `docs/guides/installing-apps.md` says so. Nobody installs a debug-key APK from a release that the first store build could not update. Turning Android back on is setting the variable (with the `release` environment and its keystore secrets of D46) and changing this decision's consequences for the notes and the guide.
 
+
+---
+
+## D79 — External CLI agents drive the sandbox browser through otomo's MCP server
+*Status: accepted, 2026-12-20 (the owner's choice, spec 08 EH-11)*
+
+**Context.** Spec 08 left "otomo-side tool execution for these agents" out of scope: the CLI runs its own tools. The browser tools of spec 10 are runtime tools, so only native agents had them. An external CLI agent with the browser turned on could not use it, and the agent editor still offered the setting. A browser the CLI starts itself (for example a Playwright MCP server in the sandbox) would bypass the driver lease and takeover (D17), the live view, and the approval keys and block lists of spec 10 (D23). `publish_artifact` already runs on the server for these agents through otomo's MCP server.
+
+**Decision.**
+- otomo's MCP server offers the twelve browser tools of spec 10 §5.2, under the same names and schemas, to an agent identity whose current config has `browser.mode` other than `Off`, when the server has a sandbox provider. They run the same tool code as native calls: the agent's lease per call, the browser started in the agent's mode, the same results.
+- The approval gate sees each call with the tool's own descriptor: its risk, its approval key (the URL host of navigate, tabs and download, the first path of upload) and `browser_evaluate`'s `AlwaysAsk` default. An "ask" needs one of the agent's active runs, like every agent MCP call (spec 13 §6.5).
+- `browser_screenshot` returns an MCP image block (the PNG) next to its text line; the file is stored as a `FileObject` as for native calls.
+- Tools of otomo's own MCP server are approved by that server, under their own names. Claude Code is started with `--allowedTools mcp__otomo` in the `default` (Ask otomo) and `acceptEdits` modes, so its permission prompts do not ask a second time for `cli.mcp__otomo__*`, and otomo's tools are not refused in `acceptEdits` mode, where Claude Code has nobody to ask.
+- The preamble appended to the CLI's instructions names the browser tools when the browser is on.
+
+**Consequences.** The same browser, approval rules, block lists and live view apply whichever harness an agent uses. An approval rule for a browser tool is written as for native agents (`browser_navigate(*.github.com)`), not as `cli.mcp__otomo__browser_navigate`. Approval rules on `cli.mcp__otomo__*` no longer have any effect. The CLI's tool cards show the calls under the CLI's names (`cli.mcp__otomo__browser_navigate`); screenshots are not shown as images on those cards yet.

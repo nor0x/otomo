@@ -43,6 +43,12 @@ internal sealed record OtomoMcpTool(
 {
     /// <summary>False when the tool applies the approval policy itself (<c>permission_prompt</c>: it asks about another tool).</summary>
     public bool Gated { get; init; } = true;
+
+    /// <summary>The descriptor the approval gate sees (risk, approval key, default approval); null: one made from this record.</summary>
+    public ToolDescriptor? Descriptor { get; init; }
+
+    /// <summary>For agent tools that depend on the agent's config (the browser tools, D79); null: always offered.</summary>
+    public Func<AgentConfig, IServiceProvider, bool>? OfferedTo { get; init; }
 }
 
 internal sealed record OtomoMcpCall(IServiceProvider Services, OtomoMcpCaller Caller, JsonElement Arguments)
@@ -62,6 +68,7 @@ internal sealed record OtomoMcpCall(IServiceProvider Services, OtomoMcpCaller Ca
 /// otomo's own MCP server (spec 13 §6.5, MC-07). The caller's identity selects the tools: agents get their own otomo
 /// tools and every call goes through the approval gate with the agent's policy, exactly like native calls (an "ask" without
 /// a run to ask in is refused); users get the workspace tools and are trusted. User tools are never offered to agents.
+/// Agents whose browser is on also get the browser tools of spec 10 (D79, <see cref="McpBrowserTools"/>).
 /// Tools of later specs (artifacts, knowledge, delegation, permission prompts of spec 08, workspace control) join this list there;
 /// users get the workspace-control tools of spec 17. Delegation and workspace control for agent identities on the bridge
 /// come with external-CLI agents (spec 08); native agents have them as runtime tools.
@@ -145,38 +152,63 @@ public static class OtomoMcpServer
             (call, ct) => t.Run(new Orchestration.WorkspaceCall(call.Services, Orchestration.WorkspaceCaller.ForUser(call.UserId), call.Arguments), ct))),
     ];
 
-    /// <summary>The tool names offered to a caller (for tests and the UI).</summary>
+    /// <summary>Agent tools offered only when the agent's config allows them.</summary>
+    private static readonly OtomoMcpTool[] ConditionalTools = [.. McpBrowserTools.Tools];
+
+    /// <summary>The tool names always offered to a caller (for tests and the UI); agents may get <see cref="ConditionalTools"/> too.</summary>
     public static IReadOnlyList<string> ToolNames(bool agent) => [.. Tools.Where(t => t.ForAgents == agent).Select(t => t.Name)];
+
+    /// <summary>The tools a caller gets: the fixed set, plus for an agent the conditional tools its current config allows.</summary>
+    private static async Task<Dictionary<string, OtomoMcpTool>> OfferedAsync(IServiceProvider services, OtomoMcpCaller caller, CancellationToken ct)
+    {
+        var agent = caller as OtomoMcpCaller.Agent;
+        var offered = Tools.Where(t => t.ForAgents == (agent is not null)).ToDictionary(t => t.Name, StringComparer.Ordinal);
+        if (agent is not null)
+        {
+            var store = services.GetRequiredService<IRuntimeStore>();
+            var config = await store.GetAgentAsync(agent.Identity.AgentId, ct) is { } entity
+                ? (await store.GetAgentVersionAsync(entity.CurrentVersionId, ct))?.Config
+                : null;
+            foreach (var tool in ConditionalTools.Where(t => config is not null && t.OfferedTo!(config, services)))
+            {
+                offered[tool.Name] = tool;
+            }
+        }
+        return offered;
+    }
 
     /// <summary>Sets the list and call handlers for <paramref name="caller"/>; the SDK tool collection stays empty.</summary>
     public static void Configure(McpServerOptions options, OtomoMcpCaller caller)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(caller);
-        var agent = caller is OtomoMcpCaller.Agent;
-        var offered = Tools.Where(t => t.ForAgents == agent).ToDictionary(t => t.Name, StringComparer.Ordinal);
         options.ServerInfo = new Implementation { Name = "otomo", Version = typeof(OtomoMcpServer).Assembly.GetName().Version?.ToString(3) ?? "1.0.0" };
         options.Capabilities ??= new ServerCapabilities();
         options.Capabilities.Tools = new ToolsCapability();
-        options.Handlers.ListToolsHandler = (_, _) => ValueTask.FromResult(new ListToolsResult
+        options.Handlers.ListToolsHandler = async (request, ct) =>
         {
-            Tools = [.. offered.Values.Select(t => new Tool
+            var services = request.Services ?? throw new InvalidOperationException("The MCP server has no services.");
+            var offered = await OfferedAsync(services, caller, ct);
+            return new ListToolsResult
             {
-                Name = t.Name,
-                Description = t.Description,
-                InputSchema = t.Schema,
-                Annotations = new ToolAnnotations { ReadOnlyHint = t.Risk == ToolRisk.ReadOnly, DestructiveHint = t.Risk == ToolRisk.Destructive ? true : null },
-            })],
-        });
+                Tools = [.. offered.Values.Select(t => new Tool
+                {
+                    Name = t.Name,
+                    Description = t.Description,
+                    InputSchema = t.Schema,
+                    Annotations = new ToolAnnotations { ReadOnlyHint = t.Risk == ToolRisk.ReadOnly, DestructiveHint = t.Risk == ToolRisk.Destructive ? true : null },
+                })],
+            };
+        };
         options.Handlers.CallToolHandler = async (request, ct) =>
         {
             var name = request.Params?.Name ?? "";
-            if (!offered.TryGetValue(name, out var tool))
+            var services = request.Services ?? throw new InvalidOperationException("The MCP server has no services.");
+            if (!(await OfferedAsync(services, caller, ct)).TryGetValue(name, out var tool))
             {
                 return Error("tool_not_available", $"There is no tool '{name}' for you.");
             }
             var arguments = JsonSerializer.SerializeToElement(request.Params?.Arguments ?? new Dictionary<string, JsonElement>(), McpJsonUtilities.DefaultOptions);
-            var services = request.Services ?? throw new InvalidOperationException("The MCP server has no services.");
             try
             {
                 if (caller is OtomoMcpCaller.Agent a && tool.Gated && await GateAgentCallAsync(services, a, tool, arguments, ct) is { } refused)
@@ -184,6 +216,10 @@ public static class OtomoMcpServer
                     return Error(refused.Code, refused.Message);
                 }
                 var value = await tool.Run(new OtomoMcpCall(services, caller, arguments), ct);
+                if (value is CallToolResult direct)
+                {
+                    return direct;
+                }
                 var json = JsonSerializer.SerializeToElement(value, OtomoJson.Options);
                 return new CallToolResult { Content = [new TextContentBlock { Text = json.GetRawText() }], StructuredContent = json };
             }
@@ -207,7 +243,7 @@ public static class OtomoMcpServer
         var agent = await store.GetAgentAsync(caller.Identity.AgentId, ct) ?? throw OtomoException.NotFound("agent_not_found", "The agent does not exist.");
         var config = (await store.GetAgentVersionAsync(agent.CurrentVersionId, ct))?.Config ?? new AgentConfig();
         var run = caller.RunId is { } runId ? await services.GetRequiredService<OtomoDbContext>().Runs.AsNoTracking().FirstOrDefaultAsync(r => r.Id == runId, ct) : null;
-        var descriptor = new ToolDescriptor(tool.Name, tool.Description, tool.Schema, ToolSource.Builtin, tool.Risk, ToolReplay.Interrupted, ToolNeeds.None);
+        var descriptor = tool.Descriptor ?? new ToolDescriptor(tool.Name, tool.Description, tool.Schema, ToolSource.Builtin, tool.Risk, ToolReplay.Interrupted, ToolNeeds.None);
         var context = new ApprovalContext(agent.Id, run?.ThreadId ?? Guid.Empty, run?.Id ?? Guid.Empty, config, descriptor, arguments, new CallerIdentity.Agent(agent.Id));
         if (run is not null)
         {
@@ -231,6 +267,7 @@ public static class OtomoMcpServer
             ToolName = descriptor.Name,
             ToolSource = descriptor.Source,
             Arguments = arguments,
+            ApprovalKey = descriptor.KeyOf(arguments),
             Risk = descriptor.Risk.ToString(),
             Reason = decision.Reason,
             RememberPatterns = [descriptor.Name],

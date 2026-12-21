@@ -6,7 +6,7 @@ Let an agent think with an official vendor CLI — **Claude Code** or **OpenAI C
 
 **In scope:** `ExternalCliConfig`, CLI installation and sign-in status, the adapter interface, the Claude Code adapter (headless stream-JSON), the Codex adapter (`codex exec --json`), mapping CLI events to entries, durable runs with reattach after restart, routing Claude Code permission prompts into otomo approvals, passing instructions/skills/MCP to the CLI, the terms-of-service notice, the interactive terminal fallback.
 
-**Out of scope:** extracting, copying or proxying subscription tokens (never — D4); otomo-side tool execution for these agents (the CLI runs its own tools).
+**Out of scope:** extracting, copying or proxying subscription tokens (never — D4); otomo-side tool execution for these agents (the CLI runs its own tools), except the tools of otomo's MCP server: `publish_artifact`, `ask_user` and the browser tools (§6.5, D79).
 
 ## 2. Depends on
 
@@ -114,6 +114,8 @@ With `PermissionMode = AskOtomo`, Claude Code is started with `--permission-prom
 ### 6.5 Artifacts
 Both CLIs get the otomo MCP server, whose `publish_artifact` tool (spec 14) publishes files from the sandbox workspace. The preamble appended to the instructions tells the CLI to use it for deliverables.
 
+When the agent's browser is on (`browser.mode` not `Off`), otomo's MCP server also offers the browser tools of spec 10 §5.2 to the CLI (D79), and the preamble names them. They run the native tool code against the sandbox browser, with the agent's lease, the live view and the approval rules of spec 10; `browser_screenshot` answers with an MCP image block. Claude Code is started with `--allowedTools mcp__otomo` (except in `bypassPermissions`), because otomo's server approves its own tools.
+
 ### 6.6 Terminal fallback
 The thread header shows "Open in terminal" for external agents: it opens a terminal session in the sandbox running `claude --resume <sessionId>` / `codex resume <sessionId>` interactively. Work done there is not mirrored into the otomo thread in v1; a notice says so.
 
@@ -146,6 +148,7 @@ The thread header shows "Open in terminal" for external agents: it opens a termi
 | EH-08 ✅ | `permission_prompt` MCP tool → approvals round trip (Claude Code) | Integration test with a fake CLI script that calls the tool |
 | EH-09 ✅ | Cancellation, usage records, `ExternalSessionId` resume | Second message in a thread passes `--resume <id>` |
 | EH-10 ✅ | UI: harness section, status card, install/sign-in buttons, ToS acknowledgment, terminal fallback button | Playwright with a fake adapter |
+| EH-11 ✅ | Browser tools on otomo's MCP server for external CLI agents; `--allowedTools mcp__otomo`; preamble (D79) | Tests: listed only with the browser on; a call drives the sandbox browser with the lease; approval keys and `browser_evaluate` asking apply; screenshot as an image block; Claude Code args |
 
 ### 9.1 Implementation notes
 
@@ -167,6 +170,7 @@ Clarifications made while implementing; they do not change the behavior above.
 - **Endpoints.** `POST /api/agents/{id}/external-cli/acknowledge-terms` sets the acknowledgment once (`200`, the status with `termsAcknowledgedAt`). `POST /api/threads/{id}/external-terminal` (`202`, a terminal launch) opens the thread's session (`cd /home/agent/workspace && <resume command>`) in a terminal named `cli-<id suffix>`; it answers `409 run_active` while a run of the thread is queued, running or waiting, so the CLI never runs twice on one session.
 - **Feature flag.** `features.externalCli` follows the sandbox engine: external CLI agents are available wherever sandboxes are.
 - **UI.** The Harness section, status card (Check, Install with its output, Sign in in a terminal dialog; the card checks again when the dialog closes) and the terms notice are in the agent editor; error entries with an `action` link to that section; `external.event` entries show as a collapsed JSON text block; the thread header's model badge shows `<cli>:<model>`. "Open in terminal" is a header button and an item of the thread menu (the only place on phones).
+- **Browser tools (EH-11, D79).** `McpBrowserTools` wraps the native `BrowserTool`s as tools of otomo's MCP server. Unlike the fixed tools, they are offered per call: the list and the call both read the agent's current config, so turning the browser off takes them away at once (`tool_not_available`). Arguments are checked against the tool's schema first (`invalid_arguments`). The call runs outside a durable task: `MemoAsync` just runs, and an interrupted call is not rerun (the CLI sees a failed call). Image results become MCP image blocks with the stored file's bytes. Approval requests carry the approval key. Tests: `McpBrowserToolTests` (offered only with the browser on and never to users; navigate in the agent's mode; screenshot as an image block and a stored file; schema and URL errors; allow rules by host, host block lists for navigate and tabs, `browser_evaluate` asking over an allow rule; `browser_taken_over` while the user drives), the Claude Code args in `ExternalAdapterGoldenTests` and the preamble in `ExternalRunTests`.
 - **Fake CLIs.** `tests/fixtures/fake-cli/fake-claude.sh` and `fake-codex.sh` replay transcripts in real (Docker) sandboxes. For Playwright, the fake sandbox emulates both CLIs (`FakeCliEmulator`, enabled by `Otomo:Testing:FakeCliDir`, which only `scripts/e2e-server.sh` sets): the install command creates a marker, `--version` answers, the sign-in terminal writes a placeholder credential file, and a run replays `tests/fixtures/fake-cli/e2e/claude.jsonl` / `codex.jsonl`.
 
 ## 10. Tests
