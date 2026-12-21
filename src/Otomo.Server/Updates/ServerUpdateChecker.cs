@@ -15,7 +15,8 @@ namespace Otomo.Server.Updates;
 /// <summary>
 /// What the owner sees about newer otomo releases (spec 25 §5.2). <c>Status</c>: <c>disabled</c>, <c>managedByApp</c>,
 /// <c>notChecked</c>, <c>upToDate</c>, <c>available</c> or <c>failed</c>; <c>Deployment</c>: <c>container</c>,
-/// <c>binary</c> or <c>embedded</c>.
+/// <c>binary</c> or <c>embedded</c>. <c>ReleaseNotes</c>: the changes of <c>LatestVersion</c> as Markdown (D84), from
+/// its GitHub release; null when the release has none. Untrusted text: the SPA renders it sanitized.
 /// </summary>
 public sealed record ServerUpdateDto(
     string Status,
@@ -24,7 +25,8 @@ public sealed record ServerUpdateDto(
     string? ReleaseUrl,
     DateTimeOffset? PublishedAt,
     DateTimeOffset? CheckedAt,
-    string Deployment);
+    string Deployment,
+    string? ReleaseNotes);
 
 /// <summary>
 /// The release check of the server update notice (spec 25 §6.1, D69): in server mode, a minute after start and every
@@ -42,6 +44,13 @@ public sealed partial class ServerUpdateChecker : BackgroundService
 
     public const int MaxResponseBytes = 1024 * 1024;
 
+    /// <summary>Longer release notes are cut here; the release page has the rest.</summary>
+    public const int MaxNotesChars = 20_000;
+
+    /// <summary>The markers <c>scripts/release.sh notes</c> puts around a release's changes (D84).</summary>
+    public const string NotesStart = "<!-- otomo:changes -->";
+    public const string NotesEnd = "<!-- /otomo:changes -->";
+
     private readonly IHttpClientFactory _http;
     private readonly TimeProvider _time;
     private readonly ILogger<ServerUpdateChecker> _logger;
@@ -54,6 +63,7 @@ public sealed partial class ServerUpdateChecker : BackgroundService
     private string? _result;
     private SemanticVersion? _latest;
     private DateTimeOffset? _publishedAt;
+    private string? _notes;
     private DateTimeOffset? _checkedAt;
     private bool _failing;
     private SemanticVersion? _announced;
@@ -97,7 +107,8 @@ public sealed partial class ServerUpdateChecker : BackgroundService
                     _repository is null ? null : latest is null ? $"{_repository}/releases" : $"{_repository}/releases/tag/v{latest}",
                     _publishedAt,
                     _checkedAt,
-                    Deployment);
+                    Deployment,
+                    _notes);
             }
         }
     }
@@ -164,6 +175,7 @@ public sealed partial class ServerUpdateChecker : BackgroundService
                 _checkedAt = _time.GetUtcNow();
                 _latest = newest?.Version;
                 _publishedAt = newest?.PublishedAt;
+                _notes = newest?.Notes;
                 _result = newest is not null && newest.Version > CurrentVersion ? "available" : "upToDate";
                 if (_result == "available" && _announced != newest!.Version)
                 {
@@ -272,9 +284,39 @@ public sealed partial class ServerUpdateChecker : BackgroundService
                 && DateTimeOffset.TryParse(at.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed)
                 ? parsed.ToUniversalTime()
                 : null;
-            releases.Add(new Release(version, draft, prerelease, published));
+            var notes = item.TryGetProperty("body", out var body) && body.ValueKind == JsonValueKind.String
+                ? Notes(body.GetString())
+                : null;
+            releases.Add(new Release(version, draft, prerelease, published, notes));
         }
         return releases;
+    }
+
+    /// <summary>
+    /// The changes of a release body: the text between <see cref="NotesStart"/> and <see cref="NotesEnd"/> (or the end),
+    /// trimmed and cut at <see cref="MaxNotesChars"/>. Null for a body without the markers (releases before D84).
+    /// </summary>
+    public static string? Notes(string? body)
+    {
+        var start = body?.IndexOf(NotesStart, StringComparison.Ordinal) ?? -1;
+        if (start < 0)
+        {
+            return null;
+        }
+        var text = body![(start + NotesStart.Length)..];
+        var end = text.IndexOf(NotesEnd, StringComparison.Ordinal);
+        if (end >= 0)
+        {
+            text = text[..end];
+        }
+        text = text.Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
+        if (text.Length > MaxNotesChars)
+        {
+            // Not inside a surrogate pair; at the last line break before the limit when there is one.
+            var cut = text.LastIndexOf('\n', MaxNotesChars - 1);
+            text = text[..(cut > 0 ? cut : char.IsHighSurrogate(text[MaxNotesChars - 1]) ? MaxNotesChars - 1 : MaxNotesChars)].TrimEnd() + "\n\n…";
+        }
+        return text.Length == 0 ? null : text;
     }
 
     private static string? BuildRepository() =>
@@ -302,8 +344,8 @@ public sealed partial class ServerUpdateChecker : BackgroundService
     [LoggerMessage(Level = LogLevel.Information, Message = "Looking for otomo releases failed ({Reason}); trying again later")]
     private static partial void LogFailed(ILogger logger, string reason);
 
-    /// <summary>One release of the list.</summary>
-    public sealed record Release(SemanticVersion Version, bool Draft, bool Prerelease, DateTimeOffset? PublishedAt);
+    /// <summary>One release of the list; <paramref name="Notes"/> as <see cref="ServerUpdateChecker.Notes(string?)"/> reads them.</summary>
+    public sealed record Release(SemanticVersion Version, bool Draft, bool Prerelease, DateTimeOffset? PublishedAt, string? Notes = null);
 }
 
 /// <summary>How this server runs (spec 25 §3): <c>container</c>, <c>embedded</c> or <c>binary</c>.</summary>

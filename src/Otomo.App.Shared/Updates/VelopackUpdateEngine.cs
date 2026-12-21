@@ -43,12 +43,16 @@ public sealed class VelopackUpdateEngine : IAppUpdateEngine
     public string? PendingVersion =>
         Support == AppUpdateSupport.Supported ? _manager!.UpdatePendingRestart?.Version.ToString() : null;
 
+    public string? PendingNotes =>
+        Support == AppUpdateSupport.Supported ? _manager!.UpdatePendingRestart?.NotesMarkdown : null;
+
     public async Task<AppUpdateFound?> CheckAsync(CancellationToken ct)
     {
         var manager = Installed();
         // Velopack's check takes no token; the wait does.
         var info = await manager.CheckForUpdatesAsync().WaitAsync(ct).ConfigureAwait(false);
-        return info is null ? null : new AppUpdateFound(info.TargetFullRelease.Version.ToString(), info);
+        // The notes vpk pack took with --releaseNotes (D84); empty for a package without them.
+        return info is null ? null : new AppUpdateFound(info.TargetFullRelease.Version.ToString(), info, info.TargetFullRelease.NotesMarkdown);
     }
 
     public Task DownloadAsync(AppUpdateFound update, IProgress<int> progress, CancellationToken ct)

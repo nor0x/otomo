@@ -30,7 +30,8 @@ function contractHost(connected = false, platform: NativeHost['platform'] = 'lin
 		availableVersion: null,
 		progress: null,
 		checkedAt: null,
-		releaseUrl: mobile ? null : 'https://github.com/nor0x/otomo/releases'
+		releaseUrl: mobile ? null : 'https://github.com/nor0x/otomo/releases',
+		releaseNotes: null
 	};
 	const invoke = (method: string, args?: object) => {
 		const a = (args ?? {}) as Record<string, unknown>;

@@ -206,7 +206,8 @@ export function createWebBridge(env: WebEnvironment): NativeBridge {
 				availableVersion: null,
 				progress: null,
 				checkedAt: null,
-				releaseUrl: null
+				releaseUrl: null,
+				releaseNotes: null
 			}),
 		checkForAppUpdate: () => Promise.reject(new UnsupportedError('App updates')),
 		setAppUpdateAutomatic: () => Promise.reject(new UnsupportedError('App updates')),

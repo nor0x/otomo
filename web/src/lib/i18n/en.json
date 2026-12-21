@@ -1191,6 +1191,7 @@
 	"update.banner": "otomo {version} is ready to install.",
 	"update.error.failed": "The update could not be started. Try again, or restart otomo.",
 	"update.error.locked": "Unlock otomo first.",
+	"releaseNotes.title": "What's new in otomo {version}",
 	"serverUpdate.title": "Server updates",
 	"serverUpdate.body": "otomo looks for new releases and tells you here. The server never updates itself: you decide when.",
 	"serverUpdate.status.notChecked": "This server runs otomo {current}. It has not looked for updates yet.",

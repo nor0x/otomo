@@ -624,6 +624,7 @@ export const checks: Check[] = [
 						!isNullableString(v.availableVersion) ||
 						!isNullableString(v.checkedAt) ||
 						!isNullableString(v.releaseUrl) ||
+						!isNullableString(v.releaseNotes) ||
 						(v.progress !== null && !Number.isInteger(v.progress))
 					)
 						fail(`resolved with ${describe(value)}`);

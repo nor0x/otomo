@@ -13,7 +13,8 @@ const base: ServerUpdate = {
 	releaseUrl: 'https://github.com/nor0x/otomo/releases/tag/v0.1.0',
 	publishedAt: null,
 	checkedAt: '2026-12-18T12:00:00Z',
-	deployment: 'container'
+	deployment: 'container',
+	releaseNotes: null
 };
 
 function props(state: Partial<ServerUpdate>) {
@@ -29,6 +30,27 @@ function props(state: Partial<ServerUpdate>) {
 }
 
 describe('server update card', () => {
+	it('shows what is new in the available release', async () => {
+		const { props: p } = props({
+			status: 'available',
+			latestVersion: '0.2.0',
+			releaseNotes: '### Fixes\n\n- A fix for the scheduler (abc1234)'
+		});
+		await render(ServerUpdateCard, p);
+		const notes = page.getByTestId('release-notes');
+		await expect
+			.element(notes.getByRole('heading', { name: "What's new in otomo 0.2.0" }))
+			.toBeVisible();
+		await expect.element(notes.getByText('A fix for the scheduler (abc1234)')).toBeVisible();
+	});
+
+	it('shows no notes while up to date', async () => {
+		const { props: p } = props({ releaseNotes: '- Already running this' });
+		await render(ServerUpdateCard, p);
+		await expect.element(page.getByTestId('server-update-status')).toBeVisible();
+		await expect.element(page.getByTestId('release-notes')).not.toBeInTheDocument();
+	});
+
 	it('says the server is up to date and checks on request', async () => {
 		const { calls, props: p } = props({});
 		await render(ServerUpdateCard, p);
