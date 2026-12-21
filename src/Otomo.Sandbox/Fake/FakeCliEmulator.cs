@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using Otomo.Sandbox.Contracts;
 
 namespace Otomo.Sandbox.Fake;
@@ -9,7 +10,9 @@ namespace Otomo.Sandbox.Fake;
 /// credentials: the install command "installs" a marker, the version check answers when it exists, the sign-in terminal
 /// writes a placeholder credential file, and a run's process ends at once with a transcript as its output
 /// (<c>claude.jsonl</c> / <c>codex.jsonl</c> from the transcripts folder, or a short built-in one). Lines starting
-/// with <c>#</c> (the scripts' directives) are left out. Testing only.
+/// with <c>#</c> (the scripts' directives) are left out. It also answers the CLI account helper
+/// (<c>otomo-cli-account</c>, spec 28 §5.3) with placeholder files in the account folder: install, login (also through
+/// the sign-in terminal), status, limits and logout. Testing only.
 /// </summary>
 public static class FakeCliEmulator
 {
@@ -34,17 +37,89 @@ public static class FakeCliEmulator
 
     private static string Marker(Cli cli) => $"{SandboxdApi.HomePath}/.local/bin/{cli.Binary}";
 
+    private static readonly (string Slug, string Binary, string Version)[] AccountClis =
+        [("claude-code", "claude", "2.1.346 (Claude Code)"), ("codex", "codex", "codex-cli 0.177.4")];
+
+    private static string AccountMarker(string slug, string binary) => $"/otomo/accounts/{slug}/cli/bin/{binary}";
+
+    private static string AccountCredential(string slug) =>
+        slug == "codex" ? "/otomo/accounts/codex/home/auth.json" : "/otomo/accounts/claude-code/oauth-token";
+
+    /// <summary>The fake Claude Code <c>/usage</c> text the helper prints for <c>limits</c>.</summary>
+    public const string FakeUsage = "Current session: 21% used · resets 11:40pm (UTC)\nCurrent week (all models): 4% used · resets Dec 25, 9am (UTC)";
+
+    private static ExecResult Answer(string json, int exitCode = 0) => new(exitCode, json + "\n", "", 5, false, false);
+
+    /// <summary>The account helper's answer to <paramref name="command"/>, or null when it is not a helper call.</summary>
+    private static ExecResult? Helper(FakeSandboxSession session, string command)
+    {
+        var parts = command.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var at = Array.IndexOf(parts, "otomo-cli-account");
+        if (at < 0 || parts.Length < at + 3)
+        {
+            return null;
+        }
+        var (verb, slug) = (parts[at + 1], parts[at + 2]);
+        var cli = AccountClis.FirstOrDefault(c => c.Slug == slug);
+        if (cli.Binary is null)
+        {
+            return Answer("""{"error":{"code":"invalid_cli","message":"Unknown CLI."}}""", 1);
+        }
+        var installed = session.Exists(AccountMarker(slug, cli.Binary));
+        var signedIn = session.Exists(AccountCredential(slug));
+        switch (verb)
+        {
+            case "install":
+                session.AddFile(AccountMarker(slug, cli.Binary), "#!/bin/sh\n# fake\n", "0755");
+                return Answer(JsonSerializer.Serialize(new { cliVersion = cli.Version }));
+            case "status":
+                return Answer(JsonSerializer.Serialize(new
+                {
+                    installed,
+                    cliVersion = installed ? cli.Version : null,
+                    signedIn,
+                    expired = false,
+                    plan = signedIn && slug == "codex" ? "plus" : null,
+                }));
+            case "login":
+                // Like the helper: the first sign-in installs the CLI.
+                session.AddFile(AccountMarker(slug, cli.Binary), "#!/bin/sh\n# fake\n", "0755");
+                session.AddFile(AccountCredential(slug), "fake\n", "0600");
+                return Answer("""{"signedIn":true}""");
+            case "limits" when !installed:
+                return Answer("""{"error":{"code":"not_installed","message":"The CLI is not installed in this account yet."}}""", 1);
+            case "limits" when !signedIn:
+                return Answer("""{"error":{"code":"not_signed_in","message":"The account is not signed in."}}""", 1);
+            case "limits" when slug == "codex":
+                return Answer("""{"cli":"codex","observedAt":"2026-12-20T21:00:00Z","plan":"plus","rateLimits":{"primary":{"usedPercent":12,"windowDurationMins":300,"resetsAt":1893456000},"secondary":{"usedPercent":40,"windowDurationMins":10080,"resetsAt":1893801600}}}""");
+            case "limits":
+                return Answer(JsonSerializer.Serialize(new { cli = slug, observedAt = "2026-12-20T21:00:00Z", usage = FakeUsage }));
+            case "logout":
+                session.RemoveFile(AccountCredential(slug));
+                return Answer("""{"signedIn":false}""");
+            default:
+                return null;
+        }
+    }
+
     /// <summary>Teaches <paramref name="session"/> the fake CLIs; <paramref name="transcripts"/> is a folder of transcripts or null.</summary>
     public static void Attach(FakeSandboxSession session, string? transcripts)
     {
         ArgumentNullException.ThrowIfNull(session);
         session.OnExec(request =>
         {
+            if (Helper(session, request.Command) is { } answer)
+            {
+                return answer;
+            }
             foreach (var cli in Clis)
             {
                 if (request.Command.Contains($"command -v {cli.Binary}", StringComparison.Ordinal))
                 {
-                    return session.Exists(Marker(cli))
+                    // The agent's own install, or a mounted account's when the command puts it on PATH (spec 28 §6.5).
+                    var account = AccountClis.First(a => a.Binary == cli.Binary).Slug;
+                    var onPath = request.Command.Contains($"/otomo/accounts/{account}/cli/bin", StringComparison.Ordinal);
+                    return session.Exists(Marker(cli)) || (onPath && session.Exists(AccountMarker(account, cli.Binary)))
                         ? new ExecResult(0, cli.Version + "\n", "", 5, false, false)
                         : new ExecResult(127, "", "", 5, false, false);
                 }
@@ -54,6 +129,10 @@ public static class FakeCliEmulator
         session.OnProcess(spec =>
         {
             var command = spec.Shell ? spec.Command : string.Join(' ', new[] { spec.Command }.Concat(spec.Args ?? []));
+            if (command.Contains("otomo-cli-account install ", StringComparison.Ordinal) && Helper(session, command) is { } installed)
+            {
+                return installed with { Stdout = "added 1 package (fake)\n" + installed.Stdout };
+            }
             foreach (var cli in Clis)
             {
                 if (command.Contains("npm install", StringComparison.Ordinal) && command.Contains(cli.Package, StringComparison.Ordinal))
@@ -71,6 +150,10 @@ public static class FakeCliEmulator
         });
         session.OnTerminal = (_, command) =>
         {
+            if (command?.Contains("otomo-cli-account login ", StringComparison.Ordinal) == true)
+            {
+                Helper(session, command);
+            }
             foreach (var cli in Clis)
             {
                 if (command?.Contains(cli.LoginFragment, StringComparison.Ordinal) == true)

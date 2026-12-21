@@ -153,7 +153,14 @@ public sealed record CompactionPayload(string Summary, long ReplacesThroughSeq);
 public sealed record NoticePayload(NoticeLevel Level, string Code, string Text);
 
 /// <summary><paramref name="Action"/>: what the UI offers to fix the error, e.g. <c>install</c> or <c>signIn</c> for external CLIs (spec 08 §6.2).</summary>
-public sealed record ErrorPayload(string Code, string Message, bool Retryable, string? Action = null);
+public sealed record ErrorPayload(string Code, string Message, bool Retryable, string? Action = null)
+{
+    /// <summary>The CLI account the error concerns (spec 28 §6.11): the <c>signInAccount</c> and <c>limits</c> actions open it.</summary>
+    public Guid? AccountId { get; init; }
+
+    /// <summary>When a reached plan limit resets (spec 28 §6.8).</summary>
+    public DateTimeOffset? ResetsAt { get; init; }
+}
 
 /// <summary>Raw event from an external CLI that has no better mapping (spec 08).</summary>
 public sealed record ExternalEventPayload(string Source, JsonElement Event);

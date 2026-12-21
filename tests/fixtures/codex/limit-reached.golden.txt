@@ -1,0 +1,4 @@
+session "fake-codex-thread" model=null
+error external_cli_limit_reached "You\u2019ve hit your usage limit. Visit https://chatgpt.com/settings/usage to purchase more credits or try again at 11:40 PM."
+error external_cli_limit_reached "You\u2019ve hit your usage limit. Visit https://chatgpt.com/settings/usage to purchase more credits or try again at 11:40 PM."
+completed failure "You\u2019ve hit your usage limit. Visit https://chatgpt.com/settings/usage to purchase more credits or try again at 11:40 PM."

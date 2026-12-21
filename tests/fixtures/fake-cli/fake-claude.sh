@@ -3,6 +3,8 @@
 # Installed as `claude` on the sandbox's PATH, it answers what otomo runs:
 #   claude --version             prints a version
 #   claude auth login            "signs in": writes a placeholder credential file (no real credentials)
+#   claude setup-token           prints a placeholder long-lived token (spec 28: the account helper captures it)
+#   claude -p /usage ...         prints the plan usage as a result; an error without CLAUDE_CODE_OAUTH_TOKEN
 #   claude -p ... [--mcp-config f] reads the message from stdin, then replays a transcript to stdout
 # The transcript is ${FAKE_CLI_DIR:-~/.fake-cli}/claude.jsonl (a built-in one when missing): JSON lines are printed as
 # they are, and lines starting with '#' are directives:
@@ -29,6 +31,27 @@ case "${1:-}" in
     fi
     echo "usage: claude auth login" >&2; exit 2 ;;
 esac
+
+case "${1:-}" in
+  setup-token)
+    echo "Fake Claude Code setup-token: no account is used."
+    echo "Your OAuth token (valid for 1 year):"
+    echo
+    echo "sk-ant-oat01-fakefakefakefakefakefakefakefakefakefakefakefake-placeholder_0"
+    echo
+    echo "Store this token securely."
+    exit 0 ;;
+esac
+for arg in "$@"; do
+  if [[ "$arg" == "/usage" ]]; then
+    if [[ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]]; then
+      echo '{"type":"result","subtype":"success","is_error":true,"result":"Not logged in","session_id":"fake-usage"}'
+      exit 1
+    fi
+    printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"Current session: 21% used · resets 11:40pm (UTC)\nCurrent week (all models): 4% used · resets Dec 25, 9am (UTC)","session_id":"fake-usage","total_cost_usd":0}'
+    exit 0
+  fi
+done
 
 mcp_config=""
 session="fake-claude-session"

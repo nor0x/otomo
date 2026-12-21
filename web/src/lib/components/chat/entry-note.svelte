@@ -26,6 +26,7 @@
 	import DelegationCard from './delegation-card.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import { t } from '#lib/i18n/t.ts';
+	import { formatDateTime } from '#lib/i18n/format.ts';
 	import { cn, newRequestId } from '#lib/utils.ts';
 
 	// Entries that are not messages, tool calls or input requests: notices, errors, compaction summaries, artifact
@@ -51,9 +52,22 @@
 				return t('chat.error.action.signIn');
 			case 'acknowledgeTerms':
 				return t('chat.error.action.acknowledgeTerms');
+			case 'chooseAccount':
+				return t('chat.error.action.chooseAccount');
+			case 'signInAccount':
+				return t('chat.error.action.signInAccount');
+			case 'limits':
+				return t('chat.error.action.limits');
 			default:
 				return null;
 		}
+	}
+
+	/** Account actions lead to the account cards; the others to the agent's Harness settings. */
+	function actionHref(action: string | null | undefined, agentId: string): string {
+		return action === 'signInAccount' || action === 'limits'
+			? '/settings/providers'
+			: `/agents/${agentId}/settings/harness`;
 	}
 
 	function eventType(payload: ExternalEventPayload): string {
@@ -101,12 +115,17 @@
 		<div class="min-w-0 flex-1">
 			<p class="font-medium">{t('chat.error.title')}</p>
 			<p class="break-words text-muted-foreground">{error.message}</p>
+			{#if error.resetsAt}
+				<p class="text-xs text-muted-foreground" data-testid="error-resets">
+					{t('chat.error.resetsAt', { when: formatDateTime(error.resetsAt) })}
+				</p>
+			{/if}
 		</div>
-		{#if actionLabel(error.action) && page.params.id}
+		{#if actionLabel(error.action) && (page.params.id || error.action === 'limits' || error.action === 'signInAccount')}
 			<Button
 				variant="outline"
 				size="sm"
-				href="/agents/{page.params.id}/settings/harness"
+				href={actionHref(error.action, page.params.id ?? '')}
 				data-testid="error-action"
 			>
 				<Settings />{actionLabel(error.action)}

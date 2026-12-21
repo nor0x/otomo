@@ -183,3 +183,4 @@ Clarifications made while implementing; they do not change the behavior above.
 - Codex `app-server` (JSON-RPC) for real approval routing and richer events.
 - Gemini CLI and other agents that speak the Agent Client Protocol (ACP) — an ACP adapter would cover several CLIs at once.
 - Mirroring interactive terminal sessions back into the thread by reading the CLI's local session logs.
+- Signing in once for many agents, plan limits and costs: spec 28 (CLI accounts, D80, D81).

@@ -136,8 +136,15 @@ export interface ErrorPayload {
 	code: string;
 	message: string;
 	retryable: boolean;
-	/** What the user can do about it (external CLI agents, spec 08): install, signIn or acknowledgeTerms. */
+	/**
+	 * What the user can do about it (external CLI agents, spec 08 and 28): install, signIn, acknowledgeTerms,
+	 * chooseAccount, signInAccount or limits.
+	 */
 	action?: string | null;
+	/** The CLI account the run used (spec 28). */
+	accountId?: string | null;
+	/** When the reached limit resets (`external_cli_limit_reached`). */
+	resetsAt?: string | null;
 }
 
 /** An event of an external CLI otomo does not map (spec 08 §6.3): shown as text, never interpreted. */

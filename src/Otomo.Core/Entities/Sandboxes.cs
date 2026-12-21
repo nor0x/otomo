@@ -6,7 +6,17 @@ namespace Otomo.Core.Entities;
 /// <summary>Table <c>sandboxes</c>: one per agent in v1. The sandboxd token lives in DataDir, never here.</summary>
 public class Sandbox : WorkspaceEntity
 {
-    public Guid AgentId { get; set; }
+    /// <summary>The agent; null for the sandbox of a CLI account (spec 28 §6.6).</summary>
+    public Guid? AgentId { get; set; }
+
+    public SandboxPurpose Purpose { get; set; } = SandboxPurpose.Agent;
+
+    /// <summary>Only with <see cref="SandboxPurpose.CliAccount"/>.</summary>
+    public Guid? CliAccountId { get; set; }
+
+    /// <summary>Hash of the account mounts of the current container (spec 28 §6.5); null when it has none.</summary>
+    public string? MountRevision { get; set; }
+
     public Guid TemplateId { get; set; }
 
     /// <summary>Hash of the template content it was built from.</summary>

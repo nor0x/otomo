@@ -44,6 +44,8 @@ public sealed class FakeSandboxProvider : ISandboxProvider
     /// <summary>Launches in order (environment, hostname), for secret and env tests.</summary>
     public ConcurrentQueue<(Guid SandboxId, SandboxLaunch Launch)> Launches { get; } = new();
 
+    private readonly ConcurrentDictionary<string, Guid> _volumeOwners = new(StringComparer.Ordinal);
+
     public ConcurrentQueue<string> BuildLog { get; } = new();
 
     public IReadOnlyCollection<Guid> RunningSandboxes => [.. _containers.Where(c => c.Value.State == "running").Select(c => c.Key)];
@@ -94,7 +96,8 @@ public sealed class FakeSandboxProvider : ISandboxProvider
             throw failure;
         }
         Launches.Enqueue((sandbox.Id, launch));
-        if (launch.Recreate)
+        // Like Docker: a stopped container with other account mounts is created again (spec 28 §6.5).
+        if (launch.Recreate || (_containers.TryGetValue(sandbox.Id, out var old) && old.State != "running" && old.MountRevision != launch.MountRevision))
         {
             _containers.TryRemove(sandbox.Id, out _);
         }
@@ -103,7 +106,10 @@ public sealed class FakeSandboxProvider : ISandboxProvider
         {
             var image = await BuildTemplateImageAsync(template, new Progress<string>(), ct);
             progress?.Report(new SandboxProgress(SandboxStages.Creating));
-            container = _containers.GetOrAdd(sandbox.Id, id => new FakeContainer("c-" + id.ToString("N")[..12], sandbox.WorkspaceId, "created", template.Revision, image.ImageTag));
+            container = _containers.GetOrAdd(sandbox.Id, id => new FakeContainer("c-" + id.ToString("N")[..12], sandbox.WorkspaceId, "created", template.Revision, image.ImageTag)
+            {
+                MountRevision = launch.MountRevision,
+            });
         }
         var started = container.State != "running";
         if (started)
@@ -112,8 +118,24 @@ public sealed class FakeSandboxProvider : ISandboxProvider
             container.State = "running";
         }
         progress?.Report(new SandboxProgress(SandboxStages.WaitingForHealth));
-        Session(sandbox.Id);
-        return new SandboxRuntimeInfo(new Uri($"http://fake-sandbox/{sandbox.Id:N}/"), container.Id, null, container.ImageTag ?? template.BaseImage, container.TemplateRevision ?? template.Revision, started);
+        var session = Session(sandbox.Id);
+        // Named volumes: a CLI account's sandbox owns its volume; a sandbox that mounts it sees the files the account
+        // sandbox wrote under the mount path when it starts (spec 28 §6.5). Not live, unlike Docker.
+        if (!string.IsNullOrEmpty(sandbox.VolumeName))
+        {
+            _volumeOwners[sandbox.VolumeName] = sandbox.Id;
+        }
+        foreach (var mount in launch.Mounts ?? [])
+        {
+            if (_volumeOwners.TryGetValue(mount.VolumeName, out var owner) && owner != sandbox.Id)
+            {
+                session.CopyFrom(Session(owner), mount.Target);
+            }
+        }
+        return new SandboxRuntimeInfo(new Uri($"http://fake-sandbox/{sandbox.Id:N}/"), container.Id, null, container.ImageTag ?? template.BaseImage, container.TemplateRevision ?? template.Revision, started)
+        {
+            MountRevision = container.MountRevision,
+        };
     }
 
     public Task StopAsync(Otomo.Core.Entities.Sandbox sandbox, CancellationToken ct)
@@ -219,5 +241,6 @@ public sealed class FakeSandboxProvider : ISandboxProvider
         public string State { get; set; } = state;
         public string? TemplateRevision { get; } = templateRevision;
         public string? ImageTag { get; } = imageTag;
+        public string? MountRevision { get; set; }
     }
 }

@@ -160,11 +160,15 @@ public sealed class SandboxdClient : ISandboxSession
             HttpCompletionOption.ResponseContentRead, ct);
     }
 
-    public Task<WebSocket> ConnectTerminalAsync(string session, int cols, int rows, string? command, CancellationToken ct)
+    public Task<WebSocket> ConnectTerminalAsync(string session, int cols, int rows, string? command, IReadOnlyDictionary<string, string>? envFiles, CancellationToken ct)
     {
-        var path = $"v1/pty/{Uri.EscapeDataString(session)}?cols={cols.ToString(CultureInfo.InvariantCulture)}&rows={rows.ToString(CultureInfo.InvariantCulture)}"
-            + (command is null ? "" : "&command=" + Q(command));
-        return ConnectWebSocketAsync(path, [], ct);
+        var path = new StringBuilder($"v1/pty/{Uri.EscapeDataString(session)}?cols={cols.ToString(CultureInfo.InvariantCulture)}&rows={rows.ToString(CultureInfo.InvariantCulture)}")
+            .Append(command is null ? "" : "&command=" + Q(command));
+        foreach (var (name, file) in envFiles ?? new Dictionary<string, string>())
+        {
+            path.Append("&envFile=").Append(Q(name + ":" + file));
+        }
+        return ConnectWebSocketAsync(path.ToString(), [], ct);
     }
 
     public async Task<HttpResponseMessage> ProxyAsync(int port, HttpRequestMessage request, CancellationToken ct)

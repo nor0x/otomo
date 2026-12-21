@@ -1,0 +1,339 @@
+#!/usr/bin/env python3
+"""otomo-cli-account: the only code that handles a CLI account's credential (spec 28 §5.3, D80, D82).
+
+Runs as `agent` inside an account sandbox, where the account volume is mounted at /otomo/accounts/<cli>. It installs
+the CLI into the volume, signs in with the vendor's own CLI, checks the sign-in, reads plan limits through the CLI and
+signs out. Every command ends with one JSON line on stdout. That line never holds a credential: the server reads only it.
+
+Usage:
+  otomo-cli-account install <cli> [version]
+  otomo-cli-account login <cli>
+  otomo-cli-account status <cli>
+  otomo-cli-account limits <cli>
+  otomo-cli-account logout <cli>
+<cli> is claude-code or codex.
+"""
+
+import datetime
+import getpass
+import json
+import os
+import re
+import queue
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+ROOT = os.environ.get("OTOMO_CLI_ACCOUNTS_ROOT", "/otomo/accounts")
+CLIS = {
+    "claude-code": {"package": "@anthropic-ai/claude-code", "binary": "claude"},
+    "codex": {"package": "@openai/codex", "binary": "codex"},
+}
+TOKEN_PATTERN = re.compile(r"sk-ant-oat\d{2}-[A-Za-z0-9_\-]{40,}")
+ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\x1b[()][A-Za-z0-9]")
+TOKEN_DAYS = 365
+TIMEOUT = 60
+
+
+def out(obj):
+    sys.stdout.write(json.dumps(obj, separators=(",", ":")) + "\n")
+    sys.stdout.flush()
+
+
+def fail(code, message):
+    out({"error": {"code": code, "message": message[:400]}})
+    sys.exit(1)
+
+
+def now():
+    return datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+
+
+def iso(value):
+    return value.isoformat().replace("+00:00", "Z")
+
+
+class Account:
+    def __init__(self, cli):
+        if cli not in CLIS:
+            fail("invalid_cli", "Unknown CLI: " + cli)
+        self.cli = cli
+        self.dir = os.path.join(ROOT, cli)
+        self.prefix = os.path.join(self.dir, "cli")
+        self.binary = os.path.join(self.prefix, "bin", CLIS[cli]["binary"])
+        self.facts_path = os.path.join(self.dir, "account.json")
+        self.token_path = os.path.join(self.dir, "oauth-token")
+        self.codex_home = os.path.join(self.dir, "home")
+
+    # -- environment ---------------------------------------------------------------------------------------------
+    def env(self, with_token=False):
+        env = dict(os.environ)
+        env["PATH"] = os.path.join(self.prefix, "bin") + os.pathsep + env.get("PATH", "")
+        env["TZ"] = "UTC"
+        env.pop("ANTHROPIC_API_KEY", None)
+        if self.cli == "codex":
+            os.makedirs(self.codex_home, mode=0o700, exist_ok=True)
+            env["CODEX_HOME"] = self.codex_home
+        if with_token and self.cli == "claude-code":
+            token = self.token()
+            if token:
+                env["CLAUDE_CODE_OAUTH_TOKEN"] = token
+        return env
+
+    def token(self):
+        try:
+            with open(self.token_path, encoding="utf-8") as f:
+                return f.read().strip()
+        except OSError:
+            return ""
+
+    def redact(self, text):
+        token = self.token() if self.cli == "claude-code" else ""
+        if token:
+            text = text.replace(token, "[redacted]")
+        return TOKEN_PATTERN.sub("[redacted]", text)
+
+    # -- facts ---------------------------------------------------------------------------------------------------
+    def facts(self):
+        try:
+            with open(self.facts_path, encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+
+    def save_facts(self, **values):
+        facts = self.facts()
+        facts.update({k: v for k, v in values.items() if v is not None})
+        os.makedirs(self.dir, exist_ok=True)
+        with open(self.facts_path, "w", encoding="utf-8") as f:
+            json.dump(facts, f)
+
+    def version(self):
+        if not os.path.exists(self.binary):
+            return None
+        try:
+            result = subprocess.run([self.binary, "--version"], env=self.env(), capture_output=True, text=True, timeout=TIMEOUT)
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        line = (result.stdout or result.stderr).strip().splitlines()
+        return line[0][:50] if result.returncode == 0 and line else None
+
+    def signed_in(self):
+        if self.cli == "claude-code":
+            return bool(self.token())
+        if not os.path.exists(os.path.join(self.codex_home, "auth.json")) or not os.path.exists(self.binary):
+            return False
+        try:
+            result = subprocess.run([self.binary, "login", "status"], env=self.env(), capture_output=True, text=True, timeout=TIMEOUT)
+        except (OSError, subprocess.TimeoutExpired):
+            return True  # the file exists; the CLI could not answer
+        return result.returncode == 0
+
+
+# -- commands ----------------------------------------------------------------------------------------------------
+
+def install(account, version):
+    package = CLIS[account.cli]["package"] + ("@" + version if version else "")
+    os.makedirs(account.prefix, exist_ok=True)
+    result = subprocess.run(["npm", "install", "-g", "--prefix", account.prefix, package], env=account.env())
+    if result.returncode != 0:
+        fail("install_failed", "npm install failed with exit code %d." % result.returncode)
+    cli_version = account.version()
+    account.save_facts(cliVersion=cli_version)
+    out({"cliVersion": cli_version})
+
+
+def capture_token(argv, env):
+    """Runs the CLI in a pseudo-terminal that mirrors it to the user's terminal; keeps its output in memory only."""
+    import pty
+
+    captured = bytearray()
+
+    def read(fd):
+        data = os.read(fd, 4096)
+        captured.extend(data)
+        return data
+
+    os.environ.update(env)
+    status = pty.spawn(argv, read)
+    text = ANSI.sub("", captured.decode("utf-8", "replace"))
+    # A long token can be wrapped by the terminal: join lines inside it.
+    joined = re.sub(r"(sk-ant-oat[\w\-]*)\r?\n\s*([\w\-]+)", r"\1\2", text)
+    joined = re.sub(r"(sk-ant-oat[\w\-]*)\r?\n\s*([\w\-]+)", r"\1\2", joined)
+    match = TOKEN_PATTERN.search(joined)
+    captured[:] = b"\0" * len(captured)
+    return status, match.group(0) if match else None
+
+
+def login(account):
+    if not os.path.exists(account.binary):
+        print("Installing %s into this account first." % CLIS[account.cli]["package"], flush=True)
+        install(account, None)
+    if account.cli == "claude-code":
+        print("Signing in with your Claude subscription (claude setup-token).", flush=True)
+        status, token = capture_token([account.binary, "setup-token"], account.env())
+        if not token:
+            print("", flush=True)
+            try:
+                token = getpass.getpass("Paste the token Claude Code printed above (input is hidden): ").strip()
+            except (EOFError, KeyboardInterrupt):
+                token = ""
+        if not TOKEN_PATTERN.fullmatch(token or ""):
+            fail("sign_in_failed", "No Claude Code token was found. Run the sign-in again.")
+        fd = os.open(account.token_path + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(token + "\n")
+        os.replace(account.token_path + ".tmp", account.token_path)
+        signed = now()
+        account.save_facts(signedInAt=iso(signed), expiresAt=iso(signed + datetime.timedelta(days=TOKEN_DAYS)))
+        print("\nSigned in. You can close this terminal.", flush=True)
+        out({"signedIn": True, "expiresAt": account.facts().get("expiresAt")})
+        return
+    result = subprocess.run([account.binary, "login", "--device-auth"], env=account.env())
+    if result.returncode != 0 or not account.signed_in():
+        fail("sign_in_failed", "The Codex sign-in did not finish.")
+    account.save_facts(signedInAt=iso(now()))
+    print("\nSigned in. You can close this terminal.", flush=True)
+    out({"signedIn": True})
+
+
+def status(account):
+    facts = account.facts()
+    signed_in = account.signed_in()
+    expires = facts.get("expiresAt") if signed_in else None
+    expired = False
+    if expires:
+        try:
+            expired = datetime.datetime.fromisoformat(expires.replace("Z", "+00:00")) <= now()
+        except ValueError:
+            expires = None
+    version = account.version()
+    out({
+        "installed": version is not None,
+        "cliVersion": version,
+        "signedIn": signed_in,
+        "expired": expired,
+        "signedInAt": facts.get("signedInAt") if signed_in else None,
+        "expiresAt": expires,
+        "plan": facts.get("plan"),
+    })
+
+
+def claude_limits(account):
+    if not account.token():
+        fail("not_signed_in", "The account is not signed in.")
+    with tempfile.TemporaryDirectory() as cwd:
+        try:
+            result = subprocess.run([account.binary, "-p", "/usage", "--output-format", "json"], cwd=cwd,
+                                    env=account.env(with_token=True), capture_output=True, text=True, timeout=TIMEOUT)
+        except subprocess.TimeoutExpired:
+            fail("limits_unavailable", "Claude Code did not answer /usage in time.")
+    try:
+        answer = json.loads(result.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        fail("limits_unavailable", account.redact((result.stderr or result.stdout or "No answer.").strip()))
+    if answer.get("is_error"):
+        fail("limits_unavailable", account.redact(str(answer.get("result") or "Claude Code reported an error.")))
+    out({"cli": "claude-code", "observedAt": iso(now()), "usage": account.redact(str(answer.get("result") or ""))})
+
+
+def codex_limits(account):
+    if not account.signed_in():
+        fail("not_signed_in", "The account is not signed in.")
+    process = subprocess.Popen([account.binary, "app-server"], env=account.env(), stdin=subprocess.PIPE,
+                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1)
+    answers = {}
+    lines = queue.Queue()
+
+    def reader():
+        for line in process.stdout:
+            lines.put(line)
+        lines.put(None)
+
+    threading.Thread(target=reader, daemon=True).start()
+    try:
+        def send(message):
+            process.stdin.write(json.dumps(message) + "\n")
+            process.stdin.flush()
+
+        def wait(request_id):
+            deadline = time.monotonic() + TIMEOUT
+            while request_id not in answers:
+                try:
+                    line = lines.get(timeout=max(0.1, deadline - time.monotonic()))
+                except queue.Empty:
+                    fail("limits_unavailable", "codex app-server did not answer in time.")
+                if line is None:
+                    fail("limits_unavailable", "codex app-server ended early.")
+                try:
+                    message = json.loads(line)
+                except ValueError:
+                    continue
+                if "id" in message and ("result" in message or "error" in message):
+                    answers[message["id"]] = message
+            answer = answers[request_id]
+            if "error" in answer:
+                fail("limits_unavailable", str(answer["error"].get("message", "codex app-server refused the request.")))
+            return answer["result"]
+
+        send({"method": "initialize", "id": 0, "params": {"clientInfo": {"name": "otomo", "title": "otomo", "version": "1"}}})
+        wait(0)
+        send({"method": "initialized"})
+        send({"method": "account/read", "id": 1, "params": {}})
+        send({"method": "account/rateLimits/read", "id": 2})
+        account_info = wait(1)
+        limits = wait(2)
+    finally:
+        process.kill()
+    plan = ((account_info or {}).get("account") or {}).get("planType")
+    if plan:
+        account.save_facts(plan=plan)
+    out({"cli": "codex", "observedAt": iso(now()), "plan": plan, "rateLimits": limits.get("rateLimits")})
+
+
+def limits(account):
+    if not os.path.exists(account.binary):
+        fail("not_installed", "The CLI is not installed in this account yet.")
+    (claude_limits if account.cli == "claude-code" else codex_limits)(account)
+
+
+def logout(account):
+    if account.cli == "codex" and os.path.exists(account.binary):
+        subprocess.run([account.binary, "logout"], env=account.env(), capture_output=True, timeout=TIMEOUT)
+        auth = os.path.join(account.codex_home, "auth.json")
+        if os.path.exists(auth):
+            os.remove(auth)
+    if os.path.exists(account.token_path):
+        os.remove(account.token_path)
+    facts = account.facts()
+    for key in ("signedInAt", "expiresAt", "plan"):
+        facts.pop(key, None)
+    if os.path.isdir(account.dir):
+        with open(account.facts_path, "w", encoding="utf-8") as f:
+            json.dump(facts, f)
+    out({"signedIn": False})
+
+
+def main(argv):
+    if len(argv) < 3 or argv[1] not in ("install", "login", "status", "limits", "logout"):
+        sys.stderr.write(__doc__)
+        return 2
+    account = Account(argv[2])
+    command = argv[1]
+    if command == "install":
+        install(account, argv[3] if len(argv) > 3 else None)
+    elif command == "login":
+        login(account)
+    elif command == "status":
+        status(account)
+    elif command == "limits":
+        limits(account)
+    else:
+        logout(account)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

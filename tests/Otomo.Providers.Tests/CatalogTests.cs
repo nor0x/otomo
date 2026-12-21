@@ -175,6 +175,37 @@ public sealed class CatalogTests
     }
 
     [Fact]
+    public async Task OpenRouter_refresh_reads_the_keys_credit_and_a_failed_read_changes_nothing()
+    {
+        await using (var host = ProviderTestHost.FromFixtures("openrouter", "models", "key"))
+        {
+            var connection = await host.AddConnectionAsync(ProviderKind.OpenRouter);
+            await host.Catalog().RefreshAsync(connection.Id, Ct);
+            var balance = connection.Balance.ShouldNotBeNull();
+            (balance.LimitUsd, balance.UsedUsd, balance.RemainingUsd, balance.IsFreeTier).ShouldBe((20m, 7.6m, 12.4m, (bool?)false));
+            host.Http.Requests.Last().Uri.AbsolutePath.ShouldBe("/api/v1/key");
+        }
+
+        // Without the key endpoint the refresh still succeeds and stores no balance.
+        await using (var host = ProviderTestHost.FromFixtures("openrouter", "models"))
+        {
+            var connection = await host.AddConnectionAsync(ProviderKind.OpenRouter);
+            (await host.Catalog().RefreshAsync(connection.Id, Ct)).Added.ShouldBeGreaterThan(0);
+            connection.Balance.ShouldBeNull();
+        }
+    }
+
+    [Fact]
+    public void An_openrouter_key_without_a_limit_has_no_limit_or_remainder()
+    {
+        using var document = System.Text.Json.JsonDocument.Parse("""{"data":{"limit":null,"limit_remaining":null,"usage":7.6,"is_free_tier":true}}""");
+        var balance = Otomo.Providers.Adapters.OpenRouterAdapter.ParseBalance(document.RootElement, DateTimeOffset.UnixEpoch).ShouldNotBeNull();
+        (balance.LimitUsd, balance.RemainingUsd, balance.UsedUsd, balance.IsFreeTier).ShouldBe(((decimal?)null, (decimal?)null, 7.6m, (bool?)true));
+        using var empty = System.Text.Json.JsonDocument.Parse("{}");
+        Otomo.Providers.Adapters.OpenRouterAdapter.ParseBalance(empty.RootElement, DateTimeOffset.UnixEpoch).ShouldBeNull();
+    }
+
+    [Fact]
     public async Task Ollama_discovery_asks_each_model_for_its_capabilities()
     {
         await using var host = ProviderTestHost.FromFixtures("ollama", "models");

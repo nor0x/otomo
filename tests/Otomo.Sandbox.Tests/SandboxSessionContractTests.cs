@@ -271,7 +271,7 @@ public sealed class FakeSandboxSessionContractTests : SandboxSessionContractTest
     [Fact]
     public async Task Echo_terminal_answers_and_exits()
     {
-        using var socket = await _fake.ConnectTerminalAsync("main", 80, 24, null, Ct);
+        using var socket = await _fake.ConnectTerminalAsync("main", 80, 24, null, null, Ct);
         await socket.SendAsync("echo hi\r"u8.ToArray(), System.Net.WebSockets.WebSocketMessageType.Binary, true, Ct);
         var text = new StringBuilder();
         var buffer = new byte[4096];

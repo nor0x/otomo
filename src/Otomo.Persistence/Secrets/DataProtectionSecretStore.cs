@@ -91,6 +91,8 @@ public sealed class DataProtectionSecretStore(
         var usages = new List<string>();
         usages.AddRange((await db.ProviderConnections.AsNoTracking().Where(c => c.ApiKeySecretId == secretId)
             .Select(c => c.Name).ToListAsync(ct)).Select(n => $"provider connection {n}"));
+        usages.AddRange((await db.CliAccounts.AsNoTracking().Where(c => c.ApiKeySecretId == secretId)
+            .Select(c => c.Name).ToListAsync(ct)).Select(n => $"CLI account {n}"));
 
         var mcpServers = await db.McpServers.AsNoTracking().ToListAsync(ct);
         usages.AddRange(mcpServers

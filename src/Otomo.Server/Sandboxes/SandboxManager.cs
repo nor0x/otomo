@@ -17,7 +17,7 @@ namespace Otomo.Server.Sandboxes;
 using Sandbox = Otomo.Core.Entities.Sandbox;
 
 /// <summary><c>sandbox.status</c> on the workspace topic (spec 03 §6).</summary>
-public sealed record SandboxStatusEvent(Guid SandboxId, Guid AgentId, SandboxStatus Status, string? Stage, string? ErrorCode);
+public sealed record SandboxStatusEvent(Guid SandboxId, Guid? AgentId, SandboxStatus Status, string? Stage, string? ErrorCode);
 
 /// <summary>
 /// Spec 09 §6.3 on top of <see cref="ISandboxProvider"/>: one async lock per sandbox, status rows and events, failure
@@ -30,6 +30,7 @@ public sealed partial class SandboxManager(
     SandboxEngine engine,
     BridgeHub bridge,
     IServiceScopeFactory scopes,
+    Microsoft.Extensions.Options.IOptions<SandboxOptions> options,
     TimeProvider time,
     ILogger<SandboxManager> log) : ISandboxManager, IAsyncDisposable
 {
@@ -62,6 +63,88 @@ public sealed partial class SandboxManager(
             sandboxId = id;
         }
         return await EnsureRunningAsync(sandboxId, recreate: false, ct);
+    }
+
+    /// <summary>
+    /// The agent's sandbox for an external CLI run (spec 28 §6.5): when the running container's account mounts differ
+    /// from the agent's current ones and nothing else uses it (no other run, no attached client), it is recreated first;
+    /// otherwise the run gets the container as it is.
+    /// </summary>
+    public async Task<ISandboxSession> PrepareRunSandboxAsync(Guid agentId, Guid runId, CancellationToken ct)
+    {
+        var session = await GetSessionAsync(agentId, ct);
+        Guid sandboxId;
+        await using (var scope = scopes.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<OtomoDbContext>();
+            var agent = await db.Agents.AsNoTracking().FirstAsync(a => a.Id == agentId, ct);
+            sandboxId = agent.SandboxId!.Value;
+            var config = await db.AgentVersions.AsNoTracking().Where(v => v.Id == agent.CurrentVersionId).Select(v => v.Config).FirstOrDefaultAsync(ct);
+            var desired = SandboxMount.Revision(await Otomo.Server.CliAccounts.CliAccountMounts.ForAgentAsync(db, config, without: null, ct));
+            if (!_live.TryGetValue(sandboxId, out var live) || live.Runtime.MountRevision == desired)
+            {
+                return session;
+            }
+            if (IsAttached(sandboxId) || await db.Runs.AnyAsync(r => r.AgentId == agentId && r.Id != runId && r.Status == RunStatus.Running, ct))
+            {
+                LogMountsDeferred(sandboxId);
+                return session;
+            }
+        }
+        LogMountsChanged(sandboxId);
+        return await EnsureRunningAsync(sandboxId, recreate: true, ct);
+    }
+
+    /// <summary>
+    /// Brings every agent sandbox's account mounts up to date (spec 28 §6.5): an idle running sandbox is recreated, a
+    /// stopped container is removed (the next start creates it). A sandbox in use keeps its mounts; the result counts
+    /// those. <paramref name="without"/> leaves out an account that is being deleted: its row still exists, so idle
+    /// containers that mount it are removed rather than recreated.
+    /// </summary>
+    public async Task<int> RefreshMountsAsync(Guid? without, CancellationToken ct)
+    {
+        var stale = new List<(Guid Id, Guid AgentId, SandboxStatus Status)>();
+        HashSet<Guid> busyAgents;
+        await using (var scope = scopes.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<OtomoDbContext>();
+            var rows = await db.Sandboxes.AsNoTracking()
+                .Where(s => s.Purpose == SandboxPurpose.Agent && s.AgentId != null && s.ProviderRef != null && s.Status != SandboxStatus.Deleting)
+                .Join(db.Agents, s => s.AgentId, a => (Guid?)a.Id, (s, a) => new { s.Id, AgentId = a.Id, s.Status, s.MountRevision, a.CurrentVersionId })
+                .ToListAsync(ct);
+            foreach (var row in rows)
+            {
+                var config = await db.AgentVersions.AsNoTracking().Where(v => v.Id == row.CurrentVersionId).Select(v => v.Config).FirstOrDefaultAsync(ct);
+                var desired = SandboxMount.Revision(await Otomo.Server.CliAccounts.CliAccountMounts.ForAgentAsync(db, config, without, ct));
+                var current = _live.TryGetValue(row.Id, out var live) ? live.Runtime.MountRevision : row.MountRevision;
+                if ((string.IsNullOrEmpty(current) ? null : current) != desired)
+                {
+                    stale.Add((row.Id, row.AgentId, row.Status));
+                }
+            }
+            var agentIds = stale.Select(s => s.AgentId).Distinct().ToArray();
+            busyAgents = [.. await db.Runs.Where(r => agentIds.Contains(r.AgentId) && (r.Status == RunStatus.Running || r.Status == RunStatus.Queued))
+                .Select(r => r.AgentId).Distinct().ToListAsync(ct)];
+        }
+        var busy = 0;
+        foreach (var (id, agentId, status) in stale)
+        {
+            if (busyAgents.Contains(agentId) || IsAttached(id))
+            {
+                LogMountsDeferred(id);
+                busy++;
+            }
+            else if (IsLive(id) && without is null)
+            {
+                LogMountsChanged(id);
+                await EnsureRunningAsync(id, recreate: true, touch: false, ct);
+            }
+            else
+            {
+                await StopAsync(id, status is SandboxStatus.Running or SandboxStatus.Provisioning ? SandboxStatus.Stopped : status, removeContainer: true, ct);
+            }
+        }
+        return busy;
     }
 
     /// <summary>A session for a sandbox that runs now, without starting it; null otherwise.</summary>
@@ -246,7 +329,7 @@ public sealed partial class SandboxManager(
             await provider.DeleteAsync(sandbox, ct);
 
             // Like a sandbox that was never provisioned: it follows the agent's current template and resources.
-            var config = await db.Agents.Where(a => a.Id == sandbox.AgentId)
+            var config = await db.Agents.Where(a => (Guid?)a.Id == sandbox.AgentId)
                 .Join(db.AgentVersions, a => a.CurrentVersionId, v => v.Id, (a, v) => v.Config).FirstOrDefaultAsync(ct);
             if (config is not null)
             {
@@ -280,12 +363,18 @@ public sealed partial class SandboxManager(
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<OtomoDbContext>();
         var sandbox = await FindAsync(db, sandboxId, ct);
-        using var logScope = log.BeginScope(new Dictionary<string, object> { ["SandboxId"] = sandbox.Id, ["AgentId"] = sandbox.AgentId });
+        using var logScope = log.BeginScope(new Dictionary<string, object> { ["SandboxId"] = sandbox.Id, ["AgentId"] = (object?)sandbox.AgentId ?? "" });
         await engine.RequireAvailableAsync(ct);
 
-        var agent = await db.Agents.AsNoTracking().FirstAsync(a => a.Id == sandbox.AgentId, ct);
+        if (sandbox.Purpose == SandboxPurpose.CliAccount)
+        {
+            return await ProvisionAccountAsync(scope, db, sandbox, recreate, ct);
+        }
+        var agent = await db.Agents.AsNoTracking().FirstAsync(a => (Guid?)a.Id == sandbox.AgentId, ct);
         var template = await db.SandboxTemplates.AsNoTracking().FirstOrDefaultAsync(t => t.Id == sandbox.TemplateId, ct)
             ?? throw OtomoException.Conflict("template_not_found", "The sandbox's template no longer exists. Pick another template in the agent's settings.");
+        var agentConfig = await db.AgentVersions.AsNoTracking().Where(v => v.Id == agent.CurrentVersionId).Select(v => v.Config).FirstOrDefaultAsync(ct);
+        var mounts = await Otomo.Server.CliAccounts.CliAccountMounts.ForAgentAsync(db, agentConfig, without: null, ct);
 
         await ForgetAsync(sandboxId);
         sandbox.Status = SandboxStatus.Provisioning;
@@ -314,7 +403,11 @@ public sealed partial class SandboxManager(
             var secrets = scope.ServiceProvider.GetRequiredService<ISecretStore>();
             var environment = await EnvironmentAsync(db, secrets, sandbox, template, ct);
             revealed.AddRange(template.SecretEnvVars.Keys.Select(k => environment[k]));
-            var launch = new SandboxLaunch(agent.Slug, environment, recreate);
+            if (mounts.Count > 0)
+            {
+                environment["OTOMO_CLI_ACCOUNTS"] = string.Join(',', mounts.Select(m => m.Target));
+            }
+            var launch = new SandboxLaunch(agent.Slug, environment, recreate) { Mounts = mounts };
             var runtime = await provider.EnsureRunningAsync(sandbox, template, launch, progress, ct);
             var session = provider.OpenSession(sandbox, runtime, () => Touch(sandboxId));
 
@@ -338,7 +431,7 @@ public sealed partial class SandboxManager(
             }
 
             _live[sandbox.Id] = new LiveSandbox(session, runtime);
-            bridge.Open(new BridgeIdentity(sandbox.WorkspaceId, sandbox.AgentId, sandbox.Id), c => Task.FromResult(
+            bridge.Open(new BridgeIdentity(sandbox.WorkspaceId, agent.Id, sandbox.Id), c => Task.FromResult(
                 TryGetLiveSession(sandboxId) ?? throw new OtomoException("sandbox_unavailable", "The sandbox is not running.", 503)));
 
             sandbox.Status = SandboxStatus.Running;
@@ -346,6 +439,7 @@ public sealed partial class SandboxManager(
             sandbox.HostPort = runtime.HostPort;
             sandbox.ImageTag = runtime.ImageTag;
             sandbox.TemplateRevision = runtime.TemplateRevision;
+            sandbox.MountRevision = runtime.MountRevision;
             sandbox.LastActiveAt = time.GetUtcNow();
             _touched[sandbox.Id] = sandbox.LastActiveAt.Value;
             await SaveStatusAsync(scope, db, sandbox, SandboxStages.Ready, ct);
@@ -403,11 +497,73 @@ public sealed partial class SandboxManager(
                 env[name] = await secrets.RevealAsync(secretId, $"sandbox {sandbox.Id}: env {name}", ct);
             }
         }
-        env["OTOMO_AGENT_ID"] = sandbox.AgentId.ToString();
+        env["OTOMO_AGENT_ID"] = sandbox.AgentId?.ToString() ?? "";
         env["OTOMO_SANDBOX_ID"] = sandbox.Id.ToString();
         env["OTOMO_TEMPLATE_REVISION"] = template.Revision;
         return env;
     }
+
+    /// <summary>
+    /// The small container of a CLI account (spec 28 §6.6): otomo's base image, the account volume at
+    /// <c>/otomo/accounts/&lt;cli&gt;</c>, UTC, no template, no setup, no skills and no host bridge.
+    /// </summary>
+    private async Task<ISandboxSession> ProvisionAccountAsync(AsyncServiceScope scope, OtomoDbContext db, Sandbox sandbox, bool recreate, CancellationToken ct)
+    {
+        var account = await db.CliAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == sandbox.CliAccountId, ct)
+            ?? throw OtomoException.NotFound("cli_account_not_found", "The CLI account does not exist.");
+        var template = AccountTemplate(options.Value.BaseImage);
+        await ForgetAsync(sandbox.Id);
+        sandbox.Status = SandboxStatus.Provisioning;
+        sandbox.LastErrorCode = null;
+        sandbox.LastErrorMessage = null;
+        await SaveStatusAsync(scope, db, sandbox, SandboxStages.Building, ct);
+        var environment = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["TZ"] = "UTC",
+            ["OTOMO_SANDBOX_ID"] = sandbox.Id.ToString(),
+            ["OTOMO_CLI_ACCOUNT"] = Otomo.Core.CliAccounts.CliAccountPaths.Slug(account.Cli),
+            ["CODEX_HOME"] = Otomo.Core.CliAccounts.CliAccountPaths.CodexHome,
+        };
+        try
+        {
+            var launch = new SandboxLaunch("cli-" + Otomo.Core.CliAccounts.CliAccountPaths.Slug(account.Cli), environment, recreate)
+            {
+                VolumeTarget = Otomo.Core.CliAccounts.CliAccountPaths.Mount(account.Cli),
+            };
+            var runtime = await provider.EnsureRunningAsync(sandbox, template, launch, null, ct);
+            var session = provider.OpenSession(sandbox, runtime, () => Touch(sandbox.Id));
+            _live[sandbox.Id] = new LiveSandbox(session, runtime);
+            sandbox.Status = SandboxStatus.Running;
+            sandbox.ProviderRef = runtime.ContainerId;
+            sandbox.HostPort = runtime.HostPort;
+            sandbox.ImageTag = runtime.ImageTag;
+            sandbox.TemplateRevision = runtime.TemplateRevision;
+            sandbox.LastActiveAt = time.GetUtcNow();
+            _touched[sandbox.Id] = sandbox.LastActiveAt.Value;
+            await SaveStatusAsync(scope, db, sandbox, SandboxStages.Ready, ct);
+            return session;
+        }
+        catch (OtomoException ex)
+        {
+            await ForgetAsync(sandbox.Id);
+            sandbox.Status = SandboxStatus.Failed;
+            sandbox.LastErrorCode = ex.ErrorCode;
+            sandbox.LastErrorMessage = ex.Message.Length > 2000 ? ex.Message[..2000] : ex.Message;
+            await SaveStatusAsync(scope, db, sandbox, null, CancellationToken.None);
+            var error = new OtomoException("sandbox_unavailable", $"The CLI account's sandbox could not start ({ex.ErrorCode}): {sandbox.LastErrorMessage}", 503);
+            error.Details["reason"] = ex.ErrorCode;
+            throw error;
+        }
+    }
+
+    /// <summary>The template of every account sandbox: the base image as it is (no build), with no scripts.</summary>
+    internal static SandboxTemplate AccountTemplate(string baseImage) => new()
+    {
+        Id = Guid.Empty,
+        Name = "cli-account",
+        BaseImage = baseImage,
+        Revision = "cli-account",
+    };
 
     private static async Task<bool> IsHealthyAsync(ISandboxSession session, CancellationToken ct)
     {
@@ -535,4 +691,10 @@ public sealed partial class SandboxManager(
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Saving LastActiveAt of sandbox {SandboxId} failed")]
     private partial void LogTouchFailed(Exception ex, Guid sandboxId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Sandbox {SandboxId} is recreated with its current CLI account mounts")]
+    private partial void LogMountsChanged(Guid sandboxId);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Sandbox {SandboxId} is in use; its CLI account mounts change at its next start")]
+    private partial void LogMountsDeferred(Guid sandboxId);
 }

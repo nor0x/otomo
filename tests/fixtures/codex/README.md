@@ -16,3 +16,11 @@ shape, add a transcript for it and update the adapter.
 |---|---|
 | `session.jsonl` | thread start, reasoning, a command with its output, a todo list that changes, a file change, an MCP tool call, a web search, the answer, an unknown event and an unknown item type, a non-JSON line, and `turn.completed` with usage |
 | `error.jsonl` | a failed command, an `error` event and `turn.failed` |
+
+Spec 28 (limits), written from the Codex source (`openai/codex` `ff4ed7f`):
+
+| File | Covers |
+|---|---|
+| `rollout.jsonl` | a session log with two `token_count` events carrying `rate_limits` |
+| `app-server-limits.jsonl` | answers of `codex app-server` to `initialize` (id 0), `account/read` (id 1) and `account/rateLimits/read` (id 2) |
+| `limit-reached.jsonl` | a turn that fails with "You’ve hit your usage limit" |

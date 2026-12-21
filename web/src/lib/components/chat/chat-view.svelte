@@ -40,6 +40,7 @@
 	import { buildItems } from './chat-items.ts';
 	import type { SlashCommand } from './composer-menu.ts';
 	import AgentGreeting from './agent-greeting.svelte';
+	import AccountLimitNotice from '#lib/components/cli-accounts/account-limit-notice.svelte';
 	import ChatGuests from './chat-guests.svelte';
 	import ChatHeader from './chat-header.svelte';
 	import Composer from './composer.svelte';
@@ -514,6 +515,9 @@
 		</div>
 	{/if}
 
+	{#if agent?.harnessKind === 'ExternalCli'}
+		<AccountLimitNotice {agentId} />
+	{/if}
 	<Composer
 		bind:this={composer}
 		{running}

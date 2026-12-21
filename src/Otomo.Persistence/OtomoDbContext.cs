@@ -43,6 +43,7 @@ public sealed class OtomoDbContext(DbContextOptions<OtomoDbContext> options, IWo
     public DbSet<ProviderConnection> ProviderConnections => Set<ProviderConnection>();
     public DbSet<ModelInfo> ModelInfos => Set<ModelInfo>();
     public DbSet<Secret> Secrets => Set<Secret>();
+    public DbSet<CliAccount> CliAccounts => Set<CliAccount>();
     public DbSet<Skill> Skills => Set<Skill>();
     public DbSet<McpServer> McpServers => Set<McpServer>();
     public DbSet<KnowledgeBase> KnowledgeBases => Set<KnowledgeBase>();

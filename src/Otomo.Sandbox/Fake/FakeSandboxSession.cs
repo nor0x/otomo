@@ -63,6 +63,9 @@ public sealed class FakeSandboxSession : ISandboxSession
     /// <summary>Terminal sessions opened, with the command each was asked to run (null: a login shell).</summary>
     public ConcurrentQueue<(string Session, string? Command)> TerminalCommands { get; } = new();
 
+    /// <summary>Environment files a terminal session was started with (spec 28 §5.2), by session.</summary>
+    public ConcurrentDictionary<string, Dictionary<string, string>> TerminalEnvFiles { get; } = new();
+
     /// <summary>Called when a terminal session opens, with the command it runs (null: a shell).</summary>
     public Action<string, string?>? OnTerminal { get; set; }
 
@@ -129,11 +132,32 @@ public sealed class FakeSandboxSession : ISandboxSession
     /// <summary>Whether a file or folder exists (for scripting; records no access).</summary>
     public bool Exists(string path) => _nodes.ContainsKey(Resolve(path));
 
+    /// <summary>Removes a file (for scripting; records no access).</summary>
+    public void RemoveFile(string path) => _nodes.TryRemove(Resolve(path), out _);
+
     public void AddFile(string path, byte[] content, string mode = "0644")
     {
         var full = Resolve(path);
         EnsureParents(full);
         _nodes[full] = new Node(false, content, Convert.ToInt32(mode, 8), _time.GetUtcNow(), null);
+    }
+
+    /// <summary>
+    /// Copies the files under <paramref name="path"/> from <paramref name="source"/> (for the provider's emulation of a
+    /// volume mounted into two sandboxes, spec 28 §6.5); files this session already has are kept.
+    /// </summary>
+    public void CopyFrom(FakeSandboxSession source, string path)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var prefix = Resolve(path).TrimEnd('/') + "/";
+        foreach (var (key, node) in source._nodes)
+        {
+            if (key.StartsWith(prefix, StringComparison.Ordinal) && !node.IsDir && !_nodes.ContainsKey(key))
+            {
+                EnsureParents(key);
+                _nodes[key] = node;
+            }
+        }
     }
 
     /// <summary>A symbolic link: <see cref="StatAsync"/> reports it as <c>symlink</c> and archives contain it as a link entry.</summary>
@@ -207,6 +231,14 @@ public sealed class FakeSandboxSession : ISandboxSession
     {
         ArgumentNullException.ThrowIfNull(spec);
         Begin();
+        // Like sandboxd: every env file must exist (its content is not looked at).
+        foreach (var (name, path) in spec.EnvFiles ?? [])
+        {
+            if (!(_nodes.TryGetValue(Resolve(path), out var file) && !file.IsDir))
+            {
+                throw new OtomoException("env_file_missing", $"The env file for {name} does not exist.", 400);
+            }
+        }
         ExecResult? scripted;
         lock (_processHandlers)
         {
@@ -574,9 +606,13 @@ public sealed class FakeSandboxSession : ISandboxSession
     }
 
     /// <summary>A line-echo shell: prints a prompt, echoes keys, answers <c>echo …</c> and reports other commands.</summary>
-    public Task<WebSocket> ConnectTerminalAsync(string session, int cols, int rows, string? command, CancellationToken ct)
+    public Task<WebSocket> ConnectTerminalAsync(string session, int cols, int rows, string? command, IReadOnlyDictionary<string, string>? envFiles, CancellationToken ct)
     {
         Begin();
+        if (envFiles is not null)
+        {
+            TerminalEnvFiles[session] = new Dictionary<string, string>(envFiles);
+        }
         TerminalCommands.Enqueue((session, command));
         OnTerminal?.Invoke(session, command);
         _terminals.TryAdd(session, _time.GetUtcNow());

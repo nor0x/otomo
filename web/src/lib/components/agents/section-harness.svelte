@@ -3,6 +3,8 @@
 	import { issuesFor, type AgentConfig, type ConfigIssue } from '#lib/api/agents.ts';
 	import { authModes, cliKinds, permissionModes } from '#lib/api/external-cli.ts';
 	import { listSecrets } from '#lib/api/secrets.ts';
+	import { accountFor, listAccounts, queryKeys as accountKeys } from '#lib/api/cli-accounts.ts';
+	import AccountSummary from '#lib/components/cli-accounts/account-summary.svelte';
 	import Input from '#lib/components/ui/input.svelte';
 	import Label from '#lib/components/ui/label.svelte';
 	import { t } from '#lib/i18n/t.ts';
@@ -37,6 +39,17 @@
 		enabled: external
 	}));
 
+	const accounts = createQuery(() => ({
+		queryKey: accountKeys.accounts,
+		queryFn: listAccounts,
+		enabled: external
+	}));
+	const cliAccounts = $derived((accounts.data ?? []).filter((a) => a.cli === cli?.cli));
+	const account = $derived(
+		cli?.auth === 'Account' ? accountFor(accounts.data, cli.cli, cli.accountId) : null
+	);
+	const defaultAccount = $derived(cliAccounts.find((a) => a.isDefault) ?? null);
+
 	function setKind(kind: 'Native' | 'ExternalCli') {
 		config.harness = {
 			kind,
@@ -46,8 +59,9 @@
 							cli: 'ClaudeCode',
 							model: null,
 							cliVersion: null,
-							auth: 'Subscription',
+							auth: 'Account',
 							apiKeySecretId: null,
+							accountId: null,
 							permissionMode: 'AskOtomo',
 							extraArgs: []
 						})
@@ -110,7 +124,7 @@
 							name="agent-harness-cli"
 							class="accent-primary"
 							checked={cli.cli === kind}
-							onchange={() => update({ cli: kind })}
+							onchange={() => update({ cli: kind, accountId: null })}
 							data-testid="harness-cli-{kind}"
 						/>
 						{t(`agents.harness.cli.${kind}`)}
@@ -157,7 +171,8 @@
 						onchange={() =>
 							update({
 								auth: mode,
-								apiKeySecretId: mode === 'ApiKey' ? cli.apiKeySecretId : null
+								apiKeySecretId: mode === 'ApiKey' ? cli.apiKeySecretId : null,
+								accountId: mode === 'Account' ? cli.accountId : null
 							})}
 						data-testid="harness-auth-{mode}"
 					/>
@@ -169,7 +184,34 @@
 					</span>
 				</label>
 			{/each}
-			{#if cli.auth === 'ApiKey'}
+			{#if cli.auth === 'Account'}
+				<div class="flex flex-col gap-1.5 pl-7">
+					<Label for="agent-harness-account">{t('agents.harness.account')}</Label>
+					<select
+						id="agent-harness-account"
+						class="h-9 rounded-md border border-input bg-surface px-3 text-sm shadow-xs"
+						value={cli.accountId ?? ''}
+						onchange={(e) => update({ accountId: e.currentTarget.value || null })}
+						data-testid="harness-account"
+					>
+						<option value="">
+							{defaultAccount
+								? t('agents.harness.accountDefault', { name: defaultAccount.name })
+								: t('agents.harness.accountDefaultNone')}
+						</option>
+						{#each cliAccounts as option (option.id)}
+							<option value={option.id}>{option.name}</option>
+						{/each}
+					</select>
+					{#if cliAccounts.length === 0 && accounts.isSuccess}
+						<p class="text-xs text-status-waiting">
+							{t('agents.harness.accountNone')}
+							<a href="/settings/providers" class="underline">{t('settings.providers')}</a>
+						</p>
+					{/if}
+					<IssueList issues={issuesFor(errors, 'harness.externalCli.accountId')} />
+				</div>
+			{:else if cli.auth === 'ApiKey'}
 				<div class="flex flex-col gap-1.5 pl-7">
 					<Label for="agent-harness-secret">{t('agents.harness.secret')}</Label>
 					<select
@@ -240,9 +282,17 @@
 			/>
 		</div>
 
-		<CliTermsNotice {agentId} saved={savedExternal} />
+		{#if cli.auth === 'Account'}
+			{#if account}
+				<AccountSummary {account} />
+			{/if}
+		{:else}
+			<CliTermsNotice {agentId} saved={savedExternal} />
+		{/if}
 
-		{#if savedExternal}
+		{#if cli.auth === 'Account'}
+			<!-- The account's card holds its status and sign-in; the agent needs none of its own. -->
+		{:else if savedExternal}
 			<CliStatusCard {agentId} />
 		{:else}
 			<p class="text-xs text-muted-foreground">{t('agents.harness.statusAfterSave')}</p>

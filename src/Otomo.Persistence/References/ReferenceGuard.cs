@@ -53,6 +53,7 @@ public sealed class ReferenceGuard(OtomoDbContext db) : IReferenceGuard
             ReferencedKind.SandboxTemplate => config.Sandbox.TemplateId == id,
             ReferencedKind.Secret => config.Harness.ExternalCli?.ApiKeySecretId == id,
             ReferencedKind.Agent => config.Delegation.AllowedAgentIds.Contains(id),
+            ReferencedKind.CliAccount => config.Harness.Kind == HarnessKind.ExternalCli && config.Harness.ExternalCli?.AccountId == id,
             _ => false,
         };
     }
@@ -64,6 +65,7 @@ public sealed class ReferenceGuard(OtomoDbContext db) : IReferenceGuard
         ReferencedKind.OutputType => "output type",
         ReferencedKind.ProviderConnection => "provider connection",
         ReferencedKind.SandboxTemplate => "sandbox template",
+        ReferencedKind.CliAccount => "CLI account",
         _ => kind.ToString().ToLowerInvariant(),
     };
 }

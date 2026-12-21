@@ -13,6 +13,18 @@ import {
 	type ProviderConnection
 } from './providers.ts';
 
+function totals() {
+	return {
+		from: '2026-12-20T00:00:00Z',
+		inputTokens: 0,
+		outputTokens: 0,
+		cachedInputTokens: 0,
+		costUsd: 0,
+		calls: 0,
+		valueUsd: 0
+	};
+}
+
 function connection(overrides: Partial<ProviderConnection> = {}): ProviderConnection {
 	return {
 		id: 'c1',
@@ -26,6 +38,8 @@ function connection(overrides: Partial<ProviderConnection> = {}): ProviderConnec
 		lastTestedAt: null,
 		lastTestError: null,
 		modelCount: 0,
+		usage: { today: totals(), last7Days: totals(), last30Days: totals() },
+		balance: null,
 		...overrides
 	};
 }

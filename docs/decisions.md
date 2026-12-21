@@ -1070,3 +1070,47 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 - The preamble appended to the CLI's instructions names the browser tools when the browser is on.
 
 **Consequences.** The same browser, approval rules, block lists and live view apply whichever harness an agent uses. An approval rule for a browser tool is written as for native agents (`browser_navigate(*.github.com)`), not as `cli.mcp__otomo__browser_navigate`. Approval rules on `cli.mcp__otomo__*` no longer have any effect. The CLI's tool cards show the calls under the CLI's names (`cli.mcp__otomo__browser_navigate`); screenshots are not shown as images on those cards yet.
+
+---
+
+## D80 — CLI accounts: one sign-in per vendor account, on its own volume, used by the agents that choose it
+*Status: proposed, 2026-12-20 (spec 28; the credential link per CLI follows from CA-01)*
+
+**Context.** D4 keeps subscription credentials on the sandbox volume of the agent that signed in, so every external CLI agent needs its own install, sign-in and terms acknowledgment, and Settings → Model providers knows nothing about the CLIs. Users want to sign in once and have new agents use it. Copying a credential from one sandbox to another, or keeping it on the server to inject it, would make otomo handle the credential, which D4 rules out.
+
+**Decision.**
+- A **CLI account** is a workspace entity with its own Docker volume (`otomo-cliacct-<id>`). The user signs in once, in a terminal of the account's own small container (the account sandbox), with the vendor's CLI. The credential is written there by the CLI (or by the account helper `otomo-cli-account` inside the container) and stays on the account volume.
+- Agent sandboxes that use the account mount the volume at `/otomo/accounts/<cli>`. The CLI reaches the credential through links or through sandboxd's environment files, which sandboxd fills inside the container for one process. The server never reads, stores, logs or returns the credential; it only learns whether one exists and the non-secret facts the helper prints.
+- New external CLI agents use their CLI's default account (`ExternalCliConfig.Auth = Account`). Signing in inside the agent's own sandbox and API keys stay available.
+- The terms notice of spec 08 §8 is acknowledged once per account and counts for the agents that use it.
+- Offering an account to every sandbox is a per-account opt-in with a warning, because every sandbox that mounts an account can read its credential.
+
+**Consequences.** D4's rule "the credential stays on the sandbox volume" now reads "on a sandbox volume: the agent's or a CLI account's". One sign-in reaches every agent that uses it, so a compromised agent with that account exposes the account for all of them; mounts follow the agent's config and the Claude Code mount is read-only. Changing which accounts a sandbox mounts recreates its container (not its home volume). Account volumes are never in backups. Spec 28 CA-01 checks the intended per-CLI mechanism with real accounts, including concurrent runs across a token refresh, and records the result as a new decision.
+
+---
+
+## D81 — Plan limits come from the CLIs, inside the sandbox
+*Status: proposed, 2026-12-20 (spec 28)*
+
+**Context.** Users want to see the 5-hour and weekly limits of their subscriptions in Settings. The vendors' account usage endpoints need the subscription's token, and rate-limit headers are only visible to whatever carries the CLI's traffic. Calling those endpoints from the server, or proxying the sandboxes' traffic, would put the credential in otomo's hands (D4).
+
+**Decision.**
+- Limits are read only through the CLIs' own output and interfaces, in containers: Claude Code's `rate_limit_event` lines in stream-JSON during runs, Codex's `rate_limits` in its session log after a run, and on demand the account helper in the account sandbox (Codex: `codex app-server`'s `account/rateLimits/read`; Claude Code: what CA-01 finds, headless `/usage` or a minimal one-turn run).
+- A check that uses part of the plan (a minimal Claude Code turn) runs only when the user asks, throttled; free checks may run when the Settings page opens.
+- The server keeps one snapshot per account, merged window by window with the newest observation winning, so replayed durable phases change nothing; a passed reset time shows the window as reset.
+
+**Consequences.** Limits can be minutes or hours old; the UI shows when and how each was observed. Nothing in otomo depends on undocumented vendor endpoints; when a CLI changes its output, only the adapter's tolerant parser and the helper change, and unknown windows are shown by their key. API-key accounts show spend only.
+
+---
+
+## D82 — CLI accounts reach the CLIs through a token file for Claude Code and a linked `auth.json` for Codex; both limit checks are free
+*Status: accepted, 2026-12-20 (spec 28 CA-01; Claude Code checked live, Codex from its source)*
+
+**Context.** D80 left the per-CLI credential link and D81 the Claude Code limit check to a spike. Sharing a refreshing OAuth login between containers can break when two of them rotate the refresh token at once; a check that spends part of the plan should not run on its own.
+
+**Decision.**
+- **Claude Code**: a Subscription account holds the long-lived token of `claude setup-token` in `/otomo/accounts/claude-code/oauth-token` (0600). Agent sandboxes mount the account read-only and get the token as `CLAUDE_CODE_OAUTH_TOKEN` through sandboxd's environment files, for the CLI process only. The token is never refreshed, so any number of sandboxes can use it at once. Its lifetime is taken as one year from the sign-in.
+- **Codex**: the account's `CODEX_HOME` is `/otomo/accounts/codex/home`. Agent sandboxes mount it read-write and link `~/.codex/auth.json` to its `auth.json`. Codex follows and keeps the link, locks `auth.json.lock` beside the target, reloads before refreshing and writes rotated tokens only when the file is unchanged, so concurrent sandboxes do not lose the login.
+- **Limits**: Claude Code's `claude -p /usage` answers without a model call and Codex's `codex app-server` `account/rateLimits/read` is free; both run automatically, throttled to once a minute per account. The minimal one-turn check D81 allowed for is not used. Runs add Claude Code's `rate_limit_event` (`unifiedWindows`) and the `rate_limits` of Codex's session log.
+
+**Consequences.** Claude Code `/usage` is human-readable text, so its parser is tolerant and only takes the "Current session" and "Current week" lines; a changed wording shows `limits_unavailable` until the parser follows. A real `setup-token` capture and live Codex sign-ins are on spec 28's manual checklist.

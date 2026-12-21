@@ -125,6 +125,11 @@ public sealed class SecretService(OtomoDbContext db, ISecretStore store)
         {
             Add(c.ApiKeySecretId, "providerConnection", c.Id, c.Name);
         }
+        foreach (var c in await db.CliAccounts.AsNoTracking().Where(c => c.ApiKeySecretId != null)
+            .Select(c => new { c.Id, c.Name, c.ApiKeySecretId }).ToListAsync(ct))
+        {
+            Add(c.ApiKeySecretId, "cliAccount", c.Id, c.Name);
+        }
         foreach (var m in await db.McpServers.AsNoTracking().ToListAsync(ct))
         {
             foreach (var id in m.SecretEnv.Values.Concat(m.SecretHeaders.Values).Append(m.OAuthTokenSecretId ?? Guid.Empty))

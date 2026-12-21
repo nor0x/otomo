@@ -22,6 +22,39 @@ public sealed class ExternalRunState
 
     public ExternalCliKind Cli { get; set; }
 
+    /// <summary>The CLI account the run resolved to in <c>start</c> (spec 28 §6.11); null without one.</summary>
+    public Guid? AccountId { get; set; }
+
+    /// <summary>The account's auth (spec 28 §6.9): a subscription's usage is value, not cost.</summary>
+    public CliAccountAuth? AccountAuth { get; set; }
+
+    /// <summary>The agent runs with its own API key (spec 08 <c>Auth = ApiKey</c>).</summary>
+    public bool ApiKeyAuth { get; set; }
+
+    /// <summary>The CLI reported a cost (Claude Code's <c>total_cost_usd</c>); without one the catalog prices the tokens.</summary>
+    public bool CostReported { get; set; }
+
+    /// <summary>The value at API prices of a subscription account's usage (spec 28 §6.9); its cost is zero.</summary>
+    public long ValueMicroUsd { get; set; }
+
+    /// <summary>Cost and value were settled at the end of the step (once).</summary>
+    public bool Priced { get; set; }
+
+    /// <summary>When the window the CLI reported as reached resets (spec 28 §6.8).</summary>
+    public DateTimeOffset? LimitResetsAt { get; set; }
+
+    /// <summary>The CLI ended the turn because a plan limit was reached.</summary>
+    public bool LimitHit { get; set; }
+
+    /// <summary>The CLI rejected its credential (spec 28 §6.11 step 5).</summary>
+    public bool AuthRejected { get; set; }
+
+    /// <summary>The account was set to <c>Expired</c> for <see cref="AuthRejected"/> (once).</summary>
+    public bool ExpiredReported { get; set; }
+
+    /// <summary>The limits the CLI left outside its output were read in <c>finish</c> (spec 28 §6.7), once.</summary>
+    public bool LimitsRead { get; set; }
+
     /// <summary>The <c>launch</c> phase is about to start the process: a rerun looks for it by name before starting one.</summary>
     public bool LaunchIntent { get; set; }
 

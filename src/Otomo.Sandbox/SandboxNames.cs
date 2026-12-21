@@ -12,6 +12,9 @@ public static partial class SandboxNames
     public const string TemplateIdLabel = "io.otomo.template-id";
     public const string CapabilitiesLabel = "io.otomo.capabilities";
 
+    /// <summary>The hash of a container's account mounts (spec 28 §6.5).</summary>
+    public const string MountsLabel = "io.otomo.mounts";
+
     /// <summary>The otomo install that owns an object, so installs that share an engine leave each other alone (spec 09 §9.1).</summary>
     public const string InstanceLabel = "io.otomo.instance";
 
@@ -26,6 +29,9 @@ public static partial class SandboxNames
     public static string Volume(Guid sandboxId) => "otomo-sbx-" + sandboxId.ToString("N");
 
     public static string Network(Guid sandboxId) => Container(sandboxId) + "-net";
+
+    /// <summary>The account volume of a CLI account (spec 28 §4.4).</summary>
+    public static string AccountVolume(Guid accountId) => "otomo-cliacct-" + accountId.ToString("N");
 
     /// <summary><c>otomo-tpl-&lt;templateId:8&gt;:&lt;revision:12&gt;</c>.</summary>
     public static string TemplateImage(Guid templateId, string revision) =>

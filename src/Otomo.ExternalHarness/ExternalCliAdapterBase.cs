@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using Otomo.Core;
+using Otomo.Core.CliAccounts;
 using Otomo.Sandbox;
 using Otomo.Sandbox.Contracts;
 
@@ -28,7 +29,7 @@ public abstract partial class ExternalCliAdapterBase : IExternalCliAdapter
         ArgumentNullException.ThrowIfNull(sandbox);
         var result = await sandbox.ExecAsync(new ExecRequest
         {
-            Command = $"command -v {Install.Binary} >/dev/null 2>&1 && {Install.Binary} --version",
+            Command = $"{AccountPath} command -v {Install.Binary} >/dev/null 2>&1 && {Install.Binary} --version",
             TimeoutSeconds = 60,
             MaxOutputBytes = 4096,
         }, ct);
@@ -79,6 +80,11 @@ public abstract partial class ExternalCliAdapterBase : IExternalCliAdapter
 
     public abstract IReadOnlyList<string> ResumeCommand(string? sessionId);
 
+    public abstract CliAccountSpec AccountSpec(CliAccountAuth auth);
+
+    public virtual Task<IReadOnlyList<Otomo.Core.Entities.LimitWindow>?> ReadLimitsAsync(ISandboxSession sandbox, string? sessionId, DateTimeOffset now, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Otomo.Core.Entities.LimitWindow>?>(null);
+
     public async IAsyncEnumerable<CliEvent> ParseAsync(Stream stdout, [EnumeratorCancellation] CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(stdout);
@@ -113,11 +119,24 @@ public abstract partial class ExternalCliAdapterBase : IExternalCliAdapter
     public static string RunDirectory(Guid runId) => $"{SandboxdApi.HomePath}/.otomo/cli/{runId:N}";
 
     /// <summary>The process environment: the API key under each of the CLI's variables, and nothing else secret.</summary>
+    /// <summary>
+    /// Puts a mounted account's CLI (<c>/otomo/accounts/&lt;cli&gt;/cli/bin</c>) on <c>PATH</c> after the agent's own bins
+    /// (spec 28 §6.5): an agent without its own install uses the account's.
+    /// </summary>
+    protected string AccountPath => $"export PATH=\"$PATH:{CliAccountPaths.CliBin(Kind)}\";";
+
+    /// <summary>A copy of the account's env files for the process spec; null without any.</summary>
+    protected static Dictionary<string, string>? EnvFiles(ExternalRunContext ctx)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        return ctx.EnvFiles is { Count: > 0 } files ? new Dictionary<string, string>(files, StringComparer.Ordinal) : null;
+    }
+
     protected Dictionary<string, string> Environment(ExternalRunContext ctx)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         var env = new Dictionary<string, string>(StringComparer.Ordinal) { ["OTOMO_RUN_ID"] = ctx.RunId.ToString() };
-        if (ctx.Config.Auth == ExternalCliAuth.ApiKey && !string.IsNullOrEmpty(ctx.ApiKey))
+        if (ctx.Config.Auth is ExternalCliAuth.ApiKey or ExternalCliAuth.Account && !string.IsNullOrEmpty(ctx.ApiKey))
         {
             foreach (var name in Install.ApiKeyEnv)
             {

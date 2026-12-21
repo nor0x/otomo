@@ -58,13 +58,18 @@ COPY --from=uv /uv /uvx /usr/local/bin/
 # The agent user (uid 1000) with passwordless sudo; its home becomes the sandbox volume.
 RUN useradd --create-home --uid 1000 --shell /bin/bash agent \
  && echo 'agent ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/agent && chmod 0440 /etc/sudoers.d/agent \
- && mkdir -p /home/agent/workspace /home/agent/.otomo /run/otomo /opt/otomo \
- && chown -R agent:agent /home/agent /run/otomo \
+ && mkdir -p /home/agent/workspace /home/agent/.otomo /run/otomo /opt/otomo /otomo/accounts/claude-code /otomo/accounts/codex \
+ && chown -R agent:agent /home/agent /run/otomo /otomo/accounts \
  && printf '%s\n' '# Login shells (sandboxd runs bash -lc): keep sbin and ~/.local/bin (uv, pip --user) on PATH.' \
       'export PATH="$HOME/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"' > /etc/profile.d/otomo-path.sh
 
 COPY --from=sandboxd /otomo-sandboxd /opt/otomo/sandboxd
 COPY --chmod=0755 sandbox/images/base/otomo /usr/local/bin/otomo
+# CLI accounts (spec 28 §5.3, §6.5): the helper that handles an account's sign-in inside its own container, and the
+# login-shell snippet that offers mounted accounts to the agent's terminal. Account volumes mount at /otomo/accounts/<cli>
+# (the folders exist so a new volume takes the agent user as its owner).
+COPY --chmod=0755 sandbox/images/base/otomo-cli-account /usr/local/bin/otomo-cli-account
+COPY --chmod=0644 sandbox/images/base/otomo-cli-accounts.sh /etc/profile.d/otomo-cli-accounts.sh
 
 ENV LANG=en_US.UTF-8 \
     HOME=/home/agent \

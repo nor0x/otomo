@@ -28,7 +28,7 @@ public sealed record ExternalCliStatus(
     bool SignedIn,
     DateTimeOffset CheckedAt)
 {
-    public bool Ready => Installed && (SignedIn || Auth == ExternalCliAuth.ApiKey);
+    public bool Ready => Installed && (SignedIn || Auth is ExternalCliAuth.ApiKey or ExternalCliAuth.Account);
 }
 
 /// <summary>The last status checked per agent (in memory; a restart checks again).</summary>

@@ -136,7 +136,8 @@ internal static partial class SandboxEndpoints
 
     private static async Task<Ok<List<SandboxDto>>> ListAsync(Guid? agentId, OtomoDbContext db, ISandboxProvider provider, CancellationToken ct)
     {
-        var query = db.Sandboxes.AsNoTracking();
+        // Account sandboxes (spec 28 §6.6) are not listed.
+        var query = db.Sandboxes.AsNoTracking().Where(s => s.Purpose == SandboxPurpose.Agent);
         if (agentId is { } agent)
         {
             query = query.Where(s => s.AgentId == agent);
@@ -334,9 +335,24 @@ internal static partial class SandboxEndpoints
         try
         {
             RequireSessionName(name);
-            var client = await SessionAsync(db, manager, id, ct);
-            launch = launches.Take(id, name);
-            upstream = await client.ConnectTerminalAsync(name, Math.Clamp(cols ?? 80, 10, 500), Math.Clamp(rows ?? 24, 5, 200), launch?.Command, ct);
+            ISandboxSession client;
+            if (await db.Sandboxes.AsNoTracking().Where(s => s.Id == id && s.Purpose == SandboxPurpose.CliAccount).Select(s => s.CliAccountId).FirstOrDefaultAsync(ct)
+                is { } accountId)
+            {
+                // A CLI account's sandbox opens only for its sign-in (spec 28 §6.6).
+                launch = launches.Take(id, name);
+                if (launch?.CliAccountId != accountId)
+                {
+                    throw OtomoException.NotFound("sandbox_not_found", "The sandbox does not exist.");
+                }
+                client = await manager.EnsureRunningAsync(id, recreate: false, ct);
+            }
+            else
+            {
+                client = await SessionAsync(db, manager, id, ct);
+                launch = launches.Take(id, name);
+            }
+            upstream = await client.ConnectTerminalAsync(name, Math.Clamp(cols ?? 80, 10, 500), Math.Clamp(rows ?? 24, 5, 200), launch?.Command, launch?.EnvFiles, ct);
         }
         catch (OtomoException ex)
         {
@@ -349,9 +365,13 @@ internal static partial class SandboxEndpoints
         {
             await WebSocketRelay.RunAsync(downstream, upstream, () => manager.Touch(id), http.RequestAborted);
         }
-        if (launch is { Purpose: TerminalPurpose.SignIn })
+        if (launch is { Purpose: TerminalPurpose.SignIn, AgentId: { } agentId })
         {
-            await RecheckCliAsync(launch.AgentId, scopes, loggers.CreateLogger(typeof(SandboxEndpoints)));
+            await RecheckCliAsync(agentId, scopes, loggers.CreateLogger(typeof(SandboxEndpoints)));
+        }
+        else if (launch is { Purpose: TerminalPurpose.SignIn, CliAccountId: { } signedInAccount })
+        {
+            await http.RequestServices.GetRequiredService<Otomo.Server.CliAccounts.CliAccountService>().RecheckAsync(signedInAccount);
         }
     }
 
@@ -457,7 +477,7 @@ internal static partial class SandboxEndpoints
     // ---- helpers --------------------------------------------------------------------------------------------------
 
     private static async Task<Sandbox> FindAsync(OtomoDbContext db, Guid id, CancellationToken ct) =>
-        await db.Sandboxes.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, ct)
+        await db.Sandboxes.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id && s.Purpose == SandboxPurpose.Agent, ct)
         ?? throw OtomoException.NotFound("sandbox_not_found", "The sandbox does not exist.");
 
     /// <summary>Starts the sandbox if needed (opening the file browser or a terminal is a use) and returns its session.</summary>
@@ -499,7 +519,7 @@ internal static partial class SandboxEndpoints
                 // Engine unavailable: no size.
             }
         }
-        return new SandboxDto(row.Id, row.AgentId, agentName, row.Status, row.TemplateId, template?.Name, update, row.Resources, row.LastActiveAt, size,
+        return new SandboxDto(row.Id, row.AgentId!.Value, agentName, row.Status, row.TemplateId, template?.Name, update, row.Resources, row.LastActiveAt, size,
             row.LastErrorCode, row.LastErrorMessage);
     }
 

@@ -18,7 +18,8 @@ A backup is a `.tar.gz` archive whose paths mirror the data folder:
 | `POSTGRESQL.md` | PostgreSQL only, instead of the database files: how to back the databases up with `pg_dump` |
 
 Not included: sandbox volumes (export a sandbox with `POST /api/sandboxes/{id}/export`; it may contain CLI
-credentials), `logs/` and `backups/`.
+credentials), CLI account volumes (sign in to each account again after a restore on another machine, spec 28 §8),
+`logs/` and `backups/`.
 
 **Without a passphrase** the archive is a plain `.tar.gz` without `keys/`. Secrets in the database (API keys,
 tokens, passwords) are encrypted with the key ring, so after restoring such a backup they cannot be decrypted:

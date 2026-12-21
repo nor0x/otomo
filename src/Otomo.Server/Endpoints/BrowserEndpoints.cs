@@ -81,25 +81,25 @@ internal static partial class SandboxEndpoints
                 // Not answering right now: shown as not running.
             }
         }
-        return TypedResults.Ok(new BrowserStatusDto(id, row.AgentId, mode, available, running, tabs, await LeaseDtoAsync(db, leases, row.AgentId, ct)));
+        return TypedResults.Ok(new BrowserStatusDto(id, row.AgentId!.Value, mode, available, running, tabs, await LeaseDtoAsync(db, leases, row.AgentId!.Value, ct)));
     }
 
     private static async Task<Ok<BrowserLeaseDto>> TakeOverAsync(Guid id, OtomoDbContext db, IWorkspaceContext workspace, IBrowserLeaseService leases, CancellationToken ct)
     {
         var row = await FindAsync(db, id, ct);
         await RequireBrowserAsync(db, row, ct);
-        await leases.TakeOverAsync(row.AgentId, CurrentUser(workspace), ct);
-        return TypedResults.Ok(await LeaseDtoAsync(db, leases, row.AgentId, ct));
+        await leases.TakeOverAsync(row.AgentId!.Value, CurrentUser(workspace), ct);
+        return TypedResults.Ok(await LeaseDtoAsync(db, leases, row.AgentId!.Value, ct));
     }
 
     private static async Task<Ok<BrowserLeaseDto>> GiveBackAsync(Guid id, OtomoDbContext db, IWorkspaceContext workspace, IBrowserLeaseService leases, CancellationToken ct)
     {
         var row = await FindAsync(db, id, ct);
-        if (!await leases.GiveBackAsync(row.AgentId, CurrentUser(workspace), ct))
+        if (!await leases.GiveBackAsync(row.AgentId!.Value, CurrentUser(workspace), ct))
         {
             throw OtomoException.Conflict("lease_not_held", "You are not driving this browser.");
         }
-        return TypedResults.Ok(await LeaseDtoAsync(db, leases, row.AgentId, ct));
+        return TypedResults.Ok(await LeaseDtoAsync(db, leases, row.AgentId!.Value, ct));
     }
 
     /// <summary>
@@ -156,7 +156,7 @@ internal static partial class SandboxEndpoints
     private static async Task<NoContent> ResetProfileAsync(Guid id, OtomoDbContext db, SandboxManager manager, IBrowserLeaseService leases, CancellationToken ct)
     {
         var row = await FindAsync(db, id, ct);
-        if (leases.Get(row.AgentId).Driver == BrowserDriver.Agent)
+        if (leases.Get(row.AgentId!.Value).Driver == BrowserDriver.Agent)
         {
             throw OtomoException.Conflict("browser_busy", "The agent is using the browser. Try again when its browser step is done.");
         }
@@ -187,11 +187,11 @@ internal static partial class SandboxEndpoints
         var row = await FindAsync(db, id, ct);
         await RequireBrowserAsync(db, row, ct);
         var userId = CurrentUser(workspace);
-        if (!leases.IsHeldBy(row.AgentId, userId))
+        if (!leases.IsHeldBy(row.AgentId!.Value, userId))
         {
             throw OtomoException.Conflict("lease_not_held", "Take control of the browser first.");
         }
-        leases.Touch(row.AgentId, userId);
+        leases.Touch(row.AgentId!.Value, userId);
         return manager.TryGetLiveSession(id)
             ?? throw OtomoException.Conflict("browser_not_running", "The browser is not running.");
     }
@@ -220,7 +220,7 @@ internal static partial class SandboxEndpoints
         {
             userId = CurrentUser(workspace);
             var row = await FindAsync(db, id, ct);
-            agentId = row.AgentId;
+            agentId = row.AgentId!.Value;
             if (await RequireBrowserAsync(db, row, ct) != BrowserMode.Headful)
             {
                 throw OtomoException.Conflict("browser_headless", "This agent's browser is headless and has no live view. Show its last screenshot instead.");
@@ -257,7 +257,7 @@ internal static partial class SandboxEndpoints
 
     private static async Task<BrowserMode> BrowserModeAsync(OtomoDbContext db, Sandbox row, CancellationToken ct)
     {
-        var config = await db.Agents.Where(a => a.Id == row.AgentId)
+        var config = await db.Agents.Where(a => a.Id == row.AgentId!.Value)
             .Join(db.AgentVersions, a => a.CurrentVersionId, v => v.Id, (a, v) => v.Config).FirstOrDefaultAsync(ct);
         return config?.Browser.Mode ?? BrowserMode.Off;
     }

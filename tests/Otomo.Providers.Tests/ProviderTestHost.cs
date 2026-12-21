@@ -129,6 +129,15 @@ public sealed class InMemoryProviderStore : IProviderStore
         return Task.CompletedTask;
     }
 
+    public Task SaveBalanceAsync(Guid connectionId, ProviderBalance balance, CancellationToken ct)
+    {
+        if (Connections.FirstOrDefault(c => c.Id == connectionId) is { } connection)
+        {
+            connection.Balance = balance;
+        }
+        return Task.CompletedTask;
+    }
+
     public Task AddUsageAsync(UsageRecord record, CancellationToken ct)
     {
         lock (Usage)
