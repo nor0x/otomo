@@ -1785,6 +1785,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/speech/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Speech_GetSettings"];
+        put: operations["Speech_SaveSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/speech/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["Speech_ListModels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/speech/models/{id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Speech_DownloadModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/speech/models/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["Speech_DeleteModel"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/speech/transcriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Speech_Transcribe"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/server-update": {
         parameters: {
             query?: never;
@@ -5223,6 +5303,19 @@ export interface components {
             copyright: null | string;
             text: null | string;
         };
+        /** @description A local speech model and its download (spec 28 §5.2). */
+        LocalSpeechModelDto: {
+            id: string;
+            fileName: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            state: components["schemas"]["LocalSpeechModelState"];
+            /** Format: int64 */
+            downloadedBytes: number;
+            error: null | string;
+        };
+        /** @enum {unknown} */
+        LocalSpeechModelState: "NotDownloaded" | "Downloading" | "Ready" | "Failed";
         /** @description A stored log event (spec 18 §5.3). Message, exception and properties are untrusted text (D16). */
         LogEventDto: {
             /** Format: int64 */
@@ -5454,7 +5547,7 @@ export interface components {
             hidden?: null | boolean;
         };
         /** @enum {unknown} */
-        ModelPurpose: "Chat" | "Embedding" | "GraphExtraction" | "Compaction" | "Title" | "Approval";
+        ModelPurpose: "Chat" | "Embedding" | "GraphExtraction" | "Compaction" | "Title" | "Approval" | "Transcription";
         /** @description A model on a provider connection. */
         ModelRef: {
             /** Format: uuid */
@@ -6314,6 +6407,40 @@ export interface components {
             /** @default true */
             enabled: boolean;
         };
+        /**
+         * @description Where speech is turned into text (spec 28 §4.1, D79).
+         * @enum {unknown}
+         */
+        SpeechMode: "Off" | "Local" | "Hosted";
+        /** @description The workspace's speech-to-text engine (spec 28 §4.1, D79). */
+        SpeechSettings: {
+            mode?: components["schemas"]["SpeechMode"];
+            /** @description The local model's catalog ID (spec 28 §4.2). */
+            localModel?: string;
+            hostedModel?: null | components["schemas"]["ModelRef"];
+            /** @description ISO 639-1 code given to the model as a hint; null means detect. */
+            language?: null | string;
+        };
+        /** @description The speech settings with their readiness (spec 28 §5.2). */
+        SpeechSettingsDto: {
+            mode: components["schemas"]["SpeechMode"];
+            localModel: string;
+            hostedModel: null | components["schemas"]["ModelRef"];
+            language: null | string;
+            ready: boolean;
+            notReadyReason: null | string;
+            notReadyMessage: null | string;
+            localAvailable: boolean;
+            /** Format: int32 */
+            maxAudioSeconds: number;
+        };
+        /** @description What `PUT /api/speech/settings` saves (spec 28 §5.2). */
+        SpeechSettingsRequest: {
+            mode: components["schemas"]["SpeechMode"];
+            localModel: null | string;
+            hostedModel: null | components["schemas"]["ModelRef"];
+            language: null | string;
+        };
         /** Format: binary */
         Stream: string;
         /** @description As NewThreadSubmissionDto, for a message to an existing thread. */
@@ -6609,6 +6736,13 @@ export interface components {
             /** Format: int32 */
             restartCount: number;
         };
+        /** @description One transcription (spec 28 §5.2): `engine` is `local` or `hosted`. */
+        TranscriptionDto: {
+            text: string;
+            /** Format: int32 */
+            durationMs: number;
+            engine: string;
+        };
         /**
          * @description A click in a UI of this thread that sends a message (spec 27 §4.1, §5.7): `text` is the action's message. The server
          *     checks the source and the sizes (`422 ui_source_invalid`, `422 ui_action_invalid`) and always queues it.
@@ -6796,6 +6930,8 @@ export interface components {
             retentionDays?: number;
             /** @description Scheduled backups (spec 20 §6.4); changed only through `PUT /api/backup/schedule`. */
             backup?: components["schemas"]["BackupSchedule"];
+            /** @description Voice input (spec 28 §4.1); changed only through `PUT /api/speech/settings`. */
+            speech?: components["schemas"]["SpeechSettings"];
         };
         /** @description Everything the overview page shows, in one call; events keep it live afterwards (spec 17 §5.1). */
         WorkspaceStatusDto: {
@@ -12021,6 +12157,253 @@ export interface operations {
             };
             /** @description Precondition Required */
             428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Speech_GetSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeechSettingsDto"];
+                };
+            };
+        };
+    };
+    Speech_SaveSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpeechSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeechSettingsDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Precondition Failed */
+            412: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Precondition Required */
+            428: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Speech_ListModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalSpeechModelDto"][];
+                };
+            };
+        };
+    };
+    Speech_DownloadModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalSpeechModelDto"];
+                };
+            };
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalSpeechModelDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Speech_DeleteModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Speech_Transcribe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["IFormFile"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscriptionDto"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

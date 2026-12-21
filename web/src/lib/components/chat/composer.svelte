@@ -25,6 +25,8 @@
 	import Button from '#lib/components/ui/button.svelte';
 	import Menu from '#lib/components/ui/menu.svelte';
 	import { getBridge } from '#lib/native/index.ts';
+	import type { DictationState } from '#lib/speech/recorder.ts';
+	import { speechStatus } from '#lib/speech/speech-status.svelte.ts';
 	import { preferences } from '#lib/state/preferences.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
 	import { cn } from '#lib/utils.ts';
@@ -43,6 +45,7 @@
 		type Trigger,
 		type UserCommand
 	} from './composer-menu.ts';
+	import DictationButton from './dictation-button.svelte';
 	import { formatBytes } from './format.ts';
 
 	// The message box (spec 19 §6.3): attachments by button, drop and paste; `/` commands; `@` agent picker;
@@ -50,6 +53,7 @@
 	// The chat preference (spec 20) can make Ctrl/Cmd+Enter send instead, and queue the default while a run is active.
 	// With a `host`, `@slug` brings other agents in (spec 23 §7.6): a recipient line says who answers, ignored mentions
 	// are listed with their reason, and a message only for guests is sent without steering or queueing the host.
+	// With voice input on (spec 28 §6.6), a microphone button left of Send puts a transcript at the caret.
 
 	let {
 		running = false,
@@ -100,6 +104,7 @@
 	let active = $state(0);
 	/** The text at which the user closed the menu with Esc; it stays closed until the text changes. */
 	let dismissed = $state<string | null>(null);
+	let dictation = $state<DictationState>('idle');
 
 	const menuTrigger = $derived<Trigger | null>(findTrigger(text, caret));
 	const options = $derived<MenuOption[]>(
@@ -147,6 +152,7 @@
 		!disabled &&
 			!sending &&
 			!attachments.uploading &&
+			dictation === 'idle' &&
 			(text.trim().length > 0 || attachments.fileIds.length > 0)
 	);
 
@@ -155,7 +161,10 @@
 		active = 0;
 	});
 
-	onMount(() => textarea?.focus());
+	onMount(() => {
+		textarea?.focus();
+		void speechStatus.ensure();
+	});
 
 	function syncCaret() {
 		caret = textarea?.selectionStart ?? text.length;
@@ -257,6 +266,21 @@
 		const next = replaceRange(text, at, textarea?.selectionEnd ?? at, insert);
 		text = next.text;
 		dismissed = null;
+		await tick();
+		textarea?.focus();
+		textarea?.setSelectionRange(next.caret, next.caret);
+		caret = next.caret;
+	}
+
+	/** Puts a transcript at the caret (replacing a selection), with a space on each side where words would touch. */
+	async function insertTranscript(value: string) {
+		const start = textarea?.selectionStart ?? text.length;
+		const end = textarea?.selectionEnd ?? start;
+		const before = text.slice(0, start);
+		const after = text.slice(end);
+		const insert = `${before && !/\s$/.test(before) ? ' ' : ''}${value}${after && !/^\s/.test(after) ? ' ' : ''}`;
+		const next = replaceRange(text, start, end, insert);
+		text = next.text;
 		await tick();
 		textarea?.focus();
 		textarea?.setSelectionRange(next.caret, next.caret);
@@ -467,6 +491,15 @@
 					placeholder={placeholder ?? t('chat.composer.placeholder')}
 					class="[field-sizing:content] max-h-60 min-h-9 flex-1 resize-none bg-transparent px-1 py-1.5 text-base outline-none sm:text-sm"
 					{disabled}></textarea>
+				{#if speechStatus.ready}
+					<DictationButton
+						{disabled}
+						maxSeconds={speechStatus.settings?.maxAudioSeconds}
+						oninsert={(value: string) => void insertTranscript(value)}
+						onstate={(state: DictationState) => (dictation = state)}
+						onerror={(error: unknown) => speechStatus.noteError(error)}
+					/>
+				{/if}
 				{#if stoppable && onstop}
 					<Button
 						variant="outline"
