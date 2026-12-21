@@ -5,11 +5,13 @@
 #   releases.<rid>.json, io.otomo.app-<version>-<rid>-full.nupkg
 #                                                   the update feed of the release (Velopack channel <rid>)
 #
-# Usage: scripts/package-linux.sh <rid> [--publish-dir <folder>] [--out <folder>]
+# Usage: scripts/package-linux.sh <rid> [--publish-dir <folder>] [--out <folder>] [--release-notes <file>]
 #        scripts/package-linux.sh --fetch-tools [<rid>]
 #   <rid>            linux-x64 or linux-arm64
 #   --publish-dir    the publish folder (default: artifacts/desktop/<rid>)
 #   --out            where the AppImage and the feed go (default: artifacts/packages)
+#   --release-notes  Markdown notes of this version (scripts/release.sh changes) for the package, which the app shows
+#                    with the update (spec 24 §7, D84)
 #   --fetch-tools    restore vpk, the pinned dotnet tool of .config/dotnet-tools.json; nothing else downloads anything
 # The version in the file name is the one the publish was built with (its deps.json), so -p:Version=… of the publish
 # decides it, and so does the version Velopack's updater compares.
@@ -27,7 +29,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_ID=io.otomo.app
 
-usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 arch_of_rid() {
   case "$1" in
@@ -54,10 +56,12 @@ shift
 ARCH="$(arch_of_rid "$RID")"
 PUBLISH="$ROOT/artifacts/desktop/$RID"
 OUT="$ROOT/artifacts/packages"
+NOTES=""
 while (( $# > 0 )); do
   case "$1" in
     --publish-dir) shift; PUBLISH="${1:?--publish-dir needs a folder}" ;;
     --out) shift; OUT="${1:?--out needs a folder}" ;;
+    --release-notes) shift; NOTES="${1:?--release-notes needs a file}" ;;
     *) echo "unknown option: $1" >&2; usage ;;
   esac
   shift
@@ -116,10 +120,17 @@ fi
 # vpk: the AppImage (with Velopack's UpdateNix and sq.version in usr/bin), the full package that carries it, and the
 # feed of channel <rid> (D68). No deltas yet (spec 24 §11). --runtime: the architecture is the runtime ID's, not read
 # from the launcher.
+# --releaseNotes: the notes go into the package and the feed, where the app reads them with the update (D84).
 rm -f "$TARGET"
+notes=()
+if [[ -n "$NOTES" ]]; then
+  [[ -s "$NOTES" ]] || { echo "no release notes in $NOTES" >&2; exit 2; }
+  notes=(--releaseNotes "$(cd "$(dirname "$NOTES")" && pwd)/$(basename "$NOTES")")
+fi
 echo "Packaging $PUBLISH as $TARGET"
 vpk pack --packId "$APP_ID" --packVersion "$VERSION" --packTitle otomo --packAuthors otomo \
   --channel "$RID" --runtime "$RID" --packDir "$APPDIR" --mainExe Otomo.App.Linux --delta None \
+  "${notes[@]}" \
   --outputDir "$STAGE/releases" --skip-updates --yes --legacyConsole >"$STAGE/vpk.log" 2>&1 \
   || { cat "$STAGE/vpk.log" >&2; echo "vpk pack failed" >&2; exit 1; }
 made="$STAGE/releases/$APP_ID-$RID.AppImage"

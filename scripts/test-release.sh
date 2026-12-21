@@ -2,7 +2,7 @@
 # Tests scripts/release.sh (spec 22 DP-06, D51, D52) without the large builds: release tags and image tags,
 # set-version on copies of the version files, server archives (names, layout, modes, reproducibility), the smoke test
 # against a stand-in server (with the SPA beside it, D53), SHA256SUMS, SBOMs, the pinned tools' checks, the CI check against a stand-in gh, and release
-# notes rendered from throwaway git repositories.
+# notes and their changes (git-cliff, or a stand-in DiffLog, D84) rendered from throwaway git repositories.
 # The real builds are the dry run: scripts/release.sh dry-run.
 #
 # Usage: scripts/test-release.sh [--keep]
@@ -276,6 +276,7 @@ REPO="$WORK/repo"
 mkdir -p "$REPO/scripts"
 git -C "$REPO" init -q -b main
 cp "$RELEASE" "$REPO/scripts/release.sh"
+cp "$ROOT/scripts/release-notes-prompt.txt" "$REPO/scripts/"
 cp "$ROOT/cliff.toml" "$REPO/"
 gitc() { GIT_AUTHOR_DATE="2026-01-0$1T12:00:00Z" GIT_COMMITTER_DATE="2026-01-0$1T12:00:00Z" \
   git -C "$REPO" -c user.name=test -c user.email=test@example.invalid -c commit.gpgsign=false -c tag.gpgsign=false "${@:2}"; }
@@ -355,6 +356,51 @@ check "and Android is among the packages not built yet" contains "$desktop_notes
   "Windows, macOS, Android and iOS app packages are not part of this release yet."
 printf 'ghcr.io/example/otomo-server:0.2.0 latest\n' > "$WORK/images-bad.txt"
 check "an image without a digest is refused" fails "$NOTES" notes v0.2.0 --images "$WORK/images-bad.txt" --out "$WORK/bad.md"
+check "the changes stand between the markers the server reads" bash -c '
+  [[ "$1" == *$'"'"'\n<!-- otomo:changes -->\n### Features'"'"'* && "$1" == *$'"'"'<!-- /otomo:changes -->'"'"' ]]' _ "$release_notes"
+
+# --- Changes from DiffLog (D84) --------------------------------------------------------------------------------------
+# A stand-in DiffLog: records its arguments, says whether it saw the key, and writes $DIFFLOG_STUB_OUT to --output.
+STUB="$WORK/difflog-stub"
+cat > "$STUB" <<'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\n' "$*" > "$DIFFLOG_STUB_ARGS"
+[[ -n "${OPENAI_API_KEY:-}" ]] && echo "key seen" >> "$DIFFLOG_STUB_ARGS"
+[[ "${DIFFLOG_STUB_FAIL:-}" != 1 ]] || exit 3
+out=""
+while (( $# > 0 )); do [[ "$1" != --output ]] || out="$2"; shift; done
+printf '%s' "$DIFFLOG_STUB_OUT" > "$out"
+STUB
+chmod 755 "$STUB"
+export DIFFLOG_STUB_ARGS="$WORK/difflog-args"
+export DIFFLOG_STUB_OUT=$'\n# Release notes\n\n## ✨ Features\n\n- Second feature (abc1234)\n\n```sh\n# a comment\n```\n'
+cliff_only="$(env -u OPENAI_API_KEY OTOMO_DIFFLOG="$STUB" "$NOTES" changes v0.2.0 2>/dev/null)"
+check "without a key the changes are git-cliff's" bash -c '
+  [[ "$1" == "### Features"* && "$1" == *"**app:** Fix after the prerelease"* ]]' _ "$cliff_only"
+check "and DiffLog is not asked" bash -c '[[ ! -e "$1" ]]' _ "$DIFFLOG_STUB_ARGS"
+from_difflog="$(OPENAI_API_KEY=test-key OTOMO_DIFFLOG="$STUB" "$NOTES" changes v0.2.0)"
+check "with a key the changes are DiffLog's, headings below the notes' own" bash -c '
+  [[ "$1" == $'"'"'### Release notes\n\n### ✨ Features\n\n- Second feature (abc1234)'"'"'* ]]' _ "$from_difflog"
+check "fenced code is left alone" contains "$from_difflog" $'```sh\n# a comment\n```'
+check "DiffLog gets the range since the previous release, Markdown and the prompt" bash -c '
+  a="$(cat "$1")"
+  [[ "$a" == *"generate --path "*" --from v0.1.0 --to HEAD --format Markdown --output "*" --system-prompt-file "*"/scripts/release-notes-prompt.txt"* ]]' \
+  _ "$DIFFLOG_STUB_ARGS"
+check "and the key, through the environment only" bash -c '
+  [[ "$(cat "$1")" == *"key seen"* && "$(cat "$1")" != *test-key* ]]' _ "$DIFFLOG_STUB_ARGS"
+failed_difflog="$(DIFFLOG_STUB_FAIL=1 OPENAI_API_KEY=k OTOMO_DIFFLOG="$STUB" "$NOTES" changes v0.2.0 2>"$WORK/difflog-warn")"
+check "a failing DiffLog falls back to git-cliff" bash -c '[[ "$1" == "$2" ]]' _ "$failed_difflog" "$cliff_only"
+check "with a warning" contains "$(cat "$WORK/difflog-warn")" "DiffLog wrote no release notes"
+empty_difflog="$(DIFFLOG_STUB_OUT=$'\n  \n' OPENAI_API_KEY=k OTOMO_DIFFLOG="$STUB" "$NOTES" changes v0.2.0 2>/dev/null)"
+check "and so does one that writes nothing" bash -c '[[ "$1" == "$2" ]]' _ "$empty_difflog" "$cliff_only"
+OPENAI_API_KEY=k OTOMO_DIFFLOG="$STUB" "$NOTES" changes v0.2.0 --out "$WORK/changes/changes.md" >/dev/null
+with_changes="$("$NOTES" notes v0.2.0 --changes "$WORK/changes/changes.md")"
+check "notes --changes take the changes from the file" bash -c '
+  [[ "$1" == *$'"'"'## Changes since v0.1.0\n\n<!-- otomo:changes -->\n### Release notes'"'"'* &&
+     "$1" == *$'"'"'```\n<!-- /otomo:changes -->'"'"' && "$1" != *"Fix after the prerelease"* ]]' _ "$with_changes"
+: > "$WORK/changes/empty.md"
+check "an empty changes file is refused" fails "$NOTES" notes v0.2.0 --changes "$WORK/changes/empty.md"
 
 echo "$PASSED passed, $FAILED failed"
 (( FAILED == 0 ))
