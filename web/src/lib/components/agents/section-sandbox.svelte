@@ -3,7 +3,12 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import IssueList from './issue-list.svelte';
 	import NumberField from './number-field.svelte';
-	import { issuesFor, type AgentConfig, type ConfigIssue } from '#lib/api/agents.ts';
+	import {
+		issuesFor,
+		withSandboxTools,
+		type AgentConfig,
+		type ConfigIssue
+	} from '#lib/api/agents.ts';
 	import { listSandboxTemplates, queryKeys, sandboxOfAgent } from '#lib/api/sandboxes.ts';
 	import ResetProfileButton from '#lib/components/browser/reset-profile-button.svelte';
 	import SandboxPanel from '#lib/components/sandbox/sandbox-panel.svelte';
@@ -44,6 +49,13 @@
 	const browserModes = ['Off', 'Headless', 'Headful'] as const;
 	const browserMode = $derived(config.browser?.mode ?? 'Off');
 
+	// Turning the sandbox on also switches on the shell and file tools, or the agent gets a container it cannot use
+	// (spec 06 §5.4). Turning it off leaves them; the validator reports them until the user removes them.
+	function setSandbox(on: boolean) {
+		config.sandbox.enabled = on;
+		if (on) config.tools.enabledBuiltins = withSandboxTools(config.tools.enabledBuiltins);
+	}
+
 	function setBrowserMode(mode: (typeof browserModes)[number]) {
 		config.browser = { ...config.browser, mode };
 	}
@@ -54,7 +66,8 @@
 		<input
 			type="checkbox"
 			class="mt-1 accent-primary"
-			bind:checked={config.sandbox.enabled}
+			checked={config.sandbox.enabled}
+			onchange={(e) => setSandbox(e.currentTarget.checked)}
 			data-testid="sandbox-enabled"
 		/>
 		<span class="flex flex-col">

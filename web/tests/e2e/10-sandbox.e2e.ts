@@ -62,6 +62,20 @@ test('sandbox: engine, template, agent sandbox, terminal, files and computer', a
 	await expect(section).toContainText('Template: Go tools');
 	await page.screenshot({ path: info.outputPath('agent-sandbox.png'), fullPage: true });
 
+	// Turning the sandbox on also switched on the shell and file tools (spec 06 §5.4).
+	await page.goto(`/agents/${agent.id}/settings/tools`);
+	for (const tool of [
+		'shell',
+		'read_file',
+		'write_file',
+		'edit_file',
+		'list_files',
+		'search_files'
+	]) {
+		await expect(page.locator(`input[data-tool="${tool}"]`)).toBeChecked();
+	}
+	await expect(page.locator('input[data-tool="wait"]')).not.toBeChecked();
+
 	// `/terminal` opens the terminal beside the chat; the fake terminal echoes.
 	await page.goto(`/agents/${agent.id}/threads/new`);
 	const composer = page.getByLabel('Message', { exact: true });

@@ -8,6 +8,7 @@ import {
 	toggleTool,
 	variableNames,
 	visibleSections,
+	withSandboxTools,
 	type Features
 } from './agents.ts';
 
@@ -123,6 +124,27 @@ describe('toggleTool', () => {
 		]);
 		expect(toggleTool(['web_fetch', 'shell'], 'web_fetch', false)).toEqual(['shell']);
 		expect(toggleTool(['shell'], 'shell', true)).toEqual(['shell']);
+	});
+});
+
+describe('withSandboxTools', () => {
+	it('adds the shell and file tools in catalog order and keeps the rest', () => {
+		expect(withSandboxTools(['ask_user', 'web_fetch', 'custom'])).toEqual([
+			'ask_user',
+			'web_fetch',
+			'read_file',
+			'write_file',
+			'edit_file',
+			'list_files',
+			'search_files',
+			'shell',
+			'custom'
+		]);
+	});
+
+	it('changes nothing when they are already on', () => {
+		const all = withSandboxTools(['ask_user']);
+		expect(withSandboxTools(all)).toEqual(all);
 	});
 });
 
