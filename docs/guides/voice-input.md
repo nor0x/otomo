@@ -89,8 +89,11 @@ microphone button is disabled with a hint. Put otomo behind HTTPS, for example w
 The browser asks once for microphone access. If you said no, the button says how to allow it again: in the browser's
 site settings (the icon left of the address), or in the system's privacy settings for the browser.
 
-In the native apps, the Linux desktop app gives the microphone to otomo's own page only and asks nothing else; the
-system's sound settings decide which microphone it uses. The other apps are still to come (spec 28 SP-09).
+In the native apps, the microphone goes to otomo's own page only (the bundled app and the connected server), never to
+artifacts or other embedded content. The Android app asks for Android's microphone permission the first time you record;
+if you refused it, allow it again under **Settings → Apps → otomo → Permissions**. The Linux desktop app asks nothing
+itself; the system's sound settings decide which microphone it uses. The iOS, macOS and Windows apps are still to come
+(spec 28 SP-09).
 
 ## Privacy
 
