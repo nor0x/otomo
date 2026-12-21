@@ -33,6 +33,7 @@
 
 - Agents first: every agent has a living avatar face that shows what it is doing. The room on the home page groups them by what they need from you (needs you, working, around, resting), and each agent has a profile with what it is good at, what it made and who it works with.
 - A chat with streaming markdown, attachments, slash commands, tool cards, approval and question cards, and a terminal fallback. `@mention` other agents to bring them into the conversation: each answers in the same thread, and you approve their actions right there.
+- Voice input: talk instead of typing with the microphone button next to Send, transcribed by Whisper on your own server or by a provider such as OpenAI ([guide](docs/guides/voice-input.md)).
 - An artifact panel and a library for everything agents produce, plus knowledge and skills.
 - Agents can check on and delegate to other agents, and — if you allow it — customize the workspace itself (create agents, jobs, skills, dashboard widgets), always with your approval.
 - A customizable board of widgets below the room, an inbox, custom slash commands, themes, passkeys, backups, and settings for everything.
@@ -171,6 +172,7 @@ Before you change code, read [`AGENTS.md`](AGENTS.md): how specs are implemented
 | [`docs/guides/sandbox-templates.md`](docs/guides/sandbox-templates.md) | Sandbox templates and the sandbox security model |
 | [`docs/guides/browser.md`](docs/guides/browser.md) | The agent's browser, the live view and logging in for an agent |
 | [`docs/guides/home-designs.md`](docs/guides/home-designs.md) | Home designs: themes, templates, script blocks, packs and galleries |
+| [`docs/guides/voice-input.md`](docs/guides/voice-input.md) | Voice input: local or hosted transcription, models, HTTPS for the microphone, privacy |
 | [`docs/guides/generative-ui.md`](docs/guides/generative-ui.md) | Interactive UI from agents: where it shows, turning it on, artifacts, security and the component reference |
 | [`docs/guides/native-testing.md`](docs/guides/native-testing.md) | Testing the native apps |
 | [`docs/guides/release-checklist.md`](docs/guides/release-checklist.md) | Security checklist before every release |
