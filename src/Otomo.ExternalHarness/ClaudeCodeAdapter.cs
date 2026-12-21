@@ -101,7 +101,10 @@ public sealed class ClaudeCodeAdapter : ExternalCliAdapterBase
             Command = AccountPath + " exec " + ShellLine(args),
             Shell = true,
             Cwd = SandboxdApi.WorkspacePath,
-            Env = Environment(ctx),
+            Env = new Dictionary<string, string>(Environment(ctx), StringComparer.Ordinal)
+            {
+                ["MCP_TOOL_TIMEOUT"] = ((long)OtomoToolTimeout.TotalMilliseconds).ToString(CultureInfo.InvariantCulture),
+            },
             EnvFiles = EnvFiles(ctx),
             Stdin = message.ToJsonString() + "\n",
             Name = ExternalProcessNames.Run(ctx.RunId),

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Otomo.Core;
 using Otomo.Core.CliAccounts;
@@ -45,6 +46,7 @@ public sealed class CodexAdapter : ExternalCliAdapterBase
             "-c", "approval_policy=\"never\"",
             "-c", $"mcp_servers.otomo.url=\"{ctx.McpUrl}\"",
             "-c", $"mcp_servers.otomo.http_headers={{ \"X-Otomo-Run\" = \"{ctx.RunId}\" }}",
+            "-c", string.Create(CultureInfo.InvariantCulture, $"mcp_servers.otomo.tool_timeout_sec={OtomoToolTimeout.TotalSeconds:0}"),
         };
         if (!string.IsNullOrWhiteSpace(config.Model))
         {
