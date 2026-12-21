@@ -40,6 +40,7 @@ Read first, in this order:
 | 25 | [Server updates and version compatibility](25-server-updates.md) | M9 | 03, 19, 20, 22, 24 | `SU` | Done |
 | 26 | [Home designs: themes, templates, blocks and packs](26-home-designs.md) | M11 | 10–12, 14–17, 19, 20, 23 | `HD` | Done (HD-01 to HD-14: packs with versions, the validator, home data and the catalog, the home surface with grid and template designs, built-in and script blocks, the editors, sharing with URL, GitHub and gallery imports, agent tools with D71's draft exemption, app-wide themes, and the six built-in designs with the guide. Not verified yet: D73's frame route on macOS, Windows and Android, and the Android status bar color. Open from §7: the editor's axe check and the command palette entries, see §9.1) |
 | 27 | [Generative UI with OpenUI](27-generative-ui.md) | M12 | 05, 06, 08, 14, 15, 19, 20, 26 | `OU` | Done |
+| 28 | [Speech to text (voice input)](28-speech-to-text.md) | M13 | 02, 03, 04, 19, 20, 21, 22 | `SP` | In progress |
 
 Status values: `Not started` → `In progress` → `Done`. Update the row as work lands, and mark finished tasks in the spec's task table by prefixing their ID with ✅.
 
@@ -62,6 +63,7 @@ Each milestone ends with something usable.
 | **M10 Agents first** ✅ | 23 (`AF-01`–`AF-11`, then `AF-12`–`AF-16`) | The rail and the room, living avatars, agent profiles, the Library; colleagues and @mentions that bring other agents into a conversation |
 | **M11 Home designs** | 26 (`HD-01`–`HD-14`) | A home page shaped by the user and by agents: grid and template designs, themes, script blocks, live screens and delegations, packs to share from files, URLs and galleries |
 | **M12 Generative UI** ✅ | 27 (`OU-01`–`OU-10`) | Agents answer with interactive UI written in OpenUI Lang: cards, tables, charts and forms in the chat, forms as questions, and live `openui` artifacts |
+| **M13 Voice input** | 28 (`SP-01`–`SP-10`) | Talk to an agent: a microphone button in the composer, transcribed on the otomo server with whisper.cpp or by a provider's transcription model |
 
 Within a milestone, implement specs in the order listed, and tasks within a spec in ID order unless a task says otherwise.
 
@@ -121,6 +123,9 @@ flowchart LR
   S14 --> S27[27 Generative UI]
   S15 --> S27
   S26 --> S27
+  S04 --> S28[28 Speech]
+  S20 --> S28
+  S21 --> S28
 ```
 
 ## Traceability: original ideas → specs
@@ -155,6 +160,7 @@ Every bullet of the original idea list ([`docs/notes/original-ideas.md`](../note
 | Fully customizable to the user, also via agents | 20 (layout, widgets, slash commands, appearance), 17 (workspace-control tools), 26 (home designs, themes, packs, agent design tools) |
 | Shows a list of agents and their status | 17 §7, 19, 23 (rail, room) |
 | Chat interface with terminal fallback, markdown, attachments, slash commands | 19 §6.3, 09 §5.3, 08 §6.6 |
+| Talk to agents (voice input, local or hosted speech-to-text) | 28, D79 |
 | Shows artifacts created by agents | 14, 19, 27 (interactive `openui` artifacts) |
 | Settings for configuration | 20 |
 | **Architecture** | |

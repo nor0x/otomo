@@ -139,6 +139,18 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **UI action** | `UiActionPayload` | A click or form submit in a program that sends a message to the agent: a user message marked with the control's label, form state and context, shown to the model as `<ui_action>` (D77). |
 | **Query tool** | | A read-only data source a program can bind to: `home.<scope>` (spec 26 home data) or `file` (an artifact's data files). There are no mutations (D77). |
 
+## Speech (spec 28)
+
+| Term | Type | Meaning |
+|---|---|---|
+| **Voice input** | | Recording speech with the microphone button in the composer and putting its transcript into the message box for the user to send (spec 28 §6.6, D79). |
+| **Speech settings** | `SpeechSettings` | The workspace's choice of speech engine (`SpeechMode`: `Off`, `Local`, `Hosted`), the local model, the hosted `ModelRef` and an optional language hint; part of `WorkspaceSettings`, changed in Settings → Speech (spec 28 §4.1). |
+| **Local speech engine** | `ILocalSpeechEngine` | whisper.cpp inside `otomo-server` through Whisper.net (CPU), running a local speech model (spec 28 §6.2). |
+| **Local speech model** | `LocalSpeechModel` | A Whisper model in ggml format from the built-in catalog (`tiny`, `base`, `small`, `medium`, `large-v3-turbo`), downloaded into `<DataDir>/speech/models/` and checked against its pinned SHA-256 (spec 28 §4.2). |
+| **Hosted speech model** | | A transcription model on a provider connection of a kind that offers it (`OpenAI`, `OpenAICompatible`), used through `ISpeechToTextClient` (spec 28 §5.3). |
+| **Transcription** | `TranscriptionDto` | One synchronous request that turns one recording (WAV, 16-bit PCM, mono, 16 kHz) into text; neither audio nor text is stored (spec 28 §6.4). |
+| **Speech readiness** | | Whether the speech settings can transcribe now, or the reason they cannot (`speech_off`, `speech_model_missing`, `speech_local_unavailable`, …); the composer shows the microphone button only when ready (spec 28 §6.1). |
+
 ## Durable execution (spec 07)
 
 | Term | Type | Meaning |

@@ -88,6 +88,7 @@ src/
   Otomo.Sandboxd/                daemon inside the sandbox (Native AOT executable)
   Otomo.Knowledge/               ingestion (xberg) and retrieval (LiteGraph)
   Otomo.Mcp/                     MCP client manager and otomo's own MCP server
+  Otomo.Speech/                  speech to text: WAV parsing, local Whisper models and engine (Whisper.net), transcriber (spec 28)
   Otomo.OpenUi/                  OpenUI Lang parser and validator for generative UI (spec 27), BCL only
   Otomo.Server/                  ASP.NET Core composition: endpoints, hub, hosted services (library)
   Otomo.Server.Host/             `otomo-server` executable (thin Program.cs)
@@ -122,6 +123,8 @@ flowchart BT
   Mcp[Otomo.Mcp] --> Core
   Mcp --> Sandbox
   OpenUi[Otomo.OpenUi]
+  Speech[Otomo.Speech] --> Core
+  Speech --> Providers
   Runtime[Otomo.Runtime] --> Core
   Runtime --> Durable
   Runtime --> Providers
@@ -136,6 +139,7 @@ flowchart BT
   Server --> Runtime
   Server --> ExtH
   Server --> OpenUi
+  Server --> Speech
   Host[Otomo.Server.Host] --> Server
   Sandboxd[Otomo.Sandboxd]:::standalone
   AppShared[Otomo.App.Shared]:::standalone
@@ -279,5 +283,5 @@ These apply to all code. `AGENTS.md` repeats the short version.
 - Horizontal scaling / multiple server nodes.
 - Remote sandbox providers (E2B, Daytona, cloud VMs).
 - Email triggers and email sending.
-- Voice input and output.
+- Voice output (voice input is spec 28, D79).
 - A plugin system for third-party UI extensions (customization is layout + agents + skills + MCPs).
