@@ -125,7 +125,7 @@ public sealed class MockOpenAIServer : IAsyncDisposable
                 usage = new { prompt_tokens = inputs * 2, total_tokens = inputs * 2 },
             });
         });
-        // Speech to text (spec 28 §5.3): records the form fields and the file's size; answers "Mock transcript."
+        // Speech to text (spec 29 §5.3): records the form fields and the file's size; answers "Mock transcript."
         v1.MapPost("/audio/transcriptions", async (HttpContext http) =>
         {
             var form = await http.Request.ReadFormAsync(http.RequestAborted);
@@ -151,7 +151,7 @@ public sealed class MockOpenAIState
 
     public List<string> Models { get; } = ["mock-chat", "mock-embed"];
 
-    /// <summary>The transcription requests received (spec 28 §5.3).</summary>
+    /// <summary>The transcription requests received (spec 29 §5.3).</summary>
     public System.Collections.Concurrent.ConcurrentQueue<MockTranscriptionRequest> Transcriptions { get; } = new();
 
     private int _chatCalls;

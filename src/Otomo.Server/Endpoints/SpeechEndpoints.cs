@@ -11,13 +11,13 @@ using Otomo.Speech;
 
 namespace Otomo.Server.Endpoints;
 
-/// <summary>A local speech model and its download (spec 28 §5.2).</summary>
+/// <summary>A local speech model and its download (spec 29 §5.2).</summary>
 public sealed record LocalSpeechModelDto(string Id, string FileName, long SizeBytes, LocalSpeechModelState State, long DownloadedBytes, string? Error);
 
-/// <summary>One transcription (spec 28 §5.2): <c>engine</c> is <c>local</c> or <c>hosted</c>.</summary>
+/// <summary>One transcription (spec 29 §5.2): <c>engine</c> is <c>local</c> or <c>hosted</c>.</summary>
 public sealed record TranscriptionDto(string Text, int DurationMs, string Engine);
 
-/// <summary>Speech to text (spec 28 §5.2): settings, local models and transcriptions.</summary>
+/// <summary>Speech to text (spec 29 §5.2): settings, local models and transcriptions.</summary>
 internal static class SpeechEndpoints
 {
     public static void MapSpeechEndpoints(this IEndpointRouteBuilder app)
@@ -38,7 +38,7 @@ internal static class SpeechEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status413PayloadTooLarge).ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
             .ProducesProblem(StatusCodes.Status502BadGateway).ProducesProblem(StatusCodes.Status503ServiceUnavailable)
-            // The limit is checked below from Otomo:Speech:MaxAudioSeconds (spec 28 §5.1).
+            // The limit is checked below from Otomo:Speech:MaxAudioSeconds (spec 29 §5.1).
             .WithMetadata(new RequestSizeLimitAttribute(long.MaxValue), new RequestFormLimitsAttribute { MultipartBodyLengthLimit = long.MaxValue });
     }
 
@@ -87,7 +87,7 @@ internal static class SpeechEndpoints
         return TypedResults.NoContent();
     }
 
-    /// <summary>Audio and text are neither stored nor logged (spec 28 §6.4).</summary>
+    /// <summary>Audio and text are neither stored nor logged (spec 29 §6.4).</summary>
     private static async Task<Ok<TranscriptionDto>> TranscribeAsync(
         HttpRequest request, SpeechSettingsService service, ISpeechTranscriber transcriber, IOptions<SpeechOptions> options, CancellationToken ct)
     {

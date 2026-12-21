@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Speech to text (spec 28, D79): WAV parsing, the local Whisper models and engine (Whisper.net, CPU), the transcriber. -->
+  <!-- Speech to text (spec 29, D83): WAV parsing, the local Whisper models and engine (Whisper.net, CPU), the transcriber. -->
   <ItemGroup>
     <PackageReference Include="Whisper.net" />
     <PackageReference Include="Whisper.net.Runtime" />
@@ -13,7 +13,7 @@
     <InternalsVisibleTo Include="Otomo.Speech.Tests" />
   </ItemGroup>
   <!--
-    whisper.cpp's native libraries (spec 28 SP-05). Whisper.net.Runtime's own targets copy every platform it supports
+    whisper.cpp's native libraries (spec 29 SP-05). Whisper.net.Runtime's own targets copy every platform it supports
     (mobile, WebAssembly, x86) and its Metal dependency adds shader sources to every output, so neither package's build
     assets are used. The CPU libraries of the platforms otomo-server runs on go to runtimes/<platform>/ (Whisper.net's
     folder names: macos-*, not osx-*), where Whisper.net looks for them; Otomo.Server.Host keeps only the publish

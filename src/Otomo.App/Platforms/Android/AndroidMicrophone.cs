@@ -4,7 +4,7 @@ using Otomo.App.Shared.WebHost;
 namespace Otomo.App;
 
 /// <summary>
-/// Microphone access for voice input in the Android web view (spec 28 SP-09). The WebView denies every capture request
+/// Microphone access for voice input in the Android web view (spec 29 SP-09). The WebView denies every capture request
 /// unless its <see cref="WebChromeClient"/> grants it: this client grants audio capture only to the bundled SPA and the
 /// active server (<see cref="MediaCapturePolicy"/>), only after Android's own <c>RECORD_AUDIO</c> permission, and denies
 /// every other resource (camera, protected media, MIDI).
@@ -33,7 +33,7 @@ internal sealed class AndroidMicrophoneChromeClient(WebNavigationPolicy navigati
         bool granted;
         try
         {
-            // Asked once by Android; a refusal reaches the page as NotAllowedError, which the SPA explains (spec 28 §6.6).
+            // Asked once by Android; a refusal reaches the page as NotAllowedError, which the SPA explains (spec 29 §6.6).
             var status = await Permissions.CheckStatusAsync<Permissions.Microphone>();
             if (status != PermissionStatus.Granted)
             {

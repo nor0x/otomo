@@ -1,6 +1,9 @@
 using System.Text.Json;
 using Otomo.Core;
+using Otomo.Core.CliAccounts;
+using Otomo.Core.Entities;
 using Otomo.Runtime;
+using Otomo.Sandbox;
 using Otomo.Sandbox.Contracts;
 
 namespace Otomo.ExternalHarness;
@@ -55,10 +58,11 @@ public sealed class CodexAdapter : ExternalCliAdapterBase
         args.Add("-"); // the prompt comes on stdin
         return new ProcessStartSpec
         {
-            Command = "exec " + ShellLine(args),
+            Command = AccountPath + " exec " + ShellLine(args),
             Shell = true,
             Cwd = SandboxdApi.WorkspacePath,
             Env = Environment(ctx),
+            EnvFiles = EnvFiles(ctx),
             Stdin = ctx.Prompt,
             Name = ExternalProcessNames.Run(ctx.RunId),
         };
@@ -66,6 +70,56 @@ public sealed class CodexAdapter : ExternalCliAdapterBase
 
     public override IReadOnlyList<string> ResumeCommand(string? sessionId) =>
         string.IsNullOrEmpty(sessionId) ? [Install.Binary] : [Install.Binary, "resume", sessionId];
+
+    /// <summary>
+    /// A subscription account's <c>auth.json</c> is linked into the agent's <c>~/.codex</c>; Codex writes refreshed tokens
+    /// onto the link's target, the shared account volume (D82). The rest of <c>~/.codex</c> stays the agent's own.
+    /// </summary>
+    public override CliAccountSpec AccountSpec(CliAccountAuth auth) => auth == CliAccountAuth.Subscription
+        ? new CliAccountSpec([new CliLink(AuthPath, CliAccountPaths.CodexAuth)], new Dictionary<string, string>())
+        : CliAccountSpec.None;
+
+    /// <summary>How much of the end of a session log is read for its limits (spec 28 §6.7).</summary>
+    public const int RolloutTailBytes = 64 * 1024;
+
+    /// <summary>
+    /// <c>codex exec --json</c> has no limits; the session log (<c>~/.codex/sessions/YYYY/MM/DD/rollout-*-&lt;thread&gt;.jsonl</c>)
+    /// has them in its <c>token_count</c> events. Reads its last 64 KB; a compressed log (<c>.jsonl.zst</c>) is skipped.
+    /// </summary>
+    public override async Task<IReadOnlyList<LimitWindow>?> ReadLimitsAsync(ISandboxSession sandbox, string? sessionId, DateTimeOffset now, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(sandbox);
+        if (string.IsNullOrEmpty(sessionId) || sessionId.Length > 100 || sessionId.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '-' or '_')))
+        {
+            return null;
+        }
+        var found = await sandbox.ExecAsync(new ExecRequest
+        {
+            Command = $"find {Quote(SessionsPath)} -type f -name {Quote($"rollout-*-{sessionId}.jsonl")} 2>/dev/null | sort | tail -n 1",
+            TimeoutSeconds = 30,
+            MaxOutputBytes = 4096,
+        }, ct);
+        var path = found.Stdout.Trim();
+        if (found.ExitCode != 0 || path.Length == 0 || !path.StartsWith(SessionsPath + "/", StringComparison.Ordinal))
+        {
+            return null;
+        }
+        var stat = await sandbox.StatAsync(path, ct);
+        var offset = Math.Max(0, stat.Size - RolloutTailBytes);
+        var content = await sandbox.ReadFileAsync(path, offset, RolloutTailBytes, ct);
+        var text = System.Text.Encoding.UTF8.GetString(content.Data);
+        if (offset > 0 && text.IndexOf('\n', StringComparison.Ordinal) is var cut and >= 0)
+        {
+            text = text[(cut + 1)..]; // the first line is cut
+        }
+        return CliLimits.FromCodexRollout(text, now);
+    }
+
+    /// <summary>Codex's session logs in the agent's home (the agent's own <c>~/.codex</c>, spec 28 §6.4).</summary>
+    public static string SessionsPath => $"{SandboxdApi.HomePath}/.codex/sessions";
+
+    /// <summary>Codex's credential in the agent's home.</summary>
+    public static string AuthPath => $"{SandboxdApi.HomePath}/.codex/auth.json";
 
     public override void Map(CliEvent evt, ExternalMappingContext map)
     {
@@ -93,11 +147,12 @@ public sealed class CodexAdapter : ExternalCliAdapterBase
             case "turn.failed":
                 var failure = json.TryGetProperty("error", out var err) ? ClaudeCodeAdapter.Str(err, "message") : null;
                 failure ??= "Codex ended the turn with an error.";
-                map.Error(ExternalCliErrors.CliError, failure);
+                map.Error(ExternalCliErrorText.Classify(failure), failure);
                 map.Completed(false, failure);
                 break;
             case "error":
-                map.Error(ExternalCliErrors.CliError, evt.String("message") ?? "Codex reported an error.");
+                var message = evt.String("message") ?? "Codex reported an error.";
+                map.Error(ExternalCliErrorText.Classify(message), message);
                 break;
             case CliEvent.Text:
                 if (!string.IsNullOrEmpty(evt.Line))

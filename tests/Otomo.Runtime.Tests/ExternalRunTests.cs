@@ -96,6 +96,17 @@ public sealed class ExternalRunTests
     }
 
     [Fact]
+    public void The_preamble_names_the_browser_tools_only_when_the_browser_is_on()
+    {
+        var off = ExternalCliRunTaskDefinition.InstructionsFor(new AgentConfig { Instructions = "Be brief." });
+        off.ShouldEndWith(ExternalCliRunTaskDefinition.Preamble);
+        off.ShouldNotContain("browser_");
+
+        var on = ExternalCliRunTaskDefinition.InstructionsFor(new AgentConfig { Instructions = "Be brief.", Browser = new BrowserSettings { Mode = BrowserMode.Headless } });
+        on.ShouldBe("Be brief.\n\n" + ExternalCliRunTaskDefinition.Preamble + "\n" + ExternalCliRunTaskDefinition.BrowserPreamble);
+    }
+
+    [Fact]
     public async Task A_run_starts_the_cli_once_and_maps_its_output_into_entries_tool_calls_and_usage()
     {
         var sandboxes = new FakeSandboxManager();
@@ -109,7 +120,7 @@ public sealed class ExternalRunTests
         var processId = await ProcessAsync(session);
 
         var spec = session.ProcessCalls.Single(p => p.Name?.StartsWith("otomo-run-", StringComparison.Ordinal) == true);
-        spec.Command.ShouldStartWith("exec claude -p --output-format stream-json --input-format stream-json --verbose");
+        spec.Command.ShouldContain("; exec claude -p --output-format stream-json --input-format stream-json --verbose");
         spec.Command.ShouldContain("--permission-mode acceptEdits");
         spec.Stdin.ShouldNotBeNull().ShouldContain("List the files");
         session.StdinWrites.ShouldContain(w => w.ProcessId == processId && w.Close);

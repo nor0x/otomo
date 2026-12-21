@@ -5,13 +5,13 @@ using Whisper.net;
 
 namespace Otomo.Speech;
 
-/// <summary>Runs a local speech model (spec 28 §5.4); Whisper.net in production, a fake in tests. Singleton.</summary>
+/// <summary>Runs a local speech model (spec 29 §5.4); Whisper.net in production, a fake in tests. Singleton.</summary>
 public interface ILocalSpeechEngine
 {
     /// <summary>Whether the native runtime loads on this machine; never throws.</summary>
     bool IsAvailable { get; }
 
-    /// <summary>The transcript of a WAV file of spec 28 §5.1, without whisper's non-speech markers.</summary>
+    /// <summary>The transcript of a WAV file of spec 29 §5.1, without whisper's non-speech markers.</summary>
     Task<string> TranscribeAsync(string modelPath, Stream wav, string? language, CancellationToken ct);
 
     /// <summary>Releases a model (before its file is deleted); transcriptions that use it finish first.</summary>
@@ -19,7 +19,7 @@ public interface ILocalSpeechEngine
 }
 
 /// <summary>
-/// whisper.cpp through Whisper.net with the CPU runtime (spec 28 §6.2). One factory per model path, created on first
+/// whisper.cpp through Whisper.net with the CPU runtime (spec 29 §6.2). One factory per model path, created on first
 /// use and kept until the model is unloaded or the server stops; a processor per transcription.
 /// </summary>
 public sealed class WhisperLocalSpeechEngine(IOptions<SpeechOptions> options, ILogger<WhisperLocalSpeechEngine> logger) : ILocalSpeechEngine, IDisposable
@@ -42,7 +42,7 @@ public sealed class WhisperLocalSpeechEngine(IOptions<SpeechOptions> options, IL
                         logger.LogDebug("whisper.cpp runtime: {RuntimeInfo}", info);
                         _available = true;
                     }
-#pragma warning disable CA1031 // Any failure to load the native library means "not available" (spec 28 §6.2).
+#pragma warning disable CA1031 // Any failure to load the native library means "not available" (spec 29 §6.2).
                     catch (Exception ex)
 #pragma warning restore CA1031
                     {
@@ -115,7 +115,7 @@ public sealed class WhisperLocalSpeechEngine(IOptions<SpeechOptions> options, IL
         {
             if (!_factories.TryGetValue(modelPath, out var lease))
             {
-                // CPU only (spec 28 §1): GPU runtimes are not shipped, and Metal is never initialized.
+                // CPU only (spec 29 §1): GPU runtimes are not shipped, and Metal is never initialized.
                 lease = new Lease(WhisperFactory.FromPath(modelPath, new WhisperFactoryOptions { UseGpu = false }));
                 _factories[modelPath] = lease;
             }
@@ -144,7 +144,7 @@ public sealed class WhisperLocalSpeechEngine(IOptions<SpeechOptions> options, IL
     }
 }
 
-/// <summary>Joins segments and drops whisper's non-speech markers (spec 28 §6.2).</summary>
+/// <summary>Joins segments and drops whisper's non-speech markers (spec 29 §6.2).</summary>
 public static partial class TranscriptText
 {
     public static string Clean(IEnumerable<string> segments)
@@ -166,7 +166,7 @@ public static partial class TranscriptText
 
 /// <summary>
 /// At most <see cref="SpeechOptions.LocalConcurrency"/> local transcriptions at once and
-/// <see cref="SpeechOptions.MaxWaiting"/> waiting; more get <c>503 speech_busy</c> (spec 28 §6.2). Singleton.
+/// <see cref="SpeechOptions.MaxWaiting"/> waiting; more get <c>503 speech_busy</c> (spec 29 §6.2). Singleton.
 /// </summary>
 public sealed class LocalSpeechQueue(IOptions<SpeechOptions> options) : IDisposable
 {

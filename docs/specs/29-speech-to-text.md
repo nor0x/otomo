@@ -1,4 +1,4 @@
-# 28 — Speech to text (voice input)
+# 29 — Speech to text (voice input)
 
 ## 1. Goal & scope
 
@@ -7,7 +7,7 @@ Let the user talk to an agent. A microphone button beside the send button record
 - **On this server** (`Local`): whisper.cpp runs inside `otomo-server` through Whisper.net with a Whisper model the owner downloads once from Settings. Audio never leaves the user's own server, and it works without any provider account.
 - **With a provider** (`Hosted`): a transcription model on a provider connection: OpenAI (`gpt-4o-mini-transcribe`, `gpt-4o-transcribe`, `whisper-1`) or any OpenAI-compatible endpoint with `/audio/transcriptions` (Groq, a self-run speaches or whisper.cpp server, LocalAI, …).
 
-The same button works in the browser, the desktop apps and the mobile apps, because the client only records and the server transcribes (D79).
+The same button works in the browser, the desktop apps and the mobile apps, because the client only records and the server transcribes (D83).
 
 **In scope:** the speech settings and their endpoints, the transcription endpoint and its audio format, the hosted engine on provider connections, the local engine with its model catalog, downloads and storage, recording in the SPA, the microphone button in the composer, Settings → Speech, the `Permissions-Policy` change, microphone access in the native apps' web views, usage records for hosted transcriptions, tests and docs.
 
@@ -16,23 +16,23 @@ The same button works in the browser, the desktop apps and the mobile apps, beca
 - Live captions while the user speaks (streaming transcription) — §11. v1 records, then transcribes.
 - Sending automatically after transcription. The transcript is always put into the box for the user to send (§6.4).
 - Transcribing audio files the user attaches. Attachments stay files for the agent (spec 06); agents that want speech-to-text on files use their sandbox.
-- Speech models running in the browser or in the native app itself (D79).
+- Speech models running in the browser or in the native app itself (D83).
 - GPU builds of whisper.cpp (CUDA, Vulkan, CoreML). v1 ships the CPU runtime — §11.
 
 ## 2. Depends on
 
 - 04 (provider connections, adapters, `IModelClientFactory`, usage records), 02 (`WorkspaceSettings`, `UsageRecord`), 03 (API conventions, ETags), 19 (composer, `components/ui`, `t()`), 20 (settings navigation, workspace settings and the backup schedule's pattern of a settings part with its own endpoint), 21 (web hosts on every platform, the bundled SPA's CSP), 22 (security headers, the server image and the self-contained `otomo-server`).
-- Decisions: D5 (keys stay in the server), D7 (one server process), D16 (untrusted content), D38 (bundled SPA's CSP) and the new D79.
+- Decisions: D5 (keys stay in the server), D7 (one server process), D16 (untrusted content), D38 (bundled SPA's CSP) and the new D83.
 
 ## 3. Concepts
 
-All terms are in the glossary under "Speech (spec 28)".
+All terms are in the glossary under "Speech (spec 29)".
 
 - **Voice input** (dictation): recording speech in the composer and putting its transcript into the message box.
 - **Speech mode** (`SpeechMode`): `Off`, `Local` or `Hosted`; part of the workspace's **speech settings**. `Off` hides the microphone button everywhere.
 - **Local speech model** (`LocalSpeechModel`): one Whisper model in ggml format from the built-in catalog (§4.2), downloaded into `<DataDir>/speech/models/` and run by the **local speech engine** (Whisper.net, CPU).
 - **Hosted speech model**: a `ModelRef` on a provider connection whose kind offers transcription (`OpenAI`, `OpenAICompatible`; `Fake` on test servers).
-- **Transcription**: one request that turns one recording into text. Synchronous: the request returns the text (D79). Audio and transcript are not stored.
+- **Transcription**: one request that turns one recording into text. Synchronous: the request returns the text (D83). Audio and transcript are not stored.
 - **Speech readiness**: whether the settings can transcribe now; when not, a reason code (§5.2) that the settings page explains and the composer uses to hide or disable the button.
 
 ## 4. Data model
@@ -91,7 +91,7 @@ A model counts as downloaded when its file exists with the catalog's size; the h
 
 ### 5.1 Audio format
 
-The client sends **WAV, PCM 16-bit little-endian, mono, 16,000 Hz** (D79). It is what whisper.cpp reads natively, every provider accepts it, and every client can produce it from what `MediaRecorder` records (§6.3). The server checks the RIFF header (`fmt ` chunk: format 1, 1 channel, 16 bits, 16000 Hz; a `data` chunk) and refuses anything else with `415 unsupported_audio`. Duration = data bytes / 32,000.
+The client sends **WAV, PCM 16-bit little-endian, mono, 16,000 Hz** (D83). It is what whisper.cpp reads natively, every provider accepts it, and every client can produce it from what `MediaRecorder` records (§6.3). The server checks the RIFF header (`fmt ` chunk: format 1, 1 channel, 16 bits, 16000 Hz; a `data` chunk) and refuses anything else with `415 unsupported_audio`. Duration = data bytes / 32,000.
 
 Limits: at most `Otomo:Speech:MaxAudioSeconds` (default 300) → `413 audio_too_long`; shorter than 0.2 s → `400 audio_too_short`. The request body limit is derived from it (`MaxAudioSeconds × 32,000 + 64 KiB`).
 
@@ -246,7 +246,7 @@ A new section `/settings/speech` after Chat:
 
 | ID | Task | Acceptance criteria |
 |---|---|---|
-| SP-01 ✅ | This spec, D79, glossary section, README row, spec 00 (project layout and §9), cross-references in specs 04 and 20 | Docs merged |
+| SP-01 ✅ | This spec, D83, glossary section, README row, spec 00 (project layout and §9), cross-references in specs 04 and 20 | Docs merged |
 | SP-02 ✅ | `Otomo.Speech` project (references `Otomo.Core`, `Otomo.Providers`) with the project rules; `SpeechSettings` in `WorkspaceSettings`, `ModelPurpose.Transcription`; `SpeechAudio` WAV parsing; `GET/PUT /api/speech/settings` with readiness; `PUT /api/workspace` keeps `Speech`; `DELETE /api/providers/{id}` checks it | Unit tests for WAV parsing (valid, stereo, 44.1 kHz, 8-bit, truncated, no data chunk); integration tests: save and read with ETag, `412`, every validation code, readiness per mode, workspace update keeps speech, provider delete → `409 in_use`; `ef.sh check` has no pending changes |
 | SP-03 ✅ | Hosted engine: `CreateSpeechToTextClient` for OpenAI, OpenAICompatible and Fake; `GetSpeechToTextClientAsync` with cache, eviction, telemetry and metering; `MockOpenAIServer` `/v1/audio/transcriptions` | Contract test against the mock server (the request is multipart with the WAV and the model); a usage record with `Purpose = Transcription`; key change → next call uses the new key; an Anthropic connection → `speech_not_supported` |
 | SP-04 ✅ | Local models: catalog, `ILocalSpeechModels` with downloads, progress, hash and size checks, cancel, delete, `.part` cleanup; `GET /api/speech/models`, `POST …/download`, `DELETE …` | Tests with a custom catalog and a mock HTTP server: a download reaches `Ready` with progress; a wrong hash → `Failed` and no file; delete during download cancels it; deleting the selected local model in `Local` mode → `409`; unknown ID → `404` |

@@ -185,7 +185,7 @@ public sealed class ExternalCliEndpointTests
         (await client.PostAsync($"/api/agents/{agentId}/external-cli/sign-in", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.Conflict);
     }
 
-    private static async Task<string> ReceiveTextAsync(WebSocket socket, string until)
+    internal static async Task<string> ReceiveTextAsync(WebSocket socket, string until)
     {
         var text = new StringBuilder();
         var buffer = new byte[4096];

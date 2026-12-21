@@ -257,7 +257,7 @@ On the emulator (spec 21 §9.1, "Android (NA-08, D59)"):
   `adb install -r src/Otomo.App/bin/Debug/net11.0-android/android-x64/io.otomo.app-Signed.apk`.
 - Headless: `emulator -avd <name> -no-window -no-snapshot -gpu guest -audio none`. With emulator 37.3 the host GPU
   modes (`swiftshader_indirect`) crashed QEMU during boot on Linux; `-audio none` still gives the guest a microphone
-  that records silence, enough for voice input with the Fake provider (spec 28 SP-09). `avdmanager` from the
+  that records silence, enough for voice input with the Fake provider (spec 29 SP-09). `avdmanager` from the
   cmdline-tools could not read the `package.xml` that `InstallAndroidDependencies` writes; an AVD folder with a
   hand-written `config.ini` works.
 - Reach a server on the host with `adb reverse tcp:<port> tcp:<port>` and pair with `http://127.0.0.1:<port>`.

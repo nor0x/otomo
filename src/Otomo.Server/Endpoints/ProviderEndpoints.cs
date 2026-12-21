@@ -17,6 +17,7 @@ using Otomo.Providers;
 using Otomo.Providers.Catalog;
 using Otomo.Providers.Pipeline;
 using Otomo.Server.Api;
+using Otomo.Server.Observability;
 
 namespace Otomo.Server.Endpoints;
 
@@ -31,7 +32,9 @@ public sealed record ProviderConnectionDto(
     bool Enabled,
     DateTimeOffset? LastTestedAt,
     string? LastTestError,
-    int ModelCount);
+    int ModelCount,
+    UsagePeriodsDto Usage,
+    ProviderBalance? Balance = null);
 
 /// <summary>
 /// Create or update a connection. On update, a null <c>apiKey</c> keeps the stored key and an empty one removes it;
@@ -106,27 +109,27 @@ internal static class ProviderEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound);
     }
 
-    private static async Task<Ok<List<ProviderConnectionDto>>> ListAsync(OtomoDbContext db, CancellationToken ct)
+    private static async Task<Ok<List<ProviderConnectionDto>>> ListAsync(OtomoDbContext db, UsageTotalsCache usageTotals, CancellationToken ct)
     {
         var connections = await db.ProviderConnections.AsNoTracking().OrderBy(c => c.Name).ToListAsync(ct);
         var dtos = new List<ProviderConnectionDto>();
         foreach (var connection in connections)
         {
-            dtos.Add(await ToDtoAsync(db, connection, ct));
+            dtos.Add(await ToDtoAsync(db, connection, usageTotals, ct));
         }
         return TypedResults.Ok(dtos);
     }
 
-    private static async Task<Ok<ProviderConnectionDto>> GetAsync(Guid id, HttpResponse response, OtomoDbContext db, CancellationToken ct)
+    private static async Task<Ok<ProviderConnectionDto>> GetAsync(Guid id, HttpResponse response, OtomoDbContext db, UsageTotalsCache usageTotals, CancellationToken ct)
     {
         var connection = await FindAsync(db, id, tracking: false, ct);
         ETags.Set(response, connection.ConcurrencyStamp);
-        return TypedResults.Ok(await ToDtoAsync(db, connection, ct));
+        return TypedResults.Ok(await ToDtoAsync(db, connection, usageTotals, ct));
     }
 
     private static async Task<Created<ProviderConnectionDto>> CreateAsync(
         ProviderConnectionRequest request, HttpResponse response, OtomoDbContext db, ISecretStore secrets, ProviderAdapters adapters,
-        IModelCatalog catalog, ILoggerFactory loggers, CancellationToken ct)
+        IModelCatalog catalog, ILoggerFactory loggers, UsageTotalsCache usageTotals, CancellationToken ct)
     {
         Validate(request, adapters);
         var connection = new ProviderConnection
@@ -155,12 +158,12 @@ internal static class ProviderEndpoints
             loggers.CreateLogger(typeof(ProviderEndpoints)).LogInformation(ex, "Model discovery failed for new connection {ConnectionId}", connection.Id);
         }
         ETags.Set(response, connection.ConcurrencyStamp);
-        return TypedResults.Created($"/api/providers/{connection.Id}", await ToDtoAsync(db, connection, ct));
+        return TypedResults.Created($"/api/providers/{connection.Id}", await ToDtoAsync(db, connection, usageTotals, ct));
     }
 
     private static async Task<Ok<ProviderConnectionDto>> UpdateAsync(
         Guid id, ProviderConnectionRequest request, HttpRequest http, HttpResponse response, OtomoDbContext db, ISecretStore secrets,
-        ProviderAdapters adapters, IModelClientFactory clients, CancellationToken ct)
+        ProviderAdapters adapters, IModelClientFactory clients, UsageTotalsCache usageTotals, CancellationToken ct)
     {
         var connection = await FindAsync(db, id, tracking: true, ct);
         ETags.RequireIfMatch(http, connection.ConcurrencyStamp);
@@ -201,7 +204,7 @@ internal static class ProviderEndpoints
         }
         clients.Evict(connection.Id);
         ETags.Set(response, connection.ConcurrencyStamp);
-        return TypedResults.Ok(await ToDtoAsync(db, connection, ct));
+        return TypedResults.Ok(await ToDtoAsync(db, connection, usageTotals, ct));
     }
 
     private static async Task<NoContent> DeleteAsync(
@@ -263,6 +266,18 @@ internal static class ProviderEndpoints
             catch (Exception ex) when (ex is not OperationCanceledException and not OtomoException)
             {
                 throw adapter.Classify(ex);
+            }
+            // The key's credit (spec 28 §6.10); a failed read does not fail the test.
+            try
+            {
+                if (await adapter.ReadBalanceAsync(connection, apiKey, time.GetUtcNow(), ct) is { } balance)
+                {
+                    await db.ProviderConnections.Where(c => c.Id == id).ExecuteUpdateAsync(s => s.SetProperty(c => c.Balance, balance), ct);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Shown as before; the test result is about discovery and the model call.
             }
             if (!string.IsNullOrWhiteSpace(request?.ModelId))
             {
@@ -393,7 +408,7 @@ internal static class ProviderEndpoints
         return name;
     }
 
-    private static async Task<ProviderConnectionDto> ToDtoAsync(OtomoDbContext db, ProviderConnection c, CancellationToken ct)
+    private static async Task<ProviderConnectionDto> ToDtoAsync(OtomoDbContext db, ProviderConnection c, UsageTotalsCache usageTotals, CancellationToken ct)
     {
         string? hint = null;
         if (c.ApiKeySecretId is { } secretId)
@@ -402,7 +417,8 @@ internal static class ProviderEndpoints
         }
         var modelCount = await db.ModelInfos.CountAsync(m => m.ConnectionId == c.Id && !m.Hidden, ct);
         return new ProviderConnectionDto(c.Id, c.Name, c.Kind, c.BaseUrl, c.ApiKeySecretId is not null, string.IsNullOrEmpty(hint) ? null : hint,
-            c.ExtraHeaders.Keys.Order(StringComparer.OrdinalIgnoreCase).ToList(), c.Enabled, c.LastTestedAt, c.LastTestError, modelCount);
+            c.ExtraHeaders.Keys.Order(StringComparer.OrdinalIgnoreCase).ToList(), c.Enabled, c.LastTestedAt, c.LastTestError, modelCount,
+            (await usageTotals.GetAsync(db, ct)).OfConnection(c.Id), c.Balance);
     }
 
     private static ModelInfoDto ToDto(ModelInfo m) => new(

@@ -7,7 +7,7 @@ import type { LocalSpeechModel, SpeechSettings, SpeechSettingsRequest } from '#l
 import QueryHost from '#lib/testing/query-host.svelte';
 import SpeechSettingsView from './speech-settings.svelte';
 
-// Settings → Speech (spec 28 §7.2, SP-08) against a fake server.
+// Settings → Speech (spec 29 §7.2, SP-08) against a fake server.
 
 const server = vi.hoisted(() => ({
 	settings: null as unknown as SpeechSettings,

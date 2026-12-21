@@ -21,7 +21,7 @@ internal static partial class SecurityHeaders
 
     /// <summary>
     /// Features otomo does not use are off for the SPA and every frame in it; passkeys and fullscreen stay usable, and the
-    /// microphone is the SPA's own for voice input (spec 28 §8, D79): frames, which are other or opaque origins, get none.
+    /// microphone is the SPA's own for voice input (spec 29 §8, D83): frames, which are other or opaque origins, get none.
     /// </summary>
     public const string PermissionsPolicy =
         "accelerometer=(), autoplay=(), bluetooth=(), camera=(), display-capture=(), encrypted-media=(), " +

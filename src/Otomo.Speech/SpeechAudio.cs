@@ -4,7 +4,7 @@ using Otomo.Core;
 namespace Otomo.Speech;
 
 /// <summary>
-/// One recording in the format of spec 28 §5.1: WAV, PCM 16-bit little-endian, mono, 16,000 Hz. The whole file stays
+/// One recording in the format of spec 29 §5.1: WAV, PCM 16-bit little-endian, mono, 16,000 Hz. The whole file stays
 /// in memory (at most a few MB, bounded by <see cref="SpeechOptions.MaxAudioSeconds"/>) and is never stored.
 /// </summary>
 public sealed class SpeechAudio

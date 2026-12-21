@@ -51,7 +51,7 @@ public static class MauiProgram
         // mixed content, which the WebView blocks by default. The CSP's connect-src still admits only the active server (D50).
         Microsoft.Maui.Handlers.HybridWebViewHandler.Mapper.AppendToMapping("OtomoMixedContent", (handler, _) =>
             handler.PlatformView.Settings.MixedContentMode = Android.Webkit.MixedContentHandling.AlwaysAllow);
-        // Voice input (spec 28 SP-09): the microphone for the SPA's own origins, after Android's RECORD_AUDIO permission.
+        // Voice input (spec 29 SP-09): the microphone for the SPA's own origins, after Android's RECORD_AUDIO permission.
         Microsoft.Maui.Handlers.HybridWebViewHandler.Mapper.AppendToMapping("OtomoMicrophone", (handler, _) =>
         {
             var connection = handler.MauiContext!.Services.GetRequiredService<Otomo.App.Shared.Profiles.ActiveConnection>();

@@ -93,6 +93,15 @@ public sealed record InputRequestResolved(Guid InputRequestId, InputRequestStatu
 public sealed record ExternalSessionSaved(Guid ThreadId, string SessionId);
 
 /// <summary>
+/// Plan-limit windows an external run saw (spec 28 §6.7): merged into the account's snapshot window by window, a window
+/// only by a newer report, so a rerun of a phase changes nothing.
+/// </summary>
+public sealed record CliLimitsObserved(Guid AccountId, IReadOnlyList<Otomo.Core.Entities.LimitWindow> Windows);
+
+/// <summary>A run's CLI rejected the account's credential (spec 28 §6.11 step 5): the account becomes <c>Expired</c>.</summary>
+public sealed record CliAccountExpired(Guid AccountId, DateTimeOffset At);
+
+/// <summary>
 /// An external CLI run's usage (spec 08 §6.2 <c>finish</c>): a <c>UsageRecord</c> with <c>Purpose = Chat</c>, no connection
 /// (<c>Guid.Empty</c>) and <c>ModelId = "&lt;cli&gt;:&lt;model&gt;"</c>; the cost is what the CLI reported, or zero.
 /// </summary>
@@ -104,4 +113,6 @@ public sealed record ExternalUsageRecorded(
     long InputTokens,
     long OutputTokens,
     long CachedInputTokens,
-    long CostMicroUsd);
+    long CostMicroUsd,
+    Guid? CliAccountId = null,
+    long ValueMicroUsd = 0);

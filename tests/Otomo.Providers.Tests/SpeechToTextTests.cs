@@ -6,7 +6,7 @@ using Shouldly;
 
 namespace Otomo.Providers.Tests;
 
-/// <summary>Hosted transcription on provider connections (spec 28 §5.3, SP-03).</summary>
+/// <summary>Hosted transcription on provider connections (spec 29 §5.3, SP-03).</summary>
 public sealed class SpeechToTextTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

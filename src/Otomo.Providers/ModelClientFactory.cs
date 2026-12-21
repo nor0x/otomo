@@ -125,7 +125,7 @@ public sealed class ModelClientFactory(
             .Build();
     }
 
-    /// <summary>Telemetry around the adapter's client (spec 28 §5.3); metering wraps it per call, there are no retries.</summary>
+    /// <summary>Telemetry around the adapter's client (spec 29 §5.3); metering wraps it per call, there are no retries.</summary>
     private SpeechPipeline BuildSpeech(ProviderConnection connection, string modelId, ModelInfo? info, string apiKey)
     {
         var adapter = adapters.Get(connection.Kind);

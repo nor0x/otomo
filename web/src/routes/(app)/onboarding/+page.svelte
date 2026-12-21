@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Check, Plus } from '@lucide/svelte';
+	import { Check, Plus, SquareTerminal } from '@lucide/svelte';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { goto, invalidateAll } from '$app/navigation';
 	import {
@@ -14,6 +14,9 @@
 	import PageHeader from '#lib/components/common/page-header.svelte';
 	import EngineStatus from '#lib/components/sandbox/engine-status.svelte';
 	import ProviderDialog from '#lib/components/providers/provider-dialog.svelte';
+	import AddAccountDialog from '#lib/components/cli-accounts/add-account-dialog.svelte';
+	import { listAccounts, queryKeys as accountKeys } from '#lib/api/cli-accounts.ts';
+	import type { ExternalCliKind } from '#lib/api/external-cli.ts';
 	import StatusDot from '#lib/components/providers/status-dot.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Card from '#lib/components/ui/card.svelte';
@@ -41,6 +44,14 @@
 	}));
 
 	let providerOpen = $state(false);
+	let accountOpen = $state(false);
+	let accountCli = $state<ExternalCliKind>('ClaudeCode');
+	const accounts = createQuery(() => ({ queryKey: accountKeys.accounts, queryFn: listAccounts }));
+
+	function connect(cli: ExternalCliKind) {
+		accountCli = cli;
+		accountOpen = true;
+	}
 	const hasWorkingProvider = $derived(
 		(providers.data ?? []).some((c) => c.enabled && connectionStatus(c) === 'ok')
 	);
@@ -134,10 +145,35 @@
 				>
 					<Plus />{t('onboarding.provider.add')}
 				</Button>
+				{#each ['ClaudeCode', 'Codex'] as const as cli (cli)}
+					<Button
+						variant="outline"
+						onclick={() => connect(cli)}
+						data-testid="onboarding-connect-{cli}"
+					>
+						<SquareTerminal />{t(`cliAccounts.connect.${cli}`)}
+					</Button>
+				{/each}
 				{#if !hasWorkingProvider}
 					<span class="text-xs text-muted-foreground">{t('onboarding.provider.later')}</span>
 				{/if}
 			</div>
+			{#if accounts.data?.length}
+				<ul class="flex flex-col divide-y rounded-md border" data-testid="onboarding-accounts">
+					{#each accounts.data as account (account.id)}
+						<li class="flex items-center gap-2 px-3 py-2 text-sm">
+							<SquareTerminal class="size-4 shrink-0 text-muted-foreground" />
+							<span class="flex-1 truncate">{account.name}</span>
+							<span class="text-xs text-muted-foreground">
+								{t(
+									`cliAccounts.status.${account.status === 'SignedIn' ? 'signedIn' : account.status === 'Expired' ? 'expired' : account.status === 'Error' ? 'error' : 'notSignedIn'}`
+								)}
+							</span>
+						</li>
+					{/each}
+				</ul>
+				<p class="text-xs text-muted-foreground">{t('onboarding.provider.accountsHelp')}</p>
+			{/if}
 		{:else if step === 1}
 			<h3 class="font-semibold">{t('onboarding.sandbox.title')}</h3>
 			<p class="text-sm text-muted-foreground">{t('onboarding.sandbox.body')}</p>
@@ -216,3 +252,4 @@
 </div>
 
 <ProviderDialog bind:open={providerOpen} />
+<AddAccountDialog bind:open={accountOpen} cli={accountCli} />

@@ -1,4 +1,4 @@
-// The audio format of spec 28 §5.1: WAV, PCM 16-bit little-endian, mono, 16,000 Hz.
+// The audio format of spec 29 §5.1: WAV, PCM 16-bit little-endian, mono, 16,000 Hz.
 
 export const speechSampleRate = 16_000;
 
@@ -68,7 +68,7 @@ export function encodeWav(samples: Float32Array, sampleRate = speechSampleRate):
 	return new Blob([buffer], { type: 'audio/wav' });
 }
 
-/** Decoded audio as the WAV of spec 28 §5.1. */
+/** Decoded audio as the WAV of spec 29 §5.1. */
 export function toSpeechWav(audio: {
 	sampleRate: number;
 	numberOfChannels: number;

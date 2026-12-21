@@ -157,7 +157,7 @@ Every response the server sends carries (unless the endpoint sets the header its
 |---|---|---|
 | `X-Content-Type-Options` | `nosniff` | Browsers never guess a script or HTML type from content (uploads, artifacts). |
 | `Referrer-Policy` | `same-origin` | URLs with IDs never leak to other sites. (`no-referrer` would make browsers send `Origin: null` on otomo's own POSTs.) |
-| `Permissions-Policy` | camera, geolocation, payment, USB and similar features off; `fullscreen=(self)`, passkeys `self`, `microphone=(self)` | Nothing in otomo needs them, except the microphone for voice input ([spec 28](specs/28-speech-to-text.md)), which only the SPA's own origin gets; untrusted frames (other or opaque origins) cannot ask for any of them. |
+| `Permissions-Policy` | camera, geolocation, payment, USB and similar features off; `fullscreen=(self)`, passkeys `self`, `microphone=(self)` | Nothing in otomo needs them, except the microphone for voice input ([spec 29](specs/29-speech-to-text.md)), which only the SPA's own origin gets; untrusted frames (other or opaque origins) cannot ask for any of them. |
 
 Framing by other sites is blocked by the CSP's `frame-ancestors 'none'` (no `X-Frame-Options`, which every supported
 browser replaces with it). The SPA (`index.html`) gets this Content-Security-Policy:

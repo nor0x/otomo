@@ -12,7 +12,8 @@ namespace Otomo.Server.Runtime;
 /// Applies the runtime's projection changes to threads, runs, run steps, tool calls, agent runtime states and notifications,
 /// inside the durable commit's transaction (spec 06 RT-02, spec 07 §5.6).
 /// </summary>
-internal sealed class RuntimeProjectionHandler(TimeProvider time, AgentStatusChanges statusChanges) : IProjectionHandler<OtomoDbContext>
+internal sealed class RuntimeProjectionHandler(TimeProvider time, AgentStatusChanges statusChanges, CliAccounts.CliAccountChanges accountChanges)
+    : IProjectionHandler<OtomoDbContext>
 {
     /// <summary>A failed run shows the agent as <c>Error</c> for this long, unless a run succeeds (spec 06 §6.5).</summary>
     public static readonly TimeSpan ErrorWindow = TimeSpan.FromHours(1);
@@ -273,7 +274,28 @@ internal sealed class RuntimeProjectionHandler(TimeProvider time, AgentStatusCha
                     OutputTokens = c.OutputTokens,
                     CachedInputTokens = c.CachedInputTokens,
                     CostMicroUsd = c.CostMicroUsd,
+                    CliAccountId = c.CliAccountId,
+                    ValueMicroUsd = c.ValueMicroUsd,
                 });
+                break;
+
+            case CliLimitsObserved c:
+                // A direct update in the commit's transaction: the account's ETag (an open edit dialog) stays as it is.
+                var current = await db.CliAccounts.AsNoTracking().Where(a => a.Id == c.AccountId).Select(a => new { a.Limits }).FirstOrDefaultAsync(ct);
+                if (current is not null)
+                {
+                    var merged = Otomo.Core.CliAccounts.CliLimits.Merge(current.Limits, c.Windows, LimitSource.Run);
+                    await db.CliAccounts.Where(a => a.Id == c.AccountId).ExecuteUpdateAsync(u => u.SetProperty(a => a.Limits, merged), ct);
+                    accountChanges.Mark(c.AccountId);
+                }
+                break;
+
+            case CliAccountExpired c:
+                if (await db.CliAccounts.Where(a => a.Id == c.AccountId && a.Status == CliAccountStatus.SignedIn)
+                    .ExecuteUpdateAsync(u => u.SetProperty(a => a.Status, CliAccountStatus.Expired).SetProperty(a => a.LastCheckedAt, c.At), ct) > 0)
+                {
+                    accountChanges.Mark(c.AccountId);
+                }
                 break;
 
             case NotificationRequested c:

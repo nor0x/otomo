@@ -33,8 +33,8 @@
 	// model (dataviz conventions: fixed series order, "Other" past six, legend, table view); agents and models tables.
 
 	const periods: UsagePeriod[] = ['7d', '30d', '90d'];
-	type Measure = 'cost' | 'tokens';
-	type Split = 'agent' | 'model';
+	type Measure = 'cost' | 'value' | 'tokens';
+	type Split = 'agent' | 'model' | 'source';
 
 	let period = $state<UsagePeriod>('30d');
 	let measure = $state<Measure>('cost');
@@ -71,11 +71,20 @@
 		queryKey: usageQueryKeys.report(period, 'model', null, agentId),
 		queryFn: () => getUsage(period, 'model', null, Date.now(), agentId)
 	}));
+	const bySource = createQuery(() => ({
+		queryKey: usageQueryKeys.report(period, 'source', null, agentId),
+		queryFn: () => getUsage(period, 'source', null, Date.now(), agentId)
+	}));
 	const agentTotals = $derived(days.data ? totalOf(days.data.rows) : null);
 
+	// `value`: subscription CLI accounts' usage at API prices (spec 28 §6.9), which costs nothing extra.
 	const valueOf = (r: UsageRow) =>
-		measure === 'cost' ? r.costUsd : r.inputTokens + r.outputTokens;
-	const format = (v: number) => (measure === 'cost' ? formatUsd(v) : formatTokens(v));
+		measure === 'cost'
+			? r.costUsd
+			: measure === 'value'
+				? r.valueUsd
+				: r.inputTokens + r.outputTokens;
+	const format = (v: number) => (measure === 'tokens' ? formatTokens(v) : formatUsd(v));
 	// Both results are read on every run, before either is checked: TanStack Query reports changes only of the
 	// properties read, so with `a && b` a `b` that arrives before `a` would never show.
 	const stacked = $derived.by(() => {
@@ -88,7 +97,7 @@
 
 	function seriesName(key: string): string {
 		if (key === otherSeries) return t('usage.other');
-		if (key === noAgentKey) return t('usage.noAgent');
+		if (key === noAgentKey) return split === 'source' ? t('usage.noSource') : t('usage.noAgent');
 		return stacked?.labels[key] || key;
 	}
 
@@ -157,11 +166,17 @@
 	<Card class="flex flex-col gap-3 p-4">
 		<div class="flex flex-wrap items-center justify-between gap-2">
 			<h2 class="font-medium">
-				{t(measure === 'cost' ? 'usage.chart.costPerDay' : 'usage.chart.tokensPerDay')}
+				{t(
+					measure === 'cost'
+						? 'usage.chart.costPerDay'
+						: measure === 'value'
+							? 'usage.chart.valuePerDay'
+							: 'usage.chart.tokensPerDay'
+				)}
 			</h2>
 			<div class="flex flex-wrap items-center gap-2">
 				<div class="flex rounded-lg bg-muted p-0.5" role="group" aria-label={t('usage.measure')}>
-					{#each ['cost', 'tokens'] as const as m (m)}
+					{#each ['cost', 'value', 'tokens'] as const as m (m)}
 						<button
 							type="button"
 							class={cn(toggle, measure === m && toggleOn)}
@@ -175,7 +190,7 @@
 				</div>
 				{#if !agentId}
 					<div class="flex rounded-lg bg-muted p-0.5" role="group" aria-label={t('usage.stackBy')}>
-						{#each ['agent', 'model'] as const as s (s)}
+						{#each ['agent', 'model', 'source'] as const as s (s)}
 							<button
 								type="button"
 								class={cn(toggle, split === s && toggleOn)}
@@ -244,7 +259,13 @@
 				{format}
 				dayLabel={shortDay}
 				nameSingle
-				label={t(measure === 'cost' ? 'usage.chart.costPerDay' : 'usage.chart.tokensPerDay')}
+				label={t(
+					measure === 'cost'
+						? 'usage.chart.costPerDay'
+						: measure === 'value'
+							? 'usage.chart.valuePerDay'
+							: 'usage.chart.tokensPerDay'
+				)}
 				height={220}
 			/>
 		{/if}
@@ -267,6 +288,13 @@
 			query={byModel}
 			fallbackName={(key: string) => key}
 			testid="usage-models"
+		/>
+		<UsageTable
+			title={t('usage.bySource')}
+			nameHeader={t('usage.source')}
+			query={bySource}
+			fallbackName={(key: string) => (key === noAgentKey ? t('usage.noSource') : key)}
+			testid="usage-sources"
 		/>
 	</div>
 </div>

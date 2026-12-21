@@ -1,6 +1,6 @@
 namespace Otomo.Speech;
 
-/// <summary><c>Otomo:Speech</c> (spec 28 §8).</summary>
+/// <summary><c>Otomo:Speech</c> (spec 29 §8).</summary>
 public sealed class SpeechOptions
 {
     public const string Section = "Otomo:Speech";
@@ -25,6 +25,6 @@ public sealed class SpeechOptions
 
     public int EffectiveThreads => Threads is > 0 ? Threads.Value : Math.Max(1, Environment.ProcessorCount / 2);
 
-    /// <summary>The request body limit of the transcription endpoint (spec 28 §5.1).</summary>
+    /// <summary>The request body limit of the transcription endpoint (spec 29 §5.1).</summary>
     public long MaxRequestBytes => ((long)MaxAudioSeconds * SpeechAudio.BytesPerSecond) + (64 * 1024);
 }

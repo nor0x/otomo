@@ -139,17 +139,32 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **UI action** | `UiActionPayload` | A click or form submit in a program that sends a message to the agent: a user message marked with the control's label, form state and context, shown to the model as `<ui_action>` (D77). |
 | **Query tool** | | A read-only data source a program can bind to: `home.<scope>` (spec 26 home data) or `file` (an artifact's data files). There are no mutations (D77). |
 
-## Speech (spec 28)
+## CLI accounts (spec 28)
 
 | Term | Type | Meaning |
 |---|---|---|
-| **Voice input** | | Recording speech with the microphone button in the composer and putting its transcript into the message box for the user to send (spec 28 §6.6, D79). |
-| **Speech settings** | `SpeechSettings` | The workspace's choice of speech engine (`SpeechMode`: `Off`, `Local`, `Hosted`), the local model, the hosted `ModelRef` and an optional language hint; part of `WorkspaceSettings`, changed in Settings → Speech (spec 28 §4.1). |
-| **Local speech engine** | `ILocalSpeechEngine` | whisper.cpp inside `otomo-server` through Whisper.net (CPU), running a local speech model (spec 28 §6.2). |
-| **Local speech model** | `LocalSpeechModel` | A Whisper model in ggml format from the built-in catalog (`tiny`, `base`, `small`, `medium`, `large-v3-turbo`), downloaded into `<DataDir>/speech/models/` and checked against its pinned SHA-256 (spec 28 §4.2). |
-| **Hosted speech model** | | A transcription model on a provider connection of a kind that offers it (`OpenAI`, `OpenAICompatible`), used through `ISpeechToTextClient` (spec 28 §5.3). |
-| **Transcription** | `TranscriptionDto` | One synchronous request that turns one recording (WAV, 16-bit PCM, mono, 16 kHz) into text; neither audio nor text is stored (spec 28 §6.4). |
-| **Speech readiness** | | Whether the speech settings can transcribe now, or the reason they cannot (`speech_off`, `speech_model_missing`, `speech_local_unavailable`, …); the composer shows the microphone button only when ready (spec 28 §6.1). |
+| **CLI account** | `CliAccount` | One sign-in of a vendor CLI (Claude Code, Codex) made once for the workspace in Settings → Model providers, by subscription or API key, and used by the external CLI agents that choose it (or by all, when it is their CLI's **default account**) (D80). |
+| **Account volume** | `CliAccount.VolumeName` | The Docker volume `otomo-cliacct-<id>` with the account's credential, its CLI install and `account.json`; mounted at `/otomo/accounts/<cli>`. The server never reads the credential on it. |
+| **Account sandbox** | `Sandbox.Purpose = CliAccount` | A small container of a CLI account with only its account volume, where sign-in, sign-out, status and limit checks run through `otomo-cli-account`; stopped after 5 idle minutes (spec 28 §6.6). |
+| **Account helper** | `otomo-cli-account` | The script in otomo's sandbox base image that is the only code handling an account's credential: install, login, status, limits, logout; it prints JSON without secrets (spec 28 §5.3). |
+| **Credential link** | `CliAccountSpec` | How an agent's sandbox uses a mounted account: env files and links per CLI, settled by spec 28 CA-01. |
+| **Environment file** | `ProcessStart.EnvFiles` | A variable sandboxd sets for one process from a file inside the container; the value never leaves that process (spec 28 §5.2). |
+| **Limit window** | `LimitWindow` | One rolling usage limit of a subscription (5-hour, weekly, weekly per model): used percentage, reset time and state `Ok`, `Warning` or `Reached`. |
+| **Limit snapshot** | `CliLimitSnapshot` | A CLI account's last known limit windows, observed in a run or by a check, merged window by window (D81). |
+| **Value at API prices** | `UsageRecord.ValueMicroUsd` | What a subscription account's usage would have cost on the vendor's API; shown as a value, never counted as spend. |
+| **Provider balance** | `ProviderConnection.Balance` | The credit a provider reports for an API key (OpenRouter in v1). |
+
+## Speech (spec 29)
+
+| Term | Type | Meaning |
+|---|---|---|
+| **Voice input** | | Recording speech with the microphone button in the composer and putting its transcript into the message box for the user to send (spec 29 §6.6, D83). |
+| **Speech settings** | `SpeechSettings` | The workspace's choice of speech engine (`SpeechMode`: `Off`, `Local`, `Hosted`), the local model, the hosted `ModelRef` and an optional language hint; part of `WorkspaceSettings`, changed in Settings → Speech (spec 29 §4.1). |
+| **Local speech engine** | `ILocalSpeechEngine` | whisper.cpp inside `otomo-server` through Whisper.net (CPU), running a local speech model (spec 29 §6.2). |
+| **Local speech model** | `LocalSpeechModel` | A Whisper model in ggml format from the built-in catalog (`tiny`, `base`, `small`, `medium`, `large-v3-turbo`), downloaded into `<DataDir>/speech/models/` and checked against its pinned SHA-256 (spec 29 §4.2). |
+| **Hosted speech model** | | A transcription model on a provider connection of a kind that offers it (`OpenAI`, `OpenAICompatible`), used through `ISpeechToTextClient` (spec 29 §5.3). |
+| **Transcription** | `TranscriptionDto` | One synchronous request that turns one recording (WAV, 16-bit PCM, mono, 16 kHz) into text; neither audio nor text is stored (spec 29 §6.4). |
+| **Speech readiness** | | Whether the speech settings can transcribe now, or the reason they cannot (`speech_off`, `speech_model_missing`, `speech_local_unavailable`, …); the composer shows the microphone button only when ready (spec 29 §6.1). |
 
 ## Durable execution (spec 07)
 

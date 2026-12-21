@@ -53,7 +53,7 @@
 	// The chat preference (spec 20) can make Ctrl/Cmd+Enter send instead, and queue the default while a run is active.
 	// With a `host`, `@slug` brings other agents in (spec 23 §7.6): a recipient line says who answers, ignored mentions
 	// are listed with their reason, and a message only for guests is sent without steering or queueing the host.
-	// With voice input on (spec 28 §6.6), a microphone button left of Send puts a transcript at the caret.
+	// With voice input on (spec 29 §6.6), a microphone button left of Send puts a transcript at the caret.
 
 	let {
 		running = false,

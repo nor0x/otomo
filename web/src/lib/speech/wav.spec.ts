@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { encodeWav, mixToMono, resample, speechSampleRate, toSpeechWav } from './wav.ts';
 
-// The WAV the SPA uploads (spec 28 §5.1, SP-07).
+// The WAV the SPA uploads (spec 29 §5.1, SP-07).
 
 async function header(blob: Blob) {
 	const view = new DataView(await blob.arrayBuffer());

@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Otomo.Core;
 using Otomo.Core.Agents;
+using Otomo.Core.Entities;
 using Otomo.ExternalHarness;
 using Otomo.TestKit;
 using Shouldly;
@@ -19,6 +20,9 @@ public sealed class ExternalAdapterGoldenTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static readonly Guid RunId = Guid.Parse("01900000-0000-7000-8000-0000000000e1");
+
+    /// <summary>When the recorder says limit reports were seen.</summary>
+    private static readonly DateTimeOffset Observed = new(2026, 12, 20, 21, 0, 0, TimeSpan.Zero);
 
     /// <summary>Writes every mapping call as one line.</summary>
     private sealed class Recorder : ExternalMappingContext
@@ -50,6 +54,17 @@ public sealed class ExternalAdapterGoldenTests
         public override void Completed(bool success, string? errorMessage) => Line($"completed {(success ? "success" : "failure")} {Q(errorMessage)}");
 
         public override void Unmapped(string source, JsonElement evt) => Line($"external.event {source} {evt.GetRawText()}");
+
+        public override DateTimeOffset Now => Observed;
+
+        public override void Limit(IReadOnlyList<LimitWindow> windows)
+        {
+            foreach (var w in windows)
+            {
+                Line(string.Create(CultureInfo.InvariantCulture,
+                    $"limit {w.Key} {Q(w.Label)} {w.DurationMinutes}m used={w.UsedPercent?.ToString(CultureInfo.InvariantCulture) ?? "none"} resets={w.ResetsAt?.ToString("O", CultureInfo.InvariantCulture) ?? "none"} {w.State}"));
+            }
+        }
     }
 
     private static async Task<string> MapAsync(IExternalCliAdapter adapter, string folder, string name)
@@ -79,12 +94,15 @@ public sealed class ExternalAdapterGoldenTests
     [Theory]
     [InlineData("session")]
     [InlineData("error")]
+    [InlineData("limits")]
+    [InlineData("limit-reached")]
     public async Task Claude_code_transcripts_map_as_recorded(string name) =>
         await VerifyAsync("claude-code", name, await MapAsync(new ClaudeCodeAdapter(), "claude-code", name));
 
     [Theory]
     [InlineData("session")]
     [InlineData("error")]
+    [InlineData("limit-reached")]
     public async Task Codex_transcripts_map_as_recorded(string name) =>
         await VerifyAsync("codex", name, await MapAsync(new CodexAdapter(), "codex", name));
 
@@ -128,9 +146,9 @@ public sealed class ExternalAdapterGoldenTests
         var config = new ExternalCliConfig { Cli = ExternalCliKind.ClaudeCode, Model = "claude-sonnet-4-6", ExtraArgs = ["--max-turns", "20"] };
         var spec = adapter.BuildStart(Context(config, session: "5d1c7a52"));
         var dir = ExternalCliAdapterBase.RunDirectory(RunId);
-        spec.Command.ShouldBe("exec claude -p --output-format stream-json --input-format stream-json --verbose --resume 5d1c7a52 --model claude-sonnet-4-6 "
+        spec.Command.ShouldBe("export PATH=\"$PATH:/otomo/accounts/claude-code/cli/bin\"; exec claude -p --output-format stream-json --input-format stream-json --verbose --resume 5d1c7a52 --model claude-sonnet-4-6 "
             + $"--append-system-prompt-file {dir}/instructions.md --mcp-config {dir}/mcp.json "
-            + "--permission-mode default --permission-prompt-tool mcp__otomo__permission_prompt --max-turns 20");
+            + "--permission-mode default --permission-prompt-tool mcp__otomo__permission_prompt --allowedTools mcp__otomo --max-turns 20");
         spec.Shell.ShouldBeTrue();
         spec.Cwd.ShouldBe("/home/agent/workspace");
         spec.Name.ShouldBe(ExternalProcessNames.Run(RunId));
@@ -141,7 +159,9 @@ public sealed class ExternalAdapterGoldenTests
         spec.Env!.Keys.ShouldBe(["OTOMO_RUN_ID"]);
 
         adapter.BuildStart(Context(config with { PermissionMode = ExternalPermissionMode.BypassAll })).Command.ShouldContain("--permission-mode bypassPermissions");
-        adapter.BuildStart(Context(config with { PermissionMode = ExternalPermissionMode.AcceptEdits })).Command.ShouldContain("--permission-mode acceptEdits");
+        adapter.BuildStart(Context(config with { PermissionMode = ExternalPermissionMode.BypassAll })).Command.ShouldNotContain("--allowedTools");
+        // otomo's own MCP tools are approved by otomo's server, so Claude Code neither asks nor refuses them (D79).
+        adapter.BuildStart(Context(config with { PermissionMode = ExternalPermissionMode.AcceptEdits })).Command.ShouldContain("--permission-mode acceptEdits --allowedTools mcp__otomo");
         adapter.BuildStart(Context(config with { PermissionMode = ExternalPermissionMode.AcceptEdits })).Command.ShouldNotContain("--resume");
 
         var files = adapter.BuildFiles(Context(config));
@@ -160,7 +180,7 @@ public sealed class ExternalAdapterGoldenTests
         var adapter = new CodexAdapter();
         var config = new ExternalCliConfig { Cli = ExternalCliKind.Codex, Model = "gpt-5-codex" };
         var spec = adapter.BuildStart(Context(config, session: "0199a213"));
-        spec.Command.ShouldBe("exec codex exec --json --skip-git-repo-check --sandbox danger-full-access -c 'approval_policy=\"never\"' "
+        spec.Command.ShouldBe("export PATH=\"$PATH:/otomo/accounts/codex/cli/bin\"; exec codex exec --json --skip-git-repo-check --sandbox danger-full-access -c 'approval_policy=\"never\"' "
             + "-c 'mcp_servers.otomo.url=\"http://127.0.0.1:7001/mcp\"' "
             + $"-c 'mcp_servers.otomo.http_headers={{ \"X-Otomo-Run\" = \"{RunId}\" }}' -m gpt-5-codex resume 0199a213 -");
         spec.Stdin.ShouldBe("Summarize 'notes.md'");

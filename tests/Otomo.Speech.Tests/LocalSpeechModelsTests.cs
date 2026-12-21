@@ -8,7 +8,7 @@ using Shouldly;
 
 namespace Otomo.Speech.Tests;
 
-/// <summary>Local model downloads (spec 28 §6.3, SP-04) against a mock server with a test catalog.</summary>
+/// <summary>Local model downloads (spec 29 §6.3, SP-04) against a mock server with a test catalog.</summary>
 public sealed class LocalSpeechModelsTests : IAsyncLifetime
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -145,7 +145,7 @@ public sealed class LocalSpeechModelsTests : IAsyncLifetime
     public void Leftover_part_files_are_deleted_and_files_of_the_right_size_count()
     {
         File.WriteAllBytes(Path.Combine(_folder, "ggml-good.bin.part"), [1, 2, 3]);
-        File.WriteAllBytes(Path.Combine(_folder, "ggml-good.bin"), Content); // copied by hand (spec 28 §6.3)
+        File.WriteAllBytes(Path.Combine(_folder, "ggml-good.bin"), Content); // copied by hand (spec 29 §6.3)
         File.WriteAllBytes(Path.Combine(_folder, "ggml-bad.bin"), [1, 2, 3]); // wrong size: not a model
 
         using var models = Create();

@@ -11,6 +11,8 @@ public sealed class UsageRecordConfiguration() : WorkspaceEntityConfiguration<Us
         builder.Property(e => e.ModelId).HasMaxLength(200);
         builder.HasIndex(e => new { e.WorkspaceId, e.CreatedAt });
         builder.HasIndex(e => new { e.AgentId, e.CreatedAt });
+        builder.HasIndex(e => new { e.ConnectionId, e.CreatedAt });
+        builder.HasIndex(e => new { e.CliAccountId, e.CreatedAt });
     }
 }
 

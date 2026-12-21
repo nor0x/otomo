@@ -19,14 +19,14 @@ public interface IModelClientFactory
     void Evict(Guid connectionId);
 
     /// <summary>
-    /// Transcription client for a model with telemetry and usage metering (spec 28 §5.3); no retries. Throws
+    /// Transcription client for a model with telemetry and usage metering (spec 29 §5.3); no retries. Throws
     /// <c>speech_not_supported</c> when the connection's kind has no transcription.
     /// </summary>
     ValueTask<ISpeechToTextClient> GetSpeechToTextClientAsync(ModelRef model, ModelCallContext context, CancellationToken ct) =>
         throw SpeechSupport.NotSupported("This model client factory");
 }
 
-/// <summary>Which provider kinds offer transcription (spec 28 §5.3).</summary>
+/// <summary>Which provider kinds offer transcription (spec 29 §5.3).</summary>
 public static class SpeechSupport
 {
     public static bool Offers(ProviderKind kind) => kind is ProviderKind.OpenAI or ProviderKind.OpenAICompatible or ProviderKind.Fake;
@@ -75,11 +75,15 @@ public interface IProviderAdapter
     /// <summary>Maps an SDK or HTTP exception to a <see cref="ModelCallException"/> (spec 04 §6.3).</summary>
     ModelCallException Classify(Exception exception);
 
-    /// <summary>Null when the provider has no transcription (spec 28 §5.3).</summary>
+    /// <summary>Null when the provider has no transcription (spec 29 §5.3).</summary>
     ISpeechToTextClient? CreateSpeechToTextClient(ProviderConnection connection, string apiKey, string modelId) => null;
 
     /// <summary>Inputs per embedding call (spec 04 §6.2).</summary>
     int EmbeddingBatchSize => 96;
+
+    /// <summary>The API key's credit where the provider documents an endpoint for it (spec 28 §6.10); null otherwise.</summary>
+    Task<ProviderBalance?> ReadBalanceAsync(ProviderConnection connection, string apiKey, DateTimeOffset now, CancellationToken ct) =>
+        Task.FromResult<ProviderBalance?>(null);
 }
 
 /// <summary>What discovery learned about a model; null fields are unknown and filled from the catalog.</summary>
@@ -117,6 +121,9 @@ public interface IProviderStore
     Task SaveModelsAsync(Guid connectionId, IReadOnlyCollection<ModelInfo> models, CancellationToken ct);
 
     Task AddUsageAsync(UsageRecord record, CancellationToken ct);
+
+    /// <summary>Stores a balance read (spec 28 §6.10) without changing the connection's ETag.</summary>
+    Task SaveBalanceAsync(Guid connectionId, ProviderBalance balance, CancellationToken ct);
 }
 
 /// <summary>Filters shared by the stores (spec 04 §5.3 <c>capability</c>, <c>includeHidden</c>).</summary>

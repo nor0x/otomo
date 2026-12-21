@@ -14,7 +14,7 @@ internal static class UsageEndpoints
     {
         var usage = app.MapGroup("/api/usage").WithTags("Usage");
         usage.MapGet("", GetAsync).WithName("Usage_Get")
-            .WithDescription("Usage over [from, to) (default: the last 30 days), grouped by day, agent, model or purpose, optionally split by agent, model or purpose, optionally of one agent only (agentId).")
+            .WithDescription("Usage over [from, to) (default: the last 30 days), grouped by day, agent, model, purpose or source (connection or CLI account), optionally split by agent, model, purpose or source, optionally of one agent only (agentId).")
             .ProducesProblem(StatusCodes.Status400BadRequest);
         usage.MapGet("/summary", SummaryAsync).WithName("Usage_Summary");
     }
@@ -38,6 +38,6 @@ internal static class UsageEndpoints
         }
         return Enum.TryParse<UsageGroupBy>(value.Trim(), ignoreCase: true, out var by) && Enum.IsDefined(by)
             ? by
-            : throw OtomoException.Validation("invalid_" + (name == "groupBy" ? "group_by" : "split_by"), $"{name} must be day, agent, model or purpose.");
+            : throw OtomoException.Validation("invalid_" + (name == "groupBy" ? "group_by" : "split_by"), $"{name} must be day, agent, model, purpose or source.");
     }
 }

@@ -6,7 +6,7 @@ import type { Transcription } from '#lib/api/speech.ts';
 import { RecorderFailure, type Recording } from '#lib/speech/recorder.ts';
 import DictationButton from './dictation-button.svelte';
 
-// The composer's microphone button (spec 28 §6.6, SP-07) with a fake recorder and transcriber.
+// The composer's microphone button (spec 29 §6.6, SP-07) with a fake recorder and transcriber.
 
 const toast = vi.hoisted(() => ({ error: vi.fn(), message: vi.fn() }));
 vi.mock('svelte-sonner', () => ({ toast }));

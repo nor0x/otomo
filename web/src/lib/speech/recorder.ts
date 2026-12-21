@@ -1,7 +1,7 @@
 import { toSpeechWav } from './wav.ts';
 
-// Recording for voice input (spec 28 §6.5): MediaRecorder in whatever container the browser picks, decoded with the
-// Web Audio API and turned into the WAV of spec 28 §5.1 when the user stops. Nothing is kept or uploaded before that.
+// Recording for voice input (spec 29 §6.5): MediaRecorder in whatever container the browser picks, decoded with the
+// Web Audio API and turned into the WAV of spec 29 §5.1 when the user stops. Nothing is kept or uploaded before that.
 
 /** Whether this page can record: a secure context with `getUserMedia` and `MediaRecorder`. */
 export type RecordingSupport = 'ok' | 'insecure' | 'unsupported';
@@ -39,7 +39,7 @@ export interface Recording {
 
 export type StartRecording = () => Promise<Recording>;
 
-/** Where the composer's microphone button is (spec 28 §6.6). */
+/** Where the composer's microphone button is (spec 29 §6.6). */
 export type DictationState = 'idle' | 'starting' | 'recording' | 'transcribing';
 
 function failureOf(error: unknown): RecorderFailure {

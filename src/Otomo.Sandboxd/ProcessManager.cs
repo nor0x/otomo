@@ -25,7 +25,7 @@ public sealed class ProcessManager(Launcher launcher, TimeProvider time, ILogger
             throw SandboxdException.BadRequest("invalid_request", "command is required.");
         }
         var argv = spec.Shell ? Launcher.Shell(spec.Command) : [spec.Command, .. spec.Args ?? []];
-        var info = launcher.Create(argv, spec.Cwd, spec.Env);
+        var info = launcher.Create(argv, spec.Cwd, spec.Env, spec.EnvFiles);
         var id = "p" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8));
         var dir = Path.Combine(launcher.Options.ProcessDir, id);
         Directory.CreateDirectory(dir);

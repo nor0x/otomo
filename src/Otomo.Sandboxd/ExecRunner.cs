@@ -32,7 +32,7 @@ public sealed class ExecRunner(Launcher launcher, TimeProvider time)
             throw SandboxdException.BadRequest("invalid_request", "maxOutputBytes must not be negative.");
         }
 
-        var info = launcher.Create(Launcher.Shell(request.Command), request.Cwd, request.Env);
+        var info = launcher.Create(Launcher.Shell(request.Command), request.Cwd, request.Env, request.EnvFiles);
         var started = time.GetTimestamp();
         using var process = Process.Start(info) ?? throw new SandboxdException("The process could not be started.");
         using var stdout = new BoundedBuffer(maxOutput);

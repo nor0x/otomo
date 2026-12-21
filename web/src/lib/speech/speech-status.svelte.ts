@@ -1,7 +1,7 @@
 import { ApiError } from '#lib/api/errors.ts';
 import { getSpeechSettings, readinessErrors, type SpeechSettings } from '#lib/api/speech.ts';
 
-// The workspace's speech settings as the composer needs them (spec 28 §6.6): loaded once per session, reloaded after
+// The workspace's speech settings as the composer needs them (spec 29 §6.6): loaded once per session, reloaded after
 // Settings → Speech saves, after a reconnect resync (D44), when they are older than a minute on a composer's mount,
 // and when a transcription answers a readiness error.
 

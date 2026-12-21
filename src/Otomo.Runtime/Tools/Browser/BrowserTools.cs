@@ -38,7 +38,10 @@ public static class BrowserToolNames
 /// <summary>Offers the browser tools; the registry keeps them only when <c>Browser.Mode != Off</c> and a sandbox is available.</summary>
 public sealed class BrowserToolProvider : IToolProvider
 {
-    private readonly IReadOnlyList<IAgentTool> _tools =
+    private readonly IReadOnlyList<IAgentTool> _tools = CreateAll();
+
+    /// <summary>The twelve browser tools; also offered to external CLI agents by otomo's MCP server (D79).</summary>
+    public static IReadOnlyList<BrowserTool> CreateAll() =>
     [
         new BrowserNavigateTool(), new BrowserSnapshotTool(), new BrowserClickTool(), new BrowserTypeTool(), new BrowserPressTool(),
         new BrowserSelectTool(), new BrowserScrollTool(), new BrowserScreenshotTool(), new BrowserTabsTool(), new BrowserEvaluateTool(),

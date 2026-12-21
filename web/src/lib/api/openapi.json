@@ -2232,6 +2232,599 @@
         }
       }
     },
+    "/api/cli-accounts": {
+      "get": {
+        "tags": [
+          "CliAccounts"
+        ],
+        "operationId": "CliAccounts_List",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CliAccountDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "CliAccounts"
+        ],
+        "operationId": "CliAccounts_Create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CliAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliAccountDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProblemDetails"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cli-accounts/{id}": {
+      "get": {
+        "tags": [
+          "CliAccounts"
+        ],
+        "operationId": "CliAccounts_Get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliAccountDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "CliAccounts"
+        ],
+        "operationId": "CliAccounts_Update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CliAccountUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliAccountDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "CliAccounts"
+        ],
+        "description": "Signs out (unless signOut=false), then removes the account's sandbox and volume.",
+        "operationId": "CliAccounts_Delete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "signOut",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cli-accounts/{id}/install": {
+      "post": {
+        "tags": [
+          "CliAccounts"
+        ],
+        "operationId": "CliAccounts_Install",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CliAccountInstallRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliProcessStartedDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cli-accounts/{id}/install/{processId}": {
+      "get": {
+        "tags": [
+          "CliAccounts"
+        ],
+        "operationId": "CliAccounts_InstallOutput",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "processId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliProcessOutputDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cli-accounts/{id}/sign-in": {
+      "post": {
+        "tags": [
+          "CliAccounts"
+        ],
+        "description": "Registers the sign-in terminal in the account's sandbox; it installs the CLI first when needed.",
+        "operationId": "CliAccounts_SignIn",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerminalLaunchDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cli-accounts/{id}/sign-out": {
+      "post": {
+        "tags": [
+          "CliAccounts"
+        ],
+        "operationId": "CliAccounts_SignOut",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliAccountDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cli-accounts/{id}/check": {
+      "post": {
+        "tags": [
+          "CliAccounts"
+        ],
+        "description": "Checks the sign-in and, with limits, the plan limits; answers 202 when that takes more than 60 s (an event follows).",
+        "operationId": "CliAccounts_Check",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CliAccountCheckRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliAccountDto"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliAccountDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/agents": {
       "get": {
         "tags": [
@@ -4285,7 +4878,7 @@
         "tags": [
           "Usage"
         ],
-        "description": "Usage over [from, to) (default: the last 30 days), grouped by day, agent, model or purpose, optionally split by agent, model or purpose, optionally of one agent only (agentId).",
+        "description": "Usage over [from, to) (default: the last 30 days), grouped by day, agent, model, purpose or source (connection or CLI account), optionally split by agent, model, purpose or source, optionally of one agent only (agentId).",
         "operationId": "Usage_Get",
         "parameters": [
           {
@@ -15547,6 +16140,292 @@
         },
         "description": "Spec 11 §4."
       },
+      "CliAccountAuth": {
+        "enum": [
+          "Subscription",
+          "ApiKey"
+        ],
+        "description": "How a CLI account signs in (spec 28 §4.1)."
+      },
+      "CliAccountCheckRequest": {
+        "type": "object",
+        "properties": {
+          "limits": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "CliAccountDto": {
+        "required": [
+          "id",
+          "name",
+          "cli",
+          "auth",
+          "apiKeyHint",
+          "isDefault",
+          "shareWithAllSandboxes",
+          "warnAtPercent",
+          "status",
+          "plan",
+          "cliVersion",
+          "signedInAt",
+          "credentialExpiresAt",
+          "termsAcknowledgedAt",
+          "limits",
+          "lastCheckedAt",
+          "lastCheckError",
+          "agentCount",
+          "usage"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "cli": {
+            "$ref": "#/components/schemas/ExternalCliKind"
+          },
+          "auth": {
+            "$ref": "#/components/schemas/CliAccountAuth"
+          },
+          "apiKeyHint": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "shareWithAllSandboxes": {
+            "type": "boolean"
+          },
+          "warnAtPercent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CliAccountStatus"
+          },
+          "plan": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "cliVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "signedInAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "credentialExpiresAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "termsAcknowledgedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "limits": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CliLimitSnapshot"
+              }
+            ]
+          },
+          "lastCheckedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastCheckError": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "agentCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/UsagePeriodsDto"
+          }
+        },
+        "description": "A CLI account (spec 28 §5.1). `Limits` are as of now: a window whose reset passed shows as reset.\n`AgentCount` counts agents that name the account and, for the default account, agents that use their CLI's default."
+      },
+      "CliAccountInstallRequest": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "maxLength": 50,
+            "minLength": 0,
+            "pattern": "^[0-9A-Za-z.\\-]+$",
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "CliAccountRequest": {
+        "required": [
+          "name",
+          "cli"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "cli": {
+            "$ref": "#/components/schemas/ExternalCliKind"
+          },
+          "auth": {
+            "$ref": "#/components/schemas/CliAccountAuth"
+          },
+          "apiKey": {
+            "maxLength": 4000,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "acknowledgeTerms": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        },
+        "description": "A new account; `acknowledgeTerms` must be true (the terms notice of spec 08 §8)."
+      },
+      "CliAccountStatus": {
+        "enum": [
+          "NotSignedIn",
+          "SignedIn",
+          "Expired",
+          "Error"
+        ]
+      },
+      "CliAccountUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isDefault": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "shareWithAllSandboxes": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "warnAtPercent": {
+            "maximum": 100,
+            "minimum": 0,
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "apiKey": {
+            "maxLength": 4000,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "cli": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ExternalCliKind"
+              }
+            ]
+          },
+          "auth": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CliAccountAuth"
+              }
+            ]
+          }
+        },
+        "description": "Changes; null fields keep their value. `cli` and `auth`, when given, must match (`cli_account_immutable`)."
+      },
+      "CliLimitSnapshot": {
+        "type": "object",
+        "properties": {
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "$ref": "#/components/schemas/LimitSource"
+          },
+          "state": {
+            "$ref": "#/components/schemas/LimitState"
+          },
+          "windows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LimitWindow"
+            }
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "A CLI account's last known plan limits (spec 28 §4.2), merged window by window (D81)."
+      },
       "CliProcessOutputDto": {
         "required": [
           "processId",
@@ -16860,8 +17739,10 @@
       "ExternalCliAuth": {
         "enum": [
           "Subscription",
-          "ApiKey"
-        ]
+          "ApiKey",
+          "Account"
+        ],
+        "description": "`Account`: a CLI account of the workspace (spec 28), the default for new agents; `Subscription`: signed in\n        inside the agent's own sandbox (spec 08); `ApiKey`: an otomo secret injected into the CLI process."
       },
       "ExternalCliConfig": {
         "type": "object",
@@ -16889,6 +17770,14 @@
               "null",
               "string"
             ],
+            "format": "uuid"
+          },
+          "accountId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "With ExternalCliAuth.Account: the CLI account; null uses the CLI's default account (spec 28).",
             "format": "uuid"
           },
           "permissionMode": {
@@ -20564,6 +21453,62 @@
         },
         "description": "A package's license text, copyright and license URL, as the package ships them."
       },
+      "LimitSource": {
+        "enum": [
+          "Run",
+          "Check"
+        ],
+        "description": "Where a limit report came from: an agent's run or a check in the account sandbox."
+      },
+      "LimitState": {
+        "enum": [
+          "Ok",
+          "Warning",
+          "Reached"
+        ],
+        "description": "State of a plan limit window or of a whole limit snapshot (spec 28 §4.2)."
+      },
+      "LimitWindow": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "usedPercent": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "description": "0–100; null when the source only reports a state.",
+            "format": "double"
+          },
+          "resetsAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "state": {
+            "$ref": "#/components/schemas/LimitState"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "$ref": "#/components/schemas/LimitSource"
+          }
+        },
+        "description": "One rolling usage limit of a subscription (spec 28 §4.2)."
+      },
       "LocalSpeechModelDto": {
         "required": [
           "id",
@@ -20599,7 +21544,7 @@
             ]
           }
         },
-        "description": "A local speech model and its download (spec 28 §5.2)."
+        "description": "A local speech model and its download (spec 29 §5.2)."
       },
       "LocalSpeechModelState": {
         "enum": [
@@ -21796,7 +22741,8 @@
           "JobFailed",
           "SandboxFailed",
           "System",
-          "GuestReplied"
+          "GuestReplied",
+          "CliLimit"
         ]
       },
       "NotificationPageDto": {
@@ -22843,6 +23789,43 @@
           }
         }
       },
+      "ProviderBalance": {
+        "type": "object",
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "limitUsd": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "usedUsd": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "remainingUsd": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "isFreeTier": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        },
+        "description": "A provider's report of an API key's credit (spec 28 §6.10). Amounts in USD."
+      },
       "ProviderConnectionDto": {
         "required": [
           "id",
@@ -22855,7 +23838,8 @@
           "enabled",
           "lastTestedAt",
           "lastTestError",
-          "modelCount"
+          "modelCount",
+          "usage"
         ],
         "type": "object",
         "properties": {
@@ -22909,6 +23893,19 @@
           "modelCount": {
             "type": "integer",
             "format": "int32"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/UsagePeriodsDto"
+          },
+          "balance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProviderBalance"
+              }
+            ]
           }
         }
       },
@@ -24578,6 +25575,7 @@
           "version",
           "enabled",
           "fileCount",
+          "hasScripts",
           "usedByAgents",
           "updatedAt"
         ],
@@ -24607,6 +25605,9 @@
             "type": "integer",
             "format": "int32"
           },
+          "hasScripts": {
+            "type": "boolean"
+          },
           "usedByAgents": {
             "type": "integer",
             "format": "int32"
@@ -24615,7 +25616,8 @@
             "type": "string",
             "format": "date-time"
           }
-        }
+        },
+        "description": "A skill in the library; `HasScripts` skills need the agent's sandbox (spec 05 §4.1)."
       },
       "SlashCommandDto": {
         "required": [
@@ -24710,7 +25712,7 @@
           "Local",
           "Hosted"
         ],
-        "description": "Where speech is turned into text (spec 28 §4.1, D79)."
+        "description": "Where speech is turned into text (spec 29 §4.1, D83)."
       },
       "SpeechSettings": {
         "type": "object",
@@ -24720,7 +25722,7 @@
           },
           "localModel": {
             "type": "string",
-            "description": "The local model's catalog ID (spec 28 §4.2)."
+            "description": "The local model's catalog ID (spec 29 §4.2)."
           },
           "hostedModel": {
             "oneOf": [
@@ -24741,7 +25743,7 @@
             "description": "ISO 639-1 code given to the model as a hint; null means detect."
           }
         },
-        "description": "The workspace's speech-to-text engine (spec 28 §4.1, D79)."
+        "description": "The workspace's speech-to-text engine (spec 29 §4.1, D83)."
       },
       "SpeechSettingsDto": {
         "required": [
@@ -24802,7 +25804,7 @@
             "format": "int32"
           }
         },
-        "description": "The speech settings with their readiness (spec 28 §5.2)."
+        "description": "The speech settings with their readiness (spec 29 §5.2)."
       },
       "SpeechSettingsRequest": {
         "required": [
@@ -24839,7 +25841,7 @@
             ]
           }
         },
-        "description": "What `PUT /api/speech/settings` saves (spec 28 §5.2)."
+        "description": "What `PUT /api/speech/settings` saves (spec 29 §5.2)."
       },
       "Stream": {
         "type": "string",
@@ -25976,7 +26978,7 @@
             "type": "string"
           }
         },
-        "description": "One transcription (spec 28 §5.2): `engine` is `local` or `hosted`."
+        "description": "One transcription (spec 29 §5.2): `engine` is `local` or `hosted`."
       },
       "UiActionDto": {
         "required": [
@@ -26223,9 +27225,30 @@
           "Day",
           "Agent",
           "Model",
-          "Purpose"
+          "Purpose",
+          "Source"
         ],
-        "description": "What usage rows are grouped (or split) by (spec 18 §5.3)."
+        "description": "What usage rows are grouped (or split) by (spec 18 §5.3). `Source`: the provider connection or CLI account that\npaid for the usage (spec 28 §5.1)."
+      },
+      "UsagePeriodsDto": {
+        "required": [
+          "today",
+          "last7Days",
+          "last30Days"
+        ],
+        "type": "object",
+        "properties": {
+          "today": {
+            "$ref": "#/components/schemas/UsageTotalsDto"
+          },
+          "last7Days": {
+            "$ref": "#/components/schemas/UsageTotalsDto"
+          },
+          "last30Days": {
+            "$ref": "#/components/schemas/UsageTotalsDto"
+          }
+        },
+        "description": "Usage of one connection or CLI account (spec 28 §5.1): today, the last 7 and the last 30 days."
       },
       "UsageReportDto": {
         "required": [
@@ -26332,9 +27355,14 @@
           "calls": {
             "type": "integer",
             "format": "int32"
+          },
+          "valueUsd": {
+            "type": "number",
+            "format": "double",
+            "default": 0
           }
         },
-        "description": "One row of a usage report. `Key` is the local date (`yyyy-MM-dd` in the workspace's time zone), the agent\nID, the model ID or the purpose; `none` for usage without an agent. `Series` is the same for the split.\n`Label` is the agent's name or the model's display name where known."
+        "description": "One row of a usage report. `Key` is the local date (`yyyy-MM-dd` in the workspace's time zone), the agent\nID, the model ID, the purpose or the source (`connection:&lt;id&gt;`, `cli-account:&lt;id&gt;`); `none` for\nusage without an agent or source. `Series` is the same for the split. `Label` is the agent's name, the model's\ndisplay name or the connection's or account's name where known. `ValueUsd` is subscription usage at API prices\n(spec 28 §6.9); `CostUsd` is spend."
       },
       "UsageSummaryDto": {
         "required": [
@@ -26401,6 +27429,11 @@
           "calls": {
             "type": "integer",
             "format": "int32"
+          },
+          "valueUsd": {
+            "type": "number",
+            "format": "double",
+            "default": 0
           }
         }
       },
@@ -26627,7 +27660,7 @@
             "$ref": "#/components/schemas/BackupSchedule"
           },
           "speech": {
-            "description": "Voice input (spec 28 §4.1); changed only through `PUT /api/speech/settings`.",
+            "description": "Voice input (spec 29 §4.1); changed only through `PUT /api/speech/settings`.",
             "$ref": "#/components/schemas/SpeechSettings"
           }
         }
@@ -26706,6 +27739,9 @@
     },
     {
       "name": "Browser"
+    },
+    {
+      "name": "CliAccounts"
     },
     {
       "name": "Devices"

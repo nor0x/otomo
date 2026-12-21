@@ -14,7 +14,7 @@
 	     app installs and pairs by URL and code. -->
 	<uses-permission android:name="android.permission.CAMERA" />
 	<uses-feature android:name="android.hardware.camera" android:required="false" />
-	<!-- Voice input (spec 28 SP-09), asked for on the first recording. The WebView needs both for audio capture. Not
+	<!-- Voice input (spec 29 SP-09), asked for on the first recording. The WebView needs both for audio capture. Not
 	     required: without a microphone the app installs and voice input reports that there is none. -->
 	<uses-permission android:name="android.permission.RECORD_AUDIO" />
 	<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />

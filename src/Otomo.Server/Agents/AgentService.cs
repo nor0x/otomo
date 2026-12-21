@@ -53,6 +53,8 @@ public sealed partial class AgentService(OtomoDbContext db, IOptions<OtomoServer
         var agents = await db.Agents.AsNoTracking().Where(a => agentIds.Contains(a.Id)).Select(a => a.Id).ToListAsync(ct);
         var secretIds = config.Harness.ExternalCli?.ApiKeySecretId is { } s ? new[] { s } : [];
         var secrets = await db.Secrets.AsNoTracking().Where(x => secretIds.Contains(x.Id)).Select(x => x.Id).ToListAsync(ct);
+        var accountIds = config.Harness.ExternalCli?.AccountId is { } acc ? new[] { acc } : [];
+        var accounts = await db.CliAccounts.AsNoTracking().Where(x => accountIds.Contains(x.Id)).Select(x => new { x.Id, x.Cli }).ToListAsync(ct);
 
         var workspace = await db.Workspaces.AsNoTracking().FirstOrDefaultAsync(w => w.Id == db.Workspace.WorkspaceId, ct);
         var defaultModel = workspace?.Settings.DefaultModel;
@@ -66,13 +68,14 @@ public sealed partial class AgentService(OtomoDbContext db, IOptions<OtomoServer
 
         return new AgentReferenceFacts
         {
-            Skills = skills.ToDictionary(x => x.Id, x => new SkillFacts(x.Name, x.Manifest.Any(f => f.Path.StartsWith("scripts/", StringComparison.Ordinal)))),
+            Skills = skills.ToDictionary(x => x.Id, x => new SkillFacts(x.Name, SkillFacts.ShipsScripts(x.Manifest))),
             McpServers = mcps.ToDictionary(x => x.Id, x => new McpServerFacts(x.Name, x.Transport)),
             KnowledgeBases = kbs.ToHashSet(),
             OutputTypes = outputs.ToDictionary(x => x.Id, x => new OutputTypeFacts(x.Name, x.Kind, x.HasTemplate)),
             SandboxTemplates = templates.ToHashSet(),
             Agents = agents.ToHashSet(),
             Secrets = secrets.ToHashSet(),
+            CliAccounts = accounts.ToDictionary(x => x.Id, x => x.Cli),
             Connections = connections.ToHashSet(),
             Models = models.ToDictionary(m => new ModelRef(m.ConnectionId, m.ModelId), m => new ModelFacts(m.SupportsTools, m.SupportsVision, m.Hidden)),
             WorkspaceDefaultModel = defaultModel,

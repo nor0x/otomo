@@ -8,7 +8,7 @@ using Otomo.Providers.Catalog;
 
 namespace Otomo.Speech;
 
-/// <summary>Whether speech settings can transcribe now (spec 28 §6.1); <see cref="Reason"/> is an error code.</summary>
+/// <summary>Whether speech settings can transcribe now (spec 29 §6.1); <see cref="Reason"/> is an error code.</summary>
 public sealed record SpeechReadiness(bool Ready, string? Reason, string? Message)
 {
     public static SpeechReadiness Yes { get; } = new(true, null, null);
@@ -19,10 +19,10 @@ public sealed record SpeechReadiness(bool Ready, string? Reason, string? Message
     public OtomoException ToException() => OtomoException.Conflict(Reason ?? "speech_off", Message ?? "Voice input is off.");
 }
 
-/// <summary>One transcription's result (spec 28 §5.2 <c>TranscriptionDto</c>).</summary>
+/// <summary>One transcription's result (spec 29 §5.2 <c>TranscriptionDto</c>).</summary>
 public sealed record Transcript(string Text, TimeSpan Duration, string Engine);
 
-/// <summary>The server's entry point for speech to text (spec 28 §5.4, §6.4). Scoped.</summary>
+/// <summary>The server's entry point for speech to text (spec 29 §5.4, §6.4). Scoped.</summary>
 public interface ISpeechTranscriber
 {
     Task<SpeechReadiness> CheckAsync(SpeechSettings settings, CancellationToken ct);
@@ -31,7 +31,7 @@ public interface ISpeechTranscriber
 }
 
 /// <summary>
-/// Picks the engine of the mode, checks readiness first and never stores or logs audio or text (spec 28 §6.4): logs carry
+/// Picks the engine of the mode, checks readiness first and never stores or logs audio or text (spec 29 §6.4): logs carry
 /// engine, model, duration and elapsed time only.
 /// </summary>
 public sealed class SpeechTranscriber(

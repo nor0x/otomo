@@ -3,7 +3,7 @@ using Otomo.Speech;
 namespace Otomo.TestKit;
 
 /// <summary>
-/// A local speech engine for tests (spec 28 §10): answers <see cref="Transcript"/>, records each call, and can be held
+/// A local speech engine for tests (spec 29 §10): answers <see cref="Transcript"/>, records each call, and can be held
 /// open with <see cref="Gate"/> to test the queue.
 /// </summary>
 public sealed class FakeLocalSpeechEngine : ILocalSpeechEngine

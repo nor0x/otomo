@@ -12,7 +12,7 @@ using Shouldly;
 
 namespace Otomo.Server.Tests;
 
-/// <summary>Speech to text (spec 28): settings and readiness (SP-02), local models (SP-04) and transcriptions (SP-06).</summary>
+/// <summary>Speech to text (spec 29): settings and readiness (SP-02), local models (SP-04) and transcriptions (SP-06).</summary>
 public sealed class SpeechEndpointTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -85,7 +85,7 @@ public sealed class SpeechEndpointTests
 
     private sealed record IdOnly(Guid Id);
 
-    /// <summary>A model file of the catalog's size counts as downloaded (spec 28 §4.3); a sparse file is enough.</summary>
+    /// <summary>A model file of the catalog's size counts as downloaded (spec 29 §4.3); a sparse file is enough.</summary>
     private static void PlaceModel(OtomoAppFactory app, string id)
     {
         var model = LocalSpeechModelCatalog.BuiltIn.Find(id)!;

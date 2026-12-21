@@ -28,7 +28,7 @@
 	import { speechStatus } from '#lib/speech/speech-status.svelte.ts';
 	import { cn } from '#lib/utils.ts';
 
-	// Settings → Speech (spec 28 §7.2, SP-08): where voice input is transcribed — off, on this server with a downloaded
+	// Settings → Speech (spec 29 §7.2, SP-08): where voice input is transcribed — off, on this server with a downloaded
 	// Whisper model, or by a provider connection — the language hint, a status line, Save (with the workspace ETag; a
 	// 412 reloads) and Try it.
 
@@ -43,7 +43,7 @@
 	const models = createQuery(() => ({
 		queryKey: speechQueryKeys.models,
 		queryFn: listSpeechModels,
-		// While a download runs, its progress is polled (spec 28 §6.3).
+		// While a download runs, its progress is polled (spec 29 §6.3).
 		refetchInterval: (query) =>
 			query.state.data?.some((m) => m.state === 'Downloading') ? 1000 : false
 	}));
@@ -69,7 +69,7 @@
 		}
 	];
 
-	/** The UI's languages first, then widely spoken ones Whisper knows (spec 28 §7.2). */
+	/** The UI's languages first, then widely spoken ones Whisper knows (spec 29 §7.2). */
 	const languageCodes = [
 		...new Set([
 			getLocale(),

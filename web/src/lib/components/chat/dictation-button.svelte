@@ -17,7 +17,7 @@
 	} from '#lib/speech/recorder.ts';
 	import { cn } from '#lib/utils.ts';
 
-	// The microphone button of the composer (spec 28 §6.6): a click records, a second click stops and transcribes, Esc
+	// The microphone button of the composer (spec 29 §6.6): a click records, a second click stops and transcribes, Esc
 	// while recording discards. The transcript goes to `oninsert`; nothing is sent.
 
 	let {
@@ -33,7 +33,7 @@
 		class: className
 	}: {
 		disabled?: boolean;
-		/** Recording stops by itself after this long (spec 28 §6.5). */
+		/** Recording stops by itself after this long (spec 29 §6.5). */
 		maxSeconds?: number;
 		/** Overrides the settings' language hint. */
 		language?: string | null;

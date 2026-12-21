@@ -36,7 +36,7 @@ public sealed class WorkspaceSettingsService(OtomoDbContext db, IJobScheduler sc
         var settings = await ValidateAsync(update, ct);
         var zoneChanged = !string.Equals(Normalize(workspace.Settings.TimeZone), settings.TimeZone, StringComparison.Ordinal);
         workspace.Name = update.Name.Trim();
-        // The backup page owns the schedule, Settings → Speech the speech settings (spec 28 §4.1).
+        // The backup page owns the schedule, Settings → Speech the speech settings (spec 29 §4.1).
         workspace.Settings = settings with { Backup = workspace.Settings.Backup, Speech = workspace.Settings.Speech };
         db.Entry(workspace).State = EntityState.Modified; // always a new ETag
         await db.SaveChangesAsync(ct);

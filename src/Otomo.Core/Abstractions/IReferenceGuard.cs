@@ -1,7 +1,7 @@
 namespace Otomo.Core.Abstractions;
 
 /// <summary>Kinds of items that agent configurations reference by ID.</summary>
-public enum ReferencedKind { Skill, McpServer, KnowledgeBase, OutputType, ProviderConnection, SandboxTemplate, Secret, Agent }
+public enum ReferencedKind { Skill, McpServer, KnowledgeBase, OutputType, ProviderConnection, SandboxTemplate, Secret, Agent, CliAccount }
 
 /// <summary>
 /// Blocks deleting items that an agent's current version still references (spec 02 §4.12).

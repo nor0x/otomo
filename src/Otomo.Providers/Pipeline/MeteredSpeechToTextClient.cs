@@ -6,7 +6,7 @@ using Otomo.Core.Entities;
 namespace Otomo.Providers.Pipeline;
 
 /// <summary>
-/// One call's view of a cached transcription pipeline (spec 28 §5.3): records a usage record with
+/// One call's view of a cached transcription pipeline (spec 29 §5.3): records a usage record with
 /// <see cref="ModelPurpose.Transcription"/> after each answer (tokens when the provider reports them) and turns
 /// provider failures into <see cref="ModelCallException"/>. Disposing it leaves the shared pipeline alone.
 /// </summary>
@@ -32,7 +32,7 @@ public sealed class MeteredSpeechToTextClient(
     public async IAsyncEnumerable<SpeechToTextResponseUpdate> GetStreamingTextAsync(
         Stream audioSpeechStream, SpeechToTextOptions? options = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        // otomo transcribes whole recordings (spec 28 §6.4); a stream is the whole answer as updates.
+        // otomo transcribes whole recordings (spec 29 §6.4); a stream is the whole answer as updates.
         var response = await GetTextAsync(audioSpeechStream, options, cancellationToken);
         foreach (var update in response.ToSpeechToTextResponseUpdates())
         {

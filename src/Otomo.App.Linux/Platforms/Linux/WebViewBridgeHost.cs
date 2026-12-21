@@ -23,7 +23,7 @@ namespace Otomo.App.Linux;
 /// <item>One user script (<see cref="NativeHostScript"/>) at document start in the top frame, on the allowed origins only.</item>
 /// <item><c>decide-policy</c> applies <see cref="WebNavigationPolicy"/>; other pages go to <see cref="IExternalLauncher"/>.</item>
 /// <item><c>permission-request</c> grants audio-only user media to the allowed origins (<see cref="MediaCapturePolicy"/>,
-/// spec 28 SP-09) and denies every other request. Desktop Linux has no app-level microphone permission; the
+/// spec 29 SP-09) and denies every other request. Desktop Linux has no app-level microphone permission; the
 /// portal or the sound server applies the system's own.</item>
 /// </list>
 /// </remarks>
@@ -143,7 +143,7 @@ internal sealed partial class WebViewBridgeHost : IOtomoWebHost
         }
         content.OnScriptMessageWithReplyReceived += OnScriptMessage;
         view.OnDecidePolicy += OnDecidePolicy;
-        // Voice input (spec 28): getUserMedia, which WebKitGTK keeps off unless the app turns it on.
+        // Voice input (spec 29): getUserMedia, which WebKitGTK keeps off unless the app turns it on.
         view.GetSettings().SetEnableMediaStream(true);
         view.OnPermissionRequest += OnPermissionRequest;
         // Deep links wait for the page: its injected receiver exists once the load has finished (DeepLinkRouter).

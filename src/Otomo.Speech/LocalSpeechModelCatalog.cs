@@ -1,10 +1,10 @@
 namespace Otomo.Speech;
 
-/// <summary>One Whisper model of the catalog (spec 28 §4.2): a ggml file with a pinned size and SHA-256.</summary>
+/// <summary>One Whisper model of the catalog (spec 29 §4.2): a ggml file with a pinned size and SHA-256.</summary>
 public sealed record LocalSpeechModel(string Id, string FileName, long SizeBytes, string Sha256);
 
 /// <summary>
-/// The local models otomo offers (spec 28 §4.2), from <c>ggerganov/whisper.cpp</c> on Hugging Face (MIT), all
+/// The local models otomo offers (spec 29 §4.2), from <c>ggerganov/whisper.cpp</c> on Hugging Face (MIT), all
 /// multilingual. The list only grows; an ID keeps its file.
 /// </summary>
 public sealed class LocalSpeechModelCatalog(IReadOnlyList<LocalSpeechModel> models)

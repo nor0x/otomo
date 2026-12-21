@@ -5,7 +5,7 @@ using Shouldly;
 
 namespace Otomo.Speech.Tests;
 
-/// <summary>The audio format of spec 28 §5.1 (SP-02).</summary>
+/// <summary>The audio format of spec 29 §5.1 (SP-02).</summary>
 public sealed class SpeechAudioTests
 {
     private static byte[] Wav(int samples) => SpeechAudio.Encode(new short[samples]);

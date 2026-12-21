@@ -107,8 +107,11 @@ public interface ISandboxSession
 
     Task KillTerminalAsync(string session, CancellationToken ct);
 
-    /// <summary>Opens the terminal WebSocket of a session (spec 09 §5.3); the caller relays and disposes it.</summary>
-    Task<WebSocket> ConnectTerminalAsync(string session, int cols, int rows, string? command, CancellationToken ct);
+    /// <summary>
+    /// Opens the terminal WebSocket of a session (spec 09 §5.3); the caller relays and disposes it. A new session runs
+    /// <paramref name="command"/> with <paramref name="envFiles"/> (variable → file in the sandbox, spec 28 §5.2).
+    /// </summary>
+    Task<WebSocket> ConnectTerminalAsync(string session, int cols, int rows, string? command, IReadOnlyDictionary<string, string>? envFiles, CancellationToken ct);
 
     /// <summary>Forwards an HTTP request to a port inside the sandbox (<c>/v1/proxy/{port}/…</c>).</summary>
     Task<HttpResponseMessage> ProxyAsync(int port, HttpRequestMessage request, CancellationToken ct);
@@ -197,11 +200,44 @@ public sealed record EngineStatus(string Provider, string Status, string? Versio
 }
 
 /// <summary>What a container needs beyond the entities: resolved environment (secrets decrypted) and the agent's slug.</summary>
-public sealed record SandboxLaunch(string Hostname, IReadOnlyDictionary<string, string> Environment, bool Recreate = false);
+public sealed record SandboxLaunch(string Hostname, IReadOnlyDictionary<string, string> Environment, bool Recreate = false)
+{
+    /// <summary>Where <c>Sandbox.VolumeName</c> is mounted: the agent's home, or <c>/otomo/accounts/&lt;cli&gt;</c> for an account sandbox (spec 28 §6.6).</summary>
+    public string VolumeTarget { get; init; } = SandboxdApi.HomePath;
+
+    /// <summary>Further volumes: the CLI accounts the sandbox uses (spec 28 §6.5).</summary>
+    public IReadOnlyList<SandboxMount> Mounts { get; init; } = [];
+
+    /// <summary>
+    /// Hash of <see cref="Mounts"/>, kept on the container as a label. A stopped container with another revision is
+    /// created again; a running one keeps its mounts until <see cref="Recreate"/>.
+    /// </summary>
+    public string? MountRevision => SandboxMount.Revision(Mounts);
+}
+
+/// <summary>A volume mounted into a sandbox container besides its own (spec 28 §6.5).</summary>
+public sealed record SandboxMount(string VolumeName, string Target, bool ReadOnly)
+{
+    /// <summary>SHA-256 (hex, 64) of the sorted mounts; null for none.</summary>
+    public static string? Revision(IReadOnlyList<SandboxMount> mounts)
+    {
+        ArgumentNullException.ThrowIfNull(mounts);
+        if (mounts.Count == 0)
+        {
+            return null;
+        }
+        var text = string.Join('\n', mounts.OrderBy(m => m.Target, StringComparer.Ordinal).Select(m => $"{m.VolumeName}|{m.Target}|{(m.ReadOnly ? "ro" : "rw")}"));
+        return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
+    }
+}
 
 /// <summary>Where sandboxd of a running sandbox answers.</summary>
 /// <summary><c>Started</c>: this call started the container (it was not running before), so the startup script runs.</summary>
-public sealed record SandboxRuntimeInfo(Uri Endpoint, string? ContainerId, int? HostPort, string ImageTag, string TemplateRevision, bool Started = true);
+public sealed record SandboxRuntimeInfo(Uri Endpoint, string? ContainerId, int? HostPort, string ImageTag, string TemplateRevision, bool Started = true)
+{
+    /// <summary>The container's account mounts (spec 28 §6.5); null when it has none.</summary>
+    public string? MountRevision { get; init; }
+}
 
 public static class SandboxStages
 {

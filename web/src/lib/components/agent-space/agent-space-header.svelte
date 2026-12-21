@@ -13,6 +13,10 @@
 	import { agentLife } from '#lib/avatars/agent-life.svelte.ts';
 	import { Avatomo } from '#lib/avatars/avatomo.ts';
 	import { effectiveSeed } from '#lib/avatars/seeds.ts';
+	import {
+		useAgentSpaceBar,
+		wideQuery
+	} from '#lib/components/agent-space/agent-space-bar.svelte.ts';
 	import AgentStatus from '#lib/components/agents/agent-status.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import { t, type MessageKey } from '#lib/i18n/t.ts';
@@ -25,7 +29,8 @@
 
 	let { agent }: { agent: Agent } = $props();
 
-	const wide = new MediaQuery('min-width: 640px');
+	const wide = new MediaQuery(wideQuery);
+	const bar = useAgentSpaceBar();
 
 	const live = $derived(agentLife.status.get(agent.id));
 	const status = $derived(live?.status ?? agent.status);
@@ -77,6 +82,33 @@
 	]);
 	const segment = $derived(page.url.pathname.split('/')[3] ?? 'threads');
 
+	// The phone row starts scrolled so the open tab shows, and fades at an edge with more beyond it.
+	let strip = $state<HTMLElement>();
+	let more = $state({ before: false, after: false });
+	function measure() {
+		if (!strip) return;
+		const { scrollLeft, scrollWidth, clientWidth } = strip;
+		more = { before: scrollLeft > 1, after: scrollLeft + clientWidth < scrollWidth - 1 };
+	}
+	$effect(() => {
+		void segment;
+		const active = strip?.querySelector<HTMLElement>('[aria-current="page"]');
+		if (!strip || !active) return;
+		const end = active.offsetLeft + active.offsetWidth - strip.clientWidth;
+		strip.scrollLeft = end > 0 ? end + 8 : 0;
+		measure();
+	});
+	$effect(() => {
+		if (!strip) return;
+		const observer = new ResizeObserver(measure);
+		observer.observe(strip);
+		for (const child of strip.children) observer.observe(child);
+		return () => observer.disconnect();
+	});
+	const fade = $derived(
+		`linear-gradient(to right, ${more.before ? 'transparent' : 'black'}, black 1.5rem, black calc(100% - 1.5rem), ${more.after ? 'transparent' : 'black'})`
+	);
+
 	let stopping = $state(false);
 	async function stop() {
 		stopping = true;
@@ -98,84 +130,161 @@
 	style:background-image="linear-gradient(to bottom, color-mix(in oklab, {tint} 18%, transparent), transparent)"
 	data-testid="agent-space-header"
 	data-agent={agent.id}
+	data-layout={wide.current ? 'full' : 'row'}
 >
-	<div class="flex items-center gap-3 px-3 pt-3 sm:gap-4 sm:px-6 sm:pt-4 lg:pr-14">
-		<button
-			type="button"
-			class="shrink-0 rounded-full sm:pointer-events-none"
-			aria-label={t('rail.switchAgent')}
-			data-testid="open-agent-switcher"
-			onclick={() => (shell.switcherOpen = true)}
-		>
-			<AgentAvatar
-				seed={agent.appearance.avatarSeed}
-				agentId={agent.id}
-				size={wide.current ? 56 : 32}
-				expression={agentLife.expressionOf(agent)}
-				reaction={agentLife.reactions.get(agent.id)}
-				interactive={wide.current}
-			/>
-		</button>
-		<div class="flex min-w-0 flex-1 flex-col">
-			<div class="flex min-w-0 items-baseline gap-2">
-				<h1 class="truncate text-lg font-semibold">{agent.name}</h1>
-				<span class="hidden truncate text-sm text-muted-foreground sm:inline">@{agent.slug}</span>
-			</div>
-			{#if agent.description}
-				<p class="hidden truncate text-sm text-muted-foreground sm:block">{agent.description}</p>
-			{/if}
-		</div>
-		<div class="flex shrink-0 flex-col items-end gap-1">
-			<div class="flex items-center gap-2 text-sm" data-testid="agent-space-status">
-				<AgentStatus {status} />
-				{#if activity}
-					<span class="hidden max-w-64 truncate text-muted-foreground md:inline">{activity}</span>
+	{#if wide.current}
+		<div class="flex items-center gap-4 px-6 pt-4 lg:pr-14">
+			<button
+				type="button"
+				class="pointer-events-none shrink-0 rounded-full"
+				aria-label={t('rail.switchAgent')}
+				data-testid="open-agent-switcher"
+				onclick={() => (shell.switcherOpen = true)}
+			>
+				<AgentAvatar
+					seed={agent.appearance.avatarSeed}
+					agentId={agent.id}
+					size={56}
+					expression={agentLife.expressionOf(agent)}
+					reaction={agentLife.reactions.get(agent.id)}
+					interactive
+				/>
+			</button>
+			<div class="flex min-w-0 flex-1 flex-col">
+				<div class="flex min-w-0 items-baseline gap-2">
+					<h1 class="truncate text-lg font-semibold">{agent.name}</h1>
+					<span class="truncate text-sm text-muted-foreground">@{agent.slug}</span>
+				</div>
+				{#if agent.description}
+					<p class="truncate text-sm text-muted-foreground">{agent.description}</p>
 				{/if}
 			</div>
-			{#if external && cli.data}
-				{@const state = cliState(cli.data)}
-				<span
+			<div class="flex shrink-0 flex-col items-end gap-1">
+				<div class="flex items-center gap-2 text-sm" data-testid="agent-space-status">
+					<AgentStatus {status} />
+					{#if activity}
+						<span class="hidden max-w-64 truncate text-muted-foreground md:inline">{activity}</span>
+					{/if}
+				</div>
+				{@render cliBadge()}
+				{#if running}
+					<Button
+						variant="outline"
+						size="sm"
+						class="h-7"
+						disabled={stopping}
+						onclick={() => void stop()}
+						aria-label={t('overview.stopAllOf', { name: agent.name })}
+						data-testid="agent-space-stop"
+					>
+						<Square class="fill-current" />{t('room.stop')}
+					</Button>
+				{/if}
+			</div>
+		</div>
+		<nav aria-label={t('agentSpace.tabs')} class="mt-2 flex gap-1 overflow-x-auto px-5">
+			{#each tabs as tab (tab.id)}
+				{@const active = tab.match.includes(segment)}
+				<a
+					href={tab.href}
+					aria-current={active ? 'page' : undefined}
+					data-tab={tab.id}
 					class={cn(
-						'rounded-full border px-2 text-xs',
-						state === 'ready' ? 'text-muted-foreground' : 'border-status-waiting'
+						'-mb-px border-b-2 px-3 py-2 text-sm whitespace-nowrap',
+						active
+							? 'border-primary font-medium'
+							: 'border-transparent text-muted-foreground hover:text-foreground'
 					)}
-					data-testid="agent-space-cli"
-					data-state={state}
 				>
-					{t(`agentSpace.cli.${state}`)}
-				</span>
-			{/if}
+					{t(tab.label)}
+				</a>
+			{/each}
+		</nav>
+	{:else}
+		<!-- Phones: one row. The avatar opens the agent switcher; name, status, the page's subtitle and the tabs
+		     scroll sideways between it and the page's actions. -->
+		<div class="flex h-12 items-center gap-1 pr-1 pl-2">
+			<button
+				type="button"
+				class="shrink-0 rounded-full"
+				aria-label={t('rail.switchAgent')}
+				data-testid="open-agent-switcher"
+				onclick={() => (shell.switcherOpen = true)}
+			>
+				<AgentAvatar
+					seed={agent.appearance.avatarSeed}
+					agentId={agent.id}
+					size={32}
+					expression={agentLife.expressionOf(agent)}
+					reaction={agentLife.reactions.get(agent.id)}
+					interactive={false}
+				/>
+			</button>
+			<div
+				bind:this={strip}
+				class="relative flex h-full min-w-0 flex-1 [scrollbar-width:none] items-center gap-3 overflow-x-auto px-1 [&::-webkit-scrollbar]:hidden"
+				style:mask-image={fade}
+				onscroll={measure}
+				data-testid="agent-space-row"
+			>
+				<div class="flex max-w-36 min-w-0 shrink-0 flex-col">
+					<div class="flex min-w-0 items-center gap-1.5" data-testid="agent-space-status">
+						<h1 class="truncate text-sm font-semibold">{agent.name}</h1>
+						<AgentStatus {status} />
+					</div>
+					{@render bar?.content?.subtitle?.()}
+				</div>
+				{@render cliBadge()}
+				<nav aria-label={t('agentSpace.tabs')} class="flex shrink-0 gap-0.5">
+					{#each tabs as tab (tab.id)}
+						{@const active = tab.match.includes(segment)}
+						<a
+							href={tab.href}
+							aria-current={active ? 'page' : undefined}
+							data-tab={tab.id}
+							class={cn(
+								'rounded-full px-2.5 py-1 text-sm whitespace-nowrap',
+								active
+									? 'bg-foreground/10 font-medium'
+									: 'text-muted-foreground hover:text-foreground'
+							)}
+						>
+							{t(tab.label)}
+						</a>
+					{/each}
+				</nav>
+			</div>
 			{#if running}
 				<Button
-					variant="outline"
-					size="sm"
-					class="h-7"
+					variant="ghost"
+					size="icon"
 					disabled={stopping}
 					onclick={() => void stop()}
 					aria-label={t('overview.stopAllOf', { name: agent.name })}
+					title={t('room.stop')}
 					data-testid="agent-space-stop"
 				>
-					<Square class="fill-current" />{t('room.stop')}
+					<Square class="fill-current" />
 				</Button>
 			{/if}
+			{@render bar?.content?.actions?.()}
 		</div>
-	</div>
-	<nav aria-label={t('agentSpace.tabs')} class="mt-2 flex gap-1 overflow-x-auto px-2 sm:px-5">
-		{#each tabs as tab (tab.id)}
-			{@const active = tab.match.includes(segment)}
-			<a
-				href={tab.href}
-				aria-current={active ? 'page' : undefined}
-				data-tab={tab.id}
-				class={cn(
-					'-mb-px border-b-2 px-3 py-2 text-sm whitespace-nowrap',
-					active
-						? 'border-primary font-medium'
-						: 'border-transparent text-muted-foreground hover:text-foreground'
-				)}
-			>
-				{t(tab.label)}
-			</a>
-		{/each}
-	</nav>
+	{/if}
 </header>
+
+{#snippet cliBadge()}
+	<!-- With a CLI account the agent needs no install or sign-in of its own (spec 28 §6.5). -->
+	{#if external && cli.data && cli.data.auth !== 'Account'}
+		{@const state = cliState(cli.data)}
+		<span
+			class={cn(
+				'shrink-0 rounded-full border px-2 text-xs whitespace-nowrap',
+				state === 'ready' ? 'text-muted-foreground' : 'border-status-waiting'
+			)}
+			data-testid="agent-space-cli"
+			data-state={state}
+		>
+			{t(`agentSpace.cli.${state}`)}
+		</span>
+	{/if}
+{/snippet}

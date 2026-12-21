@@ -1,7 +1,7 @@
 # Voice input: talking to agents
 
 This guide is for people who want to talk to their agents instead of typing. The behavior is specified in
-[spec 28](../specs/28-speech-to-text.md) (decision D79); this guide explains how to set it up, how to choose between
+[spec 29](../specs/29-speech-to-text.md) (decision D83); this guide explains how to set it up, how to choose between
 transcribing on your own server and with a provider, and what happens to your audio.
 
 ## How it works
@@ -93,7 +93,7 @@ In the native apps, the microphone goes to otomo's own page only (the bundled ap
 artifacts or other embedded content. The Android app asks for Android's microphone permission the first time you record;
 if you refused it, allow it again under **Settings → Apps → otomo → Permissions**. The Linux desktop app asks nothing
 itself; the system's sound settings decide which microphone it uses. The iOS, macOS and Windows apps are still to come
-(spec 28 SP-09).
+(spec 29 SP-09).
 
 ## Privacy
 

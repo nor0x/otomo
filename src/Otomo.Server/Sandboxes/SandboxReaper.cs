@@ -22,6 +22,7 @@ public sealed partial class SandboxReaper(
     SandboxManager manager,
     IServiceScopeFactory scopes,
     IOptions<SandboxOptions> options,
+    IOptions<Otomo.Server.CliAccounts.CliAccountOptions> accountOptions,
     TimeProvider time,
     ILogger<SandboxReaper> log)
 {
@@ -102,7 +103,7 @@ public sealed partial class SandboxReaper(
             var running = await (
                 from s in db.Sandboxes
                 where s.Status == SandboxStatus.Running
-                join a in db.Agents on s.AgentId equals a.Id
+                join a in db.Agents on s.AgentId equals (Guid?)a.Id
                 join t in db.SandboxTemplates on s.TemplateId equals t.Id into templates
                 from t in templates.DefaultIfEmpty()
                 select new { s.Id, s.AgentId, s.LastActiveAt, a.CurrentVersionId, s.TemplateRevision, Current = t == null ? null : t.Revision })
@@ -110,7 +111,7 @@ public sealed partial class SandboxReaper(
             var versionIds = running.Select(r => r.CurrentVersionId).Distinct().ToArray();
             var idleMinutes = (await db.AgentVersions.AsNoTracking().Where(v => versionIds.Contains(v.Id)).Select(v => new { v.Id, v.Config }).ToListAsync(ct))
                 .ToDictionary(v => v.Id, v => v.Config.Sandbox.IdleSuspendMinutes);
-            candidates = [.. running.Select(r => new IdleCandidate(r.Id, r.AgentId, r.LastActiveAt, idleMinutes.GetValueOrDefault(r.CurrentVersionId, 30),
+            candidates = [.. running.Select(r => new IdleCandidate(r.Id, r.AgentId!.Value, r.LastActiveAt, idleMinutes.GetValueOrDefault(r.CurrentVersionId, 30),
                 r.TemplateRevision, r.Current))];
             var agentIds = candidates.Select(c => c.AgentId).Distinct().ToArray();
             busyAgents = [.. await db.Runs.Where(r => agentIds.Contains(r.AgentId) && (r.Status == RunStatus.Running || r.Status == RunStatus.Queued))
@@ -136,7 +137,33 @@ public sealed partial class SandboxReaper(
             }
         }
 
+        await StopIdleAccountSandboxesAsync(now, ct);
         await PruneImagesAsync(now, ct);
+    }
+
+    /// <summary>Account sandboxes stop after a few idle minutes (spec 28 §6.6); nothing runs in them between checks.</summary>
+    private async Task StopIdleAccountSandboxesAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var limit = now - TimeSpan.FromMinutes(Math.Max(1, accountOptions.Value.IdleStopMinutes));
+        List<Guid> idle;
+        await using (var scope = scopes.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<OtomoDbContext>();
+            idle = await db.Sandboxes.IgnoreQueryFilters()
+                .Where(s => s.Purpose == SandboxPurpose.CliAccount && s.Status == SandboxStatus.Running && (s.LastActiveAt == null || s.LastActiveAt < limit))
+                .Select(s => s.Id).ToListAsync(ct);
+        }
+        foreach (var id in idle.Where(id => !manager.IsAttached(id)))
+        {
+            try
+            {
+                await manager.StopAsync(id, SandboxStatus.Suspended, ct);
+            }
+            catch (OtomoException ex)
+            {
+                LogReconcileFailed(ex, id);
+            }
+        }
     }
 
     private sealed record IdleCandidate(Guid SandboxId, Guid AgentId, DateTimeOffset? LastActiveAt, int IdleSuspendMinutes, string SandboxRevision, string? TemplateRevision);

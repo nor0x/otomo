@@ -9,16 +9,16 @@ using Otomo.Speech;
 
 namespace Otomo.Server.Speech;
 
-/// <summary>What <c>PUT /api/speech/settings</c> saves (spec 28 §5.2).</summary>
+/// <summary>What <c>PUT /api/speech/settings</c> saves (spec 29 §5.2).</summary>
 public sealed record SpeechSettingsRequest(SpeechMode Mode, string? LocalModel, ModelRef? HostedModel, string? Language);
 
-/// <summary>The speech settings with their readiness (spec 28 §5.2).</summary>
+/// <summary>The speech settings with their readiness (spec 29 §5.2).</summary>
 public sealed record SpeechSettingsDto(
     SpeechMode Mode, string LocalModel, ModelRef? HostedModel, string? Language,
     bool Ready, string? NotReadyReason, string? NotReadyMessage, bool LocalAvailable, int MaxAudioSeconds);
 
 /// <summary>
-/// The workspace's speech settings (spec 28 §4.1, §6.1): a part of <see cref="WorkspaceSettings"/> saved with the
+/// The workspace's speech settings (spec 29 §4.1, §6.1): a part of <see cref="WorkspaceSettings"/> saved with the
 /// workspace's ETag, like the backup schedule (spec 20).
 /// </summary>
 public sealed class SpeechSettingsService(

@@ -26,7 +26,7 @@ public sealed class ProviderOptions
     /// <summary>Copied from <c>Otomo:Testing:FakeScriptsDir</c>: folder with the fake provider's scripts.</summary>
     public string? FakeScriptsDir { get; set; }
 
-    /// <summary>Copied from <c>Otomo:Testing:FakeTranscript</c>: what the fake provider's transcription answers (spec 28 §5.3).</summary>
+    /// <summary>Copied from <c>Otomo:Testing:FakeTranscript</c>: what the fake provider's transcription answers (spec 29 §5.3).</summary>
     public string? FakeTranscript { get; set; }
 
     public TimeSpan RequestTimeout => TimeSpan.FromSeconds(RequestTimeoutSeconds);

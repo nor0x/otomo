@@ -52,6 +52,12 @@ public sealed record ExecRequest
     public string? Cwd { get; init; }
     public Dictionary<string, string>? Env { get; init; }
 
+    /// <summary>
+    /// Variables sandboxd reads from files inside the container for this command only (spec 28 §5.2): variable → path.
+    /// The values are never logged or returned.
+    /// </summary>
+    public Dictionary<string, string>? EnvFiles { get; init; }
+
     /// <summary>Default 120, max 3600.</summary>
     public int? TimeoutSeconds { get; init; }
     public string? Stdin { get; init; }
@@ -71,6 +77,12 @@ public sealed record ProcessStartSpec
     public bool Shell { get; init; }
     public string? Cwd { get; init; }
     public Dictionary<string, string>? Env { get; init; }
+
+    /// <summary>
+    /// Variables sandboxd reads from files inside the container for this process only (spec 28 §5.2): variable → path.
+    /// The values are never logged, never returned (process listings show the command only) and never kept by sandboxd.
+    /// </summary>
+    public Dictionary<string, string>? EnvFiles { get; init; }
     public string? Stdin { get; init; }
     public string? Name { get; init; }
 }

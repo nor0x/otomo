@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Otomo.Core;
+using Otomo.Core.CliAccounts;
 using Otomo.Runtime;
 using Otomo.Sandbox.Contracts;
 
@@ -17,6 +18,12 @@ public sealed class ClaudeCodeAdapter : ExternalCliAdapterBase
 {
     public const string Source = "claude-code";
     public const string PermissionPromptTool = "mcp__otomo__permission_prompt";
+
+    /// <summary>
+    /// Every tool of otomo's MCP server: allowed without Claude Code's own prompt, because otomo's server applies the
+    /// agent's approval policy to them under their own names (D79).
+    /// </summary>
+    public const string OtomoTools = "mcp__otomo";
 
     public override ExternalCliKind Kind => ExternalCliKind.ClaudeCode;
 
@@ -71,10 +78,11 @@ public sealed class ClaudeCodeAdapter : ExternalCliAdapterBase
                 break;
             case ExternalPermissionMode.AcceptEdits:
                 // Edits are allowed; anything else that would prompt is denied (print mode has nobody to ask).
-                args.AddRange(["--permission-mode", "acceptEdits"]);
+                // otomo's own tools are approved by otomo's server (D79).
+                args.AddRange(["--permission-mode", "acceptEdits", "--allowedTools", OtomoTools]);
                 break;
             default:
-                args.AddRange(["--permission-mode", "default", "--permission-prompt-tool", PermissionPromptTool]);
+                args.AddRange(["--permission-mode", "default", "--permission-prompt-tool", PermissionPromptTool, "--allowedTools", OtomoTools]);
                 break;
         }
         args.AddRange(config.ExtraArgs);
@@ -90,10 +98,11 @@ public sealed class ClaudeCodeAdapter : ExternalCliAdapterBase
         };
         return new ProcessStartSpec
         {
-            Command = "exec " + ShellLine(args),
+            Command = AccountPath + " exec " + ShellLine(args),
             Shell = true,
             Cwd = SandboxdApi.WorkspacePath,
             Env = Environment(ctx),
+            EnvFiles = EnvFiles(ctx),
             Stdin = message.ToJsonString() + "\n",
             Name = ExternalProcessNames.Run(ctx.RunId),
         };
@@ -101,6 +110,11 @@ public sealed class ClaudeCodeAdapter : ExternalCliAdapterBase
 
     public override IReadOnlyList<string> ResumeCommand(string? sessionId) =>
         string.IsNullOrEmpty(sessionId) ? [Install.Binary] : [Install.Binary, "--resume", sessionId];
+
+    /// <summary>A subscription account's long-lived token reaches the CLI through an env file (D82); an API-key account through the key.</summary>
+    public override CliAccountSpec AccountSpec(CliAccountAuth auth) => auth == CliAccountAuth.Subscription
+        ? new CliAccountSpec([], new Dictionary<string, string> { ["CLAUDE_CODE_OAUTH_TOKEN"] = CliAccountPaths.ClaudeToken })
+        : CliAccountSpec.None;
 
     public override void Map(CliEvent evt, ExternalMappingContext map)
     {
@@ -123,6 +137,10 @@ public sealed class ClaudeCodeAdapter : ExternalCliAdapterBase
                 break;
             case "result":
                 MapResult(evt, map);
+                break;
+            case "rate_limit_event" when json.TryGetProperty("rate_limit_info", out var info) && info.ValueKind == JsonValueKind.Object:
+                // The account's plan limits (spec 28 §6.7): every window in unifiedWindows, or one at the top level.
+                map.Limit(CliLimits.FromClaudeRateLimitInfo(info, map.Now));
                 break;
             case "stream_event":
                 // Partial messages (only with --include-partial-messages): the whole message follows as "assistant".
@@ -214,7 +232,7 @@ public sealed class ClaudeCodeAdapter : ExternalCliAdapterBase
             message = !string.IsNullOrWhiteSpace(errors) ? errors
                 : evt.String("result") is { Length: > 0 } result ? result
                 : string.Create(CultureInfo.InvariantCulture, $"Claude Code ended the turn with {evt.String("subtype") ?? "an error"}.");
-            map.Error(ExternalCliErrors.CliError, message);
+            map.Error(ExternalCliErrorText.Classify(message), message);
         }
         map.Completed(!isError, message);
     }

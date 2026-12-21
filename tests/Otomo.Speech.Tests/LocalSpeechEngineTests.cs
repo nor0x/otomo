@@ -6,7 +6,7 @@ using Shouldly;
 
 namespace Otomo.Speech.Tests;
 
-/// <summary>Marker filtering, the local queue and the live Whisper check (spec 28 §6.2, SP-05).</summary>
+/// <summary>Marker filtering, the local queue and the live Whisper check (spec 29 §6.2, SP-05).</summary>
 public sealed class LocalSpeechEngineTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

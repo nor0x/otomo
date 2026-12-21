@@ -25,18 +25,18 @@ public sealed record WorkspaceSettings
     /// <summary>Scheduled backups (spec 20 §6.4); changed only through <c>PUT /api/backup/schedule</c>.</summary>
     public BackupSchedule Backup { get; init; } = new();
 
-    /// <summary>Voice input (spec 28 §4.1); changed only through <c>PUT /api/speech/settings</c>.</summary>
+    /// <summary>Voice input (spec 29 §4.1); changed only through <c>PUT /api/speech/settings</c>.</summary>
     public SpeechSettings Speech { get; init; } = new();
 }
 
-/// <summary>The workspace's speech-to-text engine (spec 28 §4.1, D79).</summary>
+/// <summary>The workspace's speech-to-text engine (spec 29 §4.1, D83).</summary>
 public sealed record SpeechSettings
 {
     public const string DefaultLocalModel = "base";
 
     public SpeechMode Mode { get; init; } = SpeechMode.Off;
 
-    /// <summary>The local model's catalog ID (spec 28 §4.2).</summary>
+    /// <summary>The local model's catalog ID (spec 29 §4.2).</summary>
     public string LocalModel { get; init; } = DefaultLocalModel;
 
     /// <summary>The transcription model for <see cref="SpeechMode.Hosted"/>.</summary>

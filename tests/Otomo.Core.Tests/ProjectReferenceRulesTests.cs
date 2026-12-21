@@ -23,7 +23,7 @@ public sealed class ProjectReferenceRulesTests
         ["Otomo.OpenUi"] = [],
         ["Otomo.Runtime"] = ["Otomo.Core", "Otomo.Durable", "Otomo.Providers", "Otomo.Sandbox", "Otomo.Knowledge", "Otomo.Mcp", "Otomo.OpenUi"],
         ["Otomo.ExternalHarness"] = ["Otomo.Runtime"],
-        // Speech to text (spec 28): WAV, local Whisper models and engine, the transcriber.
+        // Speech to text (spec 29): WAV, local Whisper models and engine, the transcriber.
         ["Otomo.Speech"] = ["Otomo.Core", "Otomo.Providers"],
         ["Otomo.Server"] = ["Otomo.Persistence", "Otomo.Persistence.Sqlite", "Otomo.Persistence.Postgres", "Otomo.Runtime", "Otomo.ExternalHarness", "Otomo.OpenUi", "Otomo.Speech"],
         ["Otomo.Server.Host"] = ["Otomo.Server"],

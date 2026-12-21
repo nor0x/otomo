@@ -72,7 +72,7 @@ FROM ${DOTNET_ASPNET_IMAGE} AS runtime
 ARG DEBIAN_FRONTEND=noninteractive
 # xberg's native libraries (libxberg_ffi, libonnxruntime) only need libc, libstdc++ and libgcc_s, which the ASP.NET
 # image already has; OCR is not enabled (spec 11). whisper.cpp for local voice input also needs libgomp1 (OpenMP,
-# spec 28 SP-05). curl is only for the HEALTHCHECK.
+# spec 29 SP-05). curl is only for the HEALTHCHECK.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends curl libgomp1 \
  && rm -rf /var/lib/apt/lists/* \

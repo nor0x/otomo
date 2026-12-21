@@ -1,7 +1,7 @@
 namespace Otomo.App.Shared.WebHost;
 
 /// <summary>
-/// The microphone rule of the web hosts (spec 28 §8, SP-09): a page may capture audio only on an allowed origin of
+/// The microphone rule of the web hosts (spec 29 §8, SP-09): a page may capture audio only on an allowed origin of
 /// <see cref="WebNavigationPolicy"/> (the bundled SPA or the active server) and only audio, never the camera or the
 /// screen. The platform's own microphone permission is asked after this rule allows a request. Frames of untrusted
 /// content are sandboxed (opaque origins, <see cref="NativeFrames"/>), so they never match an allowed origin.

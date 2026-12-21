@@ -11,7 +11,75 @@ public class ProviderConnection : WorkspaceEntity, IConcurrencyStamped
     public bool Enabled { get; set; } = true;
     public DateTimeOffset? LastTestedAt { get; set; }
     public string? LastTestError { get; set; }
+
+    /// <summary>The key's credit as the provider reports it (OpenRouter, spec 28 §6.10).</summary>
+    public ProviderBalance? Balance { get; set; }
     public int ConcurrencyStamp { get; set; }
+}
+
+/// <summary>A provider's report of an API key's credit (spec 28 §6.10). Amounts in USD.</summary>
+public sealed record ProviderBalance
+{
+    public DateTimeOffset CheckedAt { get; init; }
+    public decimal? LimitUsd { get; init; }
+    public decimal? UsedUsd { get; init; }
+    public decimal? RemainingUsd { get; init; }
+    public bool? IsFreeTier { get; init; }
+}
+
+/// <summary>
+/// Table <c>cli_accounts</c>: one sign-in of a vendor CLI for the workspace (spec 28 §4.1). The credential lives on the
+/// account volume and is never read by the server (D80).
+/// </summary>
+public class CliAccount : WorkspaceEntity, IConcurrencyStamped
+{
+    public string Name { get; set; } = "";
+    public ExternalCliKind Cli { get; set; }
+    public CliAccountAuth Auth { get; set; }
+    public Guid? ApiKeySecretId { get; set; }
+    public bool IsDefault { get; set; }
+    public bool ShareWithAllSandboxes { get; set; }
+    public int WarnAtPercent { get; set; } = 90;
+    public string VolumeName { get; set; } = "";
+    public Guid? SandboxId { get; set; }
+    public CliAccountStatus Status { get; set; } = CliAccountStatus.NotSignedIn;
+    public string? CliVersion { get; set; }
+    public string? Plan { get; set; }
+    public DateTimeOffset? SignedInAt { get; set; }
+    public DateTimeOffset? CredentialExpiresAt { get; set; }
+    public DateTimeOffset? TermsAcknowledgedAt { get; set; }
+    public CliLimitSnapshot? Limits { get; set; }
+
+    /// <summary>Windows already warned about, as <c>key@resetsAt</c> (spec 28 §6.8), so each period warns once.</summary>
+    public List<string> WarnedWindows { get; set; } = [];
+    public DateTimeOffset? LastCheckedAt { get; set; }
+    public string? LastCheckError { get; set; }
+    public int ConcurrencyStamp { get; set; }
+}
+
+/// <summary>A CLI account's last known plan limits (spec 28 §4.2), merged window by window (D81).</summary>
+public sealed record CliLimitSnapshot
+{
+    public DateTimeOffset ObservedAt { get; init; }
+    public LimitSource Source { get; init; }
+    public LimitState State { get; init; }
+    public IReadOnlyList<LimitWindow> Windows { get; init; } = [];
+    public string? Note { get; init; }
+}
+
+/// <summary>One rolling usage limit of a subscription (spec 28 §4.2).</summary>
+public sealed record LimitWindow
+{
+    public string Key { get; init; } = "";
+    public string Label { get; init; } = "";
+    public int DurationMinutes { get; init; }
+
+    /// <summary>0–100; null when the source only reports a state.</summary>
+    public double? UsedPercent { get; init; }
+    public DateTimeOffset? ResetsAt { get; init; }
+    public LimitState State { get; init; }
+    public DateTimeOffset ObservedAt { get; init; }
+    public LimitSource Source { get; init; }
 }
 
 /// <summary>Table <c>model_infos</c>, primary key (ConnectionId, ModelId).</summary>

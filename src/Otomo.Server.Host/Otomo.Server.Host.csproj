@@ -24,7 +24,7 @@
     <PublishReferencesSymbols>false</PublishReferencesSymbols>
   </PropertyGroup>
   <!--
-    whisper.cpp (spec 28 SP-05): a runtime-specific publish keeps only its own runtimes/<platform>/ folder of the native
+    whisper.cpp (spec 29 SP-05): a runtime-specific publish keeps only its own runtimes/<platform>/ folder of the native
     libraries Otomo.Speech copies for every server platform.
   -->
   <Target Name="OtomoKeepOwnWhisperRuntime" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(RuntimeIdentifier)' != ''">

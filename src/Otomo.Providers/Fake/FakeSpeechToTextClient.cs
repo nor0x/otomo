@@ -3,7 +3,7 @@ using Microsoft.Extensions.AI;
 
 namespace Otomo.Providers.Fake;
 
-/// <summary>The fake provider's transcription (spec 28 §5.3): reads the audio and answers a fixed text with usage.</summary>
+/// <summary>The fake provider's transcription (spec 29 §5.3): reads the audio and answers a fixed text with usage.</summary>
 public sealed class FakeSpeechToTextClient(string modelId, string transcript) : ISpeechToTextClient
 {
     public const string DefaultTranscript = "This is a fake transcript.";

@@ -7,7 +7,10 @@ export type UsageRow = Schemas['UsageRowDto'];
 export type UsageReport = Schemas['UsageReportDto'];
 export type UsageSummary = Schemas['UsageSummaryDto'];
 export type UsageTotals = Schemas['UsageTotalsDto'];
-export type UsageGroup = 'day' | 'agent' | 'model' | 'purpose';
+export type UsageGroup = 'day' | 'agent' | 'model' | 'purpose' | 'source';
+
+/** Usage of external CLI runs without an account or connection (`groupBy=source`). */
+export const noSourceKey = 'none';
 
 /** The ranges the dashboard widget and the usage page offer. */
 export type UsagePeriod = '24h' | '7d' | '30d' | '90d';

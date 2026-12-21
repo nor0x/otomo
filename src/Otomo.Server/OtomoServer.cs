@@ -19,7 +19,6 @@ using Otomo.ExternalHarness;
 using Otomo.Mcp;
 using Otomo.Persistence;
 using Otomo.Persistence.Startup;
-using Otomo.Speech;
 using Otomo.Providers;
 using Otomo.Runtime;
 using Otomo.Runtime.Skills;
@@ -37,6 +36,7 @@ using Otomo.Server.Realtime;
 using Otomo.Server.Runtime;
 using Otomo.Server.Sandboxes;
 using Otomo.Server.Skills;
+using Otomo.Speech;
 using Scalar.AspNetCore;
 
 namespace Otomo.Server;
@@ -118,9 +118,9 @@ public static class OtomoServer
             {
                 sandboxes.StatusChanged += e =>
                 {
-                    if (e.Status is Core.SandboxStatus.Stopped or Core.SandboxStatus.Suspended or Core.SandboxStatus.Failed or Core.SandboxStatus.Deleting)
+                    if (e.AgentId is not null && e.Status is Core.SandboxStatus.Stopped or Core.SandboxStatus.Suspended or Core.SandboxStatus.Failed or Core.SandboxStatus.Deleting)
                     {
-                        _ = pool.CloseAgentAsync(e.AgentId);
+                        _ = pool.CloseAgentAsync(e.AgentId!.Value);
                     }
                 };
             }
@@ -180,6 +180,7 @@ public static class OtomoServer
         services.AddSingleton<About.AboutService>();
         services.AddScoped<RunTraceService>();
         services.AddScoped<UsageReportService>();
+        services.AddSingleton<UsageTotalsCache>();
         services.AddScoped<LogQueryService>();
         services.AddSingleton<ServerUptime>();
         services.AddScoped<DiagnosticsService>();
@@ -202,7 +203,7 @@ public static class OtomoServer
         // Knowledge (spec 11)
         services.AddOtomoKnowledge(builder.Configuration);
 
-        // Speech to text (spec 28)
+        // Speech to text (spec 29)
         services.AddOtomoSpeech(builder.Configuration, sp => Path.Combine(sp.GetRequiredService<OtomoDataPaths>().Root, "speech", "models"));
         services.AddScoped<Speech.SpeechSettingsService>();
 
@@ -325,6 +326,12 @@ public static class OtomoServer
         // External CLI agents (spec 08): adapters, status checks, install and the terminals that start a command.
         services.AddOtomoExternalHarness();
         services.AddSingleton<TerminalLaunches>();
+        services.AddSingleton<Otomo.Server.CliAccounts.CliAccountService>();
+        services.AddSingleton<Otomo.ExternalHarness.ICliAccountRuntime, Otomo.Server.CliAccounts.CliAccountRuntime>();
+        services.AddSingleton<Otomo.Server.CliAccounts.CliAccountChanges>();
+        services.AddSingleton<Otomo.Server.CliAccounts.CliAccountBroadcaster>();
+        services.AddSingleton<IOutboxListener>(sp => sp.GetRequiredService<Otomo.Server.CliAccounts.CliAccountBroadcaster>());
+        services.AddHostedService(sp => sp.GetRequiredService<Otomo.Server.CliAccounts.CliAccountBroadcaster>());
         // Orchestration (spec 17)
         services.AddScoped<Orchestration.DelegationDirectory>();
         services.AddScoped<Otomo.Runtime.Tools.IToolProvider, Orchestration.DelegationToolProvider>();
@@ -398,6 +405,7 @@ public static class OtomoServer
         app.MapDeviceEndpoints();
         app.MapFileEndpoints();
         app.MapProviderEndpoints();
+        app.MapCliAccountEndpoints();
         app.MapAgentEndpoints();
         app.MapExternalCliEndpoints();
         app.MapThreadEndpoints();

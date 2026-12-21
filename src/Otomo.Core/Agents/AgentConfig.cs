@@ -69,6 +69,9 @@ public sealed record ExternalCliConfig
     public string? CliVersion { get; init; }
     public ExternalCliAuth Auth { get; init; } = ExternalCliAuth.Subscription;
     public Guid? ApiKeySecretId { get; init; }
+
+    /// <summary>With <see cref="ExternalCliAuth.Account"/>: the CLI account; null uses the CLI's default account (spec 28).</summary>
+    public Guid? AccountId { get; init; }
     public ExternalPermissionMode PermissionMode { get; init; } = ExternalPermissionMode.AskOtomo;
     public string[] ExtraArgs { get; init; } = [];
 }

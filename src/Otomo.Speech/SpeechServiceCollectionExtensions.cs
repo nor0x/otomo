@@ -7,7 +7,7 @@ namespace Otomo.Speech;
 public static class SpeechServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers speech to text (spec 28): options, the model catalog and store, the Whisper engine, the local queue and
+    /// Registers speech to text (spec 29): options, the model catalog and store, the Whisper engine, the local queue and
     /// the transcriber. The host sets <see cref="SpeechOptions.ModelsDir"/> and registers the providers area.
     /// </summary>
     public static IServiceCollection AddOtomoSpeech(this IServiceCollection services, IConfiguration configuration, Func<IServiceProvider, string> modelsDir)
@@ -27,7 +27,7 @@ public static class SpeechServiceCollectionExtensions
                     o.ModelsDir = modelsDir(sp);
                 }
             }));
-        // No overall timeout: models are hundreds of MB; a stalled read ends the download instead (spec 28 §6.3).
+        // No overall timeout: models are hundreds of MB; a stalled read ends the download instead (spec 29 §6.3).
         services.AddHttpClient(LocalSpeechModels.HttpClientName, c => c.Timeout = Timeout.InfiniteTimeSpan);
         services.TryAddSingleton(LocalSpeechModelCatalog.BuiltIn);
         services.TryAddSingleton<ILocalSpeechModels, LocalSpeechModels>();

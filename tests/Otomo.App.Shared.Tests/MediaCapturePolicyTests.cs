@@ -3,7 +3,7 @@ using Shouldly;
 
 namespace Otomo.App.Shared.Tests;
 
-/// <summary>The microphone rule of the web hosts (spec 28 SP-09).</summary>
+/// <summary>The microphone rule of the web hosts (spec 29 SP-09).</summary>
 public class MediaCapturePolicyTests
 {
     private string? _server = "https://otomo.example.com";

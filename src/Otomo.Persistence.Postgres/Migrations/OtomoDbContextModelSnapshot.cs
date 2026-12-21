@@ -17,7 +17,7 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261218231443_HomeBlockStorage";
+    public override string LastMigrationId => "20261220212215_CliAccounts";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -639,6 +639,144 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_artifact_versions_artifact_id_number");
 
                 b.ToTable("artifact_versions");
+            });
+
+        modelBuilder.Entity("Otomo.Core.Entities.CliAccount", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid?>("ApiKeySecretId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("api_key_secret_id");
+
+                b.Property<string>("Auth")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("auth");
+
+                b.Property<string>("Cli")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("cli");
+
+                b.Property<string>("CliVersion")
+                    .HasMaxLength(50)
+                    .HasColumnType("character varying(50)")
+                    .HasColumnName("cli_version");
+
+                b.Property<int>("ConcurrencyStamp")
+                    .IsConcurrencyToken()
+                    .HasColumnType("integer")
+                    .HasColumnName("concurrency_stamp");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("created_by_user_id");
+
+                b.Property<DateTimeOffset?>("CredentialExpiresAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("credential_expires_at");
+
+                b.Property<bool>("IsDefault")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_default");
+
+                b.Property<string>("LastCheckError")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("last_check_error");
+
+                b.Property<DateTimeOffset?>("LastCheckedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_checked_at");
+
+                b.Property<string>("Limits")
+                    .HasColumnType("jsonb")
+                    .HasColumnName("limits")
+                    .HasAnnotation("Otomo:Json", true);
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("name");
+
+                b.Property<string>("Plan")
+                    .HasMaxLength(100)
+                    .HasColumnType("character varying(100)")
+                    .HasColumnName("plan");
+
+                b.Property<Guid?>("SandboxId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("sandbox_id");
+
+                b.Property<bool>("ShareWithAllSandboxes")
+                    .HasColumnType("boolean")
+                    .HasColumnName("share_with_all_sandboxes");
+
+                b.Property<DateTimeOffset?>("SignedInAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("signed_in_at");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("status");
+
+                b.Property<DateTimeOffset?>("TermsAcknowledgedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("terms_acknowledged_at");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<string>("VolumeName")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("volume_name");
+
+                b.Property<int>("WarnAtPercent")
+                    .HasColumnType("integer")
+                    .HasColumnName("warn_at_percent");
+
+                b.Property<string>("WarnedWindows")
+                    .IsRequired()
+                    .HasColumnType("jsonb")
+                    .HasColumnName("warned_windows")
+                    .HasAnnotation("Otomo:Json", true);
+
+                b.Property<Guid>("WorkspaceId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("workspace_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_cli_accounts");
+
+                b.HasIndex("WorkspaceId", "Cli")
+                    .HasDatabaseName("ix_cli_accounts_workspace_id_cli");
+
+                b.HasIndex("WorkspaceId", "Name")
+                    .IsUnique()
+                    .HasDatabaseName("ix_cli_accounts_workspace_id_name");
+
+                b.HasIndex(new[] { "WorkspaceId", "Cli" }, "ix_cli_accounts_workspace_id_cli_default")
+                    .IsUnique()
+                    .HasDatabaseName("ix_cli_accounts_workspace_id_cli1")
+                    .HasFilter("is_default");
+
+                b.ToTable("cli_accounts");
             });
 
         modelBuilder.Entity("Otomo.Core.Entities.Device", b =>
@@ -1909,6 +2047,11 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("api_key_secret_id");
 
+                b.Property<string>("Balance")
+                    .HasColumnType("jsonb")
+                    .HasColumnName("balance")
+                    .HasAnnotation("Otomo:Json", true);
+
                 b.Property<string>("BaseUrl")
                     .HasMaxLength(500)
                     .HasColumnType("character varying(500)")
@@ -2245,9 +2388,13 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("uuid")
                     .HasColumnName("id");
 
-                b.Property<Guid>("AgentId")
+                b.Property<Guid?>("AgentId")
                     .HasColumnType("uuid")
                     .HasColumnName("agent_id");
+
+                b.Property<Guid?>("CliAccountId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("cli_account_id");
 
                 b.Property<DateTimeOffset>("CreatedAt")
                     .HasColumnType("timestamp with time zone")
@@ -2279,6 +2426,11 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("text")
                     .HasColumnName("last_error_message");
 
+                b.Property<string>("MountRevision")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("mount_revision");
+
                 b.Property<string>("ProviderKind")
                     .IsRequired()
                     .HasMaxLength(32)
@@ -2289,6 +2441,12 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(128)
                     .HasColumnType("character varying(128)")
                     .HasColumnName("provider_ref");
+
+                b.Property<string>("Purpose")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("purpose");
 
                 b.Property<string>("Resources")
                     .IsRequired()
@@ -2332,6 +2490,9 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("AgentId")
                     .IsUnique()
                     .HasDatabaseName("ix_sandboxes_agent_id");
+
+                b.HasIndex("CliAccountId")
+                    .HasDatabaseName("ix_sandboxes_cli_account_id");
 
                 b.HasIndex("WorkspaceId")
                     .HasDatabaseName("ix_sandboxes_workspace_id");
@@ -2808,6 +2969,10 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("bigint")
                     .HasColumnName("cached_input_tokens");
 
+                b.Property<Guid?>("CliAccountId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("cli_account_id");
+
                 b.Property<Guid>("ConnectionId")
                     .HasColumnType("uuid")
                     .HasColumnName("connection_id");
@@ -2856,6 +3021,10 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("updated_at");
 
+                b.Property<long>("ValueMicroUsd")
+                    .HasColumnType("bigint")
+                    .HasColumnName("value_micro_usd");
+
                 b.Property<Guid>("WorkspaceId")
                     .HasColumnType("uuid")
                     .HasColumnName("workspace_id");
@@ -2865,6 +3034,12 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("AgentId", "CreatedAt")
                     .HasDatabaseName("ix_usage_records_agent_id_created_at");
+
+                b.HasIndex("CliAccountId", "CreatedAt")
+                    .HasDatabaseName("ix_usage_records_cli_account_id_created_at");
+
+                b.HasIndex("ConnectionId", "CreatedAt")
+                    .HasDatabaseName("ix_usage_records_connection_id_created_at");
 
                 b.HasIndex("WorkspaceId", "CreatedAt")
                     .HasDatabaseName("ix_usage_records_workspace_id_created_at");
@@ -3652,6 +3827,16 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                     .HasConstraintName("fk_artifact_versions_artifacts_artifact_id");
             });
 
+        modelBuilder.Entity("Otomo.Core.Entities.CliAccount", b =>
+            {
+                b.HasOne("Otomo.Core.Entities.Workspace", null)
+                    .WithMany()
+                    .HasForeignKey("WorkspaceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_cli_accounts_workspaces_workspace_id");
+            });
+
         modelBuilder.Entity("Otomo.Core.Entities.Device", b =>
             {
                 b.HasOne("Otomo.Core.Entities.User", null)
@@ -3883,7 +4068,6 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                     .WithMany()
                     .HasForeignKey("AgentId")
                     .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired()
                     .HasConstraintName("fk_sandboxes_agents_agent_id");
 
                 b.HasOne("Otomo.Core.Entities.Workspace", null)

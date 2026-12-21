@@ -386,7 +386,7 @@ The section holds names and descriptions only, never configuration. When the wor
 ├───────────────────────────────────────────────────────────────────────────┤
 ```
 
-- The header carries a faint wash of the avatar's light color (decoration only). On phones it shrinks to the avatar, name and status while scrolling.
+- The header carries a faint wash of the avatar's light color (decoration only). On phones (below 640 px) it is a single row: the avatar (opens the agent switcher), then name, status and the tabs, which scroll sideways when they do not fit, then Stop. In the chat this row also carries the thread title under the name and the chat's actions at its end, in place of the chat header.
 - Tabs and routes: **Chat** `/agents/[id]/threads/…` (unchanged), **Profile** `/agents/[id]/profile` (new), **Computer** `/agents/[id]/computer/[[tab]]` (unchanged), **Activity** `/agents/[id]/activity/[[tab]]` (new; tabs Runs, Logs, Usage, built from the existing runs and logs pages and the usage page filtered to the agent; `/agents/[id]/runs` and `/agents/[id]/logs` redirect), **Settings** `/agents/[id]/settings/[[section]]` (unchanged). `/agents/[id]` still opens the latest thread.
 - Computer is hidden for agents without a sandbox. External CLI agents show the CLI status in the header.
 
@@ -420,7 +420,7 @@ The section holds names and descriptions only, never configuration. When the wor
 
 1. **What should it do?** The template gallery (each template with its own face), Blank, Import package.
 2. **Meet your agent.** Name (prefilled from the template), description ("What does it do?", prefilled), and the avatar picker inline with the template's seed in the middle.
-3. **Equip it** (optional, skippable): knowledge bases and skills to attach, the template's choices ticked.
+3. **Equip it** (optional, skippable): knowledge bases and skills to attach, the template's choices ticked, and "Give it a sandbox" (`Sandbox.Enabled`), set from the template. The sandbox is ticked and locked while the template or a picked skill that ships scripts (`SkillSummaryDto.hasScripts`) needs it, with the reason shown, so Create never sends a config that spec 05 §6.1 rejects. Without a sandbox engine a hint says the tools that need it stay hidden until one is set up.
 
 Create opens the new agent's empty chat, where its avatar (96 px, living) greets the user with a speech bubble built in the browser from its name and description ("Hi, I'm Ada. I do web research and reports."). The greeting is not a message and is not stored.
 

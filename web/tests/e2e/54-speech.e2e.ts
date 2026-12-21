@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures.ts';
 import { fakeConnection, scriptedAgent, signIn } from './helpers.ts';
 
-// Spec 28 SP-08: voice input end to end. Chromium's fake microphone (a beep) records, the server transcribes with
+// Spec 29 SP-08: voice input end to end. Chromium's fake microphone (a beep) records, the server transcribes with
 // the Fake provider (always "This is a fake transcript."), and the transcript lands in the message box unsent.
 
 test.use({

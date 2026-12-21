@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Otomo.Core;
+using Otomo.Core.Agents;
 using Otomo.Core.Entities;
 using Otomo.Persistence;
 using Otomo.Server.Api;
@@ -12,8 +13,9 @@ using Otomo.Server.Skills;
 
 namespace Otomo.Server.Endpoints;
 
+/// <summary>A skill in the library; <c>HasScripts</c> skills need the agent's sandbox (spec 05 §4.1).</summary>
 public sealed record SkillSummaryDto(
-    Guid Id, string Name, string Description, SkillSource Source, int Version, bool Enabled, int FileCount, int UsedByAgents, DateTimeOffset UpdatedAt);
+    Guid Id, string Name, string Description, SkillSource Source, int Version, bool Enabled, int FileCount, bool HasScripts, int UsedByAgents, DateTimeOffset UpdatedAt);
 
 /// <summary>A file of a skill; <c>IsText</c> files can be edited in the UI.</summary>
 public sealed record SkillFileDto(string Path, long SizeBytes, string Sha256, bool IsText, bool Executable);
@@ -89,7 +91,7 @@ internal static class SkillEndpoints
         var skills = await db.Skills.AsNoTracking().OrderBy(s => s.Name).ToListAsync(ct);
         var usage = await UsageAsync(db, ct);
         return TypedResults.Ok(skills.Select(s => new SkillSummaryDto(
-            s.Id, s.Name, s.Description, s.Source, s.Version, s.Enabled, s.Manifest.Length, usage.GetValueOrDefault(s.Id)?.Count ?? 0, s.UpdatedAt)).ToList());
+            s.Id, s.Name, s.Description, s.Source, s.Version, s.Enabled, s.Manifest.Length, SkillFacts.ShipsScripts(s.Manifest), usage.GetValueOrDefault(s.Id)?.Count ?? 0, s.UpdatedAt)).ToList());
     }
 
     private static async Task<Created<SkillDetailDto>> CreateAsync(

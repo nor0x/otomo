@@ -7,10 +7,10 @@ namespace Otomo.Speech;
 
 public enum LocalSpeechModelState { NotDownloaded, Downloading, Ready, Failed }
 
-/// <summary>A catalog model and what is on disk (spec 28 §5.2 <c>LocalSpeechModelDto</c>).</summary>
+/// <summary>A catalog model and what is on disk (spec 29 §5.2 <c>LocalSpeechModelDto</c>).</summary>
 public sealed record LocalSpeechModelStatus(LocalSpeechModel Model, LocalSpeechModelState State, long DownloadedBytes, string? Error);
 
-/// <summary>The local models in <c>&lt;DataDir&gt;/speech/models/</c> and their downloads (spec 28 §5.4, §6.3). Singleton.</summary>
+/// <summary>The local models in <c>&lt;DataDir&gt;/speech/models/</c> and their downloads (spec 29 §5.4, §6.3). Singleton.</summary>
 public interface ILocalSpeechModels
 {
     IReadOnlyList<LocalSpeechModelStatus> List();
@@ -29,7 +29,7 @@ public interface ILocalSpeechModels
 }
 
 /// <summary>
-/// Downloads run in the background (not durable: a restart drops them, spec 28 §6.3) into <c>.part</c> files, are
+/// Downloads run in the background (not durable: a restart drops them, spec 29 §6.3) into <c>.part</c> files, are
 /// checked against the catalog's size and SHA-256, then renamed. At most two run at once.
 /// </summary>
 public sealed class LocalSpeechModels : ILocalSpeechModels, IDisposable
@@ -266,14 +266,14 @@ public sealed class LocalSpeechModels : ILocalSpeechModels, IDisposable
 
     private string FilePath(LocalSpeechModel model) => Path.Combine(Folder, model.FileName);
 
-    /// <summary>A file counts once its size matches; the hash was checked when it was downloaded (spec 28 §4.3).</summary>
+    /// <summary>A file counts once its size matches; the hash was checked when it was downloaded (spec 29 §4.3).</summary>
     private static bool IsComplete(LocalSpeechModel model, string path)
     {
         var info = new FileInfo(path);
         return info.Exists && info.Length == model.SizeBytes;
     }
 
-    /// <summary>Leftover <c>.part</c> files of an earlier process are deleted once (spec 28 §6.3).</summary>
+    /// <summary>Leftover <c>.part</c> files of an earlier process are deleted once (spec 29 §6.3).</summary>
     private void CleanOnce()
     {
         lock (_lock)

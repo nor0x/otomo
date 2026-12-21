@@ -1,7 +1,12 @@
 namespace Otomo.Core.Agents;
 
 /// <summary>Facts about a skill that agent validation needs.</summary>
-public sealed record SkillFacts(string Name, bool HasScripts);
+public sealed record SkillFacts(string Name, bool HasScripts)
+{
+    /// <summary>Whether a skill ships scripts (files under <c>scripts/</c>), which need a sandbox to run.</summary>
+    public static bool ShipsScripts(IEnumerable<SkillFile> manifest) =>
+        manifest.Any(f => f.Path.StartsWith("scripts/", StringComparison.Ordinal));
+}
 
 /// <summary>Facts about an MCP server that agent validation needs.</summary>
 public sealed record McpServerFacts(string Name, McpTransport Transport);
@@ -26,6 +31,9 @@ public sealed record AgentReferenceFacts
     public IReadOnlySet<Guid> SandboxTemplates { get; init; } = new HashSet<Guid>();
     public IReadOnlySet<Guid> Agents { get; init; } = new HashSet<Guid>();
     public IReadOnlySet<Guid> Secrets { get; init; } = new HashSet<Guid>();
+
+    /// <summary>CLI accounts that exist, with their CLI (spec 28).</summary>
+    public IReadOnlyDictionary<Guid, ExternalCliKind> CliAccounts { get; init; } = new Dictionary<Guid, ExternalCliKind>();
 
     /// <summary>Provider connections that exist (enabled or not).</summary>
     public IReadOnlySet<Guid> Connections { get; init; } = new HashSet<Guid>();
