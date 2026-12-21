@@ -195,6 +195,13 @@ public sealed class SecretTests
         externalEntries.ShouldContain("[redacted]");
         externalEntries.ShouldContain("auth failed for [redacted]");
 
+        // A CLI account with an API key (spec 28): the key becomes a secret of its own, returned only as a hint.
+        var account = await client.PostAsJsonAsync("/api/cli-accounts",
+            new { name = "Keyed account", cli = "Codex", auth = "ApiKey", apiKey = Value, acknowledgeTerms = true }, Ct);
+        account.StatusCode.ShouldBe(HttpStatusCode.Created, await account.Content.ReadAsStringAsync(Ct));
+        using var accountJson = JsonDocument.Parse(await account.Content.ReadAsStringAsync(Ct));
+        var accountId = accountJson.RootElement.GetProperty("id").GetGuid();
+
         // Every GET without path parameters, and the secret's own page; streams are cut off after a moment.
         using var doc = JsonDocument.Parse(await client.GetStringAsync("/openapi/v1.json", Ct));
         var paths = doc.RootElement.GetProperty("paths").EnumerateObject()
@@ -207,6 +214,7 @@ public sealed class SecretTests
             .Append($"/api/threads/{externalThread.Id}/entries")
             .Append($"/api/agents/{external}")
             .Append($"/api/agents/{external}/external-cli")
+            .Append($"/api/cli-accounts/{accountId}")
             .ToList();
         paths.Count.ShouldBeGreaterThan(20);
         foreach (var path in paths)
@@ -219,9 +227,11 @@ public sealed class SecretTests
                 var body = await response.Content.ReadAsStringAsync(timeout.Token);
                 body.ShouldNotContain(Value, customMessage: path);
             }
-            catch (OperationCanceledException) when (!Ct.IsCancellationRequested)
+            catch (Exception e) when (timeout.IsCancellationRequested && !Ct.IsCancellationRequested
+                && e is OperationCanceledException or HttpRequestException or IOException)
             {
-                // A stream (events, logs) that stays open; it carries no stored values.
+                // A stream (events, logs) that stays open; it carries no stored values. Cut off while its body is read,
+                // the test host reports "the client aborted the request" instead of a cancellation.
             }
         }
 
