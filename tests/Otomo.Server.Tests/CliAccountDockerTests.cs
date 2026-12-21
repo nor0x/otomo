@@ -33,7 +33,8 @@ public sealed class CliAccountDockerTests
             ["Otomo:Sandbox:Provider"] = "Docker",
             ["Otomo:Sandbox:BaseImage"] = image,
             ["Otomo:Sandbox:SharedNetwork"] = network,
-        }) { UseSystemClock = true };
+        })
+        { UseSystemClock = true };
         await app.AuthenticatedClientAsync();
         var (_, sandboxId) = await CliAccountSandboxTests.AddAccountAsync(app, cli);
         var helper = app.Services.GetRequiredService<CliAccountHelper>();

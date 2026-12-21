@@ -194,8 +194,15 @@ public sealed class UsageTests
         var at = app.Clock.GetUtcNow().AddMinutes(-5);
         UsageRecord Cli(Guid? accountId, long cost, long value) => new()
         {
-            ConnectionId = Guid.Empty, CliAccountId = accountId, ModelId = "claude-code:claude-sonnet-4-6", Purpose = ModelPurpose.Chat,
-            InputTokens = 100, OutputTokens = 10, CostMicroUsd = cost, ValueMicroUsd = value, CreatedAt = at,
+            ConnectionId = Guid.Empty,
+            CliAccountId = accountId,
+            ModelId = "claude-code:claude-sonnet-4-6",
+            Purpose = ModelPurpose.Chat,
+            InputTokens = 100,
+            OutputTokens = 10,
+            CostMicroUsd = cost,
+            ValueMicroUsd = value,
+            CreatedAt = at,
         };
         await AddUsageAsync(app,
             Usage(at, null, "m1", ModelPurpose.Chat, 100, 10, 0, 1_000),

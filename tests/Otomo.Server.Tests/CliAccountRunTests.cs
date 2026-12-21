@@ -267,8 +267,14 @@ public sealed class CliAccountRunTests
         var now = app.Clock.GetUtcNow();
         LimitWindow Window(string key, double used, LimitState state) => new()
         {
-            Key = key, Label = key == "five_hour" ? "5-hour" : "Weekly", DurationMinutes = key == "five_hour" ? 300 : 10080,
-            UsedPercent = used, ResetsAt = now.AddHours(3), State = state, ObservedAt = now, Source = LimitSource.Check,
+            Key = key,
+            Label = key == "five_hour" ? "5-hour" : "Weekly",
+            DurationMinutes = key == "five_hour" ? 300 : 10080,
+            UsedPercent = used,
+            ResetsAt = now.AddHours(3),
+            State = state,
+            ObservedAt = now,
+            Source = LimitSource.Check,
         };
         async Task SetAsync(int warnAt, params LimitWindow[] windows)
         {
