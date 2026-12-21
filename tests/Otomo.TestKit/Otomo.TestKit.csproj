@@ -11,5 +11,6 @@
     <ProjectReference Include="../../src/Otomo.Core/Otomo.Core.csproj" />
     <ProjectReference Include="../../src/Otomo.Providers/Otomo.Providers.csproj" />
     <ProjectReference Include="../../src/Otomo.Sandbox/Otomo.Sandbox.csproj" />
+    <ProjectReference Include="../../src/Otomo.Speech/Otomo.Speech.csproj" />
   </ItemGroup>
 </Project>

@@ -222,6 +222,10 @@ internal static class ProviderEndpoints
         {
             usages.Add("the workspace default embedding model");
         }
+        if (workspace?.Settings.Speech.HostedModel?.ConnectionId == id)
+        {
+            usages.Add("voice input");
+        }
         if (usages.Count > 0)
         {
             var error = OtomoException.Conflict("in_use", $"This provider connection is used by: {string.Join(", ", usages)}.");

@@ -23,6 +23,19 @@
     <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
     <PublishReferencesSymbols>false</PublishReferencesSymbols>
   </PropertyGroup>
+  <!--
+    whisper.cpp (spec 28 SP-05): a runtime-specific publish keeps only its own runtimes/<platform>/ folder of the native
+    libraries Otomo.Speech copies for every server platform.
+  -->
+  <Target Name="OtomoKeepOwnWhisperRuntime" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(RuntimeIdentifier)' != ''">
+    <PropertyGroup>
+      <_OtomoWhisperFolder>runtimes/$(RuntimeIdentifier.Replace('osx-', 'macos-'))/</_OtomoWhisperFolder>
+    </PropertyGroup>
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+        Condition="$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\', '/').StartsWith('runtimes/')) And $([System.String]::Copy('%(ResolvedFileToPublish.Filename)').Contains('whisper')) And !$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\', '/').StartsWith('$(_OtomoWhisperFolder)'))" />
+    </ItemGroup>
+  </Target>
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" PrivateAssets="all" IncludeAssets="runtime; build; native; contentfiles; analyzers; buildtransitive" />
   </ItemGroup>

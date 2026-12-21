@@ -35,6 +35,7 @@
     <ProjectReference Include="../Otomo.Runtime/Otomo.Runtime.csproj" />
     <ProjectReference Include="../Otomo.ExternalHarness/Otomo.ExternalHarness.csproj" />
     <ProjectReference Include="../Otomo.OpenUi/Otomo.OpenUi.csproj" />
+    <ProjectReference Include="../Otomo.Speech/Otomo.Speech.csproj" />
   </ItemGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />

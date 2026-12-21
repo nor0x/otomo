@@ -55,6 +55,10 @@ public sealed class FakeProviderAdapter(IOptions<ProviderOptions> options, TimeP
 
     public ModelCallException Classify(Exception exception) => ModelErrorClassifier.Classify(exception, "The fake provider");
 
+    /// <summary>Any model transcribes to <c>Otomo:Testing:FakeTranscript</c> or <see cref="FakeSpeechToTextClient.DefaultTranscript"/>.</summary>
+    public ISpeechToTextClient? CreateSpeechToTextClient(ProviderConnection connection, string apiKey, string modelId) =>
+        new FakeSpeechToTextClient(modelId, options.Value.FakeTranscript ?? FakeSpeechToTextClient.DefaultTranscript);
+
     private string? ScriptPath(string modelId)
     {
         if (options.Value.FakeScriptsDir is not { } dir || modelId.IndexOfAny(['/', '\\', '.']) >= 0)

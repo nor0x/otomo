@@ -21,7 +21,7 @@ public sealed class SecurityHeadersTests
         response.Headers.GetValues("Referrer-Policy").ShouldBe([SecurityHeaders.ReferrerPolicy]);
         var permissions = response.Headers.GetValues("Permissions-Policy").ShouldHaveSingleItem();
         permissions.ShouldContain("camera=()");
-        permissions.ShouldContain("microphone=()");
+        permissions.ShouldContain("microphone=(self)");
         permissions.ShouldContain("geolocation=()");
         permissions.ShouldContain("fullscreen=(self)");
     }

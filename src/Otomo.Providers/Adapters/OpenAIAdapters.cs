@@ -31,6 +31,12 @@ public abstract class OpenAISdkAdapter(ProviderHttpClients http) : IProviderAdap
 
     public abstract Task<IReadOnlyList<DiscoveredModel>> DiscoverModelsAsync(ProviderConnection connection, string apiKey, CancellationToken ct);
 
+    /// <summary><c>/audio/transcriptions</c> (spec 28 §5.3); only kinds that offer it override this.</summary>
+    public virtual ISpeechToTextClient? CreateSpeechToTextClient(ProviderConnection connection, string apiKey, string modelId) => null;
+
+    protected ISpeechToTextClient CreateAudioClient(ProviderConnection connection, string apiKey, string modelId) =>
+        CreateOpenAIClient(connection, apiKey).GetAudioClient(modelId).AsISpeechToTextClient();
+
     public ModelCallException Classify(Exception exception) => ModelErrorClassifier.Classify(exception, ProviderNames.Of(Kind));
 
     protected virtual HttpClient CreateHttpClient(ProviderConnection connection) => Http.Create(connection);
@@ -98,6 +104,9 @@ public sealed class OpenAIAdapter(ProviderHttpClients http) : OpenAISdkAdapter(h
         CreateOpenAIClient(connection, apiKey).GetResponsesClient().AsIChatClient(modelId);
 #pragma warning restore OPENAI001
 
+    public override ISpeechToTextClient? CreateSpeechToTextClient(ProviderConnection connection, string apiKey, string modelId) =>
+        CreateAudioClient(connection, apiKey, modelId);
+
     public override async Task<IReadOnlyList<DiscoveredModel>> DiscoverModelsAsync(ProviderConnection connection, string apiKey, CancellationToken ct)
     {
         using var document = await GetJsonAsync(connection, apiKey, Combine(ApiBase(connection), "models"), ct);
@@ -123,6 +132,9 @@ public sealed class OpenAICompatibleAdapter(ProviderHttpClients http) : OpenAISd
 
     public override IChatClient CreateChatClient(ProviderConnection connection, string apiKey, string modelId) =>
         CreateOpenAIClient(connection, apiKey).GetChatClient(modelId).AsIChatClient();
+
+    public override ISpeechToTextClient? CreateSpeechToTextClient(ProviderConnection connection, string apiKey, string modelId) =>
+        CreateAudioClient(connection, apiKey, modelId);
 
     public override async Task<IReadOnlyList<DiscoveredModel>> DiscoverModelsAsync(ProviderConnection connection, string apiKey, CancellationToken ct)
     {

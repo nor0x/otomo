@@ -28,6 +28,7 @@ public sealed class ModelClientFactory(
 
     private readonly ConcurrentDictionary<(Guid ConnectionId, string ModelId), Cached<IChatClient>> _chat = new();
     private readonly ConcurrentDictionary<(Guid ConnectionId, string ModelId), Cached<IEmbeddingGenerator<string, Embedding<float>>>> _embeddings = new();
+    private readonly ConcurrentDictionary<(Guid ConnectionId, string ModelId), Cached<SpeechPipeline>> _speech = new();
 
     public async ValueTask<IChatClient> GetChatClientAsync(ModelRef model, ModelCallContext context, CancellationToken ct)
     {
@@ -45,6 +46,14 @@ public sealed class ModelClientFactory(
         return new ModelCallContextEmbeddingGenerator(generator, context);
     }
 
+    public async ValueTask<ISpeechToTextClient> GetSpeechToTextClientAsync(ModelRef model, ModelCallContext context, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(context);
+        var pipeline = await GetOrBuildAsync(_speech, model, BuildSpeech, ct);
+        return new MeteredSpeechToTextClient(pipeline.Client, recorder, pipeline.Connection, model.ModelId, context, pipeline.Classify);
+    }
+
     public void Evict(Guid connectionId)
     {
         foreach (var key in _chat.Keys.Where(k => k.ConnectionId == connectionId))
@@ -54,6 +63,10 @@ public sealed class ModelClientFactory(
         foreach (var key in _embeddings.Keys.Where(k => k.ConnectionId == connectionId))
         {
             _embeddings.TryRemove(key, out _);
+        }
+        foreach (var key in _speech.Keys.Where(k => k.ConnectionId == connectionId))
+        {
+            _speech.TryRemove(key, out _);
         }
     }
 
@@ -112,5 +125,18 @@ public sealed class ModelClientFactory(
             .Build();
     }
 
+    /// <summary>Telemetry around the adapter's client (spec 28 §5.3); metering wraps it per call, there are no retries.</summary>
+    private SpeechPipeline BuildSpeech(ProviderConnection connection, string modelId, ModelInfo? info, string apiKey)
+    {
+        var adapter = adapters.Get(connection.Kind);
+        var client = adapter.CreateSpeechToTextClient(connection, apiKey, modelId) ?? throw SpeechSupport.NotSupported(connection.Name);
+        var pipeline = new SpeechToTextClientBuilder(client)
+            .UseOpenTelemetry(loggers, ActivitySourceName, c => c.EnableSensitiveData = options.Value.CaptureContent)
+            .Build();
+        return new SpeechPipeline(pipeline, connection, adapter.Classify);
+    }
+
     private sealed record Cached<T>(int Stamp, T Value);
+
+    private sealed record SpeechPipeline(ISpeechToTextClient Client, ProviderConnection Connection, Func<Exception, ModelCallException> Classify);
 }

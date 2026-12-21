@@ -19,6 +19,7 @@ using Otomo.ExternalHarness;
 using Otomo.Mcp;
 using Otomo.Persistence;
 using Otomo.Persistence.Startup;
+using Otomo.Speech;
 using Otomo.Providers;
 using Otomo.Runtime;
 using Otomo.Runtime.Skills;
@@ -200,6 +201,10 @@ public static class OtomoServer
 
         // Knowledge (spec 11)
         services.AddOtomoKnowledge(builder.Configuration);
+
+        // Speech to text (spec 28)
+        services.AddOtomoSpeech(builder.Configuration, sp => Path.Combine(sp.GetRequiredService<OtomoDataPaths>().Root, "speech", "models"));
+        services.AddScoped<Speech.SpeechSettingsService>();
 
         // API conventions
         services.AddProblemDetails(o => o.CustomizeProblemDetails = Problems.Customize);
@@ -405,6 +410,7 @@ public static class OtomoServer
         app.MapHomeEndpoints();
         app.MapSecretEndpoints();
         app.MapBackupEndpoints();
+        app.MapSpeechEndpoints();
         app.MapAboutEndpoints();
         app.MapOpenUiEndpoints();
         app.MapServerUpdateEndpoints();

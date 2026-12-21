@@ -12,7 +12,8 @@
     <InvariantGlobalization>false</InvariantGlobalization>
     <Version>0.1.0</Version>
     <Authors>otomo contributors</Authors>
-    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <!-- CS1591 is suppressed; MEAI001: ISpeechToTextClient is experimental in Microsoft.Extensions.AI, speech to text uses it (spec 28 §5.3) -->
+    <NoWarn>$(NoWarn);CS1591;MEAI001</NoWarn>
   </PropertyGroup>
   <!--
     The GitHub repository whose releases count as updates: the desktop apps' update feeds (spec 24 §5.3, D68) and the

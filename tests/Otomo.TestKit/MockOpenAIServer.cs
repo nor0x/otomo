@@ -125,6 +125,16 @@ public sealed class MockOpenAIServer : IAsyncDisposable
                 usage = new { prompt_tokens = inputs * 2, total_tokens = inputs * 2 },
             });
         });
+        // Speech to text (spec 28 §5.3): records the form fields and the file's size; answers "Mock transcript."
+        v1.MapPost("/audio/transcriptions", async (HttpContext http) =>
+        {
+            var form = await http.Request.ReadFormAsync(http.RequestAborted);
+            var file = form.Files.GetFile("file");
+            state.Transcriptions.Enqueue(new MockTranscriptionRequest(
+                form["model"].ToString(), form["language"].ToString() is { Length: > 0 } language ? language : null,
+                file?.FileName, file?.Length ?? 0));
+            return Results.Json(new { text = " Mock transcript. ", usage = new { type = "tokens", input_tokens = 20, output_tokens = 3, total_tokens = 23 } });
+        }).DisableAntiforgery();
     }
 
     public async ValueTask DisposeAsync()
@@ -141,9 +151,15 @@ public sealed class MockOpenAIState
 
     public List<string> Models { get; } = ["mock-chat", "mock-embed"];
 
+    /// <summary>The transcription requests received (spec 28 §5.3).</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<MockTranscriptionRequest> Transcriptions { get; } = new();
+
     private int _chatCalls;
 
     public int ChatCallCount => Volatile.Read(ref _chatCalls);
 
     internal void CountChatCall() => Interlocked.Increment(ref _chatCalls);
 }
+
+/// <summary>A <c>/v1/audio/transcriptions</c> request: the model, the language hint and the uploaded file.</summary>
+public sealed record MockTranscriptionRequest(string Model, string? Language, string? FileName, long FileBytes);
