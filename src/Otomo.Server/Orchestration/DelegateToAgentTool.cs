@@ -34,7 +34,7 @@ public sealed class DelegateToAgentTool(string listing) : ISleepingTool
     public const long MaxAttachmentBytes = 50L * 1024 * 1024;
 
     public const int TitleTaskChars = 60;
-    private const int CardTaskChars = 500;
+    internal const int CardTaskChars = 500;
 
     public ToolDescriptor Descriptor { get; } = new(
         Name,
@@ -92,7 +92,9 @@ public sealed class DelegateToAgentTool(string listing) : ISleepingTool
         }
 
         await EnsureThreadAsync(invocation, plan, ct);
-        var rejected = await SubmitAsync(invocation, plan, task, mode, copied.Paths, ct);
+        // Wait mode: the child run is a child task of this tool task, so durable.child wakes it and cancelling the
+        // parent run cancels the child (D26). Async children are on their own.
+        var rejected = await SubmitAsync(invocation, plan, task, copied.Paths, mode == DelegationMode.Wait ? host.TaskId : null, ct);
         if (rejected is not null)
         {
             return ToolSleep.Finished(ToolResult.Error("delegation_rejected", rejected));
@@ -141,7 +143,7 @@ public sealed class DelegateToAgentTool(string listing) : ISleepingTool
     // ---------- plan ----------
 
     /// <summary>The checks and the child's IDs, decided once per tool call (memoized).</summary>
-    private static async Task<DelegationPlan> PlanAsync(ToolInvocation invocation, DelegationMode mode, bool attachments, CancellationToken ct)
+    internal static async Task<DelegationPlan> PlanAsync(ToolInvocation invocation, DelegationMode mode, bool attachments, CancellationToken ct)
     {
         var services = invocation.Host.Services;
         var directory = services.GetRequiredService<DelegationDirectory>();
@@ -184,7 +186,7 @@ public sealed class DelegateToAgentTool(string listing) : ISleepingTool
     /// <summary>The child's folder for the parent's files (spec 17 §6.2 step 4).</summary>
     public static string AttachmentFolder(string parentSlug) => $"{ContextBuilder.SandboxWorkspacePath}/from-{parentSlug}";
 
-    private static async Task<CopyOutcome> CopyAsync(ToolInvocation invocation, DelegationPlan plan, List<string> paths, CancellationToken ct)
+    internal static async Task<CopyOutcome> CopyAsync(ToolInvocation invocation, DelegationPlan plan, List<string> paths, CancellationToken ct)
     {
         var services = invocation.Host.Services;
         var manager = services.GetRequiredService<ISandboxManager>();
@@ -243,7 +245,7 @@ public sealed class DelegateToAgentTool(string listing) : ISleepingTool
     // ---------- thread and submission ----------
 
     /// <summary>The child thread, created once (spec 17 §6.2 step 2): a rerun finds it and creates nothing.</summary>
-    private static async Task EnsureThreadAsync(ToolInvocation invocation, DelegationPlan plan, CancellationToken ct)
+    internal static async Task EnsureThreadAsync(ToolInvocation invocation, DelegationPlan plan, CancellationToken ct)
     {
         var services = invocation.Host.Services;
         var db = services.GetRequiredService<OtomoDbContext>();
@@ -268,7 +270,8 @@ public sealed class DelegateToAgentTool(string listing) : ISleepingTool
     public static string RequestId(Guid toolCallId) => string.Create(CultureInfo.InvariantCulture, $"deleg:{toolCallId:N}");
 
     /// <summary>Null when the child run was submitted (now or by an earlier try); otherwise why the thread rejected it.</summary>
-    private static async Task<string?> SubmitAsync(ToolInvocation invocation, DelegationPlan plan, string task, DelegationMode mode, IReadOnlyList<string> attachments, CancellationToken ct)
+    internal static async Task<string?> SubmitAsync(
+        ToolInvocation invocation, DelegationPlan plan, string task, IReadOnlyList<string> attachments, Guid? parentTaskId, CancellationToken ct)
     {
         var text = new StringBuilder(task);
         text.Append(CultureInfo.InvariantCulture, $"\n\n---\nDelegated by {plan.ParentName} (@{plan.ParentSlug}). Your final answer is returned to the delegating agent.");
@@ -282,14 +285,12 @@ public sealed class DelegateToAgentTool(string listing) : ISleepingTool
             Mode = SubmissionMode.Queue,
             RunId = plan.RunId,
             ParentRunId = invocation.RunId,
-            // Wait mode: the child run is a child task of this tool task, so durable.child wakes it and cancelling the
-            // parent run cancels the child (D26). Async children are on their own.
-            ParentTaskId = mode == DelegationMode.Wait ? invocation.Host.TaskId : null,
+            ParentTaskId = parentTaskId,
         };
         return await ChildThreads.SubmitAsync(invocation.Host.Services, plan.ThreadId, RequestId(invocation.ToolCallId), submission, ct);
     }
 
-    private sealed record CopyOutcome(IReadOnlyList<string> Paths, string? ErrorCode, string? ErrorMessage);
+    internal sealed record CopyOutcome(IReadOnlyList<string> Paths, string? ErrorCode, string? ErrorMessage);
 }
 
 /// <summary>A delegation decided by <see cref="DelegateToAgentTool"/>: the child's IDs, or why it is refused.</summary>

@@ -339,6 +339,8 @@ public static class OtomoServer
         services.AddSingleton<AgentStatusChanges>();
         services.AddSingleton<AgentStatusBroadcaster>();
         services.AddSingleton<IOutboxListener>(sp => sp.GetRequiredService<AgentStatusBroadcaster>());
+        services.AddSingleton<Mcp.CommitPulse>();
+        services.AddSingleton<IOutboxListener>(sp => sp.GetRequiredService<Mcp.CommitPulse>());
 
         // Notifications (spec 15 §6.5): settings, Web Push, webhook channels, presence and the dispatcher.
         services.Configure<NotificationOptions>(builder.Configuration.GetSection(NotificationOptions.Section));

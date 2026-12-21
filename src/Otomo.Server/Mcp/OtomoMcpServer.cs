@@ -49,6 +49,21 @@ internal sealed record OtomoMcpTool(
 
     /// <summary>For agent tools that depend on the agent's config (the browser tools, D79); null: always offered.</summary>
     public Func<AgentConfig, IServiceProvider, bool>? OfferedTo { get; init; }
+
+    /// <summary>The call works only as part of one of the agent's active runs (the workspace-control tools).</summary>
+    public bool RequiresRun { get; init; }
+
+    /// <summary>The one-line summary on the approval card (<see cref="IApprovalSummary"/>).</summary>
+    public Func<OtomoMcpCall, CancellationToken, Task<string?>>? Summarize { get; init; }
+
+    /// <summary>The before and after on the approval card (<see cref="IApprovalPreview"/>, D34).</summary>
+    public Func<OtomoMcpCall, CancellationToken, Task<ApprovalPreview?>>? Preview { get; init; }
+
+    /// <summary>
+    /// The reason a call needs no approval (<see cref="IApprovalExemption"/>, D71); only for tools whose descriptor has
+    /// source <c>Workspace</c>.
+    /// </summary>
+    public Func<OtomoMcpCall, CancellationToken, Task<string?>>? Exempt { get; init; }
 }
 
 internal sealed record OtomoMcpCall(IServiceProvider Services, OtomoMcpCaller Caller, JsonElement Arguments)
@@ -59,6 +74,12 @@ internal sealed record OtomoMcpCall(IServiceProvider Services, OtomoMcpCaller Ca
     public Guid RequiredGuid(string name) =>
         Guid.TryParse(String(name), out var id) ? id : throw OtomoException.Validation("invalid_arguments", $"'{name}' must be an ID.");
 
+    /// <summary>The call's ID, the tool call ID of the native tools it runs (e.g. for an MCP server's questions).</summary>
+    public Guid CallId { get; init; } = Guid.CreateVersion7();
+
+    /// <summary>The preview the user approved this call with; null when the call ran without asking.</summary>
+    public ApprovalPreview? ApprovedPreview { get; init; }
+
     public BridgeIdentity AgentIdentity => ((OtomoMcpCaller.Agent)Caller).Identity;
 
     public Guid UserId => ((OtomoMcpCaller.User)Caller).UserId;
@@ -68,10 +89,11 @@ internal sealed record OtomoMcpCall(IServiceProvider Services, OtomoMcpCaller Ca
 /// otomo's own MCP server (spec 13 §6.5, MC-07). The caller's identity selects the tools: agents get their own otomo
 /// tools and every call goes through the approval gate with the agent's policy, exactly like native calls (an "ask" without
 /// a run to ask in is refused); users get the workspace tools and are trusted. User tools are never offered to agents.
-/// Agents whose browser is on also get the browser tools of spec 10 (D79, <see cref="McpBrowserTools"/>).
-/// Tools of later specs (artifacts, knowledge, delegation, permission prompts of spec 08, workspace control) join this list there;
-/// users get the workspace-control tools of spec 17. Delegation and workspace control for agent identities on the bridge
-/// come with external-CLI agents (spec 08); native agents have them as runtime tools.
+/// Agents whose browser is on also get the browser tools of spec 10 (D79, <see cref="McpBrowserTools"/>), and agents with
+/// workspace control its tools, home tools included (spec 17 §5.3, <see cref="McpWorkspaceTools"/>). The rest of the
+/// tools a native agent with the same config has (knowledge, its MCP servers, delegation) come from the tool registry
+/// (<see cref="McpRuntimeTools"/>), so external CLI agents have the same tools as native ones, minus those the CLI has itself.
+/// Users get the workspace-control tools of spec 17.
 /// </summary>
 public static class OtomoMcpServer
 {
@@ -153,7 +175,7 @@ public static class OtomoMcpServer
     ];
 
     /// <summary>Agent tools offered only when the agent's config allows them.</summary>
-    private static readonly OtomoMcpTool[] ConditionalTools = [.. McpBrowserTools.Tools];
+    private static readonly OtomoMcpTool[] ConditionalTools = [.. McpBrowserTools.Tools, .. McpWorkspaceTools.Tools];
 
     /// <summary>The tool names always offered to a caller (for tests and the UI); agents may get <see cref="ConditionalTools"/> too.</summary>
     public static IReadOnlyList<string> ToolNames(bool agent) => [.. Tools.Where(t => t.ForAgents == agent).Select(t => t.Name)];
@@ -172,6 +194,14 @@ public static class OtomoMcpServer
             foreach (var tool in ConditionalTools.Where(t => config is not null && t.OfferedTo!(config, services)))
             {
                 offered[tool.Name] = tool;
+            }
+            if (config is not null)
+            {
+                // With delegation on, get_agent_status is the native one: the agents it may delegate to.
+                foreach (var tool in await McpRuntimeTools.ForAgentAsync(services, agent.Identity.AgentId, config, ct))
+                {
+                    offered[tool.Name] = tool;
+                }
             }
         }
         return offered;
@@ -211,11 +241,21 @@ public static class OtomoMcpServer
             var arguments = JsonSerializer.SerializeToElement(request.Params?.Arguments ?? new Dictionary<string, JsonElement>(), McpJsonUtilities.DefaultOptions);
             try
             {
-                if (caller is OtomoMcpCaller.Agent a && tool.Gated && await GateAgentCallAsync(services, a, tool, arguments, ct) is { } refused)
+                if (tool.RequiresRun && caller is OtomoMcpCaller.Agent { RunId: null })
                 {
-                    return Error(refused.Code, refused.Message);
+                    return Error("run_required", $"This tool works only during one of your runs: send the run ID in {RunHeader}.");
                 }
-                var value = await tool.Run(new OtomoMcpCall(services, caller, arguments), ct);
+                var call = new OtomoMcpCall(services, caller, arguments);
+                if (caller is OtomoMcpCaller.Agent a && tool.Gated)
+                {
+                    var gate = await GateAsync(services, a, tool, arguments, ct);
+                    if (gate.Refused is { } refused)
+                    {
+                        return Error(refused.Code, refused.Message);
+                    }
+                    call = call with { ApprovedPreview = gate.ApprovedPreview };
+                }
+                var value = await tool.Run(call, ct);
                 if (value is CallToolResult direct)
                 {
                     return direct;
@@ -237,14 +277,23 @@ public static class OtomoMcpServer
     /// The approval gate for agent identities (spec 15 §6.1, D16): block lists and the policy apply as for native calls.
     /// "Ask" becomes an approval request in the bound run's thread, or a refusal when the call belongs to no run.
     /// </summary>
-    internal static async Task<GateRefusal?> GateAgentCallAsync(IServiceProvider services, OtomoMcpCaller.Agent caller, OtomoMcpTool tool, JsonElement arguments, CancellationToken ct)
+    internal static async Task<GateRefusal?> GateAgentCallAsync(IServiceProvider services, OtomoMcpCaller.Agent caller, OtomoMcpTool tool, JsonElement arguments, CancellationToken ct) =>
+        (await GateAsync(services, caller, tool, arguments, ct)).Refused;
+
+    /// <summary>The gate's verdict: refused, or allowed (with the preview the user approved, when the call asked).</summary>
+    private static async Task<GateOutcome> GateAsync(IServiceProvider services, OtomoMcpCaller.Agent caller, OtomoMcpTool tool, JsonElement arguments, CancellationToken ct)
     {
         var store = services.GetRequiredService<IRuntimeStore>();
         var agent = await store.GetAgentAsync(caller.Identity.AgentId, ct) ?? throw OtomoException.NotFound("agent_not_found", "The agent does not exist.");
         var config = (await store.GetAgentVersionAsync(agent.CurrentVersionId, ct))?.Config ?? new AgentConfig();
         var run = caller.RunId is { } runId ? await services.GetRequiredService<OtomoDbContext>().Runs.AsNoTracking().FirstOrDefaultAsync(r => r.Id == runId, ct) : null;
         var descriptor = tool.Descriptor ?? new ToolDescriptor(tool.Name, tool.Description, tool.Schema, ToolSource.Builtin, tool.Risk, ToolReplay.Interrupted, ToolNeeds.None);
-        var context = new ApprovalContext(agent.Id, run?.ThreadId ?? Guid.Empty, run?.Id ?? Guid.Empty, config, descriptor, arguments, new CallerIdentity.Agent(agent.Id));
+        var call = new OtomoMcpCall(services, caller, arguments);
+        var context = new ApprovalContext(agent.Id, run?.ThreadId ?? Guid.Empty, run?.Id ?? Guid.Empty, config, descriptor, arguments, new CallerIdentity.Agent(agent.Id))
+        {
+            // Only a workspace-control tool can waive its approval, and only for itself (D71).
+            Exemption = tool.Exempt is { } exempt && descriptor.Source == ToolSource.Workspace ? await exempt(call, ct) : null,
+        };
         if (run is not null)
         {
             var doc = await services.GetRequiredService<IDurableStorage>().GetStateDocAsync(run.ThreadId, ThreadDocs.Approvals, ct);
@@ -254,14 +303,15 @@ public static class OtomoMcpServer
         switch (decision)
         {
             case GateDecision.Allow:
-                return null;
+                return new GateOutcome(null, null);
             case GateDecision.Deny deny:
-                return new GateRefusal("denied", $"Denied by your approval policy: {deny.Reason}");
+                return new GateOutcome(new GateRefusal("denied", $"Denied by your approval policy: {deny.Reason}"), null);
         }
         if (run is null)
         {
-            return new GateRefusal("approval_required", $"This call needs the user's approval ({decision.Reason}), but it is not part of one of your runs.");
+            return new GateOutcome(new GateRefusal("approval_required", $"This call needs the user's approval ({decision.Reason}), but it is not part of one of your runs."), null);
         }
+        var preview = tool.Preview is { } previewer ? await previewer(call, ct) : null;
         var payload = new ApprovalPayload
         {
             ToolName = descriptor.Name,
@@ -270,16 +320,23 @@ public static class OtomoMcpServer
             ApprovalKey = descriptor.KeyOf(arguments),
             Risk = descriptor.Risk.ToString(),
             Reason = decision.Reason,
-            RememberPatterns = [descriptor.Name],
+            Summary = tool.Summarize is { } summarize ? await summarize(call, ct) : null,
+            Preview = preview,
+            // Tools that always ask cannot be remembered (spec 15 §6.1 rule 2).
+            RememberPatterns = descriptor.AlwaysAsk || descriptor.Source == ToolSource.Workspace ? [] : [descriptor.Name],
         };
         var answer = await services.GetRequiredService<InProcessInputs>().AskAsync(
             new InputRequestDraft(agent.Id, agent.Name, run.ThreadId, run.Id, null, InputRequestKind.Approval, payload, null, null), InputTimeout, ct);
         var approved = answer is { AnsweredBy: InputAnsweredBy.User }
             && answer.Response.Deserialize<ApprovalResponse>(OtomoJson.Options)?.Decision == ApprovalChoice.Approve;
-        return approved ? null : new GateRefusal("rejected", answer is null ? "The approval request expired." : "The user did not approve the call.");
+        return approved
+            ? new GateOutcome(null, preview)
+            : new GateOutcome(new GateRefusal("rejected", answer is null ? "The approval request expired." : "The user did not approve the call."), null);
     }
 
     internal sealed record GateRefusal(string Code, string Message);
+
+    private sealed record GateOutcome(GateRefusal? Refused, ApprovalPreview? ApprovedPreview);
 
     /// <summary>The run an agent's call belongs to: one of its own runs that is still active, or none.</summary>
     public static async Task<Guid?> ResolveRunAsync(OtomoDbContext db, BridgeIdentity identity, string? header, CancellationToken ct)

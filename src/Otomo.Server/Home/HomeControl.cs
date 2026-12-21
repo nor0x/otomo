@@ -562,6 +562,10 @@ public static class HomeControl
     /// <summary>The SHA-256 of the import preview on this call's approval card, if it has one.</summary>
     private static async Task<string?> ApprovedShaAsync(WorkspaceCall call, CancellationToken ct)
     {
+        if (call.Caller.ApprovedPreview is { } approved)
+        {
+            return ImportSha(approved.After);
+        }
         if (call.Caller.ToolCallId is not { } toolCallId)
         {
             return null;
@@ -574,15 +578,21 @@ public static class HomeControl
         {
             if (payload.ValueKind == JsonValueKind.Object
                 && payload.TryGetProperty("preview", out var preview) && preview.ValueKind == JsonValueKind.Object
-                && preview.TryGetProperty("after", out var after) && after.ValueKind == JsonValueKind.Object
-                && after.TryGetProperty("import", out var import) && import.ValueKind == JsonValueKind.Object
-                && import.TryGetProperty("sha256", out var sha) && sha.ValueKind == JsonValueKind.String)
+                && preview.TryGetProperty("after", out var after) && ImportSha(after) is { } sha)
             {
-                return sha.GetString();
+                return sha;
             }
         }
         return null;
     }
+
+    /// <summary>The <c>import.sha256</c> of an import preview's <c>after</c>, if it has one.</summary>
+    private static string? ImportSha(JsonElement after) =>
+        after.ValueKind == JsonValueKind.Object
+        && after.TryGetProperty("import", out var import) && import.ValueKind == JsonValueKind.Object
+        && import.TryGetProperty("sha256", out var sha) && sha.ValueKind == JsonValueKind.String
+            ? sha.GetString()
+            : null;
 
     private static async Task<ApprovalPreview?> PreviewInstallAsync(WorkspaceCall call, CancellationToken ct)
     {

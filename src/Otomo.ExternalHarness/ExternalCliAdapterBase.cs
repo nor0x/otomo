@@ -11,6 +11,12 @@ namespace Otomo.ExternalHarness;
 /// <summary>What both adapters share: the status check, line parsing and shell quoting.</summary>
 public abstract partial class ExternalCliAdapterBase : IExternalCliAdapter
 {
+    /// <summary>
+    /// How long the CLI lets a call of otomo's MCP server run: calls wait for approvals (30 minutes) and for delegations
+    /// in mode <c>wait</c>, which take as long as the other agent's run.
+    /// </summary>
+    public static readonly TimeSpan OtomoToolTimeout = TimeSpan.FromHours(24);
+
     /// <summary>Where the CLI is installed (on the volume, so it survives rebuilds; spec 08 §5).</summary>
     public const string InstallPrefix = "$HOME/.local";
 

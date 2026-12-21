@@ -29,6 +29,12 @@ public sealed record WorkspaceCaller(Guid? AgentId, Guid? RunId, Guid? ThreadId,
     /// <summary>The agent's tool call, whose approval request holds what the user saw (e.g. a pinned download).</summary>
     public Guid? ToolCallId { get; init; }
 
+    /// <summary>
+    /// The preview the user approved this call with, for calls over otomo's MCP server (spec 08), which have no tool call
+    /// to find their approval by. Null when the call ran without asking.
+    /// </summary>
+    public ApprovalPreview? ApprovedPreview { get; init; }
+
     public static WorkspaceCaller ForAgent(Guid agentId, Guid runId, Guid threadId) => new(agentId, runId, threadId, null);
 
     public static WorkspaceCaller ForUser(Guid userId) => new(null, null, null, userId);

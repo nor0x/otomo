@@ -4,7 +4,6 @@ using ModelContextProtocol.Protocol;
 using Otomo.Core;
 using Otomo.Core.Abstractions;
 using Otomo.Core.Agents;
-using Otomo.Durable;
 using Otomo.Persistence;
 using Otomo.Runtime;
 using Otomo.Runtime.Tasks;
@@ -50,7 +49,7 @@ internal static class McpBrowserTools
         var config = (await store.GetAgentVersionAsync(agent.CurrentVersionId, ct))?.Config ?? new AgentConfig();
         var run = caller.RunId is { } runId ? await services.GetRequiredService<OtomoDbContext>().Runs.AsNoTracking().FirstOrDefaultAsync(r => r.Id == runId, ct) : null;
         var invocation = new ToolInvocation(Guid.CreateVersion7(), run?.Id ?? Guid.Empty, run?.ThreadId ?? Guid.Empty, agent.Id, config, call.Arguments,
-            new Host(services, agent.Id));
+            new McpToolHost(services, agent.Id));
         var result = await tool.ExecuteAsync(invocation, ct);
         return await ToCallResultAsync(services, result, ct);
     }
@@ -81,31 +80,5 @@ internal static class McpBrowserTools
             }
         }
         return new CallToolResult { Content = blocks, IsError = result.Status == ToolResultStatus.Error ? true : null };
-    }
-
-    /// <summary>
-    /// The tool host of an MCP call: no durable task, so memos just run (an MCP call is not rerun after a crash; the CLI
-    /// sees a failed call) and there is no commit to join. Browser tools use neither the task nor <see cref="Tx"/>.
-    /// </summary>
-    private sealed class Host(IServiceProvider services, Guid agentId) : IToolHost
-    {
-        public IServiceProvider Services => services;
-
-        public Guid TaskId => Guid.Empty;
-
-        public TimeProvider Time => services.GetRequiredService<TimeProvider>();
-
-        public CommitBuilder Tx => throw new NotSupportedException("Tools called through otomo's MCP server have no durable commit.");
-
-        public Task<ISandboxSession> GetSandboxAsync(CancellationToken ct) =>
-            (services.GetService<ISandboxManager>() ?? throw new OtomoException("sandbox_unavailable", "This server has no sandbox provider.", 503))
-                .GetSessionAsync(agentId, ct);
-
-        public Task<T> MemoAsync<T>(string key, Func<CancellationToken, Task<T>> compute, CancellationToken ct) => compute(ct);
-
-        public void ReportProgress(string message)
-        {
-            // The CLI's tool card shows the call; there is no otomo tool call to report progress on.
-        }
     }
 }
