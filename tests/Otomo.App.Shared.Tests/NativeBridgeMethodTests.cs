@@ -568,7 +568,7 @@ public sealed class NativeBridgeMethodTests : IDisposable
         var reply = await Call("""{"method":"getAppUpdate"}""");
 
         reply.ShouldStartWith("""{"result":{"support":"unavailable","currentVersion":""");
-        reply.ShouldEndWith(""","automatic":false,"status":"idle","availableVersion":null,"progress":null,"checkedAt":null,"releaseUrl":null}}""");
+        reply.ShouldEndWith(""","automatic":false,"status":"idle","availableVersion":null,"progress":null,"checkedAt":null,"releaseUrl":null,"releaseNotes":null}}""");
         ErrorCode(await Call("""{"method":"checkForAppUpdate"}""")).ShouldBe(NativeBridgeErrorCodes.Unsupported);
         ErrorCode(await Call("""{"method":"applyAppUpdate"}""")).ShouldBe(NativeBridgeErrorCodes.Unsupported);
         ErrorCode(await Call("""{"method":"setAppUpdateAutomatic","args":{"enabled":true}}""")).ShouldBe(NativeBridgeErrorCodes.Unsupported);
