@@ -6536,7 +6536,8 @@ export interface components {
         /**
          * @description What the owner sees about newer otomo releases (spec 25 §5.2). `Status`: `disabled`, `managedByApp`,
          *     `notChecked`, `upToDate`, `available` or `failed`; `Deployment`: `container`,
-         *     `binary` or `embedded`.
+         *     `binary` or `embedded`. `ReleaseNotes`: the changes of `LatestVersion` as Markdown (D84), from
+         *     its GitHub release; null when the release has none. Untrusted text: the SPA renders it sanitized.
          */
         ServerUpdateDto: {
             status: string;
@@ -6548,6 +6549,7 @@ export interface components {
             /** Format: date-time */
             checkedAt: null | string;
             deployment: string;
+            releaseNotes: null | string;
         };
         SetAgentEnabledRequest: {
             enabled: boolean;

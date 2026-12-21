@@ -11,6 +11,11 @@
       "version": "1.2.161",
       "commands": ["vpk"],
       "rollForward": true
+    },
+    "difflog": {
+      "version": "0.0.2",
+      "commands": ["difflog"],
+      "rollForward": true
     }
   }
 }

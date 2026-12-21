@@ -15,7 +15,8 @@ const available: ServerUpdate = {
 	releaseUrl: 'https://github.com/nor0x/otomo/releases/tag/v0.2.0',
 	publishedAt: null,
 	checkedAt: null,
-	deployment: 'binary'
+	deployment: 'binary',
+	releaseNotes: null
 };
 
 describe('new build banner', () => {

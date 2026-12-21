@@ -20,11 +20,18 @@
 #   sbom <path-or-image> <file>      write an SPDX JSON SBOM with syft (a folder, an archive, or registry:<image>),
 #                                    named after <file> without .spdx.json
 #   sums <dir>                       write <dir>/SHA256SUMS over every file in <dir> (sha256sum format) and check it
-#   notes <tag> [--repository <owner/name>] [--assets <dir>] [--images <file>] [--out <file>]
+#   changes <tag> [--out <file>]     the changes since the previous release tag (D84): written by DiffLog with
+#                                    scripts/release-notes-prompt.txt when OPENAI_API_KEY is set, else (and when
+#                                    DiffLog fails or writes nothing, with a warning) git-cliff's grouping of the
+#                                    Conventional Commits (cliff.toml). release.yml puts them into the desktop app's
+#                                    update package and into the notes. DiffLog is the pinned tool of
+#                                    .config/dotnet-tools.json (--fetch-tools difflog); $OTOMO_DIFFLOG replaces it.
+#   notes <tag> [--repository <owner/name>] [--assets <dir>] [--images <file>] [--changes <file>] [--out <file>]
 #                                    release notes: install links, images with digests, the asset list, then the
-#                                    changes since the previous release tag from Conventional Commits (git-cliff,
-#                                    cliff.toml). The tag need not exist (a dry run renders a pretend tag); HEAD is
-#                                    the release commit. <images>: lines "<image>:<tag> <sha256:digest>".
+#                                    changes since the previous release tag: <changes> (from `changes`), else
+#                                    git-cliff's. They stand between <!-- otomo:changes --> markers, which the server
+#                                    update notice reads. The tag need not exist (a dry run renders a pretend tag);
+#                                    HEAD is the release commit. <images>: lines "<image>:<tag> <sha256:digest>".
 #   check-ci <owner/name> <commit> [--wait-minutes <n>]
 #                                    pass when a run of the CI workflow (ci.yml) for <commit>, started by a push or by
 #                                    hand, succeeded; wait while one is queued or running (default 60 minutes); fail
@@ -32,19 +39,21 @@
 #                                    GH_TOKEN (actions: read).
 #   dry-run [--tag <tag>] [--out <dir>] [--skip-android] [--skip-appimage] [--skip-sbom]
 #                                    what release.yml does on Linux, locally, without images or a release: the
-#                                    linux-x64 server archive, the AppImage built from it, the debug-key APK, SBOMs,
-#                                    SHA256SUMS (checked) and the notes for the tag (default v<Directory.Build.props>)
-#                                    in <out> (default artifacts/release). Changes no file of the checkout.
-#   --fetch-tools [syft] [git-cliff] [actionlint]
-#                                    download the pinned tools (default: all three) for this machine into the tools
-#                                    folder and check their SHA-256; nothing else ever downloads them
+#                                    linux-x64 server archive, the AppImage built from it (with the changes as its
+#                                    release notes), the debug-key APK, SBOMs, SHA256SUMS (checked), the changes and
+#                                    the notes for the tag (default v<Directory.Build.props>) in <out> (default
+#                                    artifacts/release). Changes no file of the checkout.
+#   --fetch-tools [syft] [git-cliff] [actionlint] [difflog]
+#                                    download the pinned tools (default: the first three) for this machine into the
+#                                    tools folder and check their SHA-256; nothing else ever downloads them. difflog:
+#                                    restore the dotnet tools of .config/dotnet-tools.json (NuGet checks them)
 # The tools folder is artifacts/tools, or $OTOMO_TOOLS_DIR. Every use checks the tools' SHA-256 again.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TOOLS="${OTOMO_TOOLS_DIR:-$ROOT/artifacts/tools}"
 
-usage() { sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,49p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 die() { echo "release.sh: $*" >&2; exit 1; }
 
 # --- Pinned tools (D52) ----------------------------------------------------------------------------------------------
@@ -132,6 +141,11 @@ fetch_tools() {
   local names=("$@")
   (( ${#names[@]} > 0 )) || names=(syft git-cliff actionlint)
   for name in "${names[@]}"; do
+    if [[ "$name" == difflog ]]; then
+      (cd "$ROOT" && dotnet tool restore >/dev/null) || die "dotnet tool restore failed"
+      echo "difflog ready: dotnet tool run difflog"
+      continue
+    fi
     tool "$name" --download >/dev/null
     echo "$name ready: $(tool "$name")"
   done
@@ -427,13 +441,60 @@ asset_line() {
   esac
 }
 
-cmd_notes() {
-  local tag="" repository="" assets="" images="" out=""
+# The release a tag describes: sets v, prerelease and prev (the previous release tag, empty for the first release).
+# A tag that exists must be the commit the notes describe.
+release_range() {
+  local tag="$1" info
+  info="$(cmd_version "$tag")"
+  v="$(sed -n 's/^version=//p' <<<"$info")"
+  prerelease="$(sed -n 's/^prerelease=//p' <<<"$info")"
+  if git -C "$ROOT" rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+    [[ "$(git -C "$ROOT" rev-parse "$tag^{commit}")" == "$(git -C "$ROOT" rev-parse HEAD)" ]] \
+      || die "$tag is not HEAD: check out the tag first"
+  fi
+  prev="$(previous_tag "$tag" "$prerelease")"
+}
+
+# git-cliff's grouping of the Conventional Commits since <prev> (all of them without), without leading blank lines.
+cliff_changes() {
+  local tag="$1" prev="$2" cliff changes range=()
+  [[ -z "$prev" ]] || range=("$prev..HEAD")
+  cliff="$(tool git-cliff)"
+  # Every tag is ignored: the commits since the previous release (one range, prereleases folded in) all become one
+  # section named after this tag, also when the tag does not exist yet.
+  changes="$(cd "$ROOT" && "$cliff" --config "$ROOT/cliff.toml" --tag "$tag" --ignore-tags '.*' --strip all \
+    "${range[@]}" 2>/dev/null)" || die "git-cliff failed"
+  if [[ -n "${changes//[[:space:]]/}" ]]; then printf '%s\n' "$changes" | sed '/./,$!d'; else echo "No user-facing changes."; fi
+}
+
+warn() {
+  if [[ "${GITHUB_ACTIONS:-}" == true ]]; then echo "::warning::$*" >&2; else echo "release.sh: warning: $*" >&2; fi
+}
+
+# DiffLog's notes since <prev> into <file>; fails when DiffLog fails or writes nothing. Headings above ### become ###
+# (the notes put the changes under their own ## heading); fenced code is left alone.
+difflog_changes() {
+  local prev="$1" file="$2" raw range=() difflog=()
+  [[ -z "$prev" ]] || range=(--from "$prev")
+  if [[ -n "${OTOMO_DIFFLOG:-}" ]]; then difflog=("$OTOMO_DIFFLOG"); else difflog=(dotnet tool run difflog --); fi
+  raw="$(mktemp)"
+  # The key reaches DiffLog through the environment only; its output goes to stderr, the notes to the file.
+  if ! (cd "$ROOT" && "${difflog[@]}" generate --path "$ROOT" "${range[@]}" --to HEAD --format Markdown \
+        --output "$raw" --system-prompt-file "$ROOT/scripts/release-notes-prompt.txt" >&2) \
+     || [[ ! -s "$raw" ]] || [[ -z "$(tr -d '[:space:]' < "$raw")" ]]; then
+    rm -f "$raw"
+    return 1
+  fi
+  awk '/^[[:space:]]*(```|~~~)/ { fence = !fence }
+       !fence && /^#{1,2} / { sub(/^#+ /, "### ") }
+       { print }' "$raw" | sed '/./,$!d' > "$file"
+  rm -f "$raw"
+}
+
+cmd_changes() {
+  local tag="" out=""
   while (( $# > 0 )); do
     case "$1" in
-      --repository) shift; repository="${1:?--repository needs owner/name}" ;;
-      --assets) shift; assets="${1:?--assets needs a folder}" ;;
-      --images) shift; images="${1:?--images needs a file}" ;;
       --out) shift; out="${1:?--out needs a file}" ;;
       -*) die "unknown option: $1" ;;
       *) [[ -z "$tag" ]] || usage; tag="$1" ;;
@@ -441,17 +502,43 @@ cmd_notes() {
     shift
   done
   [[ -n "$tag" ]] || usage
-  local info v prerelease prev cliff range=() link_base
-  info="$(cmd_version "$tag")"
-  v="$(sed -n 's/^version=//p' <<<"$info")"
-  prerelease="$(sed -n 's/^prerelease=//p' <<<"$info")"
-  # A tag that exists must be the commit the notes describe.
-  if git -C "$ROOT" rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
-    [[ "$(git -C "$ROOT" rev-parse "$tag^{commit}")" == "$(git -C "$ROOT" rev-parse HEAD)" ]] \
-      || die "$tag is not HEAD: check out the tag first"
+  local v prerelease prev tmp
+  release_range "$tag"
+  tmp="$(mktemp)"
+  if [[ -z "${OPENAI_API_KEY:-}" ]]; then
+    echo "release.sh: no OPENAI_API_KEY; the changes come from git-cliff" >&2
+    cliff_changes "$tag" "$prev" > "$tmp"
+  elif ! difflog_changes "$prev" "$tmp"; then
+    warn "DiffLog wrote no release notes; the changes come from git-cliff"
+    cliff_changes "$tag" "$prev" > "$tmp"
   fi
-  prev="$(previous_tag "$tag" "$prerelease")"
-  [[ -z "$prev" ]] || range=("$prev..HEAD")
+  if [[ -n "$out" ]]; then
+    mkdir -p "$(dirname "$out")"
+    mv "$tmp" "$out"
+    echo "$out"
+  else
+    cat "$tmp"
+    rm -f "$tmp"
+  fi
+}
+
+cmd_notes() {
+  local tag="" repository="" assets="" images="" changes_file="" out=""
+  while (( $# > 0 )); do
+    case "$1" in
+      --repository) shift; repository="${1:?--repository needs owner/name}" ;;
+      --assets) shift; assets="${1:?--assets needs a folder}" ;;
+      --images) shift; images="${1:?--images needs a file}" ;;
+      --changes) shift; changes_file="${1:?--changes needs a file}" ;;
+      --out) shift; out="${1:?--out needs a file}" ;;
+      -*) die "unknown option: $1" ;;
+      *) [[ -z "$tag" ]] || usage; tag="$1" ;;
+    esac
+    shift
+  done
+  [[ -n "$tag" ]] || usage
+  local v prerelease prev link_base
+  release_range "$tag"
   if [[ -n "$repository" ]]; then link_base="https://github.com/$repository/blob/$tag"; else link_base=""; fi
   link() {
     if [[ -n "$link_base" ]]; then echo "[$1]($link_base/$2)"
@@ -464,12 +551,13 @@ cmd_notes() {
   local android=false
   if [[ -n "$assets" ]] && compgen -G "$assets/otomo-*-android*.apk" >/dev/null; then android=true; fi
 
-  cliff="$(tool git-cliff)"
   local changes
-  # Every tag is ignored: the commits since the previous release (one range, prereleases folded in) all become one
-  # section named after this tag, also when the tag does not exist yet.
-  changes="$(cd "$ROOT" && "$cliff" --config "$ROOT/cliff.toml" --tag "$tag" --ignore-tags '.*' --strip all \
-    "${range[@]}" 2>/dev/null)" || die "git-cliff failed"
+  if [[ -n "$changes_file" ]]; then
+    [[ -s "$changes_file" ]] || die "no changes in $changes_file"
+    changes="$(sed '/./,$!d' "$changes_file")"
+  else
+    changes="$(cliff_changes "$tag" "$prev")"
+  fi
 
   {
     if [[ "$prerelease" == true ]]; then
@@ -523,8 +611,10 @@ cmd_notes() {
     fi
     if [[ -n "$prev" ]]; then echo "## Changes since $prev"; else echo "## Changes"; fi
     echo
-    # Without git-cliff's leading blank lines.
-    if [[ -n "${changes//[[:space:]]/}" ]]; then printf '%s\n' "$changes" | sed '/./,$!d'; else echo "No user-facing changes."; fi
+    # The markers bound what the server update notice shows as this release's notes (spec 25 §6.1); GitHub hides them.
+    echo "<!-- otomo:changes -->"
+    printf '%s\n' "$changes"
+    echo "<!-- /otomo:changes -->"
   } > "${out:-/dev/stdout}"
   [[ -z "$out" ]] || echo "$out"
 }
@@ -592,6 +682,8 @@ cmd_dry_run() {
   # The tools first, so a missing one stops the run before the builds.
   tool git-cliff >/dev/null
   (( ! sbom )) || tool syft >/dev/null
+  # The changes first too: the AppImage carries them (DiffLog with OPENAI_API_KEY, git-cliff without).
+  cmd_changes "$tag" --out "$out/changes.md" >/dev/null
 
   echo "Building the SPA"
   npm --prefix "$ROOT/web" run build >/dev/null
@@ -605,7 +697,7 @@ cmd_dry_run() {
     tar -xzf "$out/assets/otomo-server-$v-linux-x64.tar.gz" -C "$unpacked"
     "$ROOT/scripts/publish-desktop.sh" linux-x64 "-p:Version=$v" "-p:SourceRevisionId=$commit" \
       "-p:OtomoSpaPrebuiltDir=$ROOT/web/build" "-p:OtomoServerPrebuiltDir=$unpacked/otomo-server-$v-linux-x64"
-    "$ROOT/scripts/package-linux.sh" linux-x64 --out "$out/assets"
+    "$ROOT/scripts/package-linux.sh" linux-x64 --out "$out/assets" --release-notes "$out/changes.md"
   fi
   if (( android )); then
     env -u ANDROID_KEYSTORE_BASE64 -u ANDROID_KEYSTORE_PASSWORD -u ANDROID_KEY_ALIAS -u ANDROID_KEY_PASSWORD \
@@ -617,7 +709,7 @@ cmd_dry_run() {
   fi
   cmd_sums "$out/assets"
   (cd "$out/assets" && sha256sum -c SHA256SUMS)
-  cmd_notes "$tag" --assets "$out/assets" --out "$out/release-notes.md"
+  cmd_notes "$tag" --assets "$out/assets" --changes "$out/changes.md" --out "$out/release-notes.md"
   echo "Dry run done: $out/assets, $out/release-notes.md"
 }
 
@@ -632,6 +724,7 @@ case "$command" in
   smoke-test) cmd_smoke_test "$@" ;;
   sbom) cmd_sbom "$@" ;;
   sums) cmd_sums "$@" ;;
+  changes) cmd_changes "$@" ;;
   notes) cmd_notes "$@" ;;
   check-ci) cmd_check_ci "$@" ;;
   dry-run) cmd_dry_run "$@" ;;

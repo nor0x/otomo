@@ -90,6 +90,7 @@ interface AppUpdateState {
   progress: number | null;           // 0–100 while downloading
   checkedAt: string | null;          // ISO 8601 UTC of the last finished check
   releaseUrl: string | null;         // the release page of availableVersion, or of the releases when not supported
+  releaseNotes: string | null;       // Markdown notes of availableVersion from its package (vpk --releaseNotes, D84)
 }
 ```
 
@@ -165,7 +166,7 @@ If the swap fails (no permission and no `pkexec`), the updater starts the old ve
   - Disabled with a progress bar while checking or downloading.
   - "Restart to update" when ready.
 
-  Below the button: the checkbox "Check for and download updates automatically", and the time of the last check. When updates do not work: the reason, and "Download the new version" (`openExternal(releaseUrl)`).
+  Below the button: "What's new in otomo <version>" with `releaseNotes`, rendered as sanitized Markdown, when the update found has notes (D84). Then the checkbox "Check for and download updates automatically", and the time of the last check. When updates do not work: the reason, and "Download the new version" (`openExternal(releaseUrl)`).
 - **Banner** in the app shell, when the status is `ready`: "otomo <version> is ready to install." with **Restart to update** and **Later**. "Later" hides it until the next app run. The SPA polls `getAppUpdate`:
   - every 5 minutes in the shell;
   - every second while the card shows checking, downloading or applying.

@@ -63,6 +63,7 @@ interface ServerUpdateDto {
   publishedAt: string | null;      // ISO 8601 UTC, of latestVersion
   checkedAt: string | null;        // ISO 8601 UTC of the last finished check
   deployment: 'container' | 'binary' | 'embedded';
+  releaseNotes: string | null;     // Markdown: the marked changes of latestVersion's release body (D84), else null
 }
 ```
 
@@ -81,11 +82,12 @@ interface ServerUpdateDto {
 - **Request.** `GET https://api.github.com/repos/<owner>/<repo>/releases?per_page=30`. It is anonymous: no token, cookie or workspace data. The request carries `User-Agent: otomo-server/<version>` (GitHub refuses requests without one) and `Accept: application/vnd.github+json`, and times out after 15 s. Bodies over 1 MB are refused.
 - **Choice.** The newest release by SemVer among those whose tag is `v<SemVer>` and that are not drafts. A server whose own version is a prerelease also takes prereleases; a release build takes releases only. The release is `available` when it is newer than `currentVersion`, else the status is `upToDate`.
 - **Failure.** No network, a refused request or an unreadable body sets `failed` and logs the exception type once per failure streak, at Information. The next scheduled check tries again. A server without internet access is normal.
+- **Notes.** `releaseNotes` is the text between `<!-- otomo:changes -->` and `<!-- /otomo:changes -->` in the chosen release's body (D84), trimmed and cut at 20,000 characters. A body without the markers gives null.
 - **Links.** `releaseUrl` is built from the configured repository and the chosen tag (`<repo>/releases/tag/v<version>`), or the releases page; URLs in the response are never passed on.
 
 ### 6.2 The server update notice (owner)
 
-- **Settings → About → Server updates**: the status line, the time of the last check, and "Check now". With an update: "otomo <latest> is available (this server runs <current>)" and a link to the release notes. The way to update depends on the deployment:
+- **Settings → About → Server updates**: the status line, the time of the last check, and "Check now". With an update: "otomo <latest> is available (this server runs <current>)", "What's new in otomo <latest>" with `releaseNotes` rendered as sanitized Markdown (D84), and a link to the release page. The way to update depends on the deployment:
   - `container`: `docker compose pull && docker compose up -d`, with a note to change `OTOMO_IMAGE` first if it pins a version.
   - `binary`: replace the program folder and restart, as in the bare-metal guide's Updates.
 

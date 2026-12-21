@@ -182,6 +182,8 @@ export interface AppUpdateState {
 	checkedAt: string | null;
 	/** The release page of `availableVersion`, or the releases page; null without a repository. */
 	releaseUrl: string | null;
+	/** The release notes of `availableVersion` (Markdown from its package, D84); null without them. Untrusted text. */
+	releaseNotes: string | null;
 }
 
 /** The app lock setting (`NativeBridge.getAppLock()`). */

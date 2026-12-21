@@ -14,7 +14,8 @@ const base: AppUpdateState = {
 	availableVersion: null,
 	progress: null,
 	checkedAt: null,
-	releaseUrl: 'https://github.com/nor0x/otomo/releases'
+	releaseUrl: 'https://github.com/nor0x/otomo/releases',
+	releaseNotes: null
 };
 
 /** A bridge whose state the test sets; actions are recorded. */
@@ -47,6 +48,33 @@ function fakeBridge(
 }
 
 describe('app update settings', () => {
+	it('shows what is new in the update found, rendered and sanitized', async () => {
+		const { bridge } = fakeBridge({
+			status: 'ready',
+			availableVersion: '0.3.0',
+			releaseNotes:
+				'### Features\n\n- **web:** Release notes in settings (abc1234)\n\n<img src=x onerror="alert(1)">'
+		});
+		const watch = new AppUpdateWatch(bridge);
+		await render(AppUpdateSettings, { watch });
+
+		const notes = page.getByTestId('release-notes');
+		await expect
+			.element(notes.getByRole('heading', { name: "What's new in otomo 0.3.0" }))
+			.toBeVisible();
+		await expect.element(notes.getByRole('heading', { name: 'Features' })).toBeVisible();
+		await expect.element(notes.getByText(/Release notes in settings \(abc1234\)/)).toBeVisible();
+		expect(notes.element().querySelector('[onerror]')).toBeNull();
+	});
+
+	it('shows no notes without them', async () => {
+		const { bridge } = fakeBridge({ status: 'ready', availableVersion: '0.3.0' });
+		const watch = new AppUpdateWatch(bridge);
+		await render(AppUpdateSettings, { watch });
+		await expect.element(page.getByText(/0\.3\.0 is ready/)).toBeVisible();
+		await expect.element(page.getByTestId('release-notes')).not.toBeInTheDocument();
+	});
+
 	it('shows nothing outside the desktop apps', async () => {
 		const { bridge } = fakeBridge({ support: 'unavailable' });
 		const watch = new AppUpdateWatch(bridge);

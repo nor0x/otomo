@@ -10,7 +10,8 @@ const base: AppUpdateState = {
 	availableVersion: null,
 	progress: null,
 	checkedAt: null,
-	releaseUrl: null
+	releaseUrl: null,
+	releaseNotes: null
 };
 
 function bridge(states: Array<Partial<AppUpdateState>>) {

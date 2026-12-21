@@ -67,6 +67,37 @@ public sealed class ServerUpdateTests
     }
 
     [Fact]
+    public void Release_notes_are_the_marked_changes_of_the_body()
+    {
+        ServerUpdateChecker.Notes("## Install\r\n\r\n- x\r\n\r\n## Changes since v1.0.0\r\n\r\n<!-- otomo:changes -->\r\n### Fixes\r\n\r\n- A fix (abc1234)\r\n<!-- /otomo:changes -->\r\n")
+            .ShouldBe("### Fixes\n\n- A fix (abc1234)");
+        ServerUpdateChecker.Notes("<!-- otomo:changes -->\n- To the end\n").ShouldBe("- To the end");
+        ServerUpdateChecker.Notes("## Changes\n\n- A release before the markers").ShouldBeNull();
+        ServerUpdateChecker.Notes("<!-- otomo:changes -->\n \n<!-- /otomo:changes -->").ShouldBeNull();
+        ServerUpdateChecker.Notes(null).ShouldBeNull();
+
+        var lines = string.Join('\n', Enumerable.Repeat("- " + new string('x', 98), 300));
+        var cut = ServerUpdateChecker.Notes(ServerUpdateChecker.NotesStart + "\n" + lines)!;
+        cut.Length.ShouldBeLessThanOrEqualTo(ServerUpdateChecker.MaxNotesChars + 3);
+        cut.ShouldEndWith("x\n\n…");
+    }
+
+    [Fact]
+    public async Task The_state_has_the_notes_of_the_newest_release()
+    {
+        using var f = new CheckerFakes("""
+            [
+              { "tag_name": "v99.0.0", "draft": false, "prerelease": false, "body": "## Changes\n\n<!-- otomo:changes -->\n- New (abc1234)\n<!-- /otomo:changes -->" },
+              { "tag_name": "v98.0.0", "draft": false, "prerelease": false, "body": "<!-- otomo:changes -->\n- Older" }
+            ]
+            """);
+        await f.Checker.CheckAsync(Ct);
+
+        f.Checker.Current.LatestVersion.ShouldBe("99.0.0");
+        f.Checker.Current.ReleaseNotes.ShouldBe("- New (abc1234)");
+    }
+
+    [Fact]
     public async Task Checks_a_minute_after_start_then_every_six_hours()
     {
         using var f = new CheckerFakes(Release("v99.0.0"));
@@ -87,6 +118,7 @@ public sealed class ServerUpdateTests
         state.ReleaseUrl.ShouldBe("https://github.com/nor0x/otomo/releases/tag/v99.0.0");
         state.CheckedAt.ShouldBe(f.Time.GetUtcNow());
         state.CurrentVersion.ShouldBe(Current.ToString());
+        state.ReleaseNotes.ShouldBeNull();
 
         await f.WaitForTimersAsync(2);
         f.Time.Advance(ServerUpdateChecker.CheckInterval);

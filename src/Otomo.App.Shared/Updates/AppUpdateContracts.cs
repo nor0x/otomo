@@ -31,8 +31,11 @@ public enum AppUpdateStatus
     Failed,
 }
 
-/// <summary>A newer release the update source offers; <see cref="Handle"/> is the engine's own description of it.</summary>
-public sealed record AppUpdateFound(string Version, object Handle);
+/// <summary>
+/// A newer release the update source offers; <see cref="Handle"/> is the engine's own description of it, and
+/// <see cref="Notes"/> its release notes as Markdown (the package's, D84), or null.
+/// </summary>
+public sealed record AppUpdateFound(string Version, object Handle, string? Notes = null);
 
 /// <summary>
 /// What <c>NativeBridge.getAppUpdate()</c> returns (spec 24 §5.2). <paramref name="Support"/> and <paramref name="Status"/>
@@ -46,6 +49,10 @@ public sealed record AppUpdateFound(string Version, object Handle);
 /// <param name="Progress">0–100 while downloading, else null.</param>
 /// <param name="CheckedAt">The end of the last finished check, UTC; null before the first.</param>
 /// <param name="ReleaseUrl">The release page of <paramref name="AvailableVersion"/>, or the releases page; null without a repository.</param>
+/// <param name="ReleaseNotes">
+/// The release notes of <paramref name="AvailableVersion"/> as Markdown, from its package (D84); null without a version or
+/// notes. Untrusted text: the SPA renders it sanitized.
+/// </param>
 public sealed record AppUpdateState(
     string Support,
     string CurrentVersion,
@@ -54,7 +61,8 @@ public sealed record AppUpdateState(
     string? AvailableVersion,
     int? Progress,
     DateTimeOffset? CheckedAt,
-    string? ReleaseUrl);
+    string? ReleaseUrl,
+    string? ReleaseNotes = null);
 
 /// <summary>Velopack behind an interface (spec 24 §5.1), so <see cref="AppUpdater"/> can be tested without packages.</summary>
 public interface IAppUpdateEngine
@@ -63,6 +71,9 @@ public interface IAppUpdateEngine
 
     /// <summary>A package an earlier run downloaded that waits for a restart, or null.</summary>
     string? PendingVersion { get; }
+
+    /// <summary>The release notes of <see cref="PendingVersion"/> (Markdown), or null.</summary>
+    string? PendingNotes { get; }
 
     /// <summary>The newest release newer than this app, or null when there is none.</summary>
     Task<AppUpdateFound?> CheckAsync(CancellationToken ct);

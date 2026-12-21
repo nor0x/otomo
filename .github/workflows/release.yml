@@ -4,6 +4,11 @@
 # the binaries, the app and the images, SHA256SUMS over every file and the release notes, and create the GitHub Release
 # with all of them. An optional production deployment follows, approved through the `production` environment.
 #
+# The changes since the previous release are written once, by DiffLog (D84), before the app is packaged: the AppImage's
+# update package carries them (the app's Updates settings show them), and the release notes end with them (the server's
+# update notice shows them). Without the repository secret OPENAI_API_KEY, or when DiffLog fails, they come from
+# git-cliff (with a warning in the second case).
+#
 # A manual run is a dry run (D51): it builds the binaries, the packages (Android, when enabled, with the debug key), the
 # SBOMs of the files, SHA256SUMS and the notes for v<version>, and uploads them as the workflow artifact
 # release-<version>; it builds no images, creates no release and deploys nothing.
@@ -116,6 +121,38 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # Before the app's package, which embeds them (vpk pack --releaseNotes). The key reaches only the step that needs it.
+  changes:
+    name: Release notes (DiffLog)
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
+    steps:
+      # The whole history, for the changes since the previous release tag.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - run: scripts/release.sh --fetch-tools git-cliff difflog
+      - name: Changes since the previous release
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          scripts/release.sh changes "$TAG" --out "$RUNNER_TEMP/changes/changes.md"
+          cat "$RUNNER_TEMP/changes/changes.md" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-changes
+          path: ${{ runner.temp }}/changes/changes.md
+          if-no-files-found: error
+          retention-days: 7
+
   server:
     name: Server binary (${{ matrix.rid }})
     needs: [prepare, spa]
@@ -168,7 +205,7 @@ jobs:
 
   linux-app:
     name: Linux app (AppImage)
-    needs: [prepare, spa, server]
+    needs: [prepare, spa, server, changes]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -190,6 +227,10 @@ jobs:
         with:
           name: asset-server-linux-x64
           path: ${{ runner.temp }}/server-archive
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-changes
+          path: ${{ runner.temp }}/changes
       - run: scripts/release.sh set-version "$VERSION"
       - name: Packaging tools
         run: |
@@ -204,10 +245,10 @@ jobs:
           scripts/publish-desktop.sh linux-x64 "-p:Version=$VERSION" "-p:SourceRevisionId=$GITHUB_SHA" \
             "-p:OtomoSpaPrebuiltDir=$SPA" "-p:OtomoServerPrebuiltDir=$SERVER/otomo-server-$VERSION-linux-x64"
       # The AppImage and its update feed (releases.linux-x64.json and the full package, spec 24): release assets, which
-      # GithubSource reads from the release.
+      # GithubSource reads from the release. The package carries the changes, which the app shows with the update.
       - name: AppImage, update feed and SBOM
         run: |
-          scripts/package-linux.sh linux-x64 --out "$ASSETS"
+          scripts/package-linux.sh linux-x64 --out "$ASSETS" --release-notes "$RUNNER_TEMP/changes/changes.md"
           scripts/release.sh sbom artifacts/desktop/linux-x64 "$ASSETS/otomo-$VERSION-x86_64.AppImage.spdx.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -350,9 +391,10 @@ jobs:
 
   assemble:
     name: Sums and release notes
-    needs: [prepare, server, linux-app, android, sbom, sandbox-images, server-image]
+    needs: [prepare, changes, server, linux-app, android, sbom, sandbox-images, server-image]
     if: >-
-      !cancelled() && needs.server.result == 'success' && needs.linux-app.result == 'success' &&
+      !cancelled() && needs.changes.result == 'success' &&
+      needs.server.result == 'success' && needs.linux-app.result == 'success' &&
       (needs.android.result == 'success' || (needs.android.result == 'skipped' && vars.RELEASE_ANDROID != 'true')) &&
       needs.sbom.result == 'success' &&
       (needs.prepare.outputs.publish != 'true' ||
@@ -381,7 +423,10 @@ jobs:
           pattern: asset-*
           path: ${{ runner.temp }}/release/assets
           merge-multiple: true
-      - run: scripts/release.sh --fetch-tools git-cliff
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-changes
+          path: ${{ runner.temp }}/changes
       - name: SHA256SUMS
         run: |
           scripts/release.sh sums "$OUT/assets"
@@ -397,7 +442,7 @@ jobs:
             } > "$OUT/images.txt"
           fi
           scripts/release.sh notes "$TAG" --repository "$GITHUB_REPOSITORY" --assets "$OUT/assets" \
-            --images "$OUT/images.txt" --out "$OUT/release-notes.md"
+            --images "$OUT/images.txt" --changes "$RUNNER_TEMP/changes/changes.md" --out "$OUT/release-notes.md"
           cat "$OUT/release-notes.md" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -23,6 +23,9 @@ public sealed partial class AppUpdater : IAppUpdates, IDisposable
     public static readonly TimeSpan FirstCheckDelay = TimeSpan.FromMinutes(1);
     public static readonly TimeSpan CheckInterval = TimeSpan.FromHours(6);
 
+    /// <summary>Longer release notes are cut here; the release page has the rest.</summary>
+    public const int MaxNotesChars = 20_000;
+
     /// <summary>How long the server may take to stop before the update goes on anyway (its shutdown, then kill).</summary>
     public static readonly TimeSpan ServerStopTimeout = TimeSpan.FromSeconds(45);
 
@@ -39,6 +42,7 @@ public sealed partial class AppUpdater : IAppUpdates, IDisposable
 
     private AppUpdateStatus _status = AppUpdateStatus.Idle;
     private string? _available;
+    private string? _notes;
     private int? _progress;
     private DateTimeOffset? _checkedAt;
     private bool _automatic = true;
@@ -78,7 +82,8 @@ public sealed partial class AppUpdater : IAppUpdates, IDisposable
                     _available,
                     _status == AppUpdateStatus.Downloading ? _progress ?? 0 : null,
                     _checkedAt,
-                    support == AppUpdateSupport.Supported && _available is not null ? _options.ReleaseUrl(_available) : _options.ReleasesUrl);
+                    support == AppUpdateSupport.Supported && _available is not null ? _options.ReleaseUrl(_available) : _options.ReleasesUrl,
+                    _available is null ? null : _notes);
             }
         }
     }
@@ -210,6 +215,7 @@ public sealed partial class AppUpdater : IAppUpdates, IDisposable
             lock (_lock)
             {
                 _available = pending;
+                _notes = Notes(_engine.PendingNotes);
                 // The install of this package ended in this version again: the swap failed and the updater restarted
                 // the old app. Failed, so the card says so; the schedule (or "Check for updates") makes it ready again.
                 _status = installing == pending ? AppUpdateStatus.Failed : AppUpdateStatus.Ready;
@@ -279,9 +285,11 @@ public sealed partial class AppUpdater : IAppUpdates, IDisposable
                 {
                     _status = AppUpdateStatus.UpToDate;
                     _available = null;
+                    _notes = null;
                     return;
                 }
                 _available = found.Version;
+                _notes = Notes(found.Notes);
                 _status = AppUpdateStatus.Downloading;
                 _progress = 0;
             }
@@ -330,6 +338,22 @@ public sealed partial class AppUpdater : IAppUpdates, IDisposable
     }
 
     private static string Name(string value) => JsonNamingPolicy.CamelCase.ConvertName(value);
+
+    /// <summary>Trimmed notes, null when empty, cut at <see cref="MaxNotesChars"/> (at a line break when there is one).</summary>
+    public static string? Notes(string? markdown)
+    {
+        var text = markdown?.Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
+        if (string.IsNullOrEmpty(text))
+        {
+            return null;
+        }
+        if (text.Length <= MaxNotesChars)
+        {
+            return text;
+        }
+        var cut = text.LastIndexOf('\n', MaxNotesChars - 1);
+        return text[..(cut > 0 ? cut : char.IsHighSurrogate(text[MaxNotesChars - 1]) ? MaxNotesChars - 1 : MaxNotesChars)].TrimEnd() + "\n\n…";
+    }
 
     /// <summary>Reports progress at once, on the reporting thread (<see cref="Progress{T}"/> would post to a UI context).</summary>
     private sealed class Reporter(AppUpdater updater) : IProgress<int>

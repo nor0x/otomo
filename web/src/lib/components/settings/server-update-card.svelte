@@ -1,13 +1,14 @@
 <script lang="ts">
 	import Button from '#lib/components/ui/button.svelte';
 	import Card from '#lib/components/ui/card.svelte';
+	import ReleaseNotes from '#lib/components/settings/release-notes.svelte';
 	import { formatDateTime } from '#lib/i18n/format.ts';
 	import { t, type MessageKey } from '#lib/i18n/t.ts';
 	import type { ServerUpdate } from '#lib/api/server-update.ts';
 
 	/**
 	 * Settings → About → Server updates (spec 25 §6.2, D69): whether a newer otomo release exists than this server runs,
-	 * and how to update this deployment. The server never updates itself.
+	 * what is new in it (D84), and how to update this deployment. The server never updates itself.
 	 */
 	let {
 		state,
@@ -64,6 +65,10 @@
 			<p class="text-xs text-muted-foreground">
 				{t('serverUpdate.checkedAt', { time: formatDateTime(state.checkedAt) })}
 			</p>
+		{/if}
+
+		{#if state.status === 'available' && state.latestVersion && state.releaseNotes}
+			<ReleaseNotes version={state.latestVersion} notes={state.releaseNotes} />
 		{/if}
 
 		{#if state.status === 'available'}

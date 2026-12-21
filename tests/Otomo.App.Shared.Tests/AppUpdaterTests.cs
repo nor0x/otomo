@@ -32,6 +32,7 @@ public sealed class AppUpdaterTests
         state.Support.ShouldBe("supported");
         state.ReleaseUrl.ShouldBe("https://github.com/nor0x/otomo/releases/tag/v0.3.0");
         state.CheckedAt.ShouldBe(f.Time.GetUtcNow());
+        state.ReleaseNotes.ShouldBeNull("a package without notes");
 
         // Ready: the schedule ends, no more checks until the restart.
         f.Time.Advance(AppUpdater.CheckInterval * 3);
@@ -99,6 +100,7 @@ public sealed class AppUpdaterTests
     {
         using var f = new UpdaterFakes();
         f.Engine.Pending = "0.3.0";
+        f.Engine.PendingNotesText = "### Fixes\r\n\r\n- A fix\r\n";
         f.Updater.Start();
         await f.SettledAsync();
         f.Time.Advance(AppUpdater.CheckInterval);
@@ -106,7 +108,42 @@ public sealed class AppUpdaterTests
 
         f.Updater.State.Status.ShouldBe("ready");
         f.Updater.State.AvailableVersion.ShouldBe("0.3.0");
+        f.Updater.State.ReleaseNotes.ShouldBe("### Fixes\n\n- A fix");
         f.Engine.Checks.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task The_notes_of_the_update_found_come_with_it_and_go_once_up_to_date()
+    {
+        using var f = new UpdaterFakes();
+        f.Preferences.Values[AppUpdater.AutomaticKey] = "false";
+        f.Engine.Next = "0.3.0";
+        f.Engine.NextNotes = "  \n### Features\n\n- Something new (abc1234)\n";
+        f.Engine.FailDownloads = true;
+        f.Updater.Start();
+        await f.SettledAsync();
+
+        await f.Updater.CheckNowAsync(Ct);
+        await f.SettledAsync();
+        f.Updater.State.Status.ShouldBe("failed");
+        f.Updater.State.ReleaseNotes.ShouldBe("### Features\n\n- Something new (abc1234)");
+
+        f.Engine.Next = null;
+        await f.Updater.CheckNowAsync(Ct);
+        await f.SettledAsync();
+        f.Updater.State.Status.ShouldBe("upToDate");
+        f.Updater.State.ReleaseNotes.ShouldBeNull();
+    }
+
+    [Fact]
+    public void Release_notes_are_trimmed_and_long_ones_cut_at_a_line()
+    {
+        AppUpdater.Notes(null).ShouldBeNull();
+        AppUpdater.Notes(" \n ").ShouldBeNull();
+        var lines = string.Join('\n', Enumerable.Repeat("- " + new string('x', 98), 300));
+        var cut = AppUpdater.Notes(lines)!;
+        cut.Length.ShouldBeLessThanOrEqualTo(AppUpdater.MaxNotesChars + 3);
+        cut.ShouldEndWith("x\n\n…");
     }
 
     [Fact]
@@ -402,7 +439,9 @@ public sealed class AppUpdaterTests
 
         public AppUpdateSupport Support { get; set; } = AppUpdateSupport.Supported;
         public string? Pending { get; set; }
+        public string? PendingNotesText { get; set; }
         public string? Next { get; set; }
+        public string? NextNotes { get; set; }
         public bool FailChecks { get; set; }
         public bool FailDownloads { get; set; }
         public bool FailApply { get; set; }
@@ -415,6 +454,8 @@ public sealed class AppUpdaterTests
 
         public string? PendingVersion => Pending;
 
+        public string? PendingNotes => PendingNotesText;
+
         public Task<AppUpdateFound?> CheckAsync(CancellationToken ct)
         {
             Interlocked.Increment(ref _checks);
@@ -422,7 +463,7 @@ public sealed class AppUpdaterTests
             {
                 throw new HttpRequestException("offline");
             }
-            return Task.FromResult(Next is null ? null : new AppUpdateFound(Next, Next));
+            return Task.FromResult(Next is null ? null : new AppUpdateFound(Next, Next, NextNotes));
         }
 
         public async Task DownloadAsync(AppUpdateFound update, IProgress<int> progress, CancellationToken ct)
@@ -440,6 +481,7 @@ public sealed class AppUpdaterTests
             progress.Report(100);
             Downloaded.Enqueue(update.Version);
             Pending = update.Version;
+            PendingNotesText = update.Notes;
         }
 
         public void ApplyOnExit(bool restart)

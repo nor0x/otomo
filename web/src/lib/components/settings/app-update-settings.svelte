@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Card from '#lib/components/ui/card.svelte';
+	import ReleaseNotes from '#lib/components/settings/release-notes.svelte';
 	import { formatDateTime } from '#lib/i18n/format.ts';
 	import { t, type MessageKey } from '#lib/i18n/t.ts';
 	import { appUpdateWatch, type AppUpdateWatch } from '#lib/native/app-update.svelte.ts';
@@ -9,8 +10,8 @@
 
 	/**
 	 * Settings → This device → Updates, desktop apps only (spec 24 §7, D68): the version, where an update is, one button
-	 * (check, or restart to update) and the automatic setting. Copies that cannot update themselves say why and link the
-	 * releases page.
+	 * (check, or restart to update), what is new in the update found (D84) and the automatic setting. Copies that cannot
+	 * update themselves say why and link the releases page.
 	 */
 	let {
 		watch = appUpdateWatch(getBridge()),
@@ -124,6 +125,9 @@
 					</p>
 				{/if}
 			</div>
+			{#if state.availableVersion && state.releaseNotes}
+				<ReleaseNotes version={state.availableVersion} notes={state.releaseNotes} />
+			{/if}
 			<div class="flex flex-col gap-1.5">
 				<label class="flex items-center gap-2 text-sm font-medium">
 					<input
