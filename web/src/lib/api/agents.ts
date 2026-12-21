@@ -91,6 +91,16 @@ export function toggleTool(enabled: string[], name: string, on: boolean): string
 	return known.concat(rest.filter((n) => !known.includes(n)));
 }
 
+/**
+ * The enabled list with every sandbox tool (shell and file tools) switched on: what the editor does when the user
+ * turns the sandbox on, so the agent can use it (spec 06 §5.4).
+ */
+export function withSandboxTools(enabled: string[]): string[] {
+	return builtinTools
+		.filter((tool) => tool.needsSandbox)
+		.reduce((list, tool) => toggleTool(list, tool.name, true), enabled);
+}
+
 export const toolGroups: ToolGroup[] = ['conversation', 'web', 'output', 'files', 'shell'];
 
 // Editor sections (spec 05 §7) and the feature each one needs from /api/meta.
