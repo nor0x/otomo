@@ -24248,6 +24248,7 @@
           "version",
           "enabled",
           "fileCount",
+          "hasScripts",
           "usedByAgents",
           "updatedAt"
         ],
@@ -24277,6 +24278,9 @@
             "type": "integer",
             "format": "int32"
           },
+          "hasScripts": {
+            "type": "boolean"
+          },
           "usedByAgents": {
             "type": "integer",
             "format": "int32"
@@ -24285,7 +24289,8 @@
             "type": "string",
             "format": "date-time"
           }
-        }
+        },
+        "description": "A skill in the library; `HasScripts` skills need the agent's sandbox (spec 05 §4.1)."
       },
       "SlashCommandDto": {
         "required": [

@@ -73,7 +73,7 @@ You have these skills. Before doing a task that matches one, call load_skill wit
 
 | Method & path | Notes |
 |---|---|
-| `GET /api/skills` | list: `id, name, description, source, version, enabled, fileCount, usedByAgents` |
+| `GET /api/skills` | list: `id, name, description, source, version, enabled, fileCount, hasScripts, usedByAgents` (`hasScripts`: the skill ships files under `scripts/`, so an agent using it needs a sandbox, spec 05 §4.1) |
 | `POST /api/skills/import` | multipart zip (or a `.skill` file); `409 already_exists` unless `?replace=true` |
 | `POST /api/skills` | `{ name, description, body }` |
 | `GET /api/skills/{id}` | detail with manifest and `SKILL.md` |

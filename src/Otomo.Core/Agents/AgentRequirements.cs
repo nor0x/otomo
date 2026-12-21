@@ -1,7 +1,12 @@
 namespace Otomo.Core.Agents;
 
 /// <summary>Facts about a skill that agent validation needs.</summary>
-public sealed record SkillFacts(string Name, bool HasScripts);
+public sealed record SkillFacts(string Name, bool HasScripts)
+{
+    /// <summary>Whether a skill ships scripts (files under <c>scripts/</c>), which need a sandbox to run.</summary>
+    public static bool ShipsScripts(IEnumerable<SkillFile> manifest) =>
+        manifest.Any(f => f.Path.StartsWith("scripts/", StringComparison.Ordinal));
+}
 
 /// <summary>Facts about an MCP server that agent validation needs.</summary>
 public sealed record McpServerFacts(string Name, McpTransport Transport);
