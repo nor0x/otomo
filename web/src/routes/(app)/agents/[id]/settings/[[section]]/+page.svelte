@@ -255,7 +255,8 @@
 			<p class="mb-3 hidden px-3 text-xs text-muted-foreground md:block">
 				{t('agents.editor.version', { number: agent.currentVersion.number })}
 			</p>
-			<ul class="flex gap-1 overflow-x-auto md:flex-col">
+			<!-- Phones scroll the row sideways; the column never scrolls, a label too long for it wraps. -->
+			<ul class="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible">
 				{#each visible as id (id)}
 					{@const count = errorCount(id)}
 					<li>
@@ -263,7 +264,7 @@
 							href="/agents/{agent.id}/settings{id === 'general' ? '' : `/${id}`}"
 							aria-current={section === id ? 'page' : undefined}
 							class={cn(
-								'flex items-center justify-between gap-2 rounded-md px-3 py-1.5 text-sm whitespace-nowrap',
+								'flex items-center justify-between gap-2 rounded-md px-3 py-1.5 text-sm whitespace-nowrap md:whitespace-normal',
 								section === id ? 'bg-accent text-accent-foreground' : 'hover:bg-muted'
 							)}
 						>

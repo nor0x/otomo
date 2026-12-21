@@ -82,15 +82,16 @@
 <PageHeader title={t('settings.title')} />
 
 <div class="mx-auto flex max-w-5xl flex-col gap-4 p-4 sm:p-6 md:flex-row md:gap-6">
-	<nav aria-label={t('settings.sections')} class="md:w-48 md:shrink-0">
-		<ul class="flex gap-1 overflow-x-auto md:flex-col">
+	<nav aria-label={t('settings.sections')} class="md:w-56 md:shrink-0">
+		<!-- Phones scroll the row sideways; the column never scrolls, a label too long for it wraps. -->
+		<ul class="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible">
 			{#each sections as section (section.id)}
 				<li>
 					<a
 						href={section.href}
 						aria-current={current === section.id ? 'page' : undefined}
 						class={cn(
-							'block rounded-md px-3 py-1.5 text-sm whitespace-nowrap transition-colors hover:bg-muted',
+							'block rounded-md px-3 py-1.5 text-sm whitespace-nowrap transition-colors hover:bg-muted md:whitespace-normal',
 							current === section.id && 'bg-accent font-medium text-accent-foreground'
 						)}
 					>

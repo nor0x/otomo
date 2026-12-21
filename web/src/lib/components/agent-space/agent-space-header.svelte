@@ -182,7 +182,12 @@
 				{/if}
 			</div>
 		</div>
-		<nav aria-label={t('agentSpace.tabs')} class="mt-2 flex gap-1 overflow-x-auto px-5">
+		<!-- The nav, not the tabs, overlaps the header's bottom border: a tab hanging out of this scroll
+		     container would make it scroll by a pixel. -->
+		<nav
+			aria-label={t('agentSpace.tabs')}
+			class="mt-2 -mb-px flex [scrollbar-width:none] gap-1 overflow-x-auto overflow-y-hidden px-5 [&::-webkit-scrollbar]:hidden"
+		>
 			{#each tabs as tab (tab.id)}
 				{@const active = tab.match.includes(segment)}
 				<a
@@ -190,7 +195,7 @@
 					aria-current={active ? 'page' : undefined}
 					data-tab={tab.id}
 					class={cn(
-						'-mb-px border-b-2 px-3 py-2 text-sm whitespace-nowrap',
+						'border-b-2 px-3 py-2 text-sm whitespace-nowrap',
 						active
 							? 'border-primary font-medium'
 							: 'border-transparent text-muted-foreground hover:text-foreground'
