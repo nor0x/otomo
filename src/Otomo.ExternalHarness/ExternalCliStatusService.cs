@@ -88,7 +88,7 @@ public sealed class ExternalCliStatusService(
         cache.Forget(agentId);
         return await session.StartProcessAsync(new ProcessStartSpec
         {
-            Command = adapter.InstallCommand(cli.CliVersion) + " 2>&1",
+            Command = "{ " + ExternalCliAdapterBase.RepairNpmCacheCommand + "; " + adapter.InstallCommand(cli.CliVersion) + "; } 2>&1",
             Shell = true,
             Name = ExternalCliAdapterBase.InstallProcessName,
         }, ct);

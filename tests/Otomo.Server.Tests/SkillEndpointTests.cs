@@ -85,7 +85,8 @@ public sealed class SkillEndpointTests
         }
 
         var list = await client.GetFromJsonAsync<List<SkillSummaryDto>>("/api/skills", OtomoJson.Options, Ct);
-        list!.Where(s => s.Source != SkillSource.BuiltIn).ShouldHaveSingleItem().FileCount.ShouldBe(3);
+        var summary = list!.Where(s => s.Source != SkillSource.BuiltIn).ShouldHaveSingleItem();
+        (summary.FileCount, summary.HasScripts).ShouldBe((3, true));
 
         // Same name: 409 unless replace; identical content keeps the version, changed content makes a new one.
         (await ErrorCodeAsync(await UploadAsync(client, "/api/skills/import", zip), HttpStatusCode.Conflict)).ShouldBe("already_exists");
@@ -240,6 +241,7 @@ public sealed class SkillEndpointTests
         builtIns.Select(s => s.Name).ShouldBe(["docx", "home-design", "pdf", "pptx", "vega-lite-chart", "web-app", "xlsx"]);
         builtIns.ShouldAllBe(s => s.Version == 1 && s.Enabled && s.FileCount >= (s.Name == "home-design" ? 1 : 2));
         builtIns.Select(s => s.Id).ShouldBe(builtIns.Select(s => WellKnownIds.BuiltInSkills[s.Name]));
+        builtIns.Where(s => s.HasScripts).Select(s => s.Name).ShouldBe(["docx", "pdf", "pptx", "vega-lite-chart", "web-app", "xlsx"]);
 
         var docx = await client.GetFromJsonAsync<SkillDetailDto>($"/api/skills/{WellKnownIds.BuiltInSkills["docx"]}", OtomoJson.Options, Ct);
         docx!.Files.Single(f => f.Path == "scripts/md_to_docx.py").Executable.ShouldBeTrue();

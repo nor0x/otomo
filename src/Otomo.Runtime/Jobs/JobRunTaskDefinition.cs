@@ -265,16 +265,16 @@ public sealed class JobRunTaskDefinition(ILogger<JobRunTaskDefinition> log) : Ta
             return Sleep(ctx, job, s);
         }
 
-        // Timed out: cancel the run (a child task, or still queued in its thread), then fail (spec 16 §6.4).
+        // Timed out: cancel the run (a child task, or still queued in its thread), then fail (spec 16 §6.4). A run that was
+        // queued when its task was read above may have left the queue since: the commit that takes it off the queue starts
+        // its task, so a run no longer in the queue is cancelled as a task.
         var harness = ctx.Services.GetRequiredService<DurableHarness>();
         var message = string.Create(CultureInfo.InvariantCulture, $"The job run timed out after {job.TimeoutMinutes} minute(s).");
-        if (task is not null)
+        var takenOffQueue = task is null && s.ThreadId is { } threadId
+            && await QueuedRuns.CancelAsync(harness, storage, ctx.Time, threadId, runId, job.AgentId, ct);
+        if (!takenOffQueue)
         {
             await harness.CancelTaskAsync(runId, message, ct);
-        }
-        else if (s.ThreadId is { } threadId)
-        {
-            await QueuedRuns.CancelAsync(harness, storage, ctx.Time, threadId, runId, job.AgentId, ct);
         }
         log.LogInformation("Job run {JobRunId} timed out", s.JobRunId);
         return End(s, JobRunStatus.Failed, message);

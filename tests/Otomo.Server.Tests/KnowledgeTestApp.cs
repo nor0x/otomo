@@ -72,11 +72,20 @@ internal static class KnowledgeTestApp
     public static async Task<KnowledgeDocument> WaitForDocumentAsync(OtomoAppFactory app, Guid documentId, KnowledgeDocumentStatus? expected = null)
     {
         KnowledgeDocument? document = null;
-        await RuntimeTestApp.WaitUntilAsync(async () =>
+        try
         {
-            document = await DocumentAsync(app, documentId);
-            return document.Status is KnowledgeDocumentStatus.Ready or KnowledgeDocumentStatus.Failed;
-        }, $"document {documentId} to finish ingesting");
+            await RuntimeTestApp.WaitUntilAsync(async () =>
+            {
+                document = await DocumentAsync(app, documentId);
+                return document.Status is KnowledgeDocumentStatus.Ready or KnowledgeDocumentStatus.Failed;
+            }, $"document {documentId} to finish ingesting");
+        }
+        catch (TimeoutException ex)
+        {
+            // Where it stopped: the document's status and the ingestion task's phase.
+            var task = document?.IngestTaskId is { } taskId ? await app.Services.GetRequiredService<DurableHarness>().GetTaskAsync(taskId, Ct) : null;
+            throw new TimeoutException($"{ex.Message}; the document is {document?.Status}, its task {task?.Status.ToString() ?? "missing"} in phase {task?.Phase} (wakes at {task?.WakeAt:O}, error: {task?.Error?.Message})", ex);
+        }
         if (expected is { } status)
         {
             document!.Status.ShouldBe(status, document.ErrorMessage);

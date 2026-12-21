@@ -5,8 +5,10 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
 using Otomo.Core;
 using Otomo.Core.Entries;
+using Otomo.Durable;
 using Otomo.Providers;
 using Otomo.Providers.Fake;
+using Otomo.Runtime.Tools;
 using Shouldly;
 
 namespace Otomo.Server.Tests;
@@ -230,7 +232,8 @@ public sealed class JobRunTaskTests
             promptTemplate = "Later.",
             threadPolicy = "FixedThread",
             fixedThreadId = thread.Id,
-            timeoutMinutes = 10,
+            // Below the default tool timeout (10 minutes): the user's run must still hold the thread after the clock moves.
+            timeoutMinutes = 5,
             concurrencyPolicy = "Allow",
         });
         await RuntimeTestApp.SubmitAsync(client, thread.Id, "HOLD the thread");
@@ -240,8 +243,8 @@ public sealed class JobRunTaskTests
         var first = await JobTriggerTests.RunAsync(client, job.Id);
         var queued = await JobTriggerTests.WaitForJobRunAsync(client, job.Id, first.JobRunId, r => r.RunId is not null, "submitted");
         await RuntimeTestApp.WaitForRunAsync(client, queued.RunId!.Value, RunStatus.Queued);
-        app.Clock.Advance(TimeSpan.FromMinutes(10));
-        (await JobTriggerTests.WaitForStatusAsync(client, job.Id, first.JobRunId, JobRunStatus.Failed)).ErrorMessage.ShouldBe("The job run timed out after 10 minute(s).");
+        app.Clock.Advance(TimeSpan.FromMinutes(5));
+        (await JobTriggerTests.WaitForStatusAsync(client, job.Id, first.JobRunId, JobRunStatus.Failed)).ErrorMessage.ShouldBe("The job run timed out after 5 minute(s).");
         (await RuntimeTestApp.WaitForRunAsync(client, queued.RunId!.Value)).Status.ShouldBe(RunStatus.Cancelled);
 
         // …another is cancelled from the thread (the run's own cancel): the job run ends as cancelled.
@@ -255,5 +258,132 @@ public sealed class JobRunTaskTests
         var harness = app.Services.GetRequiredService<Otomo.Durable.DurableHarness>();
         var queue = await harness.ReadStateDocAsync<Otomo.Runtime.QueueDoc>(thread.Id, Otomo.Runtime.ThreadDocs.Queue, Ct);
         (queue?.Items ?? []).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task A_job_run_that_times_out_while_its_run_leaves_the_queue_cancels_the_run()
+    {
+        // The user's run holds the thread on the first gate. The job's run, once it starts, holds on the second (the
+        // thread's history asks it to hold too), so only a cancel ends it.
+        var userGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var jobGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var holds = 0;
+        Guid? userRun = null;
+        var runs = new Lock();
+        var holding = new JobTriggerTests.HoldingModels();
+        var hold = new LambdaTool("hold", async (invocation, ct) =>
+        {
+            // By run, not by call: moving the clock may expire the lease of the holding tool task, which then runs again.
+            Interlocked.Increment(ref holds);
+            TaskCompletionSource gate;
+            lock (runs)
+            {
+                userRun ??= invocation.RunId;
+                gate = userRun == invocation.RunId ? userGate : jobGate;
+            }
+            await gate.Task.WaitAsync(ct);
+            return ToolResult.Text("released");
+        }, ToolRisk.ReadOnly);
+        var reads = new StaleTaskReads();
+        await using var app = RuntimeTestApp.Create(holding.Models, [hold]);
+        var configure = app.ExtraServices;
+        app.ExtraServices = services =>
+        {
+            configure?.Invoke(services);
+            reads.Decorate(services);
+        };
+        var (client, agentId) = await RuntimeTestApp.SetUpAsync(app);
+        var thread = await RuntimeTestApp.CreateThreadAsync(client, agentId, "Busy");
+        var (job, _) = await JobEndpointTests.CreateJobAsync(client, agentId, new
+        {
+            agentId,
+            name = "Waits",
+            promptTemplate = "Later.",
+            threadPolicy = "FixedThread",
+            fixedThreadId = thread.Id,
+            timeoutMinutes = 5,
+        });
+        await RuntimeTestApp.SubmitAsync(client, thread.Id, "HOLD the thread");
+        await RuntimeTestApp.WaitUntilAsync(() => Task.FromResult(Volatile.Read(ref holds) >= 1), "the user's run to hold");
+        var started = await JobTriggerTests.RunAsync(client, job.Id);
+        var queued = await JobTriggerTests.WaitForJobRunAsync(client, job.Id, started.JobRunId, r => r.RunId is not null, "submitted");
+        var runId = queued.RunId!.Value;
+        await RuntimeTestApp.WaitForRunAsync(client, runId, RunStatus.Queued);
+
+        // The timeout reads the run while it is queued; before it acts, the user's run ends and the job's run starts.
+        var storage = app.Services.GetRequiredService<IDurableStorage>();
+        reads.Arm(runId, async () =>
+        {
+            userGate.SetResult();
+            await RuntimeTestApp.WaitUntilAsync(async () => await storage.GetTaskAsync(runId, Ct) is not null, "the job's run to start");
+        });
+        app.Clock.Advance(TimeSpan.FromMinutes(5));
+
+        (await JobTriggerTests.WaitForStatusAsync(client, job.Id, started.JobRunId, JobRunStatus.Failed)).ErrorMessage.ShouldBe("The job run timed out after 5 minute(s).");
+        reads.Fired.ShouldBeTrue();
+        (await RuntimeTestApp.WaitForRunAsync(client, runId)).Status.ShouldBe(RunStatus.Cancelled);
+        jobGate.TrySetResult();
+    }
+
+    /// <summary>
+    /// Wraps the durable storage: the first read of an armed task that finds none runs a hook before it answers, so the
+    /// reader acts on an answer the hook made stale.
+    /// </summary>
+    private sealed class StaleTaskReads
+    {
+        private Guid _taskId;
+        private Func<Task>? _hook;
+
+        public bool Fired { get; private set; }
+
+        public void Arm(Guid taskId, Func<Task> hook)
+        {
+            _taskId = taskId;
+            Volatile.Write(ref _hook, hook);
+        }
+
+        public void Decorate(IServiceCollection services)
+        {
+            var descriptor = services.Last(d => d.ServiceType == typeof(IDurableStorage));
+            services.Remove(descriptor);
+            services.AddSingleton<IDurableStorage>(sp => new Storage(Inner(descriptor, sp), this));
+        }
+
+        private static IDurableStorage Inner(ServiceDescriptor descriptor, IServiceProvider sp) =>
+            descriptor.ImplementationInstance as IDurableStorage
+            ?? descriptor.ImplementationFactory?.Invoke(sp) as IDurableStorage
+            ?? (IDurableStorage)ActivatorUtilities.CreateInstance(sp, descriptor.ImplementationType!);
+
+        private async Task<TaskRecord?> ReadAsync(IDurableStorage inner, Guid id, CancellationToken ct)
+        {
+            var task = await inner.GetTaskAsync(id, ct);
+            if (task is null && id == _taskId && Interlocked.Exchange(ref _hook, null) is { } hook)
+            {
+                await hook();
+                Fired = true;
+            }
+            return task;
+        }
+
+        private sealed class Storage(IDurableStorage inner, StaleTaskReads reads) : IDurableStorage
+        {
+            public Task<TaskRecord?> GetTaskAsync(Guid id, CancellationToken ct) => reads.ReadAsync(inner, id, ct);
+            public Task<ClaimBatch> ClaimRunnableAsync(string owner, int max, DateTimeOffset now, CancellationToken ct) => inner.ClaimRunnableAsync(owner, max, now, ct);
+            public Task<bool> RenewLeaseAsync(Guid taskId, string owner, DateTimeOffset until, CancellationToken ct) => inner.RenewLeaseAsync(taskId, owner, until, ct);
+            public Task<CommitResult> CommitAsync(CommitBatch batch, CancellationToken ct) => inner.CommitAsync(batch, ct);
+            public Task<DateTimeOffset?> NextWakeAtAsync(CancellationToken ct) => inner.NextWakeAtAsync(ct);
+            public Task<IReadOnlyList<TaskRecord>> ListTasksAsync(TaskQuery query, CancellationToken ct) => inner.ListTasksAsync(query, ct);
+            public Task<IReadOnlyDictionary<DurableTaskStatus, int>> CountTasksAsync(CancellationToken ct) => inner.CountTasksAsync(ct);
+            public Task<ConversationRecord?> GetConversationAsync(Guid id, CancellationToken ct) => inner.GetConversationAsync(id, ct);
+            public Task<IReadOnlyList<EntryRecord>> ReadEntriesAsync(Guid conversationId, long afterSeq, int limit, CancellationToken ct) => inner.ReadEntriesAsync(conversationId, afterSeq, limit, ct);
+            public Task<StateDocRecord?> GetStateDocAsync(Guid scopeId, string name, CancellationToken ct) => inner.GetStateDocAsync(scopeId, name, ct);
+            public Task<SubmissionRecord?> GetSubmissionAsync(Guid conversationId, string requestId, CancellationToken ct) => inner.GetSubmissionAsync(conversationId, requestId, ct);
+            public Task<IReadOnlyList<SignalRecord>> GetSignalsAsync(Guid taskId, CancellationToken ct) => inner.GetSignalsAsync(taskId, ct);
+            public Task<MemoRecord?> GetMemoAsync(Guid taskId, string key, CancellationToken ct) => inner.GetMemoAsync(taskId, key, ct);
+            public Task<IReadOnlyList<OutboxRecord>> ReadOutboxAsync(long afterId, int limit, CancellationToken ct) => inner.ReadOutboxAsync(afterId, limit, ct);
+            public Task MarkPublishedAsync(IReadOnlyList<long> ids, DateTimeOffset publishedAt, CancellationToken ct) => inner.MarkPublishedAsync(ids, publishedAt, ct);
+            public Task<CleanupResult> CleanupAsync(DateTimeOffset terminalBefore, DateTimeOffset outboxPublishedBefore, CancellationToken ct) => inner.CleanupAsync(terminalBefore, outboxPublishedBefore, ct);
+            public Task<bool> DeleteConversationAsync(Guid conversationId, CancellationToken ct) => inner.DeleteConversationAsync(conversationId, ct);
+        }
     }
 }

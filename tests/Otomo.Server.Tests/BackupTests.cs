@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Otomo.Core;
 using Otomo.Core.Abstractions;
+using Otomo.Core.Entities;
 using Otomo.Server.Backups;
 using Otomo.Server.Endpoints;
 using Shouldly;
@@ -24,7 +25,13 @@ public sealed class BackupTests
 
     private static async Task<BackupDto> BackUpAsync(HttpClient client, string? passphrase)
     {
-        var response = await client.PostAsJsonAsync("/api/backup", new { passphrase }, Ct);
+        HttpResponseMessage response = null!;
+        await WaitUntilAsync(async () =>
+        {
+            // A backup that just ended cleans up before the next one may start.
+            response = await client.PostAsJsonAsync("/api/backup", new { passphrase }, Ct);
+            return response.StatusCode != HttpStatusCode.Conflict;
+        }, "the previous backup to clean up");
         response.StatusCode.ShouldBe(HttpStatusCode.Accepted, await response.Content.ReadAsStringAsync(Ct));
         var id = (await response.Content.ReadFromJsonAsync<BackupStarted>(OtomoJson.Options, Ct))!.BackupId;
         return await WaitAsync(client, id);
@@ -216,31 +223,89 @@ public sealed class BackupTests
     }
 
     [Fact]
+    public async Task Backups_of_the_same_second_have_their_own_archives()
+    {
+        await using var app = Create(new ScriptedModels());
+        var (client, _) = await SetUpAsync(app);
+        var folder = Path.Combine(app.DataDir, "backups");
+
+        // The test clock stands still, so both are made in the same second.
+        var first = await BackUpAsync(client, null);
+        var second = await BackUpAsync(client, null);
+
+        second.FileName.ShouldBe(first.FileName.Replace(".tar.gz", "-2.tar.gz", StringComparison.Ordinal));
+        (await client.DeleteAsync($"/api/backup/{second.Id}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        new FileInfo(Path.Combine(folder, first.FileName)).Length.ShouldBe(first.SizeBytes!.Value);
+    }
+
+    [Fact]
+    public async Task Listing_backups_while_one_is_written_does_not_fail_it()
+    {
+        await using var app = Create(new ScriptedModels());
+        var (client, _) = await SetUpAsync(app);
+        var service = app.Services.GetRequiredService<BackupService>();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        // Windows refuses to replace a metadata file that is being read.
+        var readers = Enumerable.Range(0, 4).Select(_ => Task.Factory.StartNew(() =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                service.List();
+            }
+        }, Ct, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToList();
+        try
+        {
+            for (var i = 0; i < 5; i++)
+            {
+                await BackUpAsync(client, null); // fails unless the backup completes
+            }
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            await Task.WhenAll(readers);
+        }
+        service.List().Count.ShouldBe(5);
+    }
+
+    [Fact]
+    public async Task Two_scheduler_checks_at_once_start_one_backup()
+    {
+        await using var app = Create(new ScriptedModels());
+        var reveals = new HeldReveal();
+        var configure = app.ExtraServices;
+        app.ExtraServices = services =>
+        {
+            configure?.Invoke(services);
+            reveals.Decorate(services);
+        };
+        var (client, _) = await SetUpAsync(app);
+        var scheduler = app.Services.GetRequiredService<BackupScheduler>();
+        await ScheduleAsync(client, app.Clock.GetUtcNow().AddMinutes(5), keep: 5);
+
+        // This check found no backup for today and stops before it starts one. Another one (moving the clock also runs the
+        // server's own) makes today's backup; then this one goes on.
+        app.Clock.Advance(TimeSpan.FromMinutes(6));
+        var held = reveals.HoldAsync(() => scheduler.TickAsync(Ct));
+        await reveals.Held.WaitAsync(TimeSpan.FromSeconds(60), Ct);
+        reveals.ReleaseOthers();
+        var made = await WaitForScheduledAsync(client, scheduler);
+        await BackUpAsync(client, null); // the scheduled one has ended and freed its place
+        reveals.ReleaseHeld();
+        await held;
+
+        (await client.GetFromJsonAsync<List<BackupDto>>("/api/backup", OtomoJson.Options, Ct))!.Where(b => b.Scheduled).ShouldHaveSingleItem().Id.ShouldBe(made.Id);
+        File.Exists(Path.Combine(app.DataDir, "backups", made.FileName)).ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task Scheduled_backups_run_daily_at_their_time_and_keep_the_last_n()
     {
         await using var app = Create(new ScriptedModels());
         var (client, _) = await SetUpAsync(app);
         var scheduler = app.Services.GetRequiredService<BackupScheduler>();
 
-        // The workspace runs on UTC; the backup is due five minutes from now.
-        var workspace = await client.GetAsync("/api/workspace", Ct);
-        using (var put = new HttpRequestMessage(HttpMethod.Put, "/api/workspace") { Content = JsonContent.Create(new { name = "Lab", settings = new { timeZone = "UTC", retentionDays = 30 } }) })
-        {
-            put.Headers.IfMatch.Add(workspace.Headers.ETag!);
-            (await client.SendAsync(put, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
-        }
-        var at = app.Clock.GetUtcNow().AddMinutes(5);
-        var current = await client.GetAsync("/api/backup/schedule", Ct);
-        using (var put = new HttpRequestMessage(HttpMethod.Put, "/api/backup/schedule") { Content = JsonContent.Create(new { enabled = true, time = $"{at:HH:mm}", keep = 1, passphrase = Passphrase }) })
-        {
-            put.Headers.IfMatch.Add(current.Headers.ETag!);
-            var saved = await client.SendAsync(put, Ct);
-            var text = await saved.Content.ReadAsStringAsync(Ct);
-            saved.StatusCode.ShouldBe(HttpStatusCode.OK, text);
-            text.ShouldNotContain(Passphrase);
-            var schedule = JsonSerializer.Deserialize<BackupScheduleDto>(text, OtomoJson.Options)!;
-            (schedule.Enabled, schedule.Keep, schedule.HasPassphrase, schedule.TimeZone).ShouldBe((true, 1, true, "UTC"));
-        }
+        await ScheduleAsync(client, app.Clock.GetUtcNow().AddMinutes(5), keep: 1);
         (await client.GetStringAsync("/api/secrets", Ct)).ShouldContain(BackupEndpoints.PassphraseSecretName);
 
         await scheduler.TickAsync(Ct);
@@ -248,20 +313,24 @@ public sealed class BackupTests
         var manual = await BackUpAsync(client, null);
 
         app.Clock.Advance(TimeSpan.FromMinutes(6));
-        await scheduler.TickAsync(Ct);
-        var first = await WaitForScheduledAsync(client, 1);
+        var first = await WaitForScheduledAsync(client, scheduler);
         (first.Encrypted, first.IncludesKeys).ShouldBe((true, true));
         await scheduler.TickAsync(Ct); // already done today
         (await client.GetFromJsonAsync<List<BackupDto>>("/api/backup", OtomoJson.Options, Ct))!.Count(b => b.Scheduled).ShouldBe(1);
 
         app.Clock.Advance(TimeSpan.FromDays(1));
-        await scheduler.TickAsync(Ct);
-        var second = await WaitForScheduledAsync(client, 1, except: first.Id);
-        var all = (await client.GetFromJsonAsync<List<BackupDto>>("/api/backup", OtomoJson.Options, Ct))!;
+        var second = await WaitForScheduledAsync(client, scheduler, except: first.Id);
+        // Older backups go after the new one is recorded as completed.
+        List<BackupDto> all = [];
+        await WaitUntilAsync(async () =>
+        {
+            all = (await client.GetFromJsonAsync<List<BackupDto>>("/api/backup", OtomoJson.Options, Ct))!;
+            return all.TrueForAll(b => b.Id != first.Id);
+        }, "the first scheduled backup to be pruned");
         all.Select(b => b.Id).ShouldBe([second.Id, manual.Id], ignoreOrder: true);
 
         // Saving the workspace's general settings keeps the schedule.
-        workspace = await client.GetAsync("/api/workspace", Ct);
+        var workspace = await client.GetAsync("/api/workspace", Ct);
         using (var put = new HttpRequestMessage(HttpMethod.Put, "/api/workspace") { Content = JsonContent.Create(new { name = "Lab 2", settings = new { timeZone = "UTC", retentionDays = 30 } }) })
         {
             put.Headers.IfMatch.Add(workspace.Headers.ETag!);
@@ -270,19 +339,97 @@ public sealed class BackupTests
         (await client.GetFromJsonAsync<BackupScheduleDto>("/api/backup/schedule", OtomoJson.Options, Ct))!.Enabled.ShouldBeTrue();
     }
 
-    private static async Task<BackupDto> WaitForScheduledAsync(HttpClient client, int count, Guid? except = null)
+    /// <summary>Puts the workspace on UTC and schedules an encrypted daily backup at the time of <paramref name="at"/>.</summary>
+    private static async Task ScheduleAsync(HttpClient client, DateTimeOffset at, int keep)
     {
-        for (var i = 0; i < 300; i++)
+        var workspace = await client.GetAsync("/api/workspace", Ct);
+        using (var put = new HttpRequestMessage(HttpMethod.Put, "/api/workspace") { Content = JsonContent.Create(new { name = "Lab", settings = new { timeZone = "UTC", retentionDays = 30 } }) })
         {
-            var scheduled = (await client.GetFromJsonAsync<List<BackupDto>>("/api/backup", OtomoJson.Options, Ct))!
-                .Where(b => b.Scheduled && b.Id != except && b.Status != BackupStatus.Running).ToList();
-            if (scheduled.Count >= count)
-            {
-                scheduled[0].Status.ShouldBe(BackupStatus.Completed, scheduled[0].Error);
-                return scheduled[0];
-            }
-            await Task.Delay(50, Ct);
+            put.Headers.IfMatch.Add(workspace.Headers.ETag!);
+            (await client.SendAsync(put, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
         }
-        throw new TimeoutException("No scheduled backup finished.");
+        var current = await client.GetAsync("/api/backup/schedule", Ct);
+        using (var put = new HttpRequestMessage(HttpMethod.Put, "/api/backup/schedule") { Content = JsonContent.Create(new { enabled = true, time = $"{at:HH:mm}", keep, passphrase = Passphrase }) })
+        {
+            put.Headers.IfMatch.Add(current.Headers.ETag!);
+            var saved = await client.SendAsync(put, Ct);
+            var text = await saved.Content.ReadAsStringAsync(Ct);
+            saved.StatusCode.ShouldBe(HttpStatusCode.OK, text);
+            text.ShouldNotContain(Passphrase);
+            var schedule = JsonSerializer.Deserialize<BackupScheduleDto>(text, OtomoJson.Options)!;
+            (schedule.Enabled, schedule.Keep, schedule.HasPassphrase, schedule.TimeZone).ShouldBe((true, keep, true, "UTC"));
+        }
+    }
+
+    /// <summary>
+    /// Runs the scheduler's check until a scheduled backup ended: a check that meets a backup still ending leaves the
+    /// backup to the next one.
+    /// </summary>
+    private static async Task<BackupDto> WaitForScheduledAsync(HttpClient client, BackupScheduler scheduler, Guid? except = null)
+    {
+        BackupDto? scheduled = null;
+        await WaitUntilAsync(async () =>
+        {
+            await scheduler.TickAsync(Ct);
+            scheduled = (await client.GetFromJsonAsync<List<BackupDto>>("/api/backup", OtomoJson.Options, Ct))!
+                .Find(b => b.Scheduled && b.Id != except && b.Status != BackupStatus.Running);
+            return scheduled is not null;
+        }, "a scheduled backup to finish");
+        scheduled!.Status.ShouldBe(BackupStatus.Completed, scheduled.Error);
+        return scheduled;
+    }
+
+    /// <summary>
+    /// Holds reads of the scheduled backup's passphrase, between a check finding no backup and starting one: the reads of
+    /// one caller (<see cref="HoldAsync"/>) and those of everyone else are released separately.
+    /// </summary>
+    private sealed class HeldReveal
+    {
+        private readonly AsyncLocal<bool> _isHeldCaller = new();
+        private readonly TaskCompletionSource _held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _releaseHeld = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _releaseOthers = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task Held => _held.Task;
+
+        public async Task HoldAsync(Func<Task> action)
+        {
+            _isHeldCaller.Value = true;
+            await action();
+        }
+
+        public void ReleaseHeld() => _releaseHeld.TrySetResult();
+
+        public void ReleaseOthers() => _releaseOthers.TrySetResult();
+
+        public void Decorate(IServiceCollection services)
+        {
+            var descriptor = services.Last(d => d.ServiceType == typeof(ISecretStore));
+            services.Remove(descriptor);
+            services.AddScoped<ISecretStore>(sp => new Store((ISecretStore)ActivatorUtilities.CreateInstance(sp, descriptor.ImplementationType!), this));
+        }
+
+        private Task WaitAsync(CancellationToken ct)
+        {
+            if (!_isHeldCaller.Value)
+            {
+                return _releaseOthers.Task.WaitAsync(ct);
+            }
+            _held.TrySetResult();
+            return _releaseHeld.Task.WaitAsync(ct);
+        }
+
+        private sealed class Store(ISecretStore inner, HeldReveal reveals) : ISecretStore
+        {
+            public Task<Secret> CreateAsync(string name, string value, SecretKind kind, string? description, CancellationToken ct) => inner.CreateAsync(name, value, kind, description, ct);
+            public Task UpdateValueAsync(Guid secretId, string value, CancellationToken ct) => inner.UpdateValueAsync(secretId, value, ct);
+            public Task DeleteAsync(Guid secretId, CancellationToken ct) => inner.DeleteAsync(secretId, ct);
+
+            public async Task<string> RevealAsync(Guid secretId, string purpose, CancellationToken ct)
+            {
+                await reveals.WaitAsync(ct);
+                return await inner.RevealAsync(secretId, purpose, ct);
+            }
+        }
     }
 }

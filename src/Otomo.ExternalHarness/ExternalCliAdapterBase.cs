@@ -64,6 +64,16 @@ public abstract partial class ExternalCliAdapterBase : IExternalCliAdapter
     public string InstallCommand(string? version) =>
         $"npm install -g --no-audit --no-fund --prefix \"{InstallPrefix}\" {Quote(Install.NpmPackage + "@" + (string.IsNullOrWhiteSpace(version) ? "latest" : version))}";
 
+    /// <summary>
+    /// Gives <c>~/.npm</c> back to the agent user when anything in it belongs to someone else. Older full images left a
+    /// root-owned <c>~/.npm</c> that Docker copied into each new volume, and npm then fails with EACCES; the agent user
+    /// has passwordless sudo (spec 09 §5.5). Without sudo it does nothing and npm reports the error as before.
+    /// </summary>
+    public const string RepairNpmCacheCommand =
+        "if [ -d \"$HOME/.npm\" ] && [ -n \"$(find \"$HOME/.npm\" ! -user \"$(id -u)\" -print -quit 2>/dev/null)\" ]; then "
+        + "echo 'Giving ~/.npm back to the agent user (it held files owned by another user).'; "
+        + "sudo -n chown -R \"$(id -u):$(id -g)\" \"$HOME/.npm\" || true; fi";
+
     public abstract ProcessStartSpec BuildStart(ExternalRunContext ctx);
 
     public abstract IReadOnlyList<CliFile> BuildFiles(ExternalRunContext ctx);

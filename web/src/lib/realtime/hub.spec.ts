@@ -126,6 +126,63 @@ describe('RealtimeHub', () => {
 		expect(fake.invocations).toEqual([{ method: 'Subscribe', topics: ['agent:7'] }]);
 	});
 
+	it('tells a subscriber when its topics are confirmed after the first connect', async () => {
+		const subscribed = vi.fn();
+		hub.subscribe(['knowledge:1'], subscribed);
+		expect(subscribed).not.toHaveBeenCalled();
+		await hub.start();
+		expect(subscribed).toHaveBeenCalledTimes(1);
+	});
+
+	it('tells a subscriber once the server answered its Subscribe, not before', async () => {
+		await hub.start();
+		fake.hang = true;
+		const subscribed = vi.fn();
+		hub.subscribe(['knowledge:1', 'run:2'], subscribed);
+		await vi.runAllTimersAsync();
+		expect(subscribed).not.toHaveBeenCalled();
+
+		fake.hang = false;
+		const second = vi.fn();
+		hub.subscribe(['run:3'], second);
+		await vi.runAllTimersAsync();
+		expect(second).toHaveBeenCalledTimes(1);
+		expect(subscribed).not.toHaveBeenCalled();
+	});
+
+	it('does not call back for topics already confirmed, or after unsubscribing', async () => {
+		await hub.start();
+		hub.subscribe(['thread:1']);
+		await vi.runAllTimersAsync();
+		const again = vi.fn();
+		hub.subscribe(['thread:1'], again);
+		await vi.runAllTimersAsync();
+		expect(again).not.toHaveBeenCalled();
+
+		fake.hang = true;
+		const gone = vi.fn();
+		const off = hub.subscribe(['thread:2'], gone);
+		off();
+		fake.hang = false;
+		fake.dropAndRecover();
+		await vi.runAllTimersAsync();
+		expect(gone).not.toHaveBeenCalled();
+	});
+
+	it('waits for the resubscribe of a topic subscribed while reconnecting', async () => {
+		await hub.start();
+		hub.subscribe(['thread:1']);
+		await vi.runAllTimersAsync();
+		fake.drop();
+		const subscribed = vi.fn();
+		hub.subscribe(['thread:1'], subscribed);
+		await vi.runAllTimersAsync();
+		expect(subscribed).not.toHaveBeenCalled();
+		fake.dropAndRecover();
+		await vi.runAllTimersAsync();
+		expect(subscribed).toHaveBeenCalledTimes(1);
+	});
+
 	it('dispatches events by type and to wildcard handlers', async () => {
 		await hub.start();
 		const typed = vi.fn();

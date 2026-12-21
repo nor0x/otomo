@@ -96,7 +96,10 @@ public sealed class ExternalCliStatusTests
         var spec = session.ProcessCalls.ShouldHaveSingleItem();
         spec.Name.ShouldBe(ExternalCliAdapterBase.InstallProcessName);
         spec.Shell.ShouldBeTrue();
-        spec.Command.ShouldBe("npm install -g --no-audit --no-fund --prefix \"$HOME/.local\" @anthropic-ai/claude-code@2.1.346 2>&1");
+        // ~/.npm is given back to the agent user first: older images left it root-owned (npm then fails with EACCES).
+        spec.Command.ShouldBe("{ " + ExternalCliAdapterBase.RepairNpmCacheCommand
+            + "; npm install -g --no-audit --no-fund --prefix \"$HOME/.local\" @anthropic-ai/claude-code@2.1.346; } 2>&1");
+        ExternalCliAdapterBase.RepairNpmCacheCommand.ShouldContain("sudo -n chown -R");
         // A second click while it runs returns the same process.
         (await service.InstallAsync(agent.Id, ct)).ProcessId.ShouldBe(process.ProcessId);
         session.ProcessCalls.Count.ShouldBe(1);

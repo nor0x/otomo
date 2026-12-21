@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { CornerLeftUp, MessageSquare, Upload, Users } from '@lucide/svelte';
+	import { MediaQuery } from 'svelte/reactivity';
+	import { CornerLeftUp, MessageSquare, Upload, UserPlus, Users } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { goto } from '$app/navigation';
@@ -16,6 +17,10 @@
 		type SubmissionMode
 	} from '#lib/api/threads.ts';
 	import EmptyState from '#lib/components/common/empty-state.svelte';
+	import {
+		useAgentSpaceBar,
+		wideQuery
+	} from '#lib/components/agent-space/agent-space-bar.svelte.ts';
 	import { agentLife } from '#lib/avatars/agent-life.svelte.ts';
 	import { rememberLastAgent } from '#lib/state/last-agent.ts';
 	import { setMentionDirectory } from '#lib/mentions/directory.svelte.ts';
@@ -36,6 +41,7 @@
 	import type { SlashCommand } from './composer-menu.ts';
 	import AgentGreeting from './agent-greeting.svelte';
 	import AccountLimitNotice from '#lib/components/cli-accounts/account-limit-notice.svelte';
+	import ChatGuests from './chat-guests.svelte';
 	import ChatHeader from './chat-header.svelte';
 	import Composer from './composer.svelte';
 	import { takeComposeDraft } from '#lib/home/intents.ts';
@@ -86,6 +92,15 @@
 	let renaming = $state(false);
 
 	const queryClient = useQueryClient();
+
+	// On phones the agent space's header row carries the thread title and the actions instead of the chat header.
+	const bar = useAgentSpaceBar();
+	const wide = new MediaQuery(wideQuery);
+	$effect(() => bar?.claim({ subtitle: barSubtitle, actions: barActions }));
+	const title = $derived(store?.thread?.title ?? (store ? '' : t('chat.newThread')));
+	const oninvite = $derived(
+		agent?.harnessKind === 'ExternalCli' ? undefined : () => void composer?.insertMention()
+	);
 
 	const attachments = new AttachmentQueue();
 	const agentsQuery = createQuery(() => ({
@@ -351,6 +366,49 @@
 	}
 </script>
 
+<svelte:head><title>{title ? `${title} · ` : ''}{agent?.name ?? ''} · otomo</title></svelte:head>
+
+{#snippet titleSlot()}
+	<ThreadTitle title={store?.thread?.title ?? ''} bind:editing={renaming} onsave={rename} />
+{/snippet}
+{#snippet actions()}
+	<ThreadActions
+		{agentId}
+		agentName={agent?.name ?? ''}
+		externalCli={agent?.harnessKind === 'ExternalCli'}
+		{modelId}
+		{store}
+		onrename={() => (renaming = true)}
+	/>
+{/snippet}
+
+{#snippet barSubtitle()}
+	{#if store?.thread}
+		{@render titleSlot()}
+	{:else if title}
+		<span class="truncate text-xs text-muted-foreground" data-testid="thread-title">{title}</span>
+	{/if}
+{/snippet}
+
+{#snippet barActions()}
+	{#if store?.thread?.guests?.length}
+		<ChatGuests guests={store.thread.guests} />
+	{/if}
+	{#if oninvite}
+		<button
+			type="button"
+			class="shrink-0 rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+			aria-label={t('chat.guests.invite')}
+			title={t('chat.guests.invite')}
+			data-testid="chat-invite"
+			onclick={oninvite}
+		>
+			<UserPlus class="size-4" />
+		</button>
+	{/if}
+	{@render actions()}
+{/snippet}
+
 <div
 	class="relative flex h-full min-h-0 flex-col"
 	data-testid="chat"
@@ -381,19 +439,19 @@
 			{t('chat.attachments.drop')}
 		</div>
 	{/if}
-	<ChatHeader
-		{agent}
-		{expression}
-		reaction={agentLife.reactions.get(agentId) ?? null}
-		status={liveStatus ?? agent?.status ?? null}
-		title={store?.thread?.title ?? (store ? '' : t('chat.newThread'))}
-		titleSlot={store?.thread ? titleSlot : undefined}
-		guests={store?.thread?.guests ?? []}
-		oninvite={agent?.harnessKind === 'ExternalCli'
-			? undefined
-			: () => void composer?.insertMention()}
-		{actions}
-	/>
+	{#if !bar || wide.current}
+		<ChatHeader
+			{agent}
+			{expression}
+			reaction={agentLife.reactions.get(agentId) ?? null}
+			status={liveStatus ?? agent?.status ?? null}
+			{title}
+			titleSlot={store?.thread ? titleSlot : undefined}
+			guests={store?.thread?.guests ?? []}
+			{oninvite}
+			{actions}
+		/>
+	{/if}
 	{#if store?.thread?.parent}
 		{@const parent = store.thread.parent}
 		<nav
@@ -416,19 +474,6 @@
 			</a>
 		</nav>
 	{/if}
-	{#snippet titleSlot()}
-		<ThreadTitle title={store?.thread?.title ?? ''} bind:editing={renaming} onsave={rename} />
-	{/snippet}
-	{#snippet actions()}
-		<ThreadActions
-			{agentId}
-			agentName={agent?.name ?? ''}
-			externalCli={agent?.harnessKind === 'ExternalCli'}
-			{modelId}
-			{store}
-			onrename={() => (renaming = true)}
-		/>
-	{/snippet}
 
 	{#if store?.error}
 		<EmptyState

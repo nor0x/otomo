@@ -68,7 +68,7 @@ public sealed partial class AgentService(OtomoDbContext db, IOptions<OtomoServer
 
         return new AgentReferenceFacts
         {
-            Skills = skills.ToDictionary(x => x.Id, x => new SkillFacts(x.Name, x.Manifest.Any(f => f.Path.StartsWith("scripts/", StringComparison.Ordinal)))),
+            Skills = skills.ToDictionary(x => x.Id, x => new SkillFacts(x.Name, SkillFacts.ShipsScripts(x.Manifest))),
             McpServers = mcps.ToDictionary(x => x.Id, x => new McpServerFacts(x.Name, x.Transport)),
             KnowledgeBases = kbs.ToHashSet(),
             OutputTypes = outputs.ToDictionary(x => x.Id, x => new OutputTypeFacts(x.Name, x.Kind, x.HasTemplate)),

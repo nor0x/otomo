@@ -42,7 +42,12 @@
 	let settingsKey = $state(0);
 
 	onMount(() => {
-		const offTopic = hub.subscribe([knowledgeTopic(id)]);
+		const refresh = () => {
+			void queryClient.invalidateQueries({ queryKey: knowledgeQueryKeys.detail(id) });
+			void queryClient.invalidateQueries({ queryKey: knowledgeQueryKeys.documents(id) });
+		};
+		// Documents loaded before the server sent this base's events may have changed since.
+		const offTopic = hub.subscribe([knowledgeTopic(id)], refresh);
 		const offEvent = hub.on<KnowledgeDocumentEvent>('knowledge.document', (event) => {
 			if (event.data.knowledgeBaseId !== id) return;
 			void queryClient.invalidateQueries({ queryKey: knowledgeQueryKeys.documents(id) });
@@ -51,10 +56,7 @@
 				void queryClient.invalidateQueries({ queryKey: knowledgeQueryKeys.all, exact: true });
 			}
 		});
-		const offReconnect = hub.onResynced(() => {
-			void queryClient.invalidateQueries({ queryKey: knowledgeQueryKeys.detail(id) });
-			void queryClient.invalidateQueries({ queryKey: knowledgeQueryKeys.documents(id) });
-		});
+		const offReconnect = hub.onResynced(refresh);
 		return () => {
 			offTopic();
 			offEvent();

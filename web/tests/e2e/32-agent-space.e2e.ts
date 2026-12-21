@@ -70,6 +70,42 @@ test('agent space: header, every tab, Activity and the redirects', async ({ page
 	await expect(page).toHaveURL(new RegExp(`/agents/${boxed.id}/computer$`));
 });
 
+test('agent space at 390 px: one header row with the chat in it', async ({ page }, info) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await signIn(page, '/');
+	const stamp = Date.now();
+	const agent = await scriptedAgent(page.request, `Space phone ${stamp}`, 'echo', {
+		sandbox: true
+	});
+	const sent = await page.request.post(`/api/agents/${agent.id}/submissions`, {
+		headers,
+		data: { requestId: `phone-${stamp}`, text: 'Hello there', attachments: [] }
+	});
+	expect(sent.ok()).toBe(true);
+
+	await page.goto(`/agents/${agent.id}`);
+	await expect(page.getByText('Echo: Hello there')).toBeVisible();
+	const header = page.getByTestId('agent-space-header');
+	await expect(header).toHaveAttribute('data-layout', 'row');
+	// The chat has no header of its own: its title and actions are in the agent space's row.
+	await expect(page.getByTestId('chat-header')).toHaveCount(0);
+	await expect(header.getByRole('heading', { level: 1 })).toHaveText(`Space phone ${stamp}`);
+	await expect(header.getByTestId('thread-title')).toBeVisible();
+	await expect(header.getByTestId('chat-invite')).toBeVisible();
+	await expect(header.getByRole('button', { name: 'Chats' })).toBeVisible();
+	const row = header.getByTestId('agent-space-row');
+	expect(await row.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+	expect((await header.boundingBox())?.height).toBeLessThanOrEqual(56);
+	await page.screenshot({ path: info.outputPath('agent-space-390.png') });
+	await expectAccessible(page, 'agent space chat at 390 px');
+
+	// A tab further along the row is scrolled into view when it is open.
+	await header.locator('[data-tab="settings"]').click();
+	await expect(page).toHaveURL(new RegExp(`/agents/${agent.id}/settings$`));
+	await expect(header.locator('[data-tab="settings"]')).toBeInViewport();
+	await expect(header.getByTestId('chat-invite')).toHaveCount(0);
+});
+
 test('agent space: usage of one agent only', async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 900 });
 	await signIn(page, '/');

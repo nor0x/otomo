@@ -6514,6 +6514,7 @@ export interface components {
         };
         /** @enum {unknown} */
         SkillSource: "BuiltIn" | "Uploaded" | "Authored" | "AgentAuthored";
+        /** @description A skill in the library; `HasScripts` skills need the agent's sandbox (spec 05 §4.1). */
         SkillSummaryDto: {
             /** Format: uuid */
             id: string;
@@ -6525,6 +6526,7 @@ export interface components {
             enabled: boolean;
             /** Format: int32 */
             fileCount: number;
+            hasScripts: boolean;
             /** Format: int32 */
             usedByAgents: number;
             /** Format: date-time */

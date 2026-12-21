@@ -101,4 +101,22 @@ describe('AgentAvatar', () => {
 		await screen.unmount();
 		expect(liveBudget.used).toBe(0);
 	});
+
+	it("takes the places of the rail's avatars for the page's when the budget is full", async () => {
+		expect(liveBudget.used).toBe(0);
+		const screen = await render(AvatarRow, { count: 45, size: 48, yieldsLive: true, page: 2 });
+		const page = screen.container.querySelector('[data-testid="page"]')!;
+		await expect.poll(() => page.querySelectorAll('[data-avatar="live"]').length).toBe(2);
+		await expect
+			.poll(() => screen.container.querySelectorAll('[data-avatar="live"]').length)
+			.toBe(40);
+
+		// The page's avatars leave: the rail's get their places back.
+		await screen.rerender({ count: 45, size: 48, yieldsLive: true, page: 0 });
+		await expect
+			.poll(() => screen.container.querySelectorAll('[data-avatar="live"]').length)
+			.toBe(40);
+		await screen.unmount();
+		expect(liveBudget.used).toBe(0);
+	});
 });
