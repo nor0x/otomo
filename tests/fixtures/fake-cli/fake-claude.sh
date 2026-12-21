@@ -93,7 +93,11 @@ def post(body):
 post({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "fake-claude", "version": "1"}}})
 post({"jsonrpc": "2.0", "method": "notifications/initialized"})
 answer = post({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "permission_prompt", "arguments": {"tool_name": tool, "input": json.loads(tool_input), "tool_use_id": use_id}}})
-decision = json.loads(answer["result"]["content"][0]["text"])
+# Like Claude Code: exactly one text block and no structured content, or the prompt fails.
+result = answer["result"]
+if "structuredContent" in result or len(result.get("content", [])) != 1 or result["content"][0].get("type") != "text":
+    raise SystemExit("Permission prompt tool returned an invalid result: " + json.dumps(result)[:200])
+decision = json.loads(result["content"][0]["text"])
 print(decision["behavior"] + "\t" + decision.get("message", ""))
 PY
 }

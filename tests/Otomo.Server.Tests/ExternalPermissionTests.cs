@@ -29,9 +29,15 @@ public sealed class ExternalPermissionTests
             ["tool_use_id"] = useId,
         }, cancellationToken: Ct).AsTask();
 
+    /// <summary>
+    /// The answer as Claude Code reads it: exactly one text block and no structured content (Claude Code 2.1.346 rejects
+    /// anything else as "an invalid result", and the tool the CLI asked about never runs).
+    /// </summary>
     private static JsonElement Json(ModelContextProtocol.Protocol.CallToolResult result)
     {
         (result.IsError ?? false).ShouldBeFalse(Text(result));
+        result.Content.ShouldHaveSingleItem().ShouldBeOfType<ModelContextProtocol.Protocol.TextContentBlock>();
+        result.StructuredContent.ShouldBeNull();
         return JsonElement.Parse(Text(result));
     }
 

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using ModelContextProtocol.Protocol;
 using Otomo.Core;
 using Otomo.Core.Agents;
 using Otomo.Core.Inputs;
@@ -18,15 +19,22 @@ namespace Otomo.Server.Mcp;
 /// <c>permission_prompt</c> (spec 08 §6.4, EH-08): Claude Code asks whether it may use a tool. The agent's approval policy
 /// decides like for native calls (block lists first, every mode); "ask" becomes an approval request in the run's thread and
 /// the call waits for the answer. The answer is the JSON shape Claude Code expects: <c>{"behavior":"allow","updatedInput":…}</c>
-/// or <c>{"behavior":"deny","message":…}</c>. The tool's input is untrusted (D16): it is shown, never acted on.
+/// or <c>{"behavior":"deny","message":…}</c>, as the result's only content: one text block and no structured content, because
+/// Claude Code rejects any other result ("Permission prompt tool returned an invalid result"). The tool's input is untrusted
+/// (D16): it is shown, never acted on.
 /// </summary>
 internal static class PermissionPromptTool
 {
     public static readonly OtomoMcpTool Tool = new(
         ExternalPermissions.ToolName,
         "For your CLI's permission prompts: asks otomo whether a tool may run. Answers {behavior: allow|deny}.",
-        JsonElement.Parse(ExternalPermissions.Schema), ToolRisk.ReadOnly, ForAgents: true, RunAsync)
+        JsonElement.Parse(ExternalPermissions.Schema), ToolRisk.ReadOnly, ForAgents: true,
+        async (call, ct) => AnswerOnly(await RunAsync(call, ct)))
     { Gated = false };
+
+    /// <summary>The answer as one text block, without the structured content other tools get.</summary>
+    internal static CallToolResult AnswerOnly(object answer) =>
+        new() { Content = [new TextContentBlock { Text = JsonSerializer.Serialize(answer, OtomoJson.Options) }] };
 
     private static async Task<object> RunAsync(OtomoMcpCall call, CancellationToken ct)
     {
