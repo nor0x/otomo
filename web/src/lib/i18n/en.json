@@ -1941,6 +1941,8 @@
 	"settings.general.timeZone": "Time zone",
 	"settings.general.timeZoneHelp": "An IANA name such as Europe/Berlin. Empty uses the server's zone ({zone}). Cron schedules without their own zone follow it.",
 	"settings.general.defaultModel": "Default model",
+	"settings.general.smallTaskModel": "Small task model",
+	"settings.general.smallTaskModelHelp": "A fast, cheap model for small background tasks such as naming conversations. Falls back to the default model.",
 	"settings.general.defaultEmbeddingModel": "Default embedding model",
 	"settings.general.defaultTemplate": "Default sandbox template",
 	"settings.general.noDefaultTemplate": "Built-in default",

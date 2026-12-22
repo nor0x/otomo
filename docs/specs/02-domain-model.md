@@ -55,7 +55,7 @@ All terms are in the [glossary](../glossary.md). Three storage areas exist:
 | Id | Guid | |
 | Name | string(100) | "My workspace" by default |
 | Slug | string(64) | unique |
-| Settings | `WorkspaceSettingsJson` | `DefaultModel` (`ModelRef?`), `DefaultEmbeddingModel` (`ModelRef?`), `DefaultSandboxTemplateId`, `TimeZone` (IANA, default server TZ), `RetentionDays` (logs, default 30) |
+| Settings | `WorkspaceSettingsJson` | `DefaultModel` (`ModelRef?`), `SmallTaskModel` (`ModelRef?`, small background tasks, falls back to `DefaultModel`), `DefaultEmbeddingModel` (`ModelRef?`), `DefaultSandboxTemplateId`, `TimeZone` (IANA, default server TZ), `RetentionDays` (logs, default 30) |
 | CreatedAt | DateTimeOffset | |
 
 **User** (`users`): derives from `IdentityUser<Guid>`. Extra fields: `DisplayName` string(100), `CreatedAt`, `LastLoginAt?`.

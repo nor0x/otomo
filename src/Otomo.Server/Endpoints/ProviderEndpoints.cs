@@ -221,6 +221,10 @@ internal static class ProviderEndpoints
         {
             usages.Add("the workspace default model");
         }
+        if (workspace?.Settings.SmallTaskModel?.ConnectionId == id)
+        {
+            usages.Add("the workspace small task model");
+        }
         if (workspace?.Settings.DefaultEmbeddingModel?.ConnectionId == id)
         {
             usages.Add("the workspace default embedding model");

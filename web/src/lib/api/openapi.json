@@ -27643,6 +27643,17 @@
               }
             ]
           },
+          "smallTaskModel": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The model for small background tasks such as thread titles; null falls back to ModelRef? WorkspaceSettings.DefaultModel.",
+                "$ref": "#/components/schemas/ModelRef"
+              }
+            ]
+          },
           "defaultSandboxTemplateId": {
             "type": [
               "null",

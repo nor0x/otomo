@@ -7182,6 +7182,7 @@ export interface components {
         WorkspaceSettings: {
             defaultModel?: null | components["schemas"]["ModelRef"];
             defaultEmbeddingModel?: null | components["schemas"]["ModelRef"];
+            smallTaskModel?: null | components["schemas"]["ModelRef"];
             /** Format: uuid */
             defaultSandboxTemplateId?: null | string;
             /** @description IANA time zone; null means the server's time zone. */
