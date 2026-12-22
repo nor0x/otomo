@@ -27649,7 +27649,7 @@
                 "type": "null"
               },
               {
-                "description": "The model for small background tasks such as thread titles; null falls back to ModelRef? WorkspaceSettings.DefaultModel.",
+                "description": "The model for small background tasks such as thread titles; null falls back to the default model.",
                 "$ref": "#/components/schemas/ModelRef"
               }
             ]
