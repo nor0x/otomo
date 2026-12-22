@@ -18,7 +18,7 @@ public sealed class TitleState
 
 /// <summary>
 /// <c>otomo.title</c> (spec 06 §6.3): names a thread from its first user message and first answer, with the workspace
-/// default model (or the agent's). Failures are ignored; the thread keeps no title.
+/// small task model, else its default model, else the agent's. Failures are ignored; the thread keeps no title.
 /// </summary>
 public sealed class TitleTaskDefinition(ILogger<TitleTaskDefinition> log) : TaskDefinition<TitleState>
 {
@@ -73,7 +73,7 @@ public sealed class TitleTaskDefinition(ILogger<TitleTaskDefinition> log) : Task
             return null;
         }
         var workspace = await store.GetWorkspaceAsync(ct);
-        var model = workspace?.Settings.DefaultModel;
+        var model = workspace?.Settings.SmallTaskModel ?? workspace?.Settings.DefaultModel;
         if (model is null && await store.GetAgentAsync(s.AgentId, ct) is { } agent
             && await store.GetAgentVersionAsync(agent.CurrentVersionId, ct) is { } version)
         {

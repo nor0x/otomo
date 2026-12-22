@@ -47,6 +47,8 @@ public sealed class WorkspaceSettingsTests
             .ShouldBeProblemAsync(HttpStatusCode.BadRequest, "invalid_retention");
         await (await PutAsync(client, new { name = "Lab", settings = new { defaultModel = new { connectionId = Guid.CreateVersion7(), modelId = "x" }, retentionDays = 30 } }, stamp))
             .ShouldBeProblemAsync(HttpStatusCode.BadRequest, "invalid_default_model");
+        await (await PutAsync(client, new { name = "Lab", settings = new { smallTaskModel = new { connectionId = Guid.CreateVersion7(), modelId = "x" }, retentionDays = 30 } }, stamp))
+            .ShouldBeProblemAsync(HttpStatusCode.BadRequest, "invalid_small_task_model");
         await (await PutAsync(client, new { name = "Lab", settings = new { defaultSandboxTemplateId = Guid.CreateVersion7(), retentionDays = 30 } }, stamp))
             .ShouldBeProblemAsync(HttpStatusCode.BadRequest, "invalid_default_sandbox_template");
 

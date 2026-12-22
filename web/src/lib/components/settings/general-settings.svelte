@@ -34,6 +34,7 @@
 	let name = $state('');
 	let timeZone = $state('');
 	let defaultModel = $state<ModelRef | null>(null);
+	let smallTaskModel = $state<ModelRef | null>(null);
 	let defaultEmbeddingModel = $state<ModelRef | null>(null);
 	let defaultSandboxTemplateId = $state('');
 	let retentionDays = $state(30);
@@ -46,6 +47,7 @@
 		name = value.workspace.name;
 		timeZone = s.timeZone ?? '';
 		defaultModel = s.defaultModel ?? null;
+		smallTaskModel = s.smallTaskModel ?? null;
 		defaultEmbeddingModel = s.defaultEmbeddingModel ?? null;
 		defaultSandboxTemplateId = s.defaultSandboxTemplateId ?? '';
 		retentionDays = s.retentionDays ?? 30;
@@ -70,6 +72,7 @@
 					...current.workspace.settings,
 					timeZone: timeZone.trim() || null,
 					defaultModel,
+					smallTaskModel,
 					defaultEmbeddingModel,
 					defaultSandboxTemplateId: defaultSandboxTemplateId || null,
 					retentionDays
@@ -130,6 +133,12 @@
 			<div class="flex flex-col gap-1.5">
 				<Label for="ws-model">{t('settings.general.defaultModel')}</Label>
 				<ModelPicker id="ws-model" bind:value={defaultModel} />
+			</div>
+
+			<div class="flex flex-col gap-1.5">
+				<Label for="ws-small-model">{t('settings.general.smallTaskModel')}</Label>
+				<ModelPicker id="ws-small-model" bind:value={smallTaskModel} />
+				<p class="text-xs text-muted-foreground">{t('settings.general.smallTaskModelHelp')}</p>
 			</div>
 
 			<div class="flex flex-col gap-1.5">

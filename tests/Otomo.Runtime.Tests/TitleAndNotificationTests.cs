@@ -64,6 +64,26 @@ public sealed class TitleAndNotificationTests
     }
 
     [Fact]
+    public async Task The_small_task_model_wins_over_the_default_model_for_titles()
+    {
+        await using var f = new RuntimeFixture();
+        var small = new ModelRef(RuntimeFixture.ConnectionId, "small-model");
+        var other = new ModelRef(RuntimeFixture.ConnectionId, "default-model");
+        f.Store.Workspace = new Otomo.Core.Entities.Workspace { Name = "W", Settings = new WorkspaceSettings { DefaultModel = other, SmallTaskModel = small } };
+        var agent = f.CreateAgent();
+        var thread = await f.CreateThreadAsync(agent, title: "");
+        f.Models.Script(RuntimeFixture.Primary, Turns.Text("answer"));
+        f.Models.Script(small, Turns.Text("Small title"));
+        await f.StartAsync();
+
+        (await f.WaitForEndAsync((await f.SubmitAsync(thread, "question")).TaskId!.Value)).Status.ShouldBe(DurableTaskStatus.Completed);
+        await RuntimeFixture.WaitUntilAsync(() => f.Projected<ThreadTitleGenerated>().Any(), "the title");
+
+        f.Models.Calls.Single(c => c.Context.Purpose == ModelPurpose.Title).Model.ShouldBe(small);
+        f.Store.Threads[thread].Title.ShouldBe("Small title");
+    }
+
+    [Fact]
     public async Task A_quick_user_run_does_not_notify_but_a_long_one_does()
     {
         RuntimeFixture? fixture = null;

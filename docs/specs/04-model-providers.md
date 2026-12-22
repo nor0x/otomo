@@ -139,7 +139,7 @@ Each adapter maps its SDK exceptions to `ModelCallException.Kind`. `ContextTooLo
 On connection create and on demand. A daily background refresh runs for enabled connections. Models that disappear from discovery are marked hidden, not deleted (agents may still reference them; the editor shows "model not available").
 
 ### 6.5 Workspace defaults
-`Workspace.Settings.DefaultModel` and `DefaultEmbeddingModel` are used when creating agents and knowledge bases. Onboarding (spec 19) asks for at least one provider and sets defaults from it.
+`Workspace.Settings.DefaultModel` and `DefaultEmbeddingModel` are used when creating agents and knowledge bases. `SmallTaskModel` is used for small background tasks (first: thread titles, spec 06 §6.3); when unset they use `DefaultModel`. Onboarding (spec 19) asks for at least one provider and sets defaults from it.
 
 ## 7. UI
 

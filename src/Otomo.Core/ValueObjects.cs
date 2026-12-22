@@ -14,6 +14,9 @@ public sealed record WorkspaceSettings
 {
     public ModelRef? DefaultModel { get; init; }
     public ModelRef? DefaultEmbeddingModel { get; init; }
+
+    /// <summary>The model for small background tasks such as thread titles; null falls back to the default model.</summary>
+    public ModelRef? SmallTaskModel { get; init; }
     public Guid? DefaultSandboxTemplateId { get; init; }
 
     /// <summary>IANA time zone; null means the server's time zone.</summary>

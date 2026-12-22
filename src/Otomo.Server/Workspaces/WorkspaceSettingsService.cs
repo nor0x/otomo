@@ -67,6 +67,7 @@ public sealed class WorkspaceSettingsService(OtomoDbContext db, IJobScheduler sc
             throw OtomoException.Validation("invalid_retention", $"Log retention is between {MinRetentionDays} and {MaxRetentionDays} days.");
         }
         await RequireModelAsync(s.DefaultModel, "invalid_default_model", embedding: false, ct);
+        await RequireModelAsync(s.SmallTaskModel, "invalid_small_task_model", embedding: false, ct);
         await RequireModelAsync(s.DefaultEmbeddingModel, "invalid_default_embedding_model", embedding: true, ct);
         if (s.DefaultSandboxTemplateId is { } templateId && !await db.SandboxTemplates.AsNoTracking().AnyAsync(t => t.Id == templateId, ct))
         {

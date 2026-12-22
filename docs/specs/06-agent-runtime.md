@@ -266,7 +266,7 @@ Phases:
 Special tools that sleep (`ask_user`, `wait`, `delegate_to_agent` with `Mode = Wait`) implement `ISleepingTool` and return a sleep request instead of a result; the tool task sleeps and a follow-up phase `resume` produces the result.
 
 ### 6.3 Thread titles
-`TitleTask` (`otomo.title`): uses the workspace default model (or the agent's) with purpose `Title` and a short prompt: "Write a title of at most 6 words for this conversation." on the first user message and first assistant reply. Updates `AgentThread.Title` and emits `thread.updated`. Failures are ignored.
+`TitleTask` (`otomo.title`): uses the workspace small task model, else its default model, else the agent's, with purpose `Title` and a short prompt: "Write a title of at most 6 words for this conversation." on the first user message and first assistant reply. Updates `AgentThread.Title` and emits `thread.updated`. Failures are ignored.
 
 ### 6.4 Limits
 Checked at the start of each `generate`: `StepIndex >= MaxSteps` → fail `step_limit`; `ActiveDuration > MaxDurationMinutes` → fail `duration_limit`; `CostMicroUsd > MaxCostUsd` → fail `cost_limit`. Each failure appends an `error` entry explaining which limit was hit and how to raise it.
