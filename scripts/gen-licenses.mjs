@@ -231,10 +231,6 @@ const json = `${JSON.stringify({ schema: 'otomo.licenses/v1', packages }, null, 
 if (check) {
 	const current = existsSync(output) ? readFileSync(output, 'utf8') : '';
 	if (current !== json) {
-		const a = current.split('\n');
-		const b = json.split('\n');
-		const i = a.findIndex((l, n) => l !== b[n]);
-		console.error(`DEBUG first diff at line ${i + 1} (committed ${a.length} lines, generated ${b.length})\n- ${a[i]?.slice(0, 200)}\n+ ${b[i]?.slice(0, 200)}`);
 		console.error('The third-party license list is out of date. Run node scripts/gen-licenses.mjs and commit the result.');
 		process.exit(1);
 	}
