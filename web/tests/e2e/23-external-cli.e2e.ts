@@ -88,7 +88,7 @@ test('external CLI agent: harness, terms, install, sign-in, a run and the termin
 	const tool = page.locator('[data-testid="tool-call"][data-tool="cli.Bash"]');
 	await expect(tool).toHaveAttribute('data-status', 'Succeeded');
 	const event = page.getByTestId('external-event').last();
-	await expect(event).toContainText('CLI event: system');
+	await expect(event).toContainText('CLI event: mystery_event');
 	await event.locator('summary').click();
 	await expect(event.locator('pre')).toContainText('<img src=x onerror=alert(1)>');
 	await expect(page.locator('img[src="x"]')).toHaveCount(0);

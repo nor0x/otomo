@@ -14,6 +14,7 @@
 	import MentionContext from './mention-context.svelte';
 	import ToolCallCard from './tool-call-card.svelte';
 	import ToolGroup from './tool-group.svelte';
+	import ExternalGroup from './external-group.svelte';
 	import UserMessage from './user-message.svelte';
 
 	// Sticks to the bottom while content grows unless the user scrolled up (spec 19 §6.3).
@@ -99,6 +100,8 @@
 					<ToolCallCard call={item.call} />
 				{:else if item.kind === 'tool-group'}
 					<ToolGroup calls={item.calls} />
+				{:else if item.kind === 'external-group'}
+					<ExternalGroup entries={item.entries} />
 				{:else if item.kind === 'input'}
 					{@const request = item.entry.payload as InputRequestPayload}
 					<InputRequestCard

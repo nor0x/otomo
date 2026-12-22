@@ -26,6 +26,7 @@
 	import DelegationCard from './delegation-card.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import { t } from '#lib/i18n/t.ts';
+	import { externalSummary } from './chat-items.ts';
 	import { formatDateTime } from '#lib/i18n/format.ts';
 	import { cn, newRequestId } from '#lib/utils.ts';
 
@@ -70,9 +71,11 @@
 			: `/agents/${agentId}/settings/harness`;
 	}
 
-	function eventType(payload: ExternalEventPayload): string {
-		const event = payload.event as { type?: unknown } | null;
-		return typeof event?.type === 'string' ? event.type : payload.source;
+	function eventTitle(payload: ExternalEventPayload): string {
+		const { label, detail } = externalSummary(payload);
+		return detail
+			? t('chat.externalEventDetail', { type: label, detail })
+			: t('chat.externalEvent', { type: label });
 	}
 	let retrying = $state(false);
 
@@ -161,7 +164,7 @@
 	{@const external = entry.payload as ExternalEventPayload}
 	<details class="text-xs text-muted-foreground" data-testid="external-event">
 		<summary class="flex cursor-pointer items-center gap-1.5">
-			<Terminal class="size-3.5" />{t('chat.externalEvent', { type: eventType(external) })}
+			<Terminal class="size-3.5" />{eventTitle(external)}
 		</summary>
 		<pre
 			{@attach scrollable}

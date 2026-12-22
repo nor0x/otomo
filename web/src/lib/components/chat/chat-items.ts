@@ -2,6 +2,7 @@ import type {
 	AssistantMessagePayload,
 	FileRef,
 	GuestMessagePayload,
+	ExternalEventPayload,
 	GuestTurnPayload,
 	MentionContextPayload,
 	InputResponsePayload,
@@ -42,6 +43,8 @@ export type ChatItem =
 	| { kind: 'notice'; key: string; entry: ThreadEntry }
 	| { kind: 'error'; key: string; entry: ThreadEntry }
 	| { kind: 'external'; key: string; entry: ThreadEntry }
+	/** Two or more consecutive unmapped CLI events, shown as one collapsed row. */
+	| { kind: 'external-group'; key: string; entries: ThreadEntry[] }
 	| { kind: 'compaction'; key: string; entry: ThreadEntry }
 	| { kind: 'input'; key: string; entry: ThreadEntry; response: InputResponsePayload | null }
 	| { kind: 'artifact'; key: string; entry: ThreadEntry }
@@ -189,7 +192,7 @@ export function buildItems(
 			// input.response is shown on its request.
 		}
 	}
-	return groupReadOnly(items);
+	return groupExternal(groupReadOnly(items));
 }
 
 function isCallOf(entry: ThreadEntry, toolCallId: string): boolean {
@@ -247,6 +250,66 @@ function groupReadOnly(items: ChatItem[]): ChatItem[] {
 	}
 	close();
 	return out;
+}
+
+/** Two or more consecutive external CLI events (progress heartbeats, thinking counters, ...) become one group. */
+function groupExternal(items: ChatItem[]): ChatItem[] {
+	const out: ChatItem[] = [];
+	let run: ThreadEntry[] = [];
+	const close = () => {
+		if (run.length >= 2)
+			out.push({ kind: 'external-group', key: `ext:${run[0].id}`, entries: run });
+		else for (const entry of run) out.push({ kind: 'external', key: entry.id, entry });
+		run = [];
+	};
+	for (const item of items) {
+		if (item.kind === 'external') {
+			run.push(item.entry);
+			continue;
+		}
+		close();
+		out.push(item);
+	}
+	close();
+	return out;
+}
+
+const maxDetailChars = 100;
+
+/** What an unmapped CLI event is, in one line: its subtype or type, plus the details worth a glance (text only). */
+export function externalSummary(payload: ExternalEventPayload): { label: string; detail: string } {
+	const event = (payload.event && typeof payload.event === 'object' ? payload.event : {}) as Record<
+		string,
+		unknown
+	>;
+	const str = (key: string) => (typeof event[key] === 'string' ? event[key].trim() : '');
+	const num = (key: string) => (typeof event[key] === 'number' ? event[key] : null);
+	const label = str('subtype') || str('type') || payload.source;
+	const parts: string[] = [];
+	if (str('tool_name')) parts.push(str('tool_name'));
+	if (str('status')) parts.push(str('status'));
+	const elapsed = num('elapsed_time_seconds');
+	if (elapsed !== null) parts.push(`${elapsed}s`);
+	const tokens = num('estimated_tokens');
+	if (tokens !== null) parts.push(`~${tokens} tokens`);
+	const text = str('description') || str('summary') || str('message');
+	if (text) parts.push(text);
+	let detail = parts.join(' · ').replace(/\s+/g, ' ');
+	if (detail.length > maxDetailChars) detail = `${detail.slice(0, maxDetailChars - 1)}…`;
+	return { label, detail };
+}
+
+/** "tool_progress ×3, thinking_tokens ×2": which events a group holds, most frequent first. */
+export function externalGroupLabels(entries: readonly ThreadEntry[]): string {
+	const counts = new Map<string, number>();
+	for (const e of entries) {
+		const { label } = externalSummary(e.payload as ExternalEventPayload);
+		counts.set(label, (counts.get(label) ?? 0) + 1);
+	}
+	return [...counts]
+		.sort((a, b) => b[1] - a[1])
+		.map(([label, n]) => (n > 1 ? `${label} ×${n}` : label))
+		.join(', ');
 }
 
 /** "Read 5 files", or a generic label for mixed groups. Returns an i18n key and values. */

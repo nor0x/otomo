@@ -518,6 +518,8 @@
 	"chat.error.action.limits": "Open the limits",
 	"chat.error.resetsAt": "The limit resets {when}.",
 	"chat.externalEvent": "CLI event: {type}",
+	"chat.externalEventDetail": "CLI event: {type} · {detail}",
+	"chat.externalGroup": "{count} CLI events: {types}",
 	"agents.output.help": "The output type sets what the agent produces and how otomo checks it.",
 	"agents.output.manage": "Manage output types",
 	"agents.output.type": "Output type",

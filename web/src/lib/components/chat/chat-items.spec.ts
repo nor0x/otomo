@@ -5,6 +5,8 @@ import {
 	resultImages,
 	buildItems,
 	citationSource,
+	externalGroupLabels,
+	externalSummary,
 	knowledgeCitations,
 	groupLabel,
 	summarizeArguments,
@@ -388,5 +390,61 @@ describe('guest turns (spec 23 §7.6)', () => {
 		expect(buildItems([entry('mention.context', context)], {})).toMatchObject([
 			{ kind: 'mention-context', payload: context }
 		]);
+	});
+});
+
+describe('external CLI events', () => {
+	const ext = (event: object) => entry('external.event', { source: 'claude-code', event });
+
+	it('groups consecutive events into one row and leaves a single one alone', () => {
+		const items = buildItems(
+			[
+				ext({ type: 'system', subtype: 'thinking_tokens', estimated_tokens: 50 }),
+				ext({ type: 'system', subtype: 'thinking_tokens', estimated_tokens: 150 }),
+				ext({ type: 'tool_progress', tool_name: 'Bash' }),
+				assistant('done'),
+				ext({ type: 'system', subtype: 'task_notification' })
+			],
+			{}
+		);
+		expect(kinds(items)).toEqual(['external-group', 'assistant', 'external']);
+		const group = items[0];
+		expect(group.kind === 'external-group' && group.entries).toHaveLength(3);
+		expect(group.kind === 'external-group' && externalGroupLabels(group.entries)).toBe(
+			'thinking_tokens ×2, tool_progress'
+		);
+	});
+
+	it('titles an event by its subtype and the details worth a glance', () => {
+		const payload = (event: object | null) => ({ source: 'claude-code', event });
+		expect(
+			externalSummary(
+				payload({
+					type: 'tool_progress',
+					tool_name: 'Bash',
+					elapsed_time_seconds: 60,
+					description: 'Clone blog repo'
+				})
+			)
+		).toEqual({ label: 'tool_progress', detail: 'Bash · 60s · Clone blog repo' });
+		expect(
+			externalSummary(
+				payload({
+					type: 'system',
+					subtype: 'task_notification',
+					status: 'completed',
+					summary: 'Done'
+				})
+			)
+		).toEqual({ label: 'task_notification', detail: 'completed · Done' });
+		expect(
+			externalSummary(
+				payload({ type: 'system', subtype: 'thinking_tokens', estimated_tokens: 150 })
+			)
+		).toEqual({
+			label: 'thinking_tokens',
+			detail: '~150 tokens'
+		});
+		expect(externalSummary(payload(null))).toEqual({ label: 'claude-code', detail: '' });
 	});
 });
