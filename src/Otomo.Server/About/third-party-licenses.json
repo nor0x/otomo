@@ -3434,7 +3434,7 @@
 		{
 			"ecosystem": "nuget",
 			"name": "Microsoft.DotNet.ILCompiler",
-			"version": "11.0.1",
+			"version": "11.0.0",
 			"license": "MIT",
 			"url": "https://dot.net/",
 			"licenseUrl": "https://licenses.nuget.org/MIT",
@@ -3574,7 +3574,7 @@
 		{
 			"ecosystem": "nuget",
 			"name": "Microsoft.NET.ILLink.Tasks",
-			"version": "11.0.1",
+			"version": "11.0.0",
 			"license": "MIT",
 			"url": "https://dot.net/",
 			"licenseUrl": "https://licenses.nuget.org/MIT",
@@ -4044,7 +4044,7 @@
 		{
 			"ecosystem": "nuget",
 			"name": "YamlDotNet",
-			"version": "18.1.1",
+			"version": "18.1.2",
 			"license": "MIT",
 			"url": "https://github.com/aaubry/YamlDotNet/wiki",
 			"licenseUrl": "https://licenses.nuget.org/MIT",
