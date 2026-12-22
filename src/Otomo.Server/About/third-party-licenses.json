@@ -4044,7 +4044,7 @@
 		{
 			"ecosystem": "nuget",
 			"name": "YamlDotNet",
-			"version": "18.1.1",
+			"version": "18.1.2",
 			"license": "MIT",
 			"url": "https://github.com/aaubry/YamlDotNet/wiki",
 			"licenseUrl": "https://licenses.nuget.org/MIT",
