@@ -501,7 +501,7 @@
 			{/snippet}
 		</MessageList>
 	{:else}
-		<div class="flex min-h-0 flex-1 flex-col justify-center overflow-y-auto py-6">
+		<div class="relative flex min-h-0 flex-1 flex-col justify-center overflow-y-auto py-6">
 			{#if agent}
 				<AgentGreeting
 					agentId={agent.id}
