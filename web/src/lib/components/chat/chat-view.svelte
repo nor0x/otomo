@@ -33,6 +33,7 @@
 	} from '#lib/api/slash-commands.ts';
 	import { preferences } from '#lib/state/preferences.svelte.ts';
 	import { shell } from '#lib/state/shell.svelte.ts';
+	import { messageDraft } from '#lib/state/message-drafts.svelte.ts';
 	import { ThreadStore } from '#lib/state/thread.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
 	import { newRequestId } from '#lib/utils.ts';
@@ -81,6 +82,9 @@
 	// The page keys this view by thread, so the store lives as long as the view.
 	// svelte-ignore state_referenced_locally
 	const store = threadId ? new ThreadStore(threadId, hub) : null;
+	// Unsent text stays with its thread (or the agent's new chat) when the user navigates away.
+	// svelte-ignore state_referenced_locally
+	const draft = messageDraft(agentId, threadId);
 
 	let liveStatus = $state<Schemas['AgentStatus'] | null>(null);
 	let announcement = $state('');
@@ -141,6 +145,7 @@
 	let composer = $state<{
 		insertMention: (slug?: string) => Promise<void>;
 		prefill: (text: string) => Promise<void>;
+		focus: () => Promise<void>;
 	}>();
 
 	// Clicks in the agent's UIs (spec 27 §6.3): `@ToAssistant` sends a message that waits for an active run, the others go
@@ -204,8 +209,11 @@
 		void store?.start();
 		// A home design's `compose` intent left text for this agent's new thread (spec 26 §6.6).
 		// …or an artifact UI's `@ToAssistant` in a home widget, for this thread (spec 27 §6.3).
-		const draft = takeComposeDraft(agentId, threadId);
-		if (draft) void composer?.prefill(draft);
+		const composed = takeComposeDraft(agentId, threadId);
+		if (composed) {
+			draft.compose(composed);
+			void composer?.focus();
+		}
 		// Chat preference (spec 20): on wide screens, a chat with artifacts opens with the artifacts panel.
 		if (
 			store &&
@@ -520,6 +528,7 @@
 	{/if}
 	<Composer
 		bind:this={composer}
+		bind:text={draft.text}
 		{running}
 		stoppable={running || openTurns.length > 0}
 		host={summary ?? null}

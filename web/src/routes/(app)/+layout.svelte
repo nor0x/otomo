@@ -18,6 +18,7 @@
 	import { appTheme } from '#lib/home/app-theme.svelte.ts';
 	import { homePreference } from '#lib/home/preference.svelte.ts';
 	import { speechStatus } from '#lib/speech/speech-status.svelte.ts';
+	import { clearMessageDrafts } from '#lib/state/message-drafts.svelte.ts';
 	import { preferences } from '#lib/state/preferences.svelte.ts';
 	import type { LayoutProps } from './$types';
 
@@ -94,6 +95,7 @@
 
 	async function signOut() {
 		await api.POST('/api/auth/logout');
+		clearMessageDrafts();
 		await hub.stop();
 		await goto('/login', { invalidateAll: true });
 	}

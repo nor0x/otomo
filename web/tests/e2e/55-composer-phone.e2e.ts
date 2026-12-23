@@ -145,3 +145,17 @@ test('phone composer: one row at rest, opens on tap, stop and steer during a run
 		await voiceInput(page, false);
 	}
 });
+
+test('phone composer: a kept draft opens the box, but not the keyboard', async ({ page }) => {
+	await signIn(page, '/agents');
+	const agent = await scriptedAgent(page.request, 'Pocket drafts', 'echo');
+	await page.goto(`/agents/${agent.id}/threads/new`);
+	const form = page.getByTestId('composer');
+	const composer = page.getByLabel('Message', { exact: true });
+	await composer.fill('Half a thought');
+	await page.goto('/agents');
+	await page.goto(`/agents/${agent.id}/threads/new`);
+	await expect(composer).toHaveValue('Half a thought');
+	await expect(form).toHaveAttribute('data-compact', 'false');
+	await expect(composer).not.toBeFocused();
+});

@@ -144,3 +144,65 @@ test('composer: slash commands, @ mentions, attachments, steer, queue and stop',
 	await composer.press('Enter');
 	await expect(page).toHaveURL(new RegExp(`/agents/${agent.id}/threads/new$`));
 });
+
+test('composer: unsent text stays with its chat until it is sent or cleared', async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await signIn(page, '/agents');
+	const agent = await scriptedAgent(page.request, 'Draft keeper', 'echo');
+	const other = await scriptedAgent(page.request, 'Draft neighbor', 'echo');
+	const newChat = `/agents/${agent.id}/threads/new`;
+	await page.goto(newChat);
+	const composer = page.getByLabel('Message', { exact: true });
+	const list = page.getByTestId('thread-list');
+	const openNew = () => list.getByRole('link', { name: 'New chat' }).click();
+
+	// Sending from the new chat leaves no draft there.
+	await composer.fill('First topic');
+	await composer.press('Enter');
+	await expect(page).toHaveURL(new RegExp(`/agents/${agent.id}/threads/[0-9a-f-]{36}$`));
+	const threadUrl = page.url();
+	const thread = list.locator(`[data-thread="${threadUrl.split('/').at(-1)}"]`);
+	await expect(page.getByTestId('assistant-message').first()).toContainText('Echo: First topic');
+	await expect(composer).toHaveValue('');
+	await composer.fill('Reply in the thread');
+
+	// The new chat and the thread each keep their own text.
+	await openNew();
+	await expect(page).toHaveURL(new RegExp(`${newChat}$`));
+	await expect(composer).toHaveValue('');
+	await composer.fill('Half a thought');
+	await thread.click();
+	await expect(page).toHaveURL(threadUrl);
+	await expect(composer).toHaveValue('Reply in the thread');
+	await openNew();
+	await expect(composer).toHaveValue('Half a thought');
+
+	// The caret is at the end, so typing goes on where it stopped; a reload keeps the text too.
+	await expect(composer).toBeFocused();
+	await page.keyboard.type(' more');
+	await expect(composer).toHaveValue('Half a thought more');
+	await page.reload();
+	await expect(composer).toHaveValue('Half a thought more');
+
+	// Another agent's new chat has its own box.
+	await page.goto(`/agents/${other.id}/threads/new`);
+	await expect(composer).toHaveValue('');
+	await page.goto(newChat);
+	await expect(composer).toHaveValue('Half a thought more');
+
+	// Sent or cleared text does not come back.
+	await composer.fill('');
+	await thread.click();
+	await expect(composer).toHaveValue('Reply in the thread');
+	await composer.press('Enter');
+	await expect(
+		page.getByTestId('user-message').filter({ hasText: 'Reply in the thread' })
+	).toBeVisible();
+	await expect(composer).toHaveValue('');
+	await openNew();
+	await expect(page).toHaveURL(new RegExp(`${newChat}$`));
+	await expect(composer).toHaveValue('');
+	await thread.click();
+	await expect(page).toHaveURL(threadUrl);
+	await expect(composer).toHaveValue('');
+});

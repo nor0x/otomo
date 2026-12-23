@@ -60,6 +60,7 @@
 	// the text takes the full width and the buttons move to a row below.
 
 	let {
+		text = $bindable(''),
 		running = false,
 		disabled = false,
 		placeholder,
@@ -75,6 +76,8 @@
 		onstop,
 		oncommand
 	}: {
+		/** What is in the box; the chat keeps it as the thread's draft. */
+		text?: string;
 		running?: boolean;
 		disabled?: boolean;
 		placeholder?: string;
@@ -101,7 +104,6 @@
 		oncommand: (command: SlashCommand) => void;
 	} = $props();
 
-	let text = $state('');
 	let caret = $state(0);
 	let sending = $state(false);
 	let textarea = $state<HTMLTextAreaElement>();
@@ -289,6 +291,12 @@
 	export async function prefill(value: string) {
 		if (text.trim()) return;
 		text = value;
+		await tick();
+		textarea?.focus();
+	}
+
+	/** Focuses the box, which also opens it on phones; for text the chat put into the draft. */
+	export async function focus() {
 		await tick();
 		textarea?.focus();
 	}
