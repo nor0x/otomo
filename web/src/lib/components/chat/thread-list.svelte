@@ -145,7 +145,7 @@
 			aria-label={t('chat.threads.search')}
 		/>
 	</div>
-	<div class="min-h-0 flex-1 overflow-y-auto">
+	<div class="relative min-h-0 flex-1 overflow-y-auto">
 		{#if threads.isPending}
 			<div class="flex justify-center py-4 text-muted-foreground">
 				<LoaderCircle class="size-4 animate-spin" />

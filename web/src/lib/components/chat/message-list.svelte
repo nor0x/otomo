@@ -78,7 +78,7 @@
 <div class="relative min-h-0 flex-1">
 	<div
 		bind:this={viewport}
-		class="h-full overflow-y-auto overscroll-contain"
+		class="relative h-full overflow-y-auto overscroll-contain"
 		{onscroll}
 		data-testid="message-list"
 	>

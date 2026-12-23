@@ -21,13 +21,16 @@
 		queryFn: () => getAgent(id),
 		enabled: !!id
 	}));
+	// The chat fills the page and scrolls only inside its message and thread lists: the page itself never scrolls
+	// there, so the header and the composer stay put. Other pages scroll as a whole.
+	const chat = $derived(page.route.id?.startsWith('/(app)/agents/[id]/threads') ?? false);
 </script>
 
 <div class="flex h-full min-h-0 flex-col">
 	{#if agent.data}
 		<AgentSpaceHeader agent={agent.data.agent} />
 	{/if}
-	<div class="min-h-0 flex-1 overflow-y-auto">
+	<div class={['relative min-h-0 flex-1', chat ? 'overflow-clip' : 'overflow-y-auto']}>
 		{@render children()}
 	</div>
 </div>
