@@ -117,3 +117,53 @@ test('external CLI agent: harness, terms, install, sign-in, a run and the termin
 	await noHorizontalOverflow(page);
 	await page.screenshot({ path: info.outputPath('harness-390.png'), fullPage: true });
 });
+
+test('the Model section says that an external CLI agent uses the harness model', async ({
+	page
+}, info) => {
+	await page.setViewportSize({ width: 1280, height: 900 });
+	await signIn(page, '/');
+	const agent = await scriptedAgent(page.request, 'Model notice', 'slow', { sandbox: true });
+	const nav = page.getByRole('navigation', { name: 'Agent settings sections' });
+	const notice = page.getByTestId('model-harness-notice');
+	const nativeOnly = page.getByTestId('model-native-only');
+
+	// A native agent: no notice, and its fallbacks are in view.
+	await page.goto(`/agents/${agent.id}/settings/model`);
+	await expect(page.getByText('Fallback models')).toBeVisible();
+	await expect(notice).toHaveCount(0);
+	await expect(nativeOnly).toHaveCount(0);
+
+	// The notice follows the draft: it is there before the new harness is saved, with the CLI's default model.
+	await nav.getByRole('link', { name: 'Harness' }).click();
+	await page.getByTestId('harness-ExternalCli').check();
+	await nav.getByRole('link', { name: 'Model', exact: true }).click();
+	await expect(notice).toContainText('This agent runs on Claude Code');
+	await expect(notice).toContainText("the CLI's default");
+	await expect(page.getByText('Side-task model', { exact: true })).toBeVisible();
+	await expect(page.getByText('Fallback models')).toBeHidden();
+	await nativeOnly.locator('summary').click();
+	await expect(page.getByText('Fallback models')).toBeVisible();
+	await page.screenshot({ path: info.outputPath('model-notice.png'), fullPage: true });
+
+	// The link opens the Harness section and keeps the draft; the notice shows the model and CLI chosen there.
+	await notice.getByRole('link', { name: 'Open harness settings' }).click();
+	await expect(page).toHaveURL(new RegExp(`/agents/${agent.id}/settings/harness$`));
+	await page.getByTestId('harness-cli-Codex').check();
+	await page.getByLabel('CLI model').fill('gpt-5-codex');
+	await nav.getByRole('link', { name: 'Model', exact: true }).click();
+	await expect(notice).toContainText('This agent runs on Codex CLI');
+	await expect(notice).toContainText('gpt-5-codex');
+
+	// Phones: the notice fits 390 px.
+	await page.setViewportSize({ width: 390, height: 844 });
+	await noHorizontalOverflow(page);
+	await page.screenshot({ path: info.outputPath('model-notice-390.png'), fullPage: true });
+
+	// Back to otomo's own loop: the notice is gone, still without saving.
+	await nav.getByRole('link', { name: 'Harness' }).click();
+	await page.getByTestId('harness-Native').check();
+	await nav.getByRole('link', { name: 'Model', exact: true }).click();
+	await expect(page.getByText('Fallback models')).toBeVisible();
+	await expect(notice).toHaveCount(0);
+});

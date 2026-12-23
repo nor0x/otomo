@@ -306,7 +306,13 @@
 			{:else if section === 'instructions'}
 				<SectionInstructions bind:config={draft.config} agentName={draft.name} issues={allErrors} />
 			{:else if section === 'model'}
-				<SectionModel bind:config={draft.config} errors={allErrors} {warnings} />
+				<SectionModel
+					bind:config={draft.config}
+					agentId={agent.id}
+					harnessAvailable={visible.includes('harness')}
+					errors={allErrors}
+					{warnings}
+				/>
 			{:else if section === 'harness'}
 				<SectionHarness
 					bind:config={draft.config}
