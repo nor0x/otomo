@@ -1,0 +1,3 @@
+tool-call [turn] item_1 cli.mcp_tool_call {"server":"otomo","tool":"browser_screenshot","arguments":{}}
+tool-result item_1 ok "Screenshot saved.\n[image]"
+  image bytes=70 path=null

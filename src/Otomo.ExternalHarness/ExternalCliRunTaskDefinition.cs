@@ -515,11 +515,50 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
         {
             return;
         }
+        await map.StoreToolImagesAsync((callId, index, image, c) => StoreImageAsync(ctx, callId, index, image, c), ct);
         await StoreMessageImagesAsync(ctx, map, ct);
         s.OutputOffset = offset;
         await ctx.CommitNowAsync(map.Apply, s, ct);
         // A new open entry's sequence number goes into the next commit; a rerun before that finds the entry by its ID.
         map.AfterCommit();
+    }
+
+    /// <summary>
+    /// Copies an image of a tool result into otomo's files, so the UI can show it (also when the sandbox is gone). Null when
+    /// that is not possible: the result keeps its text placeholder and the run goes on. Once per image: a rerun of
+    /// <c>stream</c> gets the stored file.
+    /// </summary>
+    private async Task<FileRef?> StoreImageAsync(TaskContext<ExternalRunState> ctx, string callId, int index, CliImage image, CancellationToken ct)
+    {
+        if (ctx.Services.GetService<IFileService>() is not { } files)
+        {
+            return null;
+        }
+        return await ctx.MemoAsync<FileRef?>(string.Create(CultureInfo.InvariantCulture, $"tool-image:{CliToolImages.KeyOf(callId)}:{index}"), async c =>
+        {
+            try
+            {
+                var data = image.Data;
+                if (data is null && image.Path is { } path && CliToolImages.IsReadable(path))
+                {
+                    var sandbox = await ctx.Services.GetRequiredService<ISandboxManager>().GetSessionAsync(ctx.State.AgentId, c);
+                    data = await CliToolImages.ReadAsync(sandbox, path, c);
+                }
+                if (data is null || MessageImages.TypeOf(data) is not { } type)
+                {
+                    return null;
+                }
+                using var content = new MemoryStream(data);
+                var name = string.Create(CultureInfo.InvariantCulture, $"image-{index + 1}.{CliToolImages.ExtensionOf(type)}");
+                var file = await files.CreateAsync(content, name, type, FileOrigin.ToolOutput, c);
+                return new FileRef(file.Id, file.FileName, file.MimeType, file.SizeBytes);
+            }
+            catch (Exception ex) when (ex is OtomoException or IOException)
+            {
+                LogImageFailed(ctx.State.RunId, ex is OtomoException o ? o.ErrorCode : ex.GetType().Name);
+                return null;
+            }
+        }, ct);
     }
 
     /// <summary>Copies the workspace images of completed messages (spec 06 §9.1), once per message: a rerun gets the stored files.</summary>
@@ -1044,6 +1083,9 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Copying the attachments of external run {RunId} failed: {Code}")]
     private partial void LogAttachmentsFailed(Guid runId, string code);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Storing a tool result image of external run {RunId} failed: {Code}")]
+    private partial void LogImageFailed(Guid runId, string code);
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Removing the files of external run {RunId} failed: {Code}")]
     private partial void LogCleanUpFailed(Guid runId, string code);

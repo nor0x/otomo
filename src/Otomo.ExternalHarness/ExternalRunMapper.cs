@@ -29,6 +29,7 @@ public sealed class ExternalRunMapper(ExternalRunState state, AgentThread? threa
 
     private readonly List<Action<CommitBuilder>> _ops = [];
     private readonly List<(OpenExternalEntry Entry, EntryHandle Handle)> _appended = [];
+    private readonly List<ToolResultOp> _unresolved = [];
     private readonly List<EntryOp> _sealed = [];
     private EntryOp? _openOp;
 
@@ -112,23 +113,29 @@ public sealed class ExternalRunMapper(ExternalRunState state, AgentThread? threa
         });
     }
 
-    public override void ToolResult(string callId, bool isError, string content)
+    public override void ToolResult(string callId, bool isError, IReadOnlyList<CliToolContent> content)
     {
+        ArgumentNullException.ThrowIfNull(content);
         if (!state.ToolCalls.TryGetValue(callId, out var id) || !state.CompletedToolCalls.Add(callId))
         {
             return;
         }
         Seal(AssistantMessageState.Complete);
         var now = time.GetUtcNow();
-        var truncated = content.Length > MaxToolResultChars;
-        var text = truncated ? content[..MaxToolResultChars] : content;
-        var payload = new ToolResultPayload(id.ToString(), isError ? ToolResultStatus.Error : ToolResultStatus.Ok, [ToolContent.FromText(text)], truncated);
+        var result = new ToolResultOp(callId, content);
+        if (content.Any(c => c.Image is not null))
+        {
+            _unresolved.Add(result);
+        }
         var status = isError ? ToolCallStatus.Failed : ToolCallStatus.Succeeded;
-        var preview = text.Length > 1000 ? text[..1000] : text;
         var runId = state.RunId;
         var threadId = state.ThreadId;
         _ops.Add(tx =>
         {
+            var (parts, truncated) = result.Build();
+            var payload = new ToolResultPayload(id.ToString(), isError ? ToolResultStatus.Error : ToolResultStatus.Ok, parts, truncated);
+            var preview = string.Join('\n', parts.Select(p => p.Text ?? $"[image: {p.File?.FileName}]"));
+            preview = preview.Length > 1000 ? preview[..1000] : preview;
             var handle = ThreadEvents.AppendEntry(tx, threadId, EntryTypes.ToolResult, payload, runId, now);
             tx.Project(seqs => new ToolCallChanged(id, status, now, preview, seqs.Of(handle)));
             ThreadEvents.EmitToolCallStatus(tx, threadId, new ToolCallStatusEventData(id, runId, status));
@@ -294,6 +301,28 @@ public sealed class ExternalRunMapper(ExternalRunState state, AgentThread? threa
     // ---------- commit ----------
 
     /// <summary>
+    /// Stores the images of the collected tool results with <paramref name="store"/> (call ID, index in the result, image);
+    /// call before <see cref="Apply"/>. An image it returns null for stays its text placeholder.
+    /// </summary>
+    public async Task StoreToolImagesAsync(Func<string, int, CliImage, CancellationToken, Task<FileRef?>> store, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        foreach (var result in _unresolved)
+        {
+            var stored = 0;
+            for (var i = 0; i < result.Content.Count && stored < CliToolImages.MaxPerResult; i++)
+            {
+                if (result.Content[i].Image is { } image && await store(result.CallId, i, image, ct) is { } file)
+                {
+                    result.Files[i] = file;
+                    stored++;
+                }
+            }
+        }
+        _unresolved.Clear();
+    }
+
+    /// <summary>
     /// Copies the workspace images of the messages completed in this batch with <paramref name="store"/> (the CLI's message
     /// ID, the text); call before <see cref="Apply"/>, because a sealed entry does not change.
     /// </summary>
@@ -327,6 +356,54 @@ public sealed class ExternalRunMapper(ExternalRunState state, AgentThread? threa
             entry.Seq = handle.Seq();
         }
         _appended.Clear();
+    }
+
+    /// <summary>A tool result waiting for its images to be stored.</summary>
+    private sealed class ToolResultOp(string callId, IReadOnlyList<CliToolContent> content)
+    {
+        public string CallId => callId;
+        public IReadOnlyList<CliToolContent> Content => content;
+
+        /// <summary>The stored images by their index in <see cref="Content"/>.</summary>
+        public Dictionary<int, FileRef> Files { get; } = [];
+
+        /// <summary>Stored images as image content, everything between them as one text, cut at <see cref="MaxToolResultChars"/> in all.</summary>
+        public (ToolContent[] Content, bool IsTruncated) Build()
+        {
+            var parts = new List<ToolContent>();
+            var texts = new List<string>();
+            var left = MaxToolResultChars;
+            var truncated = false;
+            void Flush()
+            {
+                var text = string.Join('\n', texts);
+                texts.Clear();
+                if (text.Length > left)
+                {
+                    text = text[..left];
+                    truncated = true;
+                }
+                left -= text.Length;
+                if (text.Length > 0)
+                {
+                    parts.Add(ToolContent.FromText(text));
+                }
+            }
+            for (var i = 0; i < content.Count; i++)
+            {
+                if (Files.TryGetValue(i, out var file))
+                {
+                    Flush();
+                    parts.Add(ToolContent.FromImage(file));
+                }
+                else
+                {
+                    texts.Add(content[i].Text);
+                }
+            }
+            Flush();
+            return ([.. parts.DefaultIfEmpty(ToolContent.FromText(""))], truncated);
+        }
     }
 
     private sealed class EntryOp(ExternalRunMapper mapper, OpenExternalEntry entry, bool isNew, Guid? stepStart)

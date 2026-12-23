@@ -62,6 +62,7 @@
 	const pageUrl = $derived(browserUrl(call));
 	const summary = $derived(pageUrl ?? summarizeArguments(call.name, call.argumentsJson));
 	const images = $derived(resultImages(call.result));
+	const text = $derived(call.result ? resultText(call.result, false) : '');
 	const fileUrl = (id: string) => `${getConnection().baseUrl}/api/files/${id}`;
 	const busy = $derived(call.status === 'Running' || call.status === 'AwaitingApproval');
 	// knowledge_search lists its hits by title (spec 11 §7).
@@ -115,17 +116,6 @@
 			<span class="sr-only">{t(`chat.tool.status.${call.status}`)}</span>
 		</span>
 	</button>
-	{#if images.length}
-		<div class="flex flex-wrap gap-2 px-3 pb-2 pl-9" data-testid="tool-images">
-			{#each images as image (image.fileId)}
-				<ServerImage
-					url={fileUrl(image.fileId)}
-					alt={pageUrl ? t('chat.tool.screenshotOf', { url: pageUrl }) : image.fileName}
-					class="max-h-40 max-w-64 rounded-md border object-cover"
-				/>
-			{/each}
-		</div>
-	{/if}
 	{#if hits.length}
 		<ol class="flex flex-col gap-0.5 px-3 pb-2 pl-9 text-xs" data-testid="knowledge-hits">
 			{#each hits as hit (hit.n)}
@@ -149,10 +139,28 @@
 			<div>
 				<div class="mb-1 text-xs font-medium text-muted-foreground">{t('chat.tool.result')}</div>
 				{#if call.result}
-					<pre
-						{@attach scrollable}
-						class="max-h-80 overflow-auto rounded-md bg-muted p-2 font-mono text-xs whitespace-pre-wrap"
-						data-testid="tool-result">{resultText(call.result)}</pre>
+					{#if text || !images.length}
+						<pre
+							{@attach scrollable}
+							class="max-h-80 overflow-auto rounded-md bg-muted p-2 font-mono text-xs whitespace-pre-wrap"
+							data-testid="tool-result">{text}</pre>
+					{/if}
+					{#if images.length}
+						<!-- Only in the open card, so a collapsed one stays compact and loads nothing. -->
+						<div class="mt-2 flex flex-wrap gap-2" data-testid="tool-images">
+							{#each images as image (image.fileId)}
+								<ServerImage
+									url={fileUrl(image.fileId)}
+									alt={pageUrl ? t('chat.tool.screenshotOf', { url: pageUrl }) : image.fileName}
+									class="max-h-60 max-w-full rounded-md border object-contain"
+								>
+									{#snippet fallback()}
+										<span class="font-mono text-xs text-muted-foreground">[{image.fileName}]</span>
+									{/snippet}
+								</ServerImage>
+							{/each}
+						</div>
+					{/if}
 					{#if call.result.isTruncated}
 						<p class="mt-1 text-xs text-muted-foreground">{t('chat.tool.truncated')}</p>
 					{/if}

@@ -16,6 +16,7 @@ shape, add a transcript for it and update the adapter.
 |---|---|
 | `session.jsonl` | thread start, reasoning, a command with its output, a todo list that changes, a file change, an MCP tool call, a web search, the answer, an unknown event and an unknown item type, a non-JSON line, and `turn.completed` with usage |
 | `error.jsonl` | a failed command, an `error` event and `turn.failed` |
+| `images.jsonl` | an MCP tool call whose result has an image block |
 
 Spec 28 (limits), written from the Codex source (`openai/codex` `ff4ed7f`):
 

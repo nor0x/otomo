@@ -3,6 +3,8 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import { configureApi } from '#lib/api/client.ts';
 import type { ThreadEntry } from '#lib/api/threads.ts';
+import type { ToolCallView } from '#lib/components/chat/chat-items.ts';
+import ToolCallCard from '#lib/components/chat/tool-call-card.svelte';
 import UserMessage from '#lib/components/chat/user-message.svelte';
 import ServerImage from './server-image.svelte';
 
@@ -86,6 +88,59 @@ describe('ServerImage', () => {
 		await expect
 			.element(page.getByRole('img', { name: 'photo.png' }))
 			.toHaveAttribute('data-status', 'failed');
+	});
+});
+
+describe('ToolCallCard images (issue 33)', () => {
+	const call: ToolCallView = {
+		id: 'c1',
+		name: 'cli.mcp__otomo__browser_screenshot',
+		argumentsJson: '{"ref":"e74"}',
+		runId: null,
+		status: 'Succeeded',
+		progress: null,
+		durationMs: 320,
+		startedAt: null,
+		result: {
+			toolCallId: 'c1',
+			status: 'Ok',
+			isTruncated: false,
+			content: [
+				{ type: 'text', text: 'Screenshot saved.' },
+				{
+					type: 'image',
+					file: { fileId: 'f1', fileName: 'image-2.png', mimeType: 'image/png', sizeBytes: 70 }
+				}
+			]
+		} as unknown as ToolCallView['result']
+	};
+
+	it('loads the image only when the card is expanded', async () => {
+		configureApi({ baseUrl: 'http://127.0.0.1:9', token: 'test-token', client: 'web' });
+		const fetched = stubFetch(
+			() => new Response(png, { headers: { 'Content-Type': 'image/png' } })
+		);
+		await render(ToolCallCard, { call });
+		expect(fetched).toEqual([]);
+		expect(document.querySelector('img')).toBeNull();
+
+		await page.getByRole('button', { name: /browser_screenshot/ }).click();
+		await expect.element(page.getByTestId('tool-result')).toHaveTextContent('Screenshot saved.');
+		await vi.waitFor(() =>
+			expect(
+				document.querySelector('[data-testid="tool-images"] img')?.getAttribute('src')
+			).toMatch(/^blob:/)
+		);
+		expect(fetched.map((r) => r.url)).toEqual(['http://127.0.0.1:9/api/files/f1']);
+	});
+
+	it('falls back to the text placeholder when the image does not load', async () => {
+		// Nothing listens on this port: the <img> itself fails.
+		configureApi({ baseUrl: 'http://127.0.0.1:9', token: null, client: 'web' });
+		await render(ToolCallCard, { call });
+		await page.getByRole('button', { name: /browser_screenshot/ }).click();
+		await expect.element(page.getByText('[image-2.png]')).toBeVisible();
+		expect(document.querySelector('[data-testid="tool-images"] img')).toBeNull();
 	});
 });
 

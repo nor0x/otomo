@@ -3,6 +3,7 @@ import type { ThreadEntry, ToolResultPayload } from '#lib/api/threads.ts';
 import {
 	browserUrl,
 	resultImages,
+	resultText,
 	buildItems,
 	citationSource,
 	externalGroupLabels,
@@ -332,6 +333,12 @@ describe('browser tool cards', () => {
 		expect(resultImages(result('x', true)).map((f) => f.fileId)).toEqual(['f1']);
 		expect(resultImages(result('x'))).toEqual([]);
 		expect(resultImages(null)).toEqual([]);
+	});
+
+	it('names the images in the text only where they are not shown', () => {
+		const shot = result('x', true);
+		expect(resultText(shot)).toMatch(/^x\n\[.+\]$/);
+		expect(resultText(shot, false)).toBe('x');
 	});
 });
 

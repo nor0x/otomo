@@ -168,16 +168,19 @@ public sealed class CodexAdapter : ExternalCliAdapterBase
         }
     }
 
-    /// <summary>The text blocks of an MCP tool result; other results as JSON.</summary>
-    private static string McpResultText(JsonElement result)
+    /// <summary>The text and image blocks of an MCP tool result (other blocks are named); other results as JSON.</summary>
+    private static IReadOnlyList<CliToolContent> McpResultContent(JsonElement result)
     {
         if (result.ValueKind == JsonValueKind.Object && result.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.Array)
         {
-            return string.Join('\n', content.EnumerateArray().Select(c => ClaudeCodeAdapter.Str(c, "type") == "text"
-                ? ClaudeCodeAdapter.Str(c, "text") ?? ""
-                : $"[{ClaudeCodeAdapter.Str(c, "type") ?? "content"}]"));
+            return [.. content.EnumerateArray().Select(c => ClaudeCodeAdapter.Str(c, "type") switch
+            {
+                "text" => new CliToolContent(ClaudeCodeAdapter.Str(c, "text") ?? ""),
+                "image" => new CliToolContent("[image]", new CliImage(CliToolImages.Decode(c, "data"), null)),
+                var type => new CliToolContent($"[{type ?? "content"}]"),
+            })];
         }
-        return result.ValueKind == JsonValueKind.String ? result.GetString() ?? "" : result.GetRawText();
+        return [new CliToolContent(result.ValueKind == JsonValueKind.String ? result.GetString() ?? "" : result.GetRawText())];
     }
 
     /// <summary>Codex items have no message IDs: everything of one turn between tool results forms one assistant entry.</summary>
@@ -231,8 +234,9 @@ public sealed class CodexAdapter : ExternalCliAdapterBase
                 if (completed)
                 {
                     var error = item.TryGetProperty("error", out var er) && er.ValueKind == JsonValueKind.Object ? ClaudeCodeAdapter.Str(er, "message") : null;
-                    var result = item.TryGetProperty("result", out var r) && r.ValueKind != JsonValueKind.Null ? McpResultText(r) : "";
-                    map.ToolResult(id, status == "failed" || error is not null, error ?? result);
+                    IReadOnlyList<CliToolContent> result = error is not null ? [new CliToolContent(error)]
+                        : item.TryGetProperty("result", out var r) && r.ValueKind != JsonValueKind.Null ? McpResultContent(r) : [];
+                    map.ToolResult(id, status == "failed" || error is not null, result);
                 }
                 break;
             case "web_search":

@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Otomo.Core;
@@ -204,7 +203,7 @@ public sealed class ClaudeCodeAdapter : ExternalCliAdapterBase
             if (Str(block, "type") == "tool_result" && Str(block, "tool_use_id") is { } callId)
             {
                 var isError = block.TryGetProperty("is_error", out var e) && e.ValueKind == JsonValueKind.True;
-                map.ToolResult(callId, isError, ResultText(block));
+                map.ToolResult(callId, isError, ResultContent(block));
             }
         }
     }
@@ -251,34 +250,50 @@ public sealed class ClaudeCodeAdapter : ExternalCliAdapterBase
             Str(t, "status") switch { "completed" => PlanItemStatus.Done, "in_progress" => PlanItemStatus.InProgress, _ => PlanItemStatus.Pending }))];
     }
 
-    /// <summary>A tool result's text: a string, or the text blocks of an array (images are named, not copied).</summary>
-    private static string ResultText(JsonElement block)
+    /// <summary>
+    /// A tool result's content: a string, or the text and image blocks of an array (other blocks are named). Claude Code
+    /// follows an image block with a text block that names the file it kept the image in; the two are one image.
+    /// </summary>
+    private static List<CliToolContent> ResultContent(JsonElement block)
     {
         if (!block.TryGetProperty("content", out var content))
         {
-            return "";
-        }
-        if (content.ValueKind == JsonValueKind.String)
-        {
-            return content.GetString() ?? "";
+            return [];
         }
         if (content.ValueKind != JsonValueKind.Array)
         {
-            return content.GetRawText();
+            return [new CliToolContent(content.ValueKind == JsonValueKind.String ? content.GetString() ?? "" : content.GetRawText())];
         }
-        var sb = new StringBuilder();
+        var parts = new List<CliToolContent>();
         foreach (var part in content.EnumerateArray())
         {
-            if (Str(part, "type") == "text")
+            switch (Str(part, "type"))
             {
-                sb.Append(Str(part, "text")).Append('\n');
-            }
-            else if (Str(part, "type") is { } type)
-            {
-                sb.Append('[').Append(type).Append("]\n");
+                case "text":
+                    var text = Str(part, "text") ?? "";
+                    if (CliToolImages.SourcePath(text) is not { } path)
+                    {
+                        parts.Add(new CliToolContent(text));
+                    }
+                    else if (parts.Count > 0 && parts[^1] is { Image: { Path: null } image } previous)
+                    {
+                        parts[^1] = new CliToolContent(previous.Text + "\n" + text, image with { Path = path });
+                    }
+                    else
+                    {
+                        parts.Add(new CliToolContent(text, new CliImage(null, path)));
+                    }
+                    break;
+                case "image":
+                    var data = part.TryGetProperty("source", out var source) ? CliToolImages.Decode(source, "data") : null;
+                    parts.Add(new CliToolContent("[image]", new CliImage(data, null)));
+                    break;
+                case { } type:
+                    parts.Add(new CliToolContent($"[{type}]"));
+                    break;
             }
         }
-        return sb.ToString().TrimEnd('\n');
+        return parts;
     }
 
     internal static string? Str(JsonElement e, string name) =>

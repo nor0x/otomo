@@ -42,7 +42,14 @@ public sealed class ExternalAdapterGoldenTests
         public override void ToolCall(string messageId, string callId, string name, JsonElement arguments) =>
             Line($"tool-call [{messageId}] {callId} cli.{name} {arguments.GetRawText()}");
 
-        public override void ToolResult(string callId, bool isError, string content) => Line($"tool-result {callId} {(isError ? "error" : "ok")} {Q(content)}");
+        public override void ToolResult(string callId, bool isError, IReadOnlyList<CliToolContent> content)
+        {
+            Line($"tool-result {callId} {(isError ? "error" : "ok")} {Q(string.Join('\n', content.Select(c => c.Text)))}");
+            foreach (var image in content.Select(c => c.Image).OfType<CliImage>())
+            {
+                Line(string.Create(CultureInfo.InvariantCulture, $"  image bytes={image.Data?.Length ?? 0} path={Q(image.Path)}"));
+            }
+        }
 
         public override void Plan(IReadOnlyList<CliPlanItem> items) => Line("plan " + string.Join(" | ", items.Select(i => $"{i.Status}: {i.Text}")));
 
@@ -96,6 +103,7 @@ public sealed class ExternalAdapterGoldenTests
     [InlineData("error")]
     [InlineData("limits")]
     [InlineData("limit-reached")]
+    [InlineData("images")]
     public async Task Claude_code_transcripts_map_as_recorded(string name) =>
         await VerifyAsync("claude-code", name, await MapAsync(new ClaudeCodeAdapter(), "claude-code", name));
 
@@ -103,6 +111,7 @@ public sealed class ExternalAdapterGoldenTests
     [InlineData("session")]
     [InlineData("error")]
     [InlineData("limit-reached")]
+    [InlineData("images")]
     public async Task Codex_transcripts_map_as_recorded(string name) =>
         await VerifyAsync("codex", name, await MapAsync(new CodexAdapter(), "codex", name));
 
@@ -208,6 +217,18 @@ public sealed class ExternalAdapterGoldenTests
         // A subscription agent never gets the key, even when one is passed by mistake.
         adapter.BuildStart(ctx with { Config = ctx.Config with { Auth = ExternalCliAuth.Subscription } }).Env!.Keys.Where(k => k != "MCP_TOOL_TIMEOUT").ShouldBe(["OTOMO_RUN_ID"]);
     }
+
+    [Theory]
+    [InlineData("/home/agent/workspace/shots/a.png", true)]
+    [InlineData("/home/agent/.claude/projects/-home-agent-workspace/s1/tool-results/blob.png", true)]
+    [InlineData("/home/agent/.claude/.credentials.json", false)]
+    [InlineData("/home/agent/.claude/projects/-home-agent-workspace/s1.jsonl", false)]
+    [InlineData("/home/agent/workspace/../.ssh/id.png", false)]
+    [InlineData("/home/agent/workspace-other/a.png", false)]
+    [InlineData("/otomo/accounts/claude-code/token", false)]
+    [InlineData("/etc/passwd", false)]
+    public void Tool_result_images_are_read_only_from_the_workspace_and_claude_codes_tool_results(string path, bool readable) =>
+        CliToolImages.IsReadable(path).ShouldBe(readable);
 
     [Fact]
     public void Shell_words_are_quoted()

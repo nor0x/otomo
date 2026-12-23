@@ -182,6 +182,17 @@ public sealed record CliEvent(string Type, JsonElement Json, string? Line = null
 public sealed record CliPlanItem(string Text, PlanItemStatus Status);
 
 /// <summary>
+/// One piece of a CLI tool result. For an image, <paramref name="Text"/> is the placeholder shown when it cannot be stored.
+/// </summary>
+public sealed record CliToolContent(string Text, CliImage? Image = null);
+
+/// <summary>
+/// An image of a CLI tool result: its bytes, or the file in the sandbox the CLI says it is in. Both come from tool output
+/// and are untrusted: <see cref="CliToolImages"/> checks them.
+/// </summary>
+public sealed record CliImage(byte[]? Data, string? Path);
+
+/// <summary>
 /// The sink adapters map events into (spec 08 §6.3). The durable implementation turns the calls into entries, tool call
 /// rows, the plan doc and run totals in the stream phase's commits; tests record them for golden files.
 /// A message ID groups text, reasoning and tool calls of one CLI message into one assistant entry.
@@ -197,8 +208,11 @@ public abstract class ExternalMappingContext
     /// <summary>The CLI called a tool; <paramref name="name"/> is the CLI's name (stored as <c>cli.&lt;name&gt;</c>).</summary>
     public abstract void ToolCall(string messageId, string callId, string name, JsonElement arguments);
 
-    /// <summary>The tool call's result; <paramref name="isError"/> marks a failed call.</summary>
-    public abstract void ToolResult(string callId, bool isError, string content);
+    /// <summary>The tool call's result, in the CLI's order; <paramref name="isError"/> marks a failed call.</summary>
+    public abstract void ToolResult(string callId, bool isError, IReadOnlyList<CliToolContent> content);
+
+    /// <summary>A tool call's result that is only text.</summary>
+    public void ToolResult(string callId, bool isError, string content) => ToolResult(callId, isError, [new CliToolContent(content)]);
 
     public abstract void Plan(IReadOnlyList<CliPlanItem> items);
 

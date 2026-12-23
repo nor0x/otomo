@@ -23,6 +23,10 @@ test('browser: tool cards, live view with take control and give back, settings, 
 	await expect(navigate).toHaveAttribute('data-status', 'Succeeded');
 	await expect(navigate).toContainText('https://example.com/');
 	const screenshot = page.locator('[data-testid="tool-call"][data-tool="browser_screenshot"]');
+	// Collapsed, a card shows no image; expanded, the result has it.
+	await expect(screenshot).toHaveAttribute('data-status', 'Succeeded');
+	await expect(screenshot.getByRole('img')).toHaveCount(0);
+	await screenshot.getByRole('button').click();
 	const thumbnail = screenshot.getByTestId('tool-images').getByRole('img');
 	await expect(thumbnail).toHaveAttribute('alt', 'Screenshot of https://example.com/');
 	await expect
