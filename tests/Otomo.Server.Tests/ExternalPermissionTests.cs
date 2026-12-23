@@ -103,6 +103,7 @@ public sealed class ExternalPermissionTests
         var approval = await WaitForPendingAsync(app, InputRequestKind.Approval);
         var payload = approval.Payload.Deserialize<ApprovalPayload>(OtomoJson.Options)!;
         (payload.ToolName, payload.ApprovalKey, approval.RunId).ShouldBe(("cli.Bash", "rm -rf build", runId));
+        payload.RememberPatterns.ShouldBe(["cli.Bash(rm -rf build)"], "remembering it must not allow other commands");
         call.IsCompleted.ShouldBeFalse();
         (await client.PostAsJsonAsync($"/api/input-requests/{approval.Id}/answer", new { response = new { decision = "approve" } }, OtomoJson.Options, Ct))
             .StatusCode.ShouldBe(HttpStatusCode.OK);

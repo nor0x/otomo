@@ -97,7 +97,8 @@ internal static class PermissionPromptTool
             ApprovalKey = descriptor.KeyOf(input),
             Risk = descriptor.Risk.ToString(),
             Reason = decision.Reason,
-            RememberPatterns = [descriptor.Name],
+            // Only this call's key (spec 15 §6.4): remembering `git status` must not allow every shell command.
+            RememberPatterns = [.. ApprovalMatcher.ExactPatterns(descriptor.Name, descriptor.KeyOf(input), descriptor.KeyKind)],
         };
         var timeout = config.Approval.TimeoutMinutes > 0 ? TimeSpan.FromMinutes(config.Approval.TimeoutMinutes) : OtomoMcpServer.InputTimeout;
         Guid created = Guid.Empty;

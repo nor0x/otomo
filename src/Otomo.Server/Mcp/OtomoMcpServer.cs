@@ -322,8 +322,10 @@ public static class OtomoMcpServer
             Reason = decision.Reason,
             Summary = tool.Summarize is { } summarize ? await summarize(call, ct) : null,
             Preview = preview,
-            // Tools that always ask cannot be remembered (spec 15 §6.1 rule 2).
-            RememberPatterns = descriptor.AlwaysAsk || descriptor.Source == ToolSource.Workspace ? [] : [descriptor.Name],
+            // Tools that always ask cannot be remembered (spec 15 §6.1 rule 2); the rest only with this call's key (§6.4).
+            RememberPatterns = descriptor.AlwaysAsk || descriptor.Source == ToolSource.Workspace
+                ? []
+                : [.. ApprovalMatcher.ExactPatterns(descriptor.Name, descriptor.KeyOf(arguments), descriptor.KeyKind)],
         };
         var answer = await services.GetRequiredService<InProcessInputs>().AskAsync(
             new InputRequestDraft(agent.Id, agent.Name, run.ThreadId, run.Id, null, InputRequestKind.Approval, payload, null, null), InputTimeout, ct);

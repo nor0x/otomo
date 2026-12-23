@@ -50,7 +50,7 @@ internal static class McpBrowserTools
         var run = caller.RunId is { } runId ? await services.GetRequiredService<OtomoDbContext>().Runs.AsNoTracking().FirstOrDefaultAsync(r => r.Id == runId, ct) : null;
         var invocation = new ToolInvocation(Guid.CreateVersion7(), run?.Id ?? Guid.Empty, run?.ThreadId ?? Guid.Empty, agent.Id, config, call.Arguments,
             new McpToolHost(services, agent.Id));
-        var result = await tool.ExecuteAsync(invocation, ct);
+        var result = await McpRuntimeTools.ExecuteAsync(tool, invocation, ct);
         return await ToCallResultAsync(services, result, ct);
     }
 

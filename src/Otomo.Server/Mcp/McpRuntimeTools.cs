@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Otomo.Core;
 using Otomo.Core.Agents;
 using Otomo.Core.Entries;
@@ -64,8 +65,27 @@ internal static class McpRuntimeTools
             throw OtomoException.Validation("invalid_arguments", problems);
         }
         var invocation = await InvocationAsync(call, ct);
-        var result = tool is DelegateToAgentTool ? await DelegateAsync(invocation, ct) : await tool.ExecuteAsync(invocation, ct);
+        var result = tool is DelegateToAgentTool ? await DelegateAsync(invocation, ct) : await ExecuteAsync(tool, invocation, ct);
         return await McpBrowserTools.ToCallResultAsync(call.Services, result, ct);
+    }
+
+    /// <summary>
+    /// Runs the tool with the timeout its tool task would give it: the CLIs wait 24 hours for otomo's calls (D85), so a
+    /// tool that hangs must end here.
+    /// </summary>
+    internal static async Task<ToolResult> ExecuteAsync(IAgentTool tool, ToolInvocation invocation, CancellationToken ct)
+    {
+        var timeout = tool.Descriptor.Timeout ?? invocation.Host.Services.GetRequiredService<IOptions<RuntimeOptions>>().Value.DefaultToolTimeout;
+        using var timer = new CancellationTokenSource(timeout, invocation.Host.Time);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timer.Token);
+        try
+        {
+            return await tool.ExecuteAsync(invocation, linked.Token);
+        }
+        catch (OperationCanceledException) when (timer.IsCancellationRequested && !ct.IsCancellationRequested)
+        {
+            return ToolResult.Error("tool_timeout", $"The tool did not finish within {timeout.TotalMinutes:0.#} minutes.");
+        }
     }
 
     /// <summary>The call as an invocation in the agent's run, with the agent's current config.</summary>
@@ -114,30 +134,31 @@ internal static class McpRuntimeTools
             return ToolResult.Error(copyError, copied.ErrorMessage ?? "The attachments could not be copied.");
         }
         await DelegateToAgentTool.EnsureThreadAsync(invocation, plan, ct);
-        if (await DelegateToAgentTool.SubmitAsync(invocation, plan, task, copied.Paths, parentTaskId: null, ct) is { } rejected)
-        {
-            return ToolResult.Error("delegation_rejected", rejected);
-        }
         var services = invocation.Host.Services;
         var time = invocation.Host.Time;
-        await services.GetRequiredService<DurableHarness>().CommitAsync(tx => ThreadEvents.AppendEntry(tx, invocation.ThreadId, EntryTypes.Delegation,
-            new DelegationPayload(plan.AgentId, plan.ThreadId, plan.RunId, mode, DelegationToolProvider.Cut(task, DelegateToAgentTool.CardTaskChars)),
-            invocation.RunId, time.GetUtcNow()), ct);
-
-        if (mode == DelegationMode.Async)
-        {
-            return ToolResult.Json(new
-            {
-                status = "started",
-                agent = plan.Slug,
-                runId = plan.RunId,
-                threadId = plan.ThreadId,
-                note = "The other agent works on it now. Call get_delegation_result with this runId for its answer.",
-            });
-        }
-        var pulse = services.GetRequiredService<CommitPulse>();
+        // From the submission on: a call dropped before it waits must not leave a child run that nobody waits for.
         try
         {
+            if (await DelegateToAgentTool.SubmitAsync(invocation, plan, task, copied.Paths, parentTaskId: null, ct) is { } rejected)
+            {
+                return ToolResult.Error("delegation_rejected", rejected);
+            }
+            await services.GetRequiredService<DurableHarness>().CommitAsync(tx => ThreadEvents.AppendEntry(tx, invocation.ThreadId, EntryTypes.Delegation,
+                new DelegationPayload(plan.AgentId, plan.ThreadId, plan.RunId, mode, DelegationToolProvider.Cut(task, DelegateToAgentTool.CardTaskChars)),
+                invocation.RunId, time.GetUtcNow()), ct);
+
+            if (mode == DelegationMode.Async)
+            {
+                return ToolResult.Json(new
+                {
+                    status = "started",
+                    agent = plan.Slug,
+                    runId = plan.RunId,
+                    threadId = plan.ThreadId,
+                    note = "The other agent works on it now. Call get_delegation_result with this runId for its answer.",
+                });
+            }
+            var pulse = services.GetRequiredService<CommitPulse>();
             while (true)
             {
                 var next = pulse.Next;
@@ -161,7 +182,7 @@ internal static class McpRuntimeTools
                 }
             }
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        catch (OperationCanceledException) when (mode == DelegationMode.Wait && ct.IsCancellationRequested)
         {
             await CancelChildAsync(services, time, plan);
             throw;
