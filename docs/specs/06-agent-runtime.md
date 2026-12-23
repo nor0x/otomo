@@ -344,6 +344,11 @@ Clarifications made while implementing; they do not change the behavior above.
   - `RateLimited` and `Unavailable` move to the next model in `[primary ?? workspace default, …fallbacks]` and append a `model_fallback` notice. When no model is left, the run fails with `provider_unavailable` (retryable).
   - `ContextTooLong` compacts once per step, then fails with `context_too_long`.
   - `AuthFailed` fails with `provider_auth_failed`; other errors fail with `model_error`.
+- **Workspace images in messages** (`MessageImages`): an answer's markdown can show an image of the agent's workspace, as `![chart](chart.png)`, `/home/agent/workspace/chart.png` or its `file://` URL.
+  - When the message is sealed `Complete`, the images are copied from the sandbox into otomo's files (`FileObject`, origin `ToolOutput`) and named in the payload's `Images`: the destination as the text has it, and the `FileRef`. The text itself does not change. The UI loads the copy from `/api/files/{id}` with its normal authorization, so showing a chat never starts a sandbox, and the image stays when the file changes or the sandbox is deleted.
+  - The text is untrusted (D16). URLs, absolute paths outside the workspace, `~` and `..` (also percent-encoded) are never looked up, and a path that is or passes through a symbolic link is refused before the file is read. Images in code are left out.
+  - The type comes from the bytes: PNG, JPEG, GIF or WebP, at most 10 MB each and 20 per message. What is missing, too large or something else is not copied and stays text. A sandbox that fails or takes longer than 30 seconds does not fail the run.
+  - The copies are memoized per message, so a rerun stores no second file. External CLI agents do the same (spec 08), and a `guest.message` takes over the images of the guest's answer (spec 23).
 - **Compaction:** the `thread.compaction` doc (`{ entryId, replacesThroughSeq }`) points at the latest `compaction` entry. Context loading starts after `replacesThroughSeq`. The summary call is memoized by its cut seq.
 - **Tools:**
   - The gate's `Ask` decision results in `approval_unavailable` until spec 15 (HL-04).

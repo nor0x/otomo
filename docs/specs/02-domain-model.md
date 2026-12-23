@@ -131,7 +131,7 @@ The thread's durable conversation has the same ID as the thread (`ConversationId
 | Type string | Payload record | Fields |
 |---|---|---|
 | `user.message` | `UserMessagePayload` | `Text`, `Attachments: FileRef[]`, `SubmittedBy: SubmissionSource` (`User`, `Job`, `Agent`, `Webhook`) |
-| `assistant.message` | `AssistantMessagePayload` | `Text`, `Reasoning?`, `ToolCalls: ToolCallRef[]` (`ToolCallId`, `Name`, `ArgumentsJson`), `State` (`Streaming`, `Complete`, `Aborted`), `Model: ModelRef`, `StepId` |
+| `assistant.message` | `AssistantMessagePayload` | `Text`, `Reasoning?`, `ToolCalls: ToolCallRef[]` (`ToolCallId`, `Name`, `ArgumentsJson`), `State` (`Streaming`, `Complete`, `Aborted`), `Model: ModelRef`, `StepId`, `Images: MessageImage[]` (`Source`, `File: FileRef`; copies of the workspace images the text shows, spec 06 §9.1) |
 | `tool.result` | `ToolResultPayload` | `ToolCallId`, `Status` (enum `ToolResultStatus`: `Ok`, `Error`, `Denied`, `Interrupted`, `Cancelled`), `Content: ToolContent[]` (text, JSON, image `FileRef`), `IsTruncated` |
 | `input.request` | `InputRequestPayload` | `InputRequestId`, `Kind`, snapshot of the question or approval |
 | `input.response` | `InputResponsePayload` | `InputRequestId`, `Response` JSON, `AnsweredBy` (`User`, `Timeout`, `Cancelled`) |

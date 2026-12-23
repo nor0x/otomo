@@ -13,6 +13,7 @@ using Otomo.Core.Entries;
 using Otomo.Durable;
 using Otomo.Runtime;
 using Otomo.Runtime.Inputs;
+using Otomo.Runtime.Messages;
 using Otomo.Runtime.Projections;
 using Otomo.Runtime.Tasks;
 using Otomo.Runtime.Threads;
@@ -507,18 +508,26 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
     [GeneratedRegex(@"sk-ant-oat\d{2}-[A-Za-z0-9_\-]+")]
     private static partial Regex OAuthToken();
 
-    private static async Task FlushAsync(TaskContext<ExternalRunState> ctx, ExternalRunMapper map, long offset, CancellationToken ct)
+    private async Task FlushAsync(TaskContext<ExternalRunState> ctx, ExternalRunMapper map, long offset, CancellationToken ct)
     {
         var s = ctx.State;
         if (!map.Dirty && offset == s.OutputOffset)
         {
             return;
         }
+        await StoreMessageImagesAsync(ctx, map, ct);
         s.OutputOffset = offset;
         await ctx.CommitNowAsync(map.Apply, s, ct);
         // A new open entry's sequence number goes into the next commit; a rerun before that finds the entry by its ID.
         map.AfterCommit();
     }
+
+    /// <summary>Copies the workspace images of completed messages (spec 06 §9.1), once per message: a rerun gets the stored files.</summary>
+    private Task StoreMessageImagesAsync(TaskContext<ExternalRunState> ctx, ExternalRunMapper map, CancellationToken ct) =>
+        map.StoreMessageImagesAsync(async (messageId, text, c) => MessageImages.References(text).Count == 0
+            ? []
+            : await ctx.MemoAsync(MessageImages.MemoKey(messageId, text),
+                m => MessageImages.StoreAsync(ctx.Services, ctx.State.AgentId, text, ctx.Time, log, m), c), ct);
 
     /// <summary>The process ended before the CLI reported the end of the turn.</summary>
     private async Task EndedWithoutResultAsync(TaskContext<ExternalRunState> ctx, ISandboxSession sandbox, ExternalRunMapper map, string processId, CancellationToken ct)
@@ -542,6 +551,7 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
         var message = $"{CliTitle(s.Cli)} exited with code {info.ExitCode}." + (tail.Length > 0 ? "\n\n" + tail : "");
         map.Error(ExternalCliErrors.CliFailed, message);
         s.Outcome ??= new RunOutcome(RunStatus.Failed, ExternalCliErrors.CliFailed, $"{CliTitle(s.Cli)} exited with code {info.ExitCode}.");
+        await StoreMessageImagesAsync(ctx, map, ct);
         await ctx.CommitNowAsync(map.Apply, s, ct);
         map.AfterCommit();
     }
@@ -613,7 +623,7 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
         var store = ctx.Services.GetRequiredService<IRuntimeStore>();
         await ResolveOpenAsync(ctx, storage, ct);
         var outcome = s.Outcome ?? new RunOutcome(RunStatus.Completed);
-        EndStep(ctx, outcome.Status == RunStatus.Completed ? "stop" : "error", now);
+        await EndStepAsync(ctx, outcome.Status == RunStatus.Completed ? "stop" : "error", now, AssistantMessageState.Complete, ct);
         await CancelOpenPromptsAsync(ctx, storage, now, ct);
         await StopProcessAsync(ctx, signal: "SIGTERM", wait: false, ct);
         await CleanUpAsync(ctx, ct);
@@ -665,11 +675,12 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
     }
 
     /// <summary>Seals the open entry, ends the run's step and records the usage the CLI reported (once).</summary>
-    private static void EndStep(TaskContext<ExternalRunState> ctx, string finishReason, DateTimeOffset now, AssistantMessageState final = AssistantMessageState.Complete)
+    private async Task EndStepAsync(TaskContext<ExternalRunState> ctx, string finishReason, DateTimeOffset now, AssistantMessageState final, CancellationToken ct)
     {
         var s = ctx.State;
         var map = new ExternalRunMapper(s, null, ctx.Time);
         map.Seal(final);
+        await StoreMessageImagesAsync(ctx, map, ct);
         map.Apply(ctx.Tx);
         if (s.UsageReported && !s.Priced)
         {
@@ -737,7 +748,7 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
         var now = ctx.Time.GetUtcNow();
         await ResolveOpenAsync(ctx, ctx.Services.GetRequiredService<IDurableStorage>(), ct);
         var cancelled = reason == AbortReason.Cancelled;
-        EndStep(ctx, cancelled ? "cancelled" : "error", now, AssistantMessageState.Aborted);
+        await EndStepAsync(ctx, cancelled ? "cancelled" : "error", now, AssistantMessageState.Aborted, ct);
         await CancelOpenPromptsAsync(ctx, ctx.Services.GetRequiredService<IDurableStorage>(), now, ct);
         // Tool calls the CLI was running when it stopped.
         var status = cancelled ? ToolCallStatus.Cancelled : ToolCallStatus.Interrupted;

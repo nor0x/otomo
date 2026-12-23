@@ -119,7 +119,17 @@ public sealed record AssistantMessagePayload(
     ToolCallRef[] ToolCalls,
     AssistantMessageState State,
     ModelRef Model,
-    Guid StepId);
+    Guid StepId)
+{
+    /// <summary>The workspace images <see cref="Text"/> shows, copied when the message was sealed (spec 06 §9.1).</summary>
+    public MessageImage[] Images { get; init; } = [];
+}
+
+/// <summary>
+/// A copy of a workspace image that a message's markdown shows. <paramref name="Source"/> is the image's destination as the
+/// text has it (<c>chart.png</c> in <c>![chart](chart.png)</c>).
+/// </summary>
+public sealed record MessageImage(string Source, FileRef File);
 
 /// <summary>One piece of tool output: text, JSON, or an image file.</summary>
 public sealed record ToolContent
@@ -193,6 +203,9 @@ public sealed record GuestMessagePayload(
     GuestTurnError? Error = null)
 {
     public const int MaxText = 20_000;
+
+    /// <summary>The workspace images the guest's text shows (<see cref="AssistantMessagePayload.Images"/>).</summary>
+    public MessageImage[] Images { get; init; } = [];
 }
 
 /// <summary>

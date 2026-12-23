@@ -390,12 +390,15 @@ public sealed class MentionTaskDefinition(ILogger<MentionTaskDefinition> log) : 
         var storage = ctx.Services.GetRequiredService<IDurableStorage>();
         var text = "";
         ArtifactRef[] artifacts = [];
+        MessageImage[] images = [];
         if (runId is { } run && g.GuestThreadId is { } guestThreadId)
         {
             var guestEntries = (await RunContextLoader.ReadEntriesAsync(storage, guestThreadId, 0, ct)).Where(e => e.RunId == run).ToList();
-            text = guestEntries.Where(e => e.Type == EntryTypes.AssistantMessage)
-                .Select(e => EntryJson.Read<AssistantMessagePayload>(e.Payload)?.Text.Trim() ?? "")
-                .LastOrDefault(t => t.Length > 0) ?? "";
+            var answer = guestEntries.Where(e => e.Type == EntryTypes.AssistantMessage)
+                .Select(e => EntryJson.Read<AssistantMessagePayload>(e.Payload))
+                .LastOrDefault(m => !string.IsNullOrWhiteSpace(m?.Text));
+            text = answer?.Text.Trim() ?? "";
+            images = answer?.Images ?? [];
             artifacts = [.. guestEntries.Where(e => e.Type == EntryTypes.ArtifactPublished)
                 .Select(e => EntryJson.Read<ArtifactPublishedPayload>(e.Payload))
                 .OfType<ArtifactPublishedPayload>()
@@ -407,7 +410,10 @@ public sealed class MentionTaskDefinition(ILogger<MentionTaskDefinition> log) : 
             text = text[..GuestMessagePayload.MaxText];
         }
         var payload = new GuestMessagePayload(g.AgentId, g.GuestThreadId ?? Guid.Empty, runId, s.MentionSeq, status, text, truncated, artifacts,
-            status == GuestTurnStatus.Failed ? new GuestTurnError(code ?? "run_failed", error ?? "The guest did not answer.") : null);
+            status == GuestTurnStatus.Failed ? new GuestTurnError(code ?? "run_failed", error ?? "The guest did not answer.") : null)
+        {
+            Images = images,
+        };
         var hostThread = await store.GetThreadAsync(s.HostThreadId, ct);
         var guest = await store.GetAgentAsync(g.AgentId, ct);
         var now = ctx.Time.GetUtcNow();

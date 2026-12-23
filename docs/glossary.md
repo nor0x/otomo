@@ -54,6 +54,7 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **Harness kind** | `HarnessKind` | How an agent thinks: `Native` (otomo's own loop on `IChatClient`, spec 06) or `ExternalCli` (an official vendor CLI such as Claude Code or Codex running in the sandbox, spec 08). |
 | **Thread** | `Thread` | One conversation with one agent. An agent has many threads. Backed 1:1 by a durable **Conversation**. (In C#, `AgentThread` avoids a clash with `System.Threading.Thread`.) |
 | **Entry** | `Entry` | One immutable item in a thread's transcript: user message, assistant message, tool call, tool result, input request, notice, error, and so on. Entries are append-only. |
+| **Message image** | `MessageImage` | otomo's copy of a workspace image that an assistant or guest message shows with markdown, made when the message is sealed (spec 06 §9.1). |
 | **Submission** | `Submission` | Queued input for a thread (user message, job prompt, delegation). Carries a client-generated `RequestId`, so resubmitting is idempotent. |
 | **Run** | `Run` | Everything an agent does in response to one Submission, until it yields back (completed, failed, cancelled). A run consists of steps. |
 | **Step** | `RunStep` | One model call (generation) plus the tool calls it requested. |

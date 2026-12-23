@@ -154,6 +154,11 @@
 	border-radius: var(--radius);
 }
 
+/* A workspace image, or its name as text where there is no copy of it. */
+.md .md-image:not(:has(img, button, [role='img'])) {
+	color: var(--color-muted-foreground);
+}
+
 /* `@slug` chips (spec 23 §7.6). */
 .md .md-mention {
 	display: inline-flex;

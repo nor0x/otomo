@@ -37,7 +37,12 @@ public sealed class SandboxToolTests
             return new FileRef(file.Id, name, file.MimeType, bytes.Length);
         }
 
-        public Task<FileObject> CreateAsync(Stream content, string fileName, string mimeType, FileOrigin origin, CancellationToken ct) => throw new NotSupportedException();
+        public async Task<FileObject> CreateAsync(Stream content, string fileName, string mimeType, FileOrigin origin, CancellationToken ct)
+        {
+            using var bytes = new MemoryStream();
+            await content.CopyToAsync(bytes, ct);
+            return Files[Add(fileName, mimeType, bytes.ToArray()).FileId].File;
+        }
 
         public Task<FileObject> GetAsync(Guid fileId, CancellationToken ct) => Task.FromResult(Files[fileId].File);
 
