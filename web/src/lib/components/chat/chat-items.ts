@@ -418,9 +418,11 @@ export function resultImages(result: ToolResultPayload | null): FileRef[] {
 		.map((c) => c.file as FileRef);
 }
 
-/** The text of a tool result for the expanded card. */
-export function resultText(result: ToolResultPayload): string {
+/** The text of a tool result; images are named, or left out where they are shown (the expanded card). */
+export function resultText(result: ToolResultPayload, nameImages = true): string {
+	const shown = nameImages ? [] : resultImages(result);
 	return result.content
+		.filter((c) => !c.file || !shown.includes(c.file))
 		.map((c) =>
 			c.type === 'text'
 				? (c.text ?? '')

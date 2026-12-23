@@ -14,6 +14,7 @@ One JSON object per line; lines that are not JSON stand for stray output. `*.gol
 |---|---|
 | `session.jsonl` | init, thinking, text, a `Bash` tool call and its result, a `TodoWrite` plan, an unknown event type, partial-message events, a non-JSON line, and a `result` with usage and `total_cost_usd` |
 | `error.jsonl` | an assistant message with an `error` field, a failed tool result, and a `result` with `is_error` and `errors` |
+| `images.jsonl` | tool results with images: a base64 block followed by the file Claude Code kept it in (the shape of issue 33), only the file, and an image without data |
 
 Spec 28 (limits):
 

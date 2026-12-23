@@ -1,0 +1,9 @@
+tool-call [msg_toolu_1] toolu_1 cli.mcp__otomo__browser_screenshot {"ref":"e74"}
+tool-result toolu_1 ok "Screenshot of https://example.com/ saved as screenshot-1.png.\n[image]\n[Image: source: /home/agent/.claude/projects/-home-agent-workspace/5d1c7a52/tool-results/mcp-otomo-blob-1.png]"
+  image bytes=70 path="/home/agent/.claude/projects/-home-agent-workspace/5d1c7a52/tool-results/mcp-otomo-blob-1.png"
+tool-call [msg_toolu_2] toolu_2 cli.mcp__otomo__browser_screenshot {}
+tool-result toolu_2 ok "[Image: source: /home/agent/.claude/projects/-home-agent-workspace/5d1c7a52/tool-results/mcp-otomo-blob-1.png]"
+  image bytes=0 path="/home/agent/.claude/projects/-home-agent-workspace/5d1c7a52/tool-results/mcp-otomo-blob-1.png"
+tool-call [msg_toolu_3] toolu_3 cli.Read {"file_path":"a.png"}
+tool-result toolu_3 ok "[image]\nnot a source line: [Image: source: /x.png]\n[document]"
+  image bytes=0 path=null

@@ -87,6 +87,24 @@ test('external CLI agent: harness, terms, install, sign-in, a run and the termin
 	);
 	const tool = page.locator('[data-testid="tool-call"][data-tool="cli.Bash"]');
 	await expect(tool).toHaveAttribute('data-status', 'Succeeded');
+	// An image in a tool result (issue 33): nothing while the card is collapsed, the image itself when it is open.
+	const shot = page.locator(
+		'[data-testid="tool-call"][data-tool="cli.mcp__otomo__browser_screenshot"]'
+	);
+	await expect(shot).toHaveAttribute('data-status', 'Succeeded');
+	await expect(shot.getByRole('img')).toHaveCount(0);
+	await shot.getByRole('button').click();
+	await expect(shot.getByTestId('tool-result')).toHaveText(
+		'Screenshot of https://example.com/ saved as screenshot-1.png.'
+	);
+	const image = shot.getByTestId('tool-images').getByRole('img');
+	await expect
+		.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
+		.toBeGreaterThan(0);
+	await expect(shot.getByTestId('tool-images').getByRole('link')).toHaveAttribute(
+		'href',
+		/\/api\/files\/[0-9a-f-]+$/
+	);
 	const event = page.getByTestId('external-event').last();
 	await expect(event).toContainText('CLI event: mystery_event');
 	await event.locator('summary').click();

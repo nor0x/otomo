@@ -477,6 +477,137 @@ public sealed class ExternalRunTests
         notice.Text.ShouldContain("gone.txt");
         notice.Text.ShouldNotContain("screenshot.png");
     }
+
+    // ---------- images of tool results (issue 33) ----------
+
+    private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3];
+
+    private const string KeptPath = "/home/agent/.claude/projects/-home-agent-workspace/sess-1/tool-results/blob.png";
+
+    /// <summary>A tool call and its result with the given content blocks (JSON).</summary>
+    private static string[] ImageCall(string id, params string[] blocks) =>
+    [
+        $$$"""{"type":"assistant","message":{"id":"msg_{{{id}}}","role":"assistant","content":[{"type":"tool_use","id":"{{{id}}}","name":"mcp__otomo__browser_screenshot","input":{}}]}}""",
+        $$$"""{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"{{{id}}}","content":[{{{string.Join(",", blocks)}}}]}]}}""",
+    ];
+
+    private static string TextBlock(string text) => $$"""{"type":"text","text":"{{text}}"}""";
+
+    private static string ImageBlock(byte[] data) => $$$"""{"type":"image","source":{"type":"base64","media_type":"image/png","data":"{{{Convert.ToBase64String(data)}}}"}}""";
+
+    [Fact]
+    public async Task Images_of_tool_results_are_stored_as_files_and_others_stay_placeholders()
+    {
+        var sandboxes = new FakeSandboxManager();
+        var files = new BrowserToolTests.MemoryFiles();
+        await using var f = new RuntimeFixture(s =>
+        {
+            Configure(s, sandboxes);
+            s.AddSingleton<Core.Abstractions.IFileService>(files);
+        });
+        var agent = CreateAgent(f, sandboxes);
+        var threadId = await f.CreateThreadAsync(agent);
+        var runId = Guid.CreateVersion7();
+        await f.StartAsync();
+        await f.SubmitAsync(threadId, "Take a screenshot", runId: runId);
+        var session = sandboxes.For(agent.Id);
+        var processId = await ProcessAsync(session);
+        byte[] kept = [.. Png, 4];
+        using (var content = new MemoryStream(kept))
+        {
+            await session.WriteFileAsync(KeptPath, content, null, Ct);
+        }
+        using (var content = new MemoryStream(Png))
+        {
+            await session.WriteFileAsync("/home/agent/private/secret.png", content, null, Ct);
+        }
+        session.AddSymlink("/home/agent/workspace/link.png", "/home/agent/private/secret.png");
+        session.AddSymlink("/home/agent/workspace/linked", "/home/agent/private");
+        // The fake does not follow links: put the file where reading through the link finds it.
+        using (var content = new MemoryStream(Png))
+        {
+            await session.WriteFileAsync("/home/agent/workspace/linked/secret.png", content, null, Ct);
+        }
+
+        session.AppendProcessOutput(processId, Claude.Lines(
+        [
+            Claude.Init,
+            .. ImageCall("t1", TextBlock("Saved."), ImageBlock(Png), TextBlock($"[Image: source: {KeptPath}]"), TextBlock("Done.")),
+            .. ImageCall("t2", TextBlock($"[Image: source: {KeptPath}]")),
+            .. ImageCall("t3", TextBlock("[Image: source: /home/agent/private/secret.png]")),
+            .. ImageCall("t4", TextBlock($"[Image: source: {KeptPath}.gone]")),
+            .. ImageCall("t6", TextBlock("[Image: source: /home/agent/workspace/link.png]")),
+            .. ImageCall("t7", TextBlock("[Image: source: /home/agent/workspace/linked/secret.png]")),
+            .. ImageCall("t5", ImageBlock("<svg onload='x'/>"u8.ToArray())),
+            Claude.Result,
+        ]));
+        session.CompleteProcess(processId, 0);
+        (await FinishedAsync(f, runId)).Status.ShouldBe(RunStatus.Completed);
+
+        var results = (await EntriesAsync(f, threadId)).Where(e => e.Type == EntryTypes.ToolResult)
+            .Select(e => EntryJson.Read<ToolResultPayload>(e.Payload)!.Content).ToList();
+        // The block and the line that names its file are one image, in its place in the result.
+        results[0].Select(c => c.Type).ShouldBe(["text", "image", "text"]);
+        results[0][0].Text.ShouldBe("Saved.");
+        results[0][2].Text.ShouldBe("Done.");
+        var image = results[0][1].File.ShouldNotBeNull();
+        image.MimeType.ShouldBe("image/png");
+        files.Files[image.FileId].Bytes.ShouldBe(Png);
+        files.Files[image.FileId].File.Origin.ShouldBe(FileOrigin.ToolOutput);
+        // Only a path: read from the sandbox.
+        files.Files[results[1].ShouldHaveSingleItem().File.ShouldNotBeNull().FileId].Bytes.ShouldBe(kept);
+        // Another path, a file that is gone, and bytes that are no image keep the text.
+        results[2].ShouldHaveSingleItem().Text.ShouldBe("[Image: source: /home/agent/private/secret.png]");
+        results[3].ShouldHaveSingleItem().Text.ShouldBe($"[Image: source: {KeptPath}.gone]");
+        // A link in the workspace, as the file or a folder on the way, does not lead out of it.
+        results[4].ShouldHaveSingleItem().Text.ShouldBe("[Image: source: /home/agent/workspace/link.png]");
+        results[5].ShouldHaveSingleItem().Text.ShouldBe("[Image: source: /home/agent/workspace/linked/secret.png]");
+        results[6].ShouldHaveSingleItem().Text.ShouldBe("[image]");
+        files.Files.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task A_harness_killed_after_storing_an_image_does_not_store_it_again()
+    {
+        var sandboxes = new FakeSandboxManager();
+        var files = new BrowserToolTests.MemoryFiles();
+        var faults = new CrashInStream();
+        await using var first = new RuntimeFixture(s =>
+        {
+            Configure(s, sandboxes);
+            s.AddSingleton<Core.Abstractions.IFileService>(files);
+            s.AddSingleton<IDurableFaultInjector>(faults);
+        });
+        var agent = CreateAgent(first, sandboxes);
+        var threadId = await first.CreateThreadAsync(agent);
+        var runId = Guid.CreateVersion7();
+        await first.StartAsync();
+        await first.SubmitAsync(threadId, "Take a screenshot", runId: runId);
+        var session = sandboxes.For(agent.Id);
+        var processId = await ProcessAsync(session);
+
+        session.AppendProcessOutput(processId, Claude.Lines(Claude.Init, Claude.Hello));
+        await RuntimeFixture.WaitUntilAsync(async () => (await first.EntriesAsync(threadId)).Any(e => e.Type == EntryTypes.AssistantMessage), "the first entry");
+        // The image is stored, then the commit with its result does not land.
+        session.AppendProcessOutput(processId, Claude.Lines(ImageCall("t1", ImageBlock(Png))));
+        await RuntimeFixture.WaitUntilAsync(() => Task.FromResult(faults.Fired && !first.Harness.IsRunning), "the simulated crash");
+        files.Files.Count.ShouldBe(1);
+        session.AppendProcessOutput(processId, Claude.Lines(Claude.Result));
+        session.CompleteProcess(processId, 0);
+
+        first.Clock.Advance(TimeSpan.FromMinutes(2));
+        await using var second = first.Restart(s =>
+        {
+            Configure(s, sandboxes);
+            s.AddSingleton<Core.Abstractions.IFileService>(files);
+        });
+        await second.StartAsync();
+        (await FinishedAsync(second, runId)).Status.ShouldBe(RunStatus.Completed);
+
+        var result = (await EntriesAsync(second, threadId)).Single(e => e.Type == EntryTypes.ToolResult);
+        var stored = EntryJson.Read<ToolResultPayload>(result.Payload)!.Content.ShouldHaveSingleItem().File.ShouldNotBeNull();
+        files.Files.Keys.ShouldBe([stored.FileId]);
+    }
 }
 
 internal static class FileContentExtensions

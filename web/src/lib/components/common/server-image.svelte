@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { fetchArtifactResource } from '#lib/api/artifacts.ts';
 	import { getConnection } from '#lib/api/client.ts';
+	import type { Snippet } from 'svelte';
 	import Dialog from '#lib/components/ui/dialog.svelte';
 	import { t } from '#lib/i18n/t.ts';
 	import { cn } from '#lib/utils.ts';
@@ -11,15 +12,18 @@
 	// policy admits only `blob:` and `data:` images (D38). So there it is fetched with the token into an
 	// object URL, revoked when the component goes. A click opens it in a dialog: a new window would go
 	// to the system browser, which has no token (spec 21 §11).
+	// An image that does not load shows `fallback`, or a box that says so.
 
 	let {
 		url,
 		alt,
-		class: className
+		class: className,
+		fallback
 	}: {
 		url: string;
 		alt: string;
 		class?: string;
+		fallback?: Snippet;
 	} = $props();
 
 	const usesToken = !!getConnection().token;
@@ -28,12 +32,12 @@
 	let open = $state(false);
 
 	$effect(() => {
-		if (!usesToken) return;
 		const target = url;
+		failed = false;
+		if (!usesToken) return;
 		let objectUrl: string | null = null;
 		let gone = false;
 		src = null;
-		failed = false;
 		fetchArtifactResource(target)
 			.then((response) => response.blob())
 			.then((blob) => {
@@ -50,9 +54,11 @@
 	});
 </script>
 
-{#if !usesToken}
+{#if failed && fallback}
+	{@render fallback()}
+{:else if !usesToken && !failed}
 	<a href={url} target="_blank" rel="noopener noreferrer">
-		<img src={url} {alt} class={className} loading="lazy" />
+		<img src={url} {alt} class={className} loading="lazy" onerror={() => (failed = true)} />
 	</a>
 {:else if src}
 	<button
