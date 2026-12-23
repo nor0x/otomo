@@ -122,6 +122,7 @@ The thread header shows "Open in terminal" for external agents: it opens a termi
 ## 7. UI
 
 - Agent editor → Harness section: CLI picker, model field, auth mode (Subscription / API key + secret picker), permission mode, status card (Installed vX.Y / Not installed [Install], Signed in / Not signed in [Sign in]), and the **terms-of-service notice** (§8).
+- Agent editor → Model section, while the draft's harness is an external CLI: a notice names the CLI and the model set in the Harness section (or the CLI's default), links there, and says what the section's model is still used for. That is the auto-approver (spec 15 §6.1, when `Approval.AutoApproverModel` is not set) and conversation titles (when the workspace has neither a small task nor a default model). The model picker is labeled "Side-task model"; fallbacks, reasoning effort, temperature and max output tokens are not used by these agents and are collapsed.
 - Chat: same as native agents; tool cards are labeled with the CLI's tool names; cost shown from the CLI's report.
 
 ## 8. Configuration & security

@@ -5,6 +5,7 @@
 	import ModelPicker from '#lib/components/providers/model-picker.svelte';
 	import NumberField from './number-field.svelte';
 	import IssueList from './issue-list.svelte';
+	import ModelHarnessNotice from './model-harness-notice.svelte';
 	import {
 		issuesFor,
 		reasoningEfforts,
@@ -14,11 +15,34 @@
 	import { t } from '#lib/i18n/t.ts';
 	import type { ModelRef } from '#lib/api/agents.ts';
 
+	// Agent editor → Model. An external CLI agent doesn't work with these models (spec 08 §7): a notice says so, the
+	// primary model becomes the side-task model, and the settings only otomo's own loop reads are collapsed.
+
 	let {
 		config = $bindable(),
+		agentId,
+		harnessAvailable = true,
 		errors = [],
 		warnings = []
-	}: { config: AgentConfig; errors?: ConfigIssue[]; warnings?: ConfigIssue[] } = $props();
+	}: {
+		config: AgentConfig;
+		agentId: string;
+		/** Whether the editor has the Harness section, so the notice can link to it. */
+		harnessAvailable?: boolean;
+		errors?: ConfigIssue[];
+		warnings?: ConfigIssue[];
+	} = $props();
+
+	const external = $derived(config.harness.kind === 'ExternalCli');
+	const cli = $derived(external ? config.harness.externalCli : null);
+	const nativeOnlyErrors = $derived(
+		errors.some((e) => e.field.startsWith('model.') && e.field !== 'model.primary')
+	);
+	// An error opens the collapsed settings; fixing it doesn't close them again.
+	let nativeOnlyOpen = $state(false);
+	$effect(() => {
+		if (nativeOnlyErrors) nativeOnlyOpen = true;
+	});
 
 	let adding = $state(false);
 
@@ -31,27 +55,7 @@
 	const messages = (field: string) => issuesFor(errors, field).map((i) => i.message);
 </script>
 
-<div class="flex flex-col gap-6">
-	<div class="flex flex-col gap-1.5">
-		<Label for="agent-model">{t('agents.model.primary')}</Label>
-		<div class="flex items-center gap-2">
-			<div class="min-w-0 flex-1">
-				<ModelPicker id="agent-model" bind:value={config.model.primary} />
-			</div>
-			{#if config.model.primary}
-				<Button variant="ghost" size="sm" onclick={() => (config.model.primary = null)}>
-					{t('agents.model.useDefault')}
-				</Button>
-			{/if}
-		</div>
-		{#if !config.model.primary}
-			<p class="text-xs text-muted-foreground">{t('agents.model.default')}</p>
-		{/if}
-		<IssueList issues={issuesFor(errors, 'model.primary')} />
-		<IssueList issues={issuesFor(warnings, 'model.primary')} warning />
-		<IssueList issues={warnings.filter((w) => w.field === 'model')} warning />
-	</div>
-
+{#snippet nativeOnly()}
 	<fieldset class="flex flex-col gap-2">
 		<legend class="text-sm font-medium">{t('agents.model.fallbacks')}</legend>
 		<p class="text-xs text-muted-foreground">{t('agents.model.fallbacksHint')}</p>
@@ -147,4 +151,44 @@
 			errors={messages('model.maxOutputTokens')}
 		/>
 	</div>
+{/snippet}
+
+<div class="flex flex-col gap-6">
+	{#if cli}
+		<ModelHarnessNotice {cli} {agentId} {harnessAvailable} />
+	{/if}
+	<div class="flex flex-col gap-1.5">
+		<Label for="agent-model">
+			{external ? t('agents.model.sideTask') : t('agents.model.primary')}
+		</Label>
+		<div class="flex items-center gap-2">
+			<div class="min-w-0 flex-1">
+				<ModelPicker id="agent-model" bind:value={config.model.primary} />
+			</div>
+			{#if config.model.primary}
+				<Button variant="ghost" size="sm" onclick={() => (config.model.primary = null)}>
+					{t('agents.model.useDefault')}
+				</Button>
+			{/if}
+		</div>
+		{#if !config.model.primary}
+			<p class="text-xs text-muted-foreground">{t('agents.model.default')}</p>
+		{/if}
+		<IssueList issues={issuesFor(errors, 'model.primary')} />
+		<IssueList issues={issuesFor(warnings, 'model.primary')} warning />
+		<IssueList issues={warnings.filter((w) => w.field === 'model')} warning />
+	</div>
+
+	{#if external}
+		<details
+			class="rounded-md border p-3"
+			bind:open={nativeOnlyOpen}
+			data-testid="model-native-only"
+		>
+			<summary class="cursor-pointer text-sm font-medium">{t('agents.model.nativeOnly')}</summary>
+			<div class="mt-3 flex flex-col gap-6">{@render nativeOnly()}</div>
+		</details>
+	{:else}
+		{@render nativeOnly()}
+	{/if}
 </div>
