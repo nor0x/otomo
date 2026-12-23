@@ -108,7 +108,7 @@
 	{/if}
 	{#if payload.text}
 		<div class="relative" bind:this={body}>
-			<Markdown source={payload.text} {streaming} {openui} />
+			<Markdown source={payload.text} {streaming} {openui} images={payload.images} />
 			{#if preview}
 				<div
 					class="absolute z-20 w-96 max-w-full rounded-md border bg-surface p-3 text-sm shadow-lg"

@@ -64,7 +64,7 @@
 			</p>
 			{#if payload.status === 'Completed'}
 				{#if payload.text}
-					<Markdown source={payload.text} {openui} />
+					<Markdown source={payload.text} {openui} images={payload.images} />
 				{/if}
 				{#if payload.truncated}
 					<p class="text-xs text-muted-foreground">{t('chat.guest.truncated')}</p>

@@ -79,7 +79,7 @@ Index `(WorkspaceId, AgentId, LastTurnAt DESC)` for "Joined" lists. Migrations f
 | `user.message` | `UserMessagePayload` gains `Mentions: MentionRef[]` (`AgentId`, `Slug`, `Start`, `Length` in UTF-16 code units of `Text`) and `AddressesHost: bool` | set by the server (§6.4); empty and `true` for every message without valid mentions. A message that does not address the host has `RunId` = null; one that does carries the host run's ID, also when that run is deferred (§6.4.5) |
 | `guest.turn` | `GuestTurnPayload`: `GuestAgentId`, `GuestThreadId`, `GuestRunId`, `MentionSeq` (the seq of the `user.message`) | appended to the host thread when a guest turn starts; `RunId` = null |
 | `mention.context` | `MentionContextPayload`: `HostThreadId`, `HostAgentId`, `HostSlug`, `HostName`, `HostThreadTitle`, `Text` (the excerpt, §6.5) | appended to the **guest** thread right before the guest's `user.message`; part of the guest run (`RunId` = the guest run) |
-| `guest.message` | `GuestMessagePayload`: `GuestAgentId`, `GuestThreadId`, `GuestRunId`, `MentionSeq`, `Status` (`Completed`, `Failed`, `Cancelled`), `Text`, `Truncated`, `Artifacts: ArtifactRef[]`, `Error?` (`Code`, `Message`) | appended when the guest turn ends; `RunId` = null |
+| `guest.message` | `GuestMessagePayload`: `GuestAgentId`, `GuestThreadId`, `GuestRunId`, `MentionSeq`, `Status` (`Completed`, `Failed`, `Cancelled`), `Text`, `Truncated`, `Artifacts: ArtifactRef[]`, `Error?` (`Code`, `Message`), `Images: MessageImage[]` (those of the guest's answer, spec 06 §9.1) | appended when the guest turn ends; `RunId` = null |
 
 Entry types are domain types in `Otomo.Core/Entries/` (spec 02 §4.4); `EntryDto.payload` carries them as JSON.
 

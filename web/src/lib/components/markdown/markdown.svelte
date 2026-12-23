@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { MessageImage } from '#lib/api/threads.ts';
 	import { t } from '#lib/i18n/t.ts';
 	import { cn } from '#lib/utils.ts';
 	import type { OpenUiAction } from '#lib/openui/actions.ts';
@@ -10,18 +11,21 @@
 	/**
 	 * Streaming-safe markdown (spec 19 §5.1, UI-07): GFM, sanitized HTML, Shiki code blocks with copy, lazy KaTeX
 	 * and Mermaid. While `streaming`, an unclosed code fence renders as code, and finished blocks are not re-rendered.
-	 * With `openui`, `openui` fences render as UIs (spec 27 §6.1).
+	 * With `openui`, `openui` fences render as UIs (spec 27 §6.1). `images` are the server's copies of the workspace
+	 * images the text shows (spec 19 §6.3).
 	 */
 	let {
 		source,
 		streaming = false,
 		openui,
+		images,
 		class: className,
 		onenhanced
 	}: {
 		source: string;
 		streaming?: boolean;
 		openui?: MarkdownOpenUi;
+		images?: MessageImage[];
 		class?: string;
 		/** Called with a promise for each block's lazy enhancement (tests wait on it). */
 		onenhanced?: (done: Promise<void>) => void;
@@ -79,7 +83,7 @@
 				{/if}
 			</div>
 		{:else}
-			<MarkdownBlock raw={block.raw} open={block.open} {onenhanced} />
+			<MarkdownBlock raw={block.raw} open={block.open} {images} {onenhanced} />
 		{/if}
 	{/each}
 </div>

@@ -18,6 +18,7 @@ using Otomo.Providers.Pipeline;
 using Otomo.Runtime.Artifacts;
 using Otomo.Runtime.Context;
 using Otomo.Runtime.Knowledge;
+using Otomo.Runtime.Messages;
 using Otomo.Runtime.Outputs;
 using Otomo.Runtime.Projections;
 
@@ -224,8 +225,12 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
         var calls = new List<FunctionCallContent>();
         UsageDetails? usage = null;
         string? finishReason = null;
+        MessageImage[] images = [];
         JsonNode Payload(AssistantMessageState state, ToolCallRef[] refs) => EntryJson.ToNode(new AssistantMessagePayload(
-            text.ToString(), reasoning.Length > 0 ? reasoning.ToString() : null, refs, state, model, stepId));
+            text.ToString(), reasoning.Length > 0 ? reasoning.ToString() : null, refs, state, model, stepId)
+        {
+            Images = images,
+        });
         try
         {
             var factory = ctx.Services.GetRequiredService<IModelClientFactory>();
@@ -280,7 +285,13 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
         }
         await writer.DisposeAsync();
 
-        // 7. Seal the entry, record usage, create the tool calls and start the first of them.
+        // 7. Seal the entry, record usage, create the tool calls and start the first of them. Workspace images the answer
+        // shows are copied first, because a sealed entry does not change (§9.1).
+        if (config.Sandbox.Enabled && MessageImages.References(text.ToString()).Count > 0)
+        {
+            images = await ctx.MemoAsync(MessageImages.MemoKey(entryId.ToString(), text.ToString()),
+                c => MessageImages.StoreAsync(ctx.Services, s.AgentId, text.ToString(), ctx.Time, log, c), ct);
+        }
         var now = ctx.Time.GetUtcNow();
         var cost = usage is null ? 0 : UsageCost.ComputeMicroUsd(usage, run.Model) ?? 0;
         var stepCalls = calls.Select(c =>

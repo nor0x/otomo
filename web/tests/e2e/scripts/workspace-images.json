@@ -1,0 +1,12 @@
+{
+	"description": "Issue 33: an answer that shows an image of the agent's workspace, and one that does not exist.",
+	"turns": [
+		{
+			"text": [
+				"Here is the chart: ",
+				"![Sales chart](charts/sales.png)\n\n",
+				"This one is gone: ![Old chart](/home/agent/workspace/old.png)"
+			]
+		}
+	]
+}
