@@ -87,7 +87,9 @@
 			)}
 		/>
 		<Icon class="size-4 shrink-0 text-muted-foreground" />
-		<span class="shrink-0 font-medium">{call.name || t('chat.tool.unknown')}</span>
+		<span class="min-w-0 truncate font-medium" title={call.name}>
+			{call.name || t('chat.tool.unknown')}
+		</span>
 		<span class="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground" title={summary}>
 			{call.progress ?? summary}
 		</span>

@@ -83,6 +83,8 @@
 	display: block;
 	max-width: 100%;
 	overflow-x: auto;
+	/* Columns keep their longest word's width, so a wide table scrolls instead of breaking words into letters. */
+	overflow-wrap: break-word;
 	border-collapse: collapse;
 	font-size: 0.925em;
 }

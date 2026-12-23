@@ -111,9 +111,9 @@
 			<Markdown source={payload.text} {streaming} {openui} />
 			{#if preview}
 				<div
-					class="absolute z-20 w-96 max-w-[calc(100vw-2rem)] rounded-md border bg-surface p-3 text-sm shadow-lg"
+					class="absolute z-20 w-96 max-w-full rounded-md border bg-surface p-3 text-sm shadow-lg"
 					style:top="{preview.top}px"
-					style:left="{preview.left}px"
+					style:left="min({preview.left}px, max(0px, 100% - 24rem))"
 					role="dialog"
 					aria-label={t('chat.citation.title')}
 					data-testid="citation-preview"

@@ -75,9 +75,9 @@
 							<li>
 								<a
 									href="/artifacts/{artifact.artifactId}"
-									class="inline-flex items-center gap-1.5 rounded-md border bg-surface px-2 py-1 text-xs hover:bg-muted"
+									class="inline-flex items-center gap-1.5 rounded-md border bg-surface px-2 py-1 text-xs wrap-anywhere hover:bg-muted"
 								>
-									<FileText class="size-3.5" />{artifact.title}
+									<FileText class="size-3.5 shrink-0" />{artifact.title}
 								</a>
 							</li>
 						{/each}

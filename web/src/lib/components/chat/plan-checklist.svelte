@@ -46,7 +46,9 @@
 					{:else}
 						<Circle class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
 					{/if}
-					<span class={cn(item.status === 'Done' && 'text-muted-foreground line-through')}>
+					<span
+						class={cn('min-w-0', item.status === 'Done' && 'text-muted-foreground line-through')}
+					>
 						{item.text}
 					</span>
 					<span class="sr-only">{t(`chat.plan.status.${item.status}`)}</span>
