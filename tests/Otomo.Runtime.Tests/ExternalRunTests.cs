@@ -437,6 +437,46 @@ public sealed class ExternalRunTests
             EntryJson.Read<NoticePayload>(entries.First(e => e.Type == EntryTypes.Notice).Payload)!.Code.ShouldBe("external_cli_no_approvals");
         }
     }
+
+    [Fact]
+    public async Task Attachments_are_copied_into_the_workspace_and_named_in_the_prompt()
+    {
+        var sandboxes = new FakeSandboxManager();
+        var files = new SandboxToolTests.MemoryFiles();
+        byte[] png = [0x89, 0x50, 0x4E, 0x47, 1, 2, 3];
+        var image = files.Add("screenshot.png", "image/png", png);
+        var gone = files.Add("gone.txt", "bye");
+        files.Files.Remove(gone.FileId);
+        await using var f = new RuntimeFixture(s =>
+        {
+            Configure(s, sandboxes);
+            s.AddSingleton<Core.Abstractions.IFileService>(files);
+        });
+        var agent = CreateAgent(f, sandboxes);
+        var threadId = await f.CreateThreadAsync(agent);
+        var runId = Guid.CreateVersion7();
+        await f.StartAsync();
+        await f.Harness.SubmitAsync(threadId, new SubmissionRequest(Guid.NewGuid().ToString("N"), SubmissionTypes.UserMessage,
+            new ThreadSubmission { Text = "What is in this picture?", Attachments = [image, gone], RunId = runId }.ToJson()), Ct);
+        var session = sandboxes.For(agent.Id);
+        var processId = await ProcessAsync(session);
+
+        (await session.ReadFileAsync("/home/agent/workspace/uploads/screenshot.png", 0, null, Ct)).Data.ShouldBe(png);
+        var stdin = session.ProcessCalls.Single(p => p.Name?.StartsWith("otomo-run-", StringComparison.Ordinal) == true).Stdin.ShouldNotBeNull();
+        stdin.ShouldContain("What is in this picture?");
+        stdin.ShouldContain("/home/agent/workspace/uploads/screenshot.png (image/png, 7 bytes)");
+        stdin.ShouldContain("/home/agent/workspace/uploads/gone.txt");
+        ExternalCliRunTaskDefinition.AttachmentPath(image).ShouldBe("/home/agent/workspace/uploads/screenshot.png");
+
+        session.AppendProcessOutput(processId, Claude.Lines(Claude.Init, Claude.Done, Claude.Result));
+        session.CompleteProcess(processId, 0);
+        (await FinishedAsync(f, runId)).Status.ShouldBe(RunStatus.Completed);
+        // Only the file that no longer exists gets a notice.
+        var notice = EntryJson.Read<NoticePayload>((await EntriesAsync(f, threadId)).Single(e => e.Type == EntryTypes.Notice).Payload)!;
+        notice.Code.ShouldBe("external_cli_attachments");
+        notice.Text.ShouldContain("gone.txt");
+        notice.Text.ShouldNotContain("screenshot.png");
+    }
 }
 
 internal static class FileContentExtensions

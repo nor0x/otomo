@@ -39,11 +39,25 @@ public static class SandboxUploads
         }
         var attachments = (await RunContextLoader.ReadEntriesAsync(storage, threadId, 0, ct))
             .Where(e => e.Type == EntryTypes.UserMessage)
-            .SelectMany(e => EntryJson.Read<UserMessagePayload>(e.Payload)?.Attachments ?? [])
+            .SelectMany(e => EntryJson.Read<UserMessagePayload>(e.Payload)?.Attachments ?? []);
+        await CopyAsync(session, files, attachments, ct);
+    }
+
+    /// <summary>
+    /// Copies <paramref name="attachments"/> to <c>uploads/</c>; with two files of the same name the last one wins. A file
+    /// already there with the same size is kept. Returns the files that were deleted from otomo and could not be copied.
+    /// </summary>
+    public static async Task<IReadOnlyList<FileRef>> CopyAsync(ISandboxSession session, IFileService files, IEnumerable<FileRef> attachments, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(files);
+        ArgumentNullException.ThrowIfNull(attachments);
+        var missing = new List<FileRef>();
+        var unique = attachments
             .GroupBy(PathFor, StringComparer.Ordinal)
             .Select(g => (Path: g.Key, File: g.Last()))
             .ToList();
-        foreach (var (path, file) in attachments)
+        foreach (var (path, file) in unique)
         {
             try
             {
@@ -68,7 +82,9 @@ public static class SandboxUploads
             catch (OtomoException ex) when (ex.ErrorCode == "file_not_found")
             {
                 // The file was deleted from otomo; the model gets a file_not_found when it looks for it.
+                missing.Add(file);
             }
         }
+        return missing;
     }
 }
