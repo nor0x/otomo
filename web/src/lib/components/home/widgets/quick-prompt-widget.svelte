@@ -9,6 +9,7 @@
 	import type { LiveAgent } from '#lib/components/overview/live-agents.svelte.ts';
 	import Button from '#lib/components/ui/button.svelte';
 	import Card from '#lib/components/ui/card.svelte';
+	import { sendsOnKey } from '#lib/components/chat/send-key.ts';
 	import { preferences } from '#lib/state/preferences.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
 	import { newRequestId } from '#lib/utils.ts';
@@ -50,9 +51,7 @@
 	}
 
 	function onkeydown(event: KeyboardEvent) {
-		if (event.key !== 'Enter' || event.isComposing) return;
-		const sends = preferences.chat.enterToSend ? !event.shiftKey : event.ctrlKey || event.metaKey;
-		if (!sends) return;
+		if (!sendsOnKey(event, preferences.chat.enterToSend)) return;
 		event.preventDefault();
 		void send();
 	}

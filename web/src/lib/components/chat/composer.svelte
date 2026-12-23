@@ -28,6 +28,7 @@
 	import type { DictationState } from '#lib/speech/recorder.ts';
 	import { speechStatus } from '#lib/speech/speech-status.svelte.ts';
 	import { preferences } from '#lib/state/preferences.svelte.ts';
+	import { sendsOnKey } from './send-key.ts';
 	import { t } from '#lib/i18n/t.ts';
 	import { cn } from '#lib/utils.ts';
 	import type { AttachmentQueue } from './attachments.svelte.ts';
@@ -239,9 +240,7 @@
 				return;
 			}
 		}
-		const modifier = event.ctrlKey || event.metaKey;
-		const sends = preferences.chat.enterToSend ? !event.shiftKey : modifier;
-		if (event.key === 'Enter' && sends && !event.isComposing) {
+		if (sendsOnKey(event, preferences.chat.enterToSend)) {
 			event.preventDefault();
 			void send();
 		} else if (event.key === 'Escape' && stoppable && onstop) {

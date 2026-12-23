@@ -10,6 +10,7 @@
 	import { agentLife } from '#lib/avatars/agent-life.svelte.ts';
 	import Button from '#lib/components/ui/button.svelte';
 	import Menu from '#lib/components/ui/menu.svelte';
+	import { sendsOnKey } from '#lib/components/chat/send-key.ts';
 	import { lastAgent, rememberLastAgent } from '#lib/state/last-agent.ts';
 	import { parseMentions } from '#lib/mentions/mentions.ts';
 	import { t } from '#lib/i18n/t.ts';
@@ -69,7 +70,7 @@
 	}
 
 	function onkeydown(event: KeyboardEvent) {
-		if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+		if (sendsOnKey(event, true)) {
 			event.preventDefault();
 			void send();
 		}
