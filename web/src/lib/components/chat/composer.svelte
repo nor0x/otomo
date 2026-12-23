@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import {
 		ArrowUp,
 		ChevronDown,
@@ -55,6 +56,8 @@
 	// With a `host`, `@slug` brings other agents in (spec 23 §7.6): a recipient line says who answers, ignored mentions
 	// are listed with their reason, and a message only for guests is sent without steering or queueing the host.
 	// With voice input on (spec 29 §6.6), a microphone button left of Send puts a transcript at the caret.
+	// On phones the empty box is one row, with Stop in place of Send while something runs; focus or content opens it:
+	// the text takes the full width and the buttons move to a row below.
 
 	let {
 		running = false,
@@ -106,6 +109,17 @@
 	/** The text at which the user closed the menu with Esc; it stays closed until the text changes. */
 	let dismissed = $state<string | null>(null);
 	let dictation = $state<DictationState>('idle');
+
+	const phone = new MediaQuery('max-width: 639.98px');
+	let form = $state<HTMLFormElement>();
+	/** The user is in the box (phones): it stays open while empty. */
+	let opened = $state(false);
+	/** A button of the box is being pressed. iOS does not focus buttons, so the blur alone looks like leaving. */
+	let pressing = false;
+	const compact = $derived(!opened && text.length === 0 && attachments.items.length === 0);
+	const showStop = $derived(stoppable && !!onstop);
+	/** Phones: the closed box shows Stop where Send would be. */
+	const sendHidden = $derived(compact && showStop);
 
 	const menuTrigger = $derived<Trigger | null>(findTrigger(text, caret));
 	const options = $derived<MenuOption[]>(
@@ -163,9 +177,27 @@
 	});
 
 	onMount(() => {
-		textarea?.focus();
+		// On a phone the box starts closed, so the conversation gets the space.
+		if (!phone.current) textarea?.focus();
 		void speechStatus.ensure();
 	});
+
+	/** Closes the open box once the tap that left it is over, so nothing moves under the finger. */
+	function closeSoon() {
+		setTimeout(() => {
+			if (!pressing && !form?.contains(document.activeElement)) opened = false;
+		}, 200);
+	}
+
+	function onpointerdown(event: PointerEvent) {
+		const button = event.target instanceof Element ? event.target.closest('button') : null;
+		pressing = !!button && !!form?.contains(button);
+	}
+
+	function onpointerup(event: PointerEvent) {
+		if (pressing) setTimeout(() => (pressing = false), 200);
+		else if (opened && !(event.target instanceof Node && form?.contains(event.target))) closeSoon();
+	}
 
 	function syncCaret() {
 		caret = textarea?.selectionStart ?? text.length;
@@ -197,7 +229,11 @@
 			}
 		} finally {
 			sending = false;
-			textarea?.focus();
+			if (phone.current && !text) {
+				// Sent: put the keyboard away and close the box to show the answer.
+				if (form?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+				opened = false;
+			} else textarea?.focus();
 		}
 	}
 
@@ -302,13 +338,18 @@
 	}
 </script>
 
+<svelte:window {onpointerdown} {onpointerup} onpointercancel={onpointerup} />
+
 <form
+	bind:this={form}
 	class="mx-auto w-full max-w-(--chat-width) px-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
 	onsubmit={(event) => {
 		event.preventDefault();
 		void send();
 	}}
+	onfocusout={closeSoon}
 	data-testid="composer"
+	data-compact={compact}
 >
 	<div class="relative">
 		{#if menuOpen}
@@ -458,11 +499,11 @@
 				</ul>
 			{/if}
 
-			<div class="flex items-end gap-2">
+			<div class={cn('flex items-end gap-2 max-sm:gap-1', !compact && 'max-sm:flex-wrap')}>
 				<Button
 					variant="ghost"
 					size="icon"
-					class="rounded-full text-muted-foreground"
+					class="rounded-full text-muted-foreground max-sm:size-11"
 					aria-label={t('chat.attachments.add')}
 					title={t('chat.attachments.add')}
 					{disabled}
@@ -477,6 +518,7 @@
 					{onpaste}
 					oninput={syncCaret}
 					onclick={syncCaret}
+					onfocus={() => (opened = true)}
 					onkeyup={(event) => {
 						if (event.key.startsWith('Arrow') && !menuOpen) syncCaret();
 					}}
@@ -488,10 +530,14 @@
 					aria-autocomplete="list"
 					aria-label={t('chat.composer.label')}
 					placeholder={placeholder ?? t('chat.composer.placeholder')}
-					class="[field-sizing:content] max-h-60 min-h-9 flex-1 resize-none bg-transparent px-1 py-1.5 text-base outline-none sm:text-sm"
+					class={cn(
+						'[field-sizing:content] max-h-60 min-h-9 flex-1 resize-none bg-transparent px-1 py-1.5 text-base outline-none max-sm:min-h-11 max-sm:min-w-0 max-sm:py-2.5 max-sm:placeholder:truncate sm:text-sm',
+						!compact && 'max-sm:order-first max-sm:basis-full'
+					)}
 					{disabled}></textarea>
 				{#if speechStatus.ready}
 					<DictationButton
+						class="max-sm:[&>button]:size-11"
 						{disabled}
 						maxSeconds={speechStatus.settings?.maxAudioSeconds}
 						oninsert={(value: string) => void insertTranscript(value)}
@@ -499,11 +545,11 @@
 						onerror={(error: unknown) => speechStatus.noteError(error)}
 					/>
 				{/if}
-				{#if stoppable && onstop}
+				{#if showStop}
 					<Button
 						variant="outline"
 						size="icon"
-						class="rounded-full"
+						class="rounded-full max-sm:ml-auto max-sm:size-11"
 						aria-label={t('chat.composer.stop')}
 						title={t('chat.composer.stop')}
 						onclick={onstop}
@@ -514,25 +560,38 @@
 				{#if running && guestsOnly}
 					<Button
 						type="submit"
-						class="max-w-48 rounded-full"
+						class={cn(
+							'max-w-48 rounded-full max-sm:size-11 max-sm:p-0',
+							sendHidden && 'max-sm:hidden'
+						)}
 						disabled={!canSend}
 						data-testid="composer-submit"
 					>
-						<span class="truncate">
+						<ArrowUp class="sm:hidden" />
+						<span class="truncate max-sm:sr-only">
 							{t('chat.mention.sendTo', {
 								guests: (addressing?.guests ?? []).map((g) => g.name).join(', ')
 							})}
 						</span>
 					</Button>
 				{:else if running}
-					<div class="flex">
+					<div class={cn('flex', sendHidden && 'max-sm:hidden')}>
 						<Button
 							type="submit"
-							class="rounded-l-full rounded-r-none pr-3"
+							class="rounded-l-full rounded-r-none pr-3 max-sm:size-11 max-sm:p-0"
 							disabled={!canSend}
 							data-testid="composer-submit"
 						>
-							{defaultMode === 'Queue' ? t('chat.composer.queueButton') : t('chat.composer.steer')}
+							{#if defaultMode === 'Queue'}
+								<ListEnd class="sm:hidden" />
+							{:else}
+								<ArrowUp class="sm:hidden" />
+							{/if}
+							<span class="max-sm:sr-only">
+								{defaultMode === 'Queue'
+									? t('chat.composer.queueButton')
+									: t('chat.composer.steer')}
+							</span>
 						</Button>
 						<Menu
 							side="top"
@@ -551,7 +610,7 @@
 							{#snippet trigger({ props })}
 								<Button
 									{...props}
-									class="rounded-l-none rounded-r-full border-l border-primary-foreground/20 px-2"
+									class="rounded-l-none rounded-r-full border-l border-primary-foreground/20 px-2 max-sm:size-11 max-sm:p-0"
 									aria-label={t('chat.composer.sendOptions')}
 								>
 									<ChevronDown />
@@ -563,7 +622,10 @@
 					<Button
 						type="submit"
 						size="icon"
-						class="rounded-full"
+						class={cn(
+							'rounded-full max-sm:size-11',
+							showStop ? sendHidden && 'max-sm:hidden' : 'max-sm:ml-auto'
+						)}
 						disabled={!canSend}
 						aria-label={t('chat.composer.send')}
 					>
