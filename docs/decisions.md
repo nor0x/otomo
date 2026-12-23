@@ -1161,3 +1161,17 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 - The CLIs let otomo's MCP calls run for 24 hours (Claude Code `MCP_TOOL_TIMEOUT`, Codex `mcp_servers.otomo.tool_timeout_sec`), so waiting approvals and delegations are not cut off.
 
 **Consequences.** Switching an agent between harnesses keeps its otomo tools. External CLI agents are still not delegation targets (D30's native-harness rule). A crash of the server ends a waiting `delegate_to_agent` call with an error while the child run goes on; the CLI can read its answer with `get_delegation_result`. New native tools reach CLI agents without further work unless they sleep or need a durable commit, which an MCP call cannot give.
+
+---
+
+## D86 — The web app's icons are the website's face
+*Status: accepted, 2026-12-23 (the owner's choice; spec 19 UI-14; changes D55's icon sources)*
+
+**Context.** D55 rendered the favicon, the manifest icons and the `apple-touch-icon` from the placeholder mark of D45 (a white ring on `#3665E4`). The browser tab has since switched to the website's favicon (`site/favicon.svg`, made by `scripts/site-favicon.mjs`), so a phone that adds otomo to its home screen, or installs it as an app, showed the old ring while the tab showed the face.
+
+**Decision.**
+- `scripts/gen-web-icons.sh` renders every web icon from `site/favicon.svg`: the manifest's `any` icons (192, 512) as the rounded tile, the `apple-touch-icon` (180) as the tile without its rounded corners (iOS rounds them itself), and the `maskable` icon (512) as the full square with the face at 80 % around the centre, inside the safe zone. The favicon and its 32 px PNG are copied as before.
+- The native apps keep D45's icon files; replacing those is its own change.
+
+**Consequences.** The tab, the installed PWA and the home-screen shortcut show the same face. Changing the site's favicon means running `scripts/site-favicon.mjs` and then `scripts/gen-web-icons.sh`, and committing both outputs. The manifest's `theme_color` stays the accent colour.
+
