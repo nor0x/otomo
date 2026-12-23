@@ -112,14 +112,14 @@
 		>
 			<div class="flex items-center gap-1.5">
 				<MousePointerClick class="size-3.5 shrink-0 text-muted-foreground" />
-				<span data-testid="ui-action-title">
+				<span class="min-w-0" data-testid="ui-action-title">
 					{uiAction.formName ? t('openui.action.submitted') : t('openui.action.clicked')}
 					<strong data-testid="ui-action-label">{uiAction.formName || uiAction.label}</strong>
 				</span>
 				{#if uiAction.source.kind === 'Message'}
 					<button
 						type="button"
-						class="ml-auto text-xs text-muted-foreground hover:text-foreground hover:underline"
+						class="ml-auto shrink-0 text-xs text-muted-foreground hover:text-foreground hover:underline"
 						onclick={showSource}
 						data-testid="ui-action-source"
 					>

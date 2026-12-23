@@ -95,14 +95,14 @@
 	{@const notice = entry.payload as NoticePayload}
 	<p
 		class={cn(
-			'flex items-center justify-center gap-1.5 text-center text-xs',
+			'flex items-center justify-center gap-1.5 text-center text-xs wrap-anywhere',
 			notice.level === 'Warning' ? 'text-status-waiting' : 'text-muted-foreground'
 		)}
 		data-testid="notice"
 		data-code={notice.code}
 	>
-		{#if notice.level === 'Warning'}<AlertTriangle class="size-3.5" />{:else}<Info
-				class="size-3.5"
+		{#if notice.level === 'Warning'}<AlertTriangle class="size-3.5 shrink-0" />{:else}<Info
+				class="size-3.5 shrink-0"
 			/>{/if}
 		{notice.text}
 	</p>
@@ -163,8 +163,8 @@
 {:else if kind === 'external'}
 	{@const external = entry.payload as ExternalEventPayload}
 	<details class="text-xs text-muted-foreground" data-testid="external-event">
-		<summary class="flex cursor-pointer items-center gap-1.5">
-			<Terminal class="size-3.5" />{eventTitle(external)}
+		<summary class="flex cursor-pointer items-center gap-1.5 wrap-anywhere">
+			<Terminal class="size-3.5 shrink-0" />{eventTitle(external)}
 		</summary>
 		<pre
 			{@attach scrollable}

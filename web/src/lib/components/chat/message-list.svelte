@@ -18,6 +18,8 @@
 	import UserMessage from './user-message.svelte';
 
 	// Sticks to the bottom while content grows unless the user scrolled up (spec 19 §6.3).
+	// Scrolls vertically only: long words wrap (inherited by every message), and wide blocks such as code and tables
+	// scroll inside their own box.
 
 	let {
 		items,
@@ -78,7 +80,7 @@
 <div class="relative min-h-0 flex-1">
 	<div
 		bind:this={viewport}
-		class="relative h-full overflow-y-auto overscroll-contain"
+		class="relative h-full overflow-x-hidden overflow-y-auto overscroll-contain wrap-break-word"
 		{onscroll}
 		data-testid="message-list"
 	>
