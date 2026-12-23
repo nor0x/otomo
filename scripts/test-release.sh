@@ -3,6 +3,7 @@
 # set-version on copies of the version files, server archives (names, layout, modes, reproducibility), the smoke test
 # against a stand-in server (with the SPA beside it, D53), SHA256SUMS, SBOMs, the pinned tools' checks, the CI check against a stand-in gh, and release
 # notes and their changes (git-cliff, or a stand-in DiffLog, D84) rendered from throwaway git repositories.
+# Also scripts/push-image.sh against a stand-in docker.
 # The real builds are the dry run: scripts/release.sh dry-run.
 #
 # Usage: scripts/test-release.sh [--keep]
@@ -401,6 +402,31 @@ check "notes --changes take the changes from the file" bash -c '
      "$1" == *$'"'"'```\n<!-- /otomo:changes -->'"'"' && "$1" != *"Fix after the prerelease"* ]]' _ "$with_changes"
 : > "$WORK/changes/empty.md"
 check "an empty changes file is refused" fails "$NOTES" notes v0.2.0 --changes "$WORK/changes/empty.md"
+
+# --- Pushing an image (scripts/push-image.sh) -------------------------------------------------------------------------
+# A stand-in docker: fails the first $DOCKER_STUB_FAILS pushes like ghcr.io does, then prints a digest.
+mkdir -p "$WORK/docker-bin"
+cat > "$WORK/docker-bin/docker" <<'STUB'
+#!/usr/bin/env bash
+n=$(( $(cat "$DOCKER_STUB_COUNT" 2>/dev/null || echo 0) + 1 ))
+echo "$n" > "$DOCKER_STUB_COUNT"
+echo "4e1cc5b8222f: Pushed"
+if (( n <= DOCKER_STUB_FAILS )); then echo "unknown blob" >&2; exit 1; fi
+[[ "${DOCKER_STUB_NO_DIGEST:-}" == 1 ]] || echo "sha-1-amd64: digest: sha256:$(printf 'a%.0s' {1..64}) size: 1234"
+STUB
+chmod 755 "$WORK/docker-bin/docker"
+push_image() {
+  rm -f "$WORK/push-count" "$WORK/push-digest"
+  env PATH="$WORK/docker-bin:$PATH" DOCKER_STUB_COUNT="$WORK/push-count" OTOMO_PUSH_RETRY_SECONDS=0 "$@" \
+    "$ROOT/scripts/push-image.sh" ghcr.io/example/otomo-server:sha-1-amd64 "$WORK/push-digest"
+}
+check "a push writes its digest" push_image DOCKER_STUB_FAILS=0
+check "and only the digest" bash -c '[[ "$(cat "$1")" =~ ^sha256:a{64}$ ]]' _ "$WORK/push-digest"
+check "a push the registry refuses is tried again" push_image DOCKER_STUB_FAILS=2
+check "until it works" bash -c '[[ "$(cat "$1")" == 3 && -s "$2" ]]' _ "$WORK/push-count" "$WORK/push-digest"
+check "three refused pushes fail" fails push_image DOCKER_STUB_FAILS=3
+check "without a digest" bash -c '[[ ! -e "$1" ]]' _ "$WORK/push-digest"
+check "a push that names no digest fails" fails push_image DOCKER_STUB_FAILS=0 DOCKER_STUB_NO_DIGEST=1
 
 echo "$PASSED passed, $FAILED failed"
 (( FAILED == 0 ))

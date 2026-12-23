@@ -23,6 +23,7 @@ on:
       - '.editorconfig'
       - '.github/workflows/images.yml'
       - 'scripts/release.sh'
+      - 'scripts/push-image.sh'
   # A called workflow sees the caller's event and ref: release.yml's tag push publishes the release tags.
   workflow_call:
     outputs:
@@ -43,6 +44,7 @@ on:
       - '.editorconfig'
       - '.github/workflows/images.yml'
       - 'scripts/release.sh'
+      - 'scripts/push-image.sh'
   workflow_dispatch:
 
 permissions:
@@ -130,10 +132,7 @@ jobs:
           for t in base full; do
             tag="$REPO/otomo-sandbox-$t:$SHA_TAG-$ARCH"
             docker tag "otomo-sandbox-$t:ci" "$tag"
-            docker push "$tag" | tee "$RUNNER_TEMP/push.log"
-            digest="$(grep -oE 'digest: sha256:[0-9a-f]{64}' "$RUNNER_TEMP/push.log" | tail -n 1 | cut -d' ' -f2)"
-            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest in the push of $tag"; exit 1; }
-            echo "$digest" > "$RUNNER_TEMP/digests/$t-$ARCH"
+            scripts/push-image.sh "$tag" "$RUNNER_TEMP/digests/$t-$ARCH"
           done
       - if: env.PUBLISH == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

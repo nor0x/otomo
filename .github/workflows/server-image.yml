@@ -101,11 +101,8 @@ jobs:
         run: |
           tag="$IMAGE:sha-${COMMIT::12}-$ARCH"
           docker tag otomo-server:ci "$tag"
-          docker push "$tag" | tee "$RUNNER_TEMP/push.log"
-          digest="$(grep -oE 'digest: sha256:[0-9a-f]{64}' "$RUNNER_TEMP/push.log" | tail -n 1 | cut -d' ' -f2)"
-          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest in the push of $tag"; exit 1; }
           mkdir -p "$RUNNER_TEMP/digest"
-          echo "$digest" > "$RUNNER_TEMP/digest/$ARCH"
+          scripts/push-image.sh "$tag" "$RUNNER_TEMP/digest/$ARCH"
       # The publish job joins exactly this image, whatever sha-<commit>-<arch> points to by then.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
