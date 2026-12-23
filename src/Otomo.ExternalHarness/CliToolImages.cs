@@ -42,7 +42,7 @@ public static partial class CliToolImages
     }
 
     /// <summary>
-    /// The bytes of a file at an <see cref="IsReadable"/> path. Null when it is too large or no file, or when it or a folder
+    /// The bytes of a file at an <see cref="IsReadable"/> path. Null when it is empty, too large or no file, or when it or a folder
     /// on the way from the home folder is a symbolic link: a link could lead out of the folders otomo may read.
     /// </summary>
     public static async Task<byte[]?> ReadAsync(ISandboxSession sandbox, string path, CancellationToken ct)
@@ -56,21 +56,17 @@ public static partial class CliToolImages
         for (var i = 1; i <= segments.Length; i++)
         {
             var stat = await sandbox.StatAsync(SandboxdApi.HomePath + "/" + string.Join('/', segments[..i]), ct);
-            if (stat.Type != (i < segments.Length ? FileTypes.Dir : FileTypes.File) || stat.Size > MaxBytes)
+            var last = i == segments.Length;
+            if (stat.Type != (last ? FileTypes.File : FileTypes.Dir) || (last && stat.Size is <= 0 or > MaxBytes))
             {
-                return null;
+                return null; // also a fifo or device, which has no size and could block the read
             }
         }
         return (await sandbox.ReadFileAsync(path, 0, MaxBytes, ct)).Data;
     }
 
-    /// <summary>The image type of the bytes; null when they are not an image a browser shows safely (SVG is not one).</summary>
-    public static (string MimeType, string Extension)? TypeOf(ReadOnlySpan<byte> bytes) =>
-        bytes.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) ? ("image/png", "png")
-        : bytes.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]) ? ("image/jpeg", "jpg")
-        : bytes.StartsWith("GIF87a"u8) || bytes.StartsWith("GIF89a"u8) ? ("image/gif", "gif")
-        : bytes.Length > 12 && bytes[..4].SequenceEqual("RIFF"u8) && bytes[8..12].SequenceEqual("WEBP"u8) ? ("image/webp", "webp")
-        : null;
+    /// <summary>The file extension of a type <c>MessageImages.TypeOf</c> recognized.</summary>
+    internal static string ExtensionOf(string mimeType) => mimeType == "image/jpeg" ? "jpg" : mimeType["image/".Length..];
 
     /// <summary>A CLI's call ID as part of a memo key: its hash, because the CLI chooses its length.</summary>
     internal static string KeyOf(string callId) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(callId)))[..32];

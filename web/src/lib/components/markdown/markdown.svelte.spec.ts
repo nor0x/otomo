@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
+import { configureApi } from '#lib/api/client.ts';
+import type { MessageImage } from '#lib/api/threads.ts';
 import { setMentionDirectory } from '#lib/mentions/directory.svelte.ts';
 import Markdown from './markdown.svelte';
 
@@ -79,6 +81,78 @@ describe('markdown renderer (UI-07)', () => {
 		const internal = root.querySelector<HTMLAnchorElement>('a[href="/agents"]')!;
 		expect(internal.target).toBe('');
 		expect(internal.rel).toBe('noopener noreferrer');
+	});
+
+	describe('workspace images (spec 19 §6.3)', () => {
+		const png = Uint8Array.from(
+			atob(
+				'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+			),
+			(c) => c.charCodeAt(0)
+		);
+		const source =
+			'Here: ![Sales](out/chart.png) and ![gone](gone.png)\n\n![](/home/agent/.ssh/id.png)';
+		const images: MessageImage[] = [
+			{
+				source: 'out/chart.png',
+				file: { fileId: 'f1', fileName: 'chart.png', mimeType: 'image/png', sizeBytes: 70 }
+			}
+		];
+
+		afterEach(() => {
+			vi.unstubAllGlobals();
+			configureApi({ baseUrl: '', token: null, client: 'web' });
+		});
+
+		it('show the copy the message carries, and text for every other path', async () => {
+			configureApi({ baseUrl: '', token: null, client: 'web' });
+			const screen = await render(Markdown, { source, streaming: true });
+			const root = screen.container;
+			// No copies while the message streams: names, and neither requests nor links to sandbox paths.
+			expect(root.querySelector('img, a')).toBeNull();
+			expect(root.textContent).toContain('Image: Sales');
+
+			await screen.rerender({ source, streaming: false, images });
+			const shown = root.querySelectorAll('img');
+			expect(shown).toHaveLength(1);
+			expect(shown[0].getAttribute('src')).toBe('/api/files/f1');
+			expect(shown[0].alt).toBe('Sales');
+			const link = shown[0].closest('a')!;
+			expect(link.getAttribute('href')).toBe('/api/files/f1');
+			expect(link.target).toBe('_blank');
+			expect(root.textContent).not.toContain('Image: Sales');
+			expect(root.textContent).toContain('Image: gone');
+			expect(root.textContent).toContain('Image: /home/agent/.ssh/id.png');
+		});
+
+		it('load with the bearer token in native apps and open in a dialog', async () => {
+			configureApi({ baseUrl: 'http://127.0.0.1:9', token: 'test-token', client: 'web' });
+			const requests: Request[] = [];
+			vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+				requests.push(new Request(input, init));
+				return Promise.resolve(new Response(png, { headers: { 'Content-Type': 'image/png' } }));
+			});
+			const screen = await render(Markdown, { source, images });
+			await screen.getByRole('button', { name: /Sales/ }).click();
+			await expect.element(screen.getByRole('dialog')).toBeVisible();
+			expect(document.querySelector('[role="dialog"] img')?.getAttribute('src')).toMatch(/^blob:/);
+			expect(requests.map((r) => r.url)).toEqual(['http://127.0.0.1:9/api/files/f1']);
+			expect(requests[0].headers.get('Authorization')).toBe('Bearer test-token');
+		});
+
+		it('put the text back when the copies go, and never show one for a remote image', async () => {
+			configureApi({ baseUrl: '', token: null, client: 'web' });
+			const remote = 'https://tracker.example/p.png';
+			const screen = await render(Markdown, {
+				source: `${source}\n\n![r](${remote})`,
+				images: [...images, { ...images[0], source: remote }]
+			});
+			expect(screen.container.querySelectorAll('img')).toHaveLength(1);
+			expect(screen.container.querySelector(`a[href="${remote}"]`)?.textContent).toBe('Image: r');
+			await screen.rerender({ source, images: undefined });
+			expect(screen.container.querySelector('img')).toBeNull();
+			expect(screen.container.textContent).toContain('Image: Sales');
+		});
 	});
 
 	it('renders GFM tables, task lists, highlighted code and math', async () => {

@@ -13,6 +13,7 @@ using Otomo.Core.Entries;
 using Otomo.Durable;
 using Otomo.Runtime;
 using Otomo.Runtime.Inputs;
+using Otomo.Runtime.Messages;
 using Otomo.Runtime.Projections;
 using Otomo.Runtime.Tasks;
 using Otomo.Runtime.Threads;
@@ -514,7 +515,8 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
         {
             return;
         }
-        await map.StoreImagesAsync((callId, index, image, c) => StoreImageAsync(ctx, callId, index, image, c), ct);
+        await map.StoreToolImagesAsync((callId, index, image, c) => StoreImageAsync(ctx, callId, index, image, c), ct);
+        await StoreMessageImagesAsync(ctx, map, ct);
         s.OutputOffset = offset;
         await ctx.CommitNowAsync(map.Apply, s, ct);
         // A new open entry's sequence number goes into the next commit; a rerun before that finds the entry by its ID.
@@ -542,13 +544,13 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
                     var sandbox = await ctx.Services.GetRequiredService<ISandboxManager>().GetSessionAsync(ctx.State.AgentId, c);
                     data = await CliToolImages.ReadAsync(sandbox, path, c);
                 }
-                if (data is null || CliToolImages.TypeOf(data) is not { } type)
+                if (data is null || MessageImages.TypeOf(data) is not { } type)
                 {
                     return null;
                 }
                 using var content = new MemoryStream(data);
-                var name = string.Create(CultureInfo.InvariantCulture, $"image-{index + 1}.{type.Extension}");
-                var file = await files.CreateAsync(content, name, type.MimeType, FileOrigin.ToolOutput, c);
+                var name = string.Create(CultureInfo.InvariantCulture, $"image-{index + 1}.{CliToolImages.ExtensionOf(type)}");
+                var file = await files.CreateAsync(content, name, type, FileOrigin.ToolOutput, c);
                 return new FileRef(file.Id, file.FileName, file.MimeType, file.SizeBytes);
             }
             catch (Exception ex) when (ex is OtomoException or IOException)
@@ -558,6 +560,13 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
             }
         }, ct);
     }
+
+    /// <summary>Copies the workspace images of completed messages (spec 06 §9.1), once per message: a rerun gets the stored files.</summary>
+    private Task StoreMessageImagesAsync(TaskContext<ExternalRunState> ctx, ExternalRunMapper map, CancellationToken ct) =>
+        map.StoreMessageImagesAsync(async (messageId, text, c) => MessageImages.References(text).Count == 0
+            ? []
+            : await ctx.MemoAsync(MessageImages.MemoKey(messageId, text),
+                m => MessageImages.StoreAsync(ctx.Services, ctx.State.AgentId, text, ctx.Time, log, m), c), ct);
 
     /// <summary>The process ended before the CLI reported the end of the turn.</summary>
     private async Task EndedWithoutResultAsync(TaskContext<ExternalRunState> ctx, ISandboxSession sandbox, ExternalRunMapper map, string processId, CancellationToken ct)
@@ -581,6 +590,7 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
         var message = $"{CliTitle(s.Cli)} exited with code {info.ExitCode}." + (tail.Length > 0 ? "\n\n" + tail : "");
         map.Error(ExternalCliErrors.CliFailed, message);
         s.Outcome ??= new RunOutcome(RunStatus.Failed, ExternalCliErrors.CliFailed, $"{CliTitle(s.Cli)} exited with code {info.ExitCode}.");
+        await StoreMessageImagesAsync(ctx, map, ct);
         await ctx.CommitNowAsync(map.Apply, s, ct);
         map.AfterCommit();
     }
@@ -652,7 +662,7 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
         var store = ctx.Services.GetRequiredService<IRuntimeStore>();
         await ResolveOpenAsync(ctx, storage, ct);
         var outcome = s.Outcome ?? new RunOutcome(RunStatus.Completed);
-        EndStep(ctx, outcome.Status == RunStatus.Completed ? "stop" : "error", now);
+        await EndStepAsync(ctx, outcome.Status == RunStatus.Completed ? "stop" : "error", now, AssistantMessageState.Complete, ct);
         await CancelOpenPromptsAsync(ctx, storage, now, ct);
         await StopProcessAsync(ctx, signal: "SIGTERM", wait: false, ct);
         await CleanUpAsync(ctx, ct);
@@ -704,11 +714,12 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
     }
 
     /// <summary>Seals the open entry, ends the run's step and records the usage the CLI reported (once).</summary>
-    private static void EndStep(TaskContext<ExternalRunState> ctx, string finishReason, DateTimeOffset now, AssistantMessageState final = AssistantMessageState.Complete)
+    private async Task EndStepAsync(TaskContext<ExternalRunState> ctx, string finishReason, DateTimeOffset now, AssistantMessageState final, CancellationToken ct)
     {
         var s = ctx.State;
         var map = new ExternalRunMapper(s, null, ctx.Time);
         map.Seal(final);
+        await StoreMessageImagesAsync(ctx, map, ct);
         map.Apply(ctx.Tx);
         if (s.UsageReported && !s.Priced)
         {
@@ -776,7 +787,7 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
         var now = ctx.Time.GetUtcNow();
         await ResolveOpenAsync(ctx, ctx.Services.GetRequiredService<IDurableStorage>(), ct);
         var cancelled = reason == AbortReason.Cancelled;
-        EndStep(ctx, cancelled ? "cancelled" : "error", now, AssistantMessageState.Aborted);
+        await EndStepAsync(ctx, cancelled ? "cancelled" : "error", now, AssistantMessageState.Aborted, ct);
         await CancelOpenPromptsAsync(ctx, ctx.Services.GetRequiredService<IDurableStorage>(), now, ct);
         // Tool calls the CLI was running when it stopped.
         var status = cancelled ? ToolCallStatus.Cancelled : ToolCallStatus.Interrupted;

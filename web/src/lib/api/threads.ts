@@ -77,6 +77,7 @@ export interface GuestMessagePayload {
 	truncated: boolean;
 	artifacts: { artifactId: string; artifactVersionId: string; title: string; kind: string }[];
 	error?: { code: string; message: string } | null;
+	images?: MessageImage[];
 }
 
 /** `mention.context` (guest threads): the host conversation a guest was brought into. */
@@ -89,6 +90,12 @@ export interface MentionContextPayload {
 	text: string;
 }
 
+/** The server's copy of a workspace image that a message's markdown shows; `source` is its destination in the text. */
+export interface MessageImage {
+	source: string;
+	file: FileRef;
+}
+
 export interface AssistantMessagePayload {
 	text: string;
 	reasoning: string | null;
@@ -96,6 +103,8 @@ export interface AssistantMessagePayload {
 	state: 'Streaming' | 'Complete' | 'Aborted';
 	model: { connectionId: string; modelId: string } | null;
 	stepId: string | null;
+	/** Set when the message is sealed; missing in messages of older servers. */
+	images?: MessageImage[];
 }
 
 export interface ToolContent {

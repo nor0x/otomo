@@ -210,7 +210,7 @@
 			{:else}
 				<Check class="size-4 shrink-0 text-status-running" />
 			{/if}
-			<span class="shrink-0 font-medium">
+			<span class="min-w-0 truncate font-medium">
 				{approval ? approval.toolName : t('input.question.title')}
 			</span>
 			<span class="min-w-0 flex-1 truncate text-muted-foreground" data-testid="input-summary">

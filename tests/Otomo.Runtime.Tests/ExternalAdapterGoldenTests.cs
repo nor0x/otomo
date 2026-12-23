@@ -231,17 +231,6 @@ public sealed class ExternalAdapterGoldenTests
         CliToolImages.IsReadable(path).ShouldBe(readable);
 
     [Fact]
-    public void The_type_of_a_tool_result_image_comes_from_its_bytes()
-    {
-        CliToolImages.TypeOf([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0])!.Value.MimeType.ShouldBe("image/png");
-        CliToolImages.TypeOf([0xFF, 0xD8, 0xFF, 0xE0])!.Value.MimeType.ShouldBe("image/jpeg");
-        CliToolImages.TypeOf("GIF89a.."u8)!.Value.MimeType.ShouldBe("image/gif");
-        CliToolImages.TypeOf("RIFF1234WEBPVP8 "u8)!.Value.MimeType.ShouldBe("image/webp");
-        CliToolImages.TypeOf("<svg xmlns='http://www.w3.org/2000/svg'/>"u8).ShouldBeNull();
-        CliToolImages.TypeOf([]).ShouldBeNull();
-    }
-
-    [Fact]
     public void Shell_words_are_quoted()
     {
         ExternalCliAdapterBase.ShellLine(["claude", "a b", "it's", "--x=1", "", "$HOME"]).ShouldBe("claude 'a b' 'it'\\''s' --x=1 '' '$HOME'");

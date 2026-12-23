@@ -1,0 +1,72 @@
+{
+	"description": "Issue 38: content wider than the chat column (long tokens, a wide table, code and image, a UI, cards). The message list must not scroll sideways.",
+	"turns": [
+		{
+			"reasoning": "The file is at /directory1/directory2/directory3/directory4/directory5/directory6/directory7/directory8/directory9/directory10/directory11/directory12/directory13/directory14/directory15/directory16/directory17/directory18/directory19/directory20/directory21/directory22/directory23/directory24.",
+			"text": [
+				"Reading /directory1/directory2/directory3/directory4/directory5/directory6/directory7/directory8/directory9/directory10/directory11/directory12/directory13/directory14/directory15/directory16/directory17/directory18/directory19/directory20/directory21/directory22/directory23/directory24 first."
+			],
+			"toolCalls": [
+				{
+					"name": "shell",
+					"arguments": {
+						"command": "cat /directory1/directory2/directory3/directory4/directory5/directory6/directory7/directory8/directory9/directory10/directory11/directory12/directory13/directory14/directory15/directory16/directory17/directory18/directory19/directory20/directory21/directory22/directory23/directory24/a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6"
+					}
+				}
+			]
+		},
+		{
+			"toolCalls": [
+				{
+					"name": "web_fetch",
+					"arguments": {
+						"url": "http://127.0.0.1:9/a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6"
+					}
+				},
+				{
+					"name": "update_plan",
+					"arguments": {
+						"items": [
+							{
+								"text": "Read http://127.0.0.1:9/a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6",
+								"status": "in_progress"
+							}
+						]
+					}
+				}
+			]
+		},
+		{
+			"text": [
+				"See http://127.0.0.1:9/a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6 and `a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6`.\n\n",
+				"| Measurement 1 | Measurement 2 | Measurement 3 | Measurement 4 | Measurement 5 | Measurement 6 | Measurement 7 | Measurement 8 | Measurement 9 | Measurement 10 | Measurement 11 | Measurement 12 | Measurement 13 | Measurement 14 | Measurement 15 | Measurement 16 |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| Reading 1 | Reading 2 | Reading 3 | Reading 4 | Reading 5 | Reading 6 | Reading 7 | Reading 8 | Reading 9 | Reading 10 | Reading 11 | Reading 12 | Reading 13 | Reading 14 | Reading 15 | Reading 16 |\n\n",
+				"```js\nconst total = value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + 0;\n```\n\n",
+				"![A wide image](data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MDAwIiBoZWlnaHQ9IjIwMCI+PHJlY3Qgd2lkdGg9IjQwMDAiIGhlaWdodD0iMjAwIiBmaWxsPSJ0ZWFsIi8+PC9zdmc+)\n\n",
+				"```openui\nroot = Stack([table, code, note])\ntable = Table([Column(\"c0\", \"Measurement 1\"), Column(\"c1\", \"Measurement 2\"), Column(\"c2\", \"Measurement 3\"), Column(\"c3\", \"Measurement 4\"), Column(\"c4\", \"Measurement 5\"), Column(\"c5\", \"Measurement 6\"), Column(\"c6\", \"Measurement 7\"), Column(\"c7\", \"Measurement 8\"), Column(\"c8\", \"Measurement 9\"), Column(\"c9\", \"Measurement 10\"), Column(\"c10\", \"Measurement 11\"), Column(\"c11\", \"Measurement 12\"), Column(\"c12\", \"Measurement 13\"), Column(\"c13\", \"Measurement 14\"), Column(\"c14\", \"Measurement 15\"), Column(\"c15\", \"Measurement 16\")], [[\"Reading-1\", \"Reading-2\", \"Reading-3\", \"Reading-4\", \"Reading-5\", \"Reading-6\", \"Reading-7\", \"Reading-8\", \"Reading-9\", \"Reading-10\", \"Reading-11\", \"Reading-12\", \"Reading-13\", \"Reading-14\", \"Reading-15\", \"Reading-16\"]])\ncode = Code(\"const total = value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + value + 0;\", \"typescript\")\nnote = Text(\"a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6\")\n```\n"
+			],
+			"toolCalls": [
+				{
+					"name": "ask_user",
+					"arguments": {
+						"question": "Is http://127.0.0.1:9/a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6 the right page?",
+						"options": [
+							{
+								"id": "yes",
+								"label": "Yes, a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6",
+								"description": "/directory1/directory2/directory3/directory4/directory5/directory6/directory7/directory8/directory9/directory10/directory11/directory12/directory13/directory14/directory15/directory16/directory17/directory18/directory19/directory20/directory21/directory22/directory23/directory24"
+							},
+							{
+								"id": "no",
+								"label": "No"
+							}
+						],
+						"allowFreeText": false
+					}
+				}
+			]
+		},
+		{
+			"text": ["All read."]
+		}
+	]
+}

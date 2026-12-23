@@ -57,6 +57,11 @@ export function isLocalImage(src: string): boolean {
 	}
 }
 
+/** `https://…` or `//host/…`: anything else that is not a local image is a path in the agent's workspace, at best. */
+function isRemote(href: string): boolean {
+	return /^(?:https?:)?\/\//i.test(href);
+}
+
 function hostOf(href: string): string | null {
 	try {
 		const url = new URL(href, location.href);
@@ -106,6 +111,11 @@ marked.use({
 		},
 		image({ href, text }: Tokens.Image) {
 			if (isLocalImage(href)) return false; // the default renderer
+			if (!isRemote(href)) {
+				// Text, until workspace-images.ts finds the server's copy of the file.
+				const label = escapeHtml(t('markdown.image', { alt: text || href }));
+				return `<span class="md-image" data-src="${escapeHtml(href)}" data-alt="${escapeHtml(text)}">${label}</span>`;
+			}
 			const host = hostOf(href) ?? '';
 			return `<a href="${escapeHtml(href)}" class="md-image-link">${escapeHtml(t('markdown.image', { alt: text || host }))}</a>`;
 		}

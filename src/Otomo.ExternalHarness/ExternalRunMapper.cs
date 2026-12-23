@@ -30,6 +30,7 @@ public sealed class ExternalRunMapper(ExternalRunState state, AgentThread? threa
     private readonly List<Action<CommitBuilder>> _ops = [];
     private readonly List<(OpenExternalEntry Entry, EntryHandle Handle)> _appended = [];
     private readonly List<ToolResultOp> _unresolved = [];
+    private readonly List<EntryOp> _sealed = [];
     private EntryOp? _openOp;
 
     private ExternalRunState State => state;
@@ -236,6 +237,10 @@ public sealed class ExternalRunMapper(ExternalRunState state, AgentThread? threa
         var op = Touch(state.Open, isNew: false);
         op.Seal = true;
         op.State = final;
+        if (final == AssistantMessageState.Complete)
+        {
+            _sealed.Add(op);
+        }
         state.Open = null;
         _openOp = null;
     }
@@ -299,7 +304,7 @@ public sealed class ExternalRunMapper(ExternalRunState state, AgentThread? threa
     /// Stores the images of the collected tool results with <paramref name="store"/> (call ID, index in the result, image);
     /// call before <see cref="Apply"/>. An image it returns null for stays its text placeholder.
     /// </summary>
-    public async Task StoreImagesAsync(Func<string, int, CliImage, CancellationToken, Task<FileRef?>> store, CancellationToken ct)
+    public async Task StoreToolImagesAsync(Func<string, int, CliImage, CancellationToken, Task<FileRef?>> store, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(store);
         foreach (var result in _unresolved)
@@ -315,6 +320,20 @@ public sealed class ExternalRunMapper(ExternalRunState state, AgentThread? threa
             }
         }
         _unresolved.Clear();
+    }
+
+    /// <summary>
+    /// Copies the workspace images of the messages completed in this batch with <paramref name="store"/> (the CLI's message
+    /// ID, the text); call before <see cref="Apply"/>, because a sealed entry does not change.
+    /// </summary>
+    public async Task StoreMessageImagesAsync(Func<string, string, CancellationToken, Task<MessageImage[]>> store, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        foreach (var op in _sealed)
+        {
+            op.Images = await store(op.Entry.MessageId, op.Entry.Text, ct);
+        }
+        _sealed.Clear();
     }
 
     /// <summary>Adds the collected changes to <paramref name="tx"/>, in the order they happened.</summary>
@@ -392,11 +411,12 @@ public sealed class ExternalRunMapper(ExternalRunState state, AgentThread? threa
         public OpenExternalEntry Entry => entry;
         public bool Seal { get; set; }
         public AssistantMessageState State { get; set; } = AssistantMessageState.Complete;
+        public MessageImage[] Images { get; set; } = [];
 
         public void Apply(CommitBuilder tx)
         {
             var s = mapper.State;
-            var payload = mapper.Payload(entry, Seal ? State : AssistantMessageState.Streaming);
+            var payload = mapper.Payload(entry, Seal ? State : AssistantMessageState.Streaming) with { Images = Images };
             var node = EntryJson.ToNode(payload);
             var entryState = Seal ? EntryState.Sealed : EntryState.Streaming;
             if (isNew)

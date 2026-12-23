@@ -83,6 +83,8 @@
 	display: block;
 	max-width: 100%;
 	overflow-x: auto;
+	/* Columns keep their longest word's width, so a wide table scrolls instead of breaking words into letters. */
+	overflow-wrap: break-word;
 	border-collapse: collapse;
 	font-size: 0.925em;
 }
@@ -152,6 +154,11 @@
 .md img {
 	max-width: 100%;
 	border-radius: var(--radius);
+}
+
+/* A workspace image, or its name as text where there is no copy of it. */
+.md .md-image:not(:has(img, button, [role='img'])) {
+	color: var(--color-muted-foreground);
 }
 
 /* `@slug` chips (spec 23 §7.6). */
