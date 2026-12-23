@@ -1,10 +1,13 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Otomo.Core;
 using Otomo.Core.Agents;
 using Otomo.Core.Entries;
 using Otomo.Core.Inputs;
+using Otomo.Runtime;
+using Otomo.Runtime.Tools;
 using Otomo.Server.Endpoints;
 using Otomo.Server.Mcp;
 using Otomo.Server.Orchestration;
@@ -151,11 +154,76 @@ public sealed class McpRuntimeToolTests
         var approval = await WaitForPendingAsync(app, InputRequestKind.Approval);
         var payload = approval.Payload.Deserialize<ApprovalPayload>(OtomoJson.Options)!;
         (payload.ToolName, payload.ApprovalKey, approval.RunId).ShouldBe((DelegateToAgentTool.Name, "helper", runId));
+        payload.RememberPatterns.ShouldBe(["delegate_to_agent(helper)"], "remembering it must not allow other agents");
         var answer = await client.PostAsJsonAsync($"/api/input-requests/{approval.Id}/answer", new { response = new { decision = "reject" } }, OtomoJson.Options, Ct);
         answer.StatusCode.ShouldBe(HttpStatusCode.OK);
         Text(await call).ShouldStartWith("Error (rejected)");
 
         await using var db = app.CreateDbContext();
         (await db.Runs.AsNoTracking().CountAsync(r => r.AgentId == helper.Id, Ct)).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task A_dropped_waiting_delegation_cancels_the_child_run()
+    {
+        var models = new ScriptedModels();
+        var scripts = new AgentScripts(models);
+        await using var app = Create(models);
+        var client = await app.AuthenticatedClientAsync();
+        await AddConnectionAsync(app);
+        var lead = await AgentScripts.CreateAgentAsync(client, "lead", "Lead", Lead());
+        var helper = await AgentScripts.CreateAgentAsync(client, "helper", "Helper");
+        var (_, runId) = await WaitingRunAsync(client, scripts, lead);
+        scripts.Script("helper", Turns.Tool("ask_user", new { question = "Which one?" }), Turns.Text("never"));
+        using var http = BridgeClient(app, lead.Id);
+        await using var agent = await ConnectAsync(http, runId);
+
+        using var drop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var call = agent.CallToolAsync(DelegateToAgentTool.Name, Args(("agent", "helper"), ("task", "Do it")), cancellationToken: drop.Token).AsTask();
+        var childId = Guid.Empty;
+        await WaitUntilAsync(async () =>
+        {
+            await using var db = app.CreateDbContext();
+            childId = await db.Runs.AsNoTracking().Where(r => r.AgentId == helper.Id).Select(r => r.Id).FirstOrDefaultAsync(Ct);
+            return childId != Guid.Empty;
+        }, "the child run");
+        await WaitForRunAsync(client, childId, RunStatus.WaitingForInput);
+
+        await drop.CancelAsync();
+        await Should.ThrowAsync<OperationCanceledException>(() => call);
+        await WaitForRunAsync(client, childId, RunStatus.Cancelled);
+    }
+
+    [Fact]
+    public async Task A_tool_that_hangs_ends_with_its_timeout()
+    {
+        var models = new ScriptedModels();
+        var scripts = new AgentScripts(models);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var slow = new LambdaTool("slow", async (_, ct) =>
+        {
+            started.TrySetResult();
+            await Task.Delay(Timeout.Infinite, ct);
+            return ToolResult.Text("never");
+        });
+        await using var app = Create(models);
+        var previous = app.ExtraServices;
+        app.ExtraServices = services =>
+        {
+            previous?.Invoke(services);
+            services.AddSingleton<IToolProvider>(new LambdaToolProvider(slow));
+        };
+        var client = await app.AuthenticatedClientAsync();
+        await AddConnectionAsync(app);
+        var lead = await AgentScripts.CreateAgentAsync(client, "lead", "Lead", Lead());
+        var (_, runId) = await WaitingRunAsync(client, scripts, lead);
+        using var http = BridgeClient(app, lead.Id);
+        await using var agent = await ConnectAsync(http, runId);
+
+        var call = agent.CallToolAsync("slow", cancellationToken: Ct).AsTask();
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(20), Ct);
+        app.Clock.Advance(new RuntimeOptions().DefaultToolTimeout);
+        var result = await call.WaitAsync(TimeSpan.FromSeconds(20), Ct);
+        (result.IsError, Text(result)).ShouldBe((true, "Error (tool_timeout): The tool did not finish within 10 minutes."));
     }
 }
