@@ -149,8 +149,9 @@ public sealed partial class ServerUpdateChecker : BackgroundService
             {
                 releases = await FetchAsync(ct).ConfigureAwait(false);
             }
+            // A refused request is a failure even when the server is stopping: only the cancellation itself is not.
             catch (Exception e) when (e is HttpRequestException or JsonException or InvalidDataException
-                or OperationCanceledException && !ct.IsCancellationRequested)
+                || (e is OperationCanceledException && !ct.IsCancellationRequested))
             {
                 bool first;
                 lock (_lock)
@@ -226,6 +227,11 @@ public sealed partial class ServerUpdateChecker : BackgroundService
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
                 return;
+            }
+            catch (Exception e)
+            {
+                // CheckAsync handles the failures it expects; anything else must not stop the host either (spec 25 §6.1).
+                LogUnexpected(_logger, e);
             }
             delay = CheckInterval;
         }
@@ -343,6 +349,9 @@ public sealed partial class ServerUpdateChecker : BackgroundService
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Looking for otomo releases failed ({Reason}); trying again later")]
     private static partial void LogFailed(ILogger logger, string reason);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Looking for otomo releases failed unexpectedly; trying again later")]
+    private static partial void LogUnexpected(ILogger logger, Exception exception);
 
     /// <summary>One release of the list; <paramref name="Notes"/> as <see cref="ServerUpdateChecker.Notes(string?)"/> reads them.</summary>
     public sealed record Release(SemanticVersion Version, bool Draft, bool Prerelease, DateTimeOffset? PublishedAt, string? Notes = null);

@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Time.Testing;
 using Otomo.Core.Abstractions;
 using Otomo.Persistence;
+using Otomo.Server.Updates;
 using Shouldly;
 
 namespace Otomo.Server.Tests;
@@ -56,6 +57,8 @@ public sealed class OtomoAppFactory : WebApplicationFactory<Program>
             services.RemoveAll<TimeProvider>();
             services.AddSingleton(UseSystemClock ? TimeProvider.System : Clock);
             services.AddSingleton<IStartupFilter, RemoteAddressStartupFilter>();
+            // The release check never reaches GitHub from a test (spec 25 §6.1); a test may set its own handler.
+            services.AddHttpClient(ServerUpdateChecker.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new NoReleases());
             ExtraServices?.Invoke(services);
         });
     }
@@ -79,6 +82,13 @@ public sealed class OtomoAppFactory : WebApplicationFactory<Program>
             });
             next(app);
         };
+    }
+
+    /// <summary>The releases API of the test server: an empty list, so the update check is <c>upToDate</c>.</summary>
+    private sealed class NoReleases : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("[]", System.Text.Encoding.UTF8, "application/json") });
     }
 
     /// <summary>A client that sends the CSRF header, like the SPA and the native apps.</summary>

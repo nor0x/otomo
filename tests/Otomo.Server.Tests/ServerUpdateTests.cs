@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -155,6 +156,50 @@ public sealed class ServerUpdateTests
         f.Checker.Current.Status.ShouldBe("available");
     }
 
+    [Fact]
+    public async Task A_refused_request_while_the_server_stops_is_logged_not_thrown()
+    {
+        // The rate limit answer arrives after the host began to stop.
+        using var stopping = new CancellationTokenSource();
+        var logger = new ListLogger();
+        using var f = new CheckerFakes(null, logger: logger);
+        f.Handler.Status = HttpStatusCode.Forbidden;
+        f.Handler.OnSend = () =>
+        {
+            stopping.Cancel();
+            return Task.CompletedTask;
+        };
+
+        await f.Checker.CheckAsync(stopping.Token);
+
+        f.Checker.Current.Status.ShouldBe("failed");
+        logger.Messages.ShouldContain(m => m.Contains("HTTP 403", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_scheduled_check_refused_while_the_server_stops_does_not_fail_the_stop()
+    {
+        using var f = new CheckerFakes(null);
+        f.Handler.Status = HttpStatusCode.Forbidden;
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        f.Handler.OnSend = () => answer.Task;
+        await f.Checker.StartAsync(Ct);
+        await f.WaitForTimersAsync(1);
+        f.Time.Advance(ServerUpdateChecker.FirstCheckDelay);
+        for (var i = 0; i < 400 && f.Handler.Requests == 0; i++)
+        {
+            await Task.Delay(5, Ct);
+        }
+        f.Handler.Requests.ShouldBe(1);
+
+        var stop = f.Checker.StopAsync(Ct);
+        answer.SetResult();
+        await stop;
+
+        f.Checker.Current.Status.ShouldBe("failed");
+        f.Checker.ExecuteTask!.IsCompletedSuccessfully.ShouldBeTrue();
+    }
+
     [Theory]
     [InlineData("not json")]
     [InlineData("{\"message\":\"rate limited\"}")]
@@ -284,12 +329,12 @@ public sealed class ServerUpdateTests
 
     private sealed class CheckerFakes : IDisposable
     {
-        public CheckerFakes(string? body, Action<OtomoServerOptions>? configure = null)
+        public CheckerFakes(string? body, Action<OtomoServerOptions>? configure = null, ILogger<ServerUpdateChecker>? logger = null)
         {
             Handler = new FakeReleases(body);
             var options = new OtomoServerOptions();
             configure?.Invoke(options);
-            Checker = new ServerUpdateChecker(new Factory(Handler), Options.Create(options), Time, NullLogger<ServerUpdateChecker>.Instance);
+            Checker = new ServerUpdateChecker(new Factory(Handler), Options.Create(options), Time, logger ?? NullLogger<ServerUpdateChecker>.Instance);
         }
 
         public CountingTimeProvider Time { get; } = new(new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero));
@@ -326,6 +371,20 @@ public sealed class ServerUpdateTests
         public void Dispose() => Checker.Dispose();
     }
 
+    private sealed class ListLogger : ILogger<ServerUpdateChecker>
+    {
+        private readonly ConcurrentQueue<string> _messages = new();
+
+        public IReadOnlyList<string> Messages => [.. _messages];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            _messages.Enqueue(formatter(state, exception));
+    }
+
     private sealed class Factory(HttpMessageHandler handler) : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
@@ -340,16 +399,23 @@ public sealed class ServerUpdateTests
         public string? Body { get; set; } = body;
         public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
         public int Requests => _seen.Count;
+
+        /// <summary>Awaited before the answer is sent.</summary>
+        public Func<Task>? OnSend { get; set; }
         public IReadOnlyList<SeenRequest> Seen => [.. _seen];
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             _seen.Enqueue(new SeenRequest(
                 request.RequestUri!.ToString(),
                 request.Headers.UserAgent.ToString(),
                 request.Headers.Authorization?.ToString(),
                 request.Headers.Contains("Cookie")));
-            return Task.FromResult(new HttpResponseMessage(Status) { Content = new StringContent(Body ?? "[]", Encoding.UTF8, "application/json") });
+            if (OnSend is not null)
+            {
+                await OnSend().ConfigureAwait(false);
+            }
+            return new HttpResponseMessage(Status) { Content = new StringContent(Body ?? "[]", Encoding.UTF8, "application/json") };
         }
     }
 }
