@@ -24,14 +24,15 @@ public sealed class SandboxToolTests
         public bool SandboxAvailable => true;
     }
 
-    private sealed class MemoryFiles : IFileService
+    internal sealed class MemoryFiles : IFileService
     {
         public Dictionary<Guid, (FileObject File, byte[] Bytes)> Files { get; } = [];
 
-        public FileRef Add(string name, string text)
+        public FileRef Add(string name, string text) => Add(name, "text/plain", Encoding.UTF8.GetBytes(text));
+
+        public FileRef Add(string name, string mimeType, byte[] bytes)
         {
-            var bytes = Encoding.UTF8.GetBytes(text);
-            var file = new FileObject { FileName = name, MimeType = "text/plain", SizeBytes = bytes.Length };
+            var file = new FileObject { FileName = name, MimeType = mimeType, SizeBytes = bytes.Length };
             Files[file.Id] = (file, bytes);
             return new FileRef(file.Id, name, file.MimeType, bytes.Length);
         }
@@ -40,8 +41,9 @@ public sealed class SandboxToolTests
 
         public Task<FileObject> GetAsync(Guid fileId, CancellationToken ct) => Task.FromResult(Files[fileId].File);
 
-        public Task<(FileObject File, Stream Content)> OpenAsync(Guid fileId, CancellationToken ct) =>
-            Task.FromResult<(FileObject, Stream)>((Files[fileId].File, new MemoryStream(Files[fileId].Bytes)));
+        public Task<(FileObject File, Stream Content)> OpenAsync(Guid fileId, CancellationToken ct) => Files.TryGetValue(fileId, out var f)
+            ? Task.FromResult<(FileObject, Stream)>((f.File, new MemoryStream(f.Bytes)))
+            : throw OtomoException.NotFound("file_not_found", $"File {fileId} does not exist.");
     }
 
     private static RuntimeFixture Fixture(FakeSandboxManager sandboxes, IFileService? files = null) => new(services =>

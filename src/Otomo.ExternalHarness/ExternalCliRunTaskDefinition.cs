@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -15,6 +16,7 @@ using Otomo.Runtime.Inputs;
 using Otomo.Runtime.Projections;
 using Otomo.Runtime.Tasks;
 using Otomo.Runtime.Threads;
+using Otomo.Runtime.Tools.Builtin;
 using Otomo.Sandbox;
 using Otomo.Sandbox.Contracts;
 
@@ -240,10 +242,9 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
         }
 
         var prompt = await PromptAsync(ctx, storage, ct);
-        if (prompt.Attachments > 0)
+        if (prompt.Attachments.Count > 0 && await CopyAttachmentsAsync(ctx, sandbox, prompt.Attachments, ct) is { } notice)
         {
-            ThreadEvents.AppendEntry(ctx.Tx, s.ThreadId, EntryTypes.Notice, new NoticePayload(NoticeLevel.Warning, "external_cli_attachments",
-                "Attachments are not passed to external CLI agents. Put files into the agent's workspace instead."), s.RunId, now);
+            ThreadEvents.AppendEntry(ctx.Tx, s.ThreadId, EntryTypes.Notice, new NoticePayload(NoticeLevel.Warning, "external_cli_attachments", notice), s.RunId, now);
         }
         if (cli.Cli == ExternalCliKind.Codex && cli.PermissionMode == ExternalPermissionMode.AskOtomo)
         {
@@ -931,16 +932,62 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
         return config.Ui.Inline ? text.TrimEnd() + "\n\n# Interactive UI\n\n" + Otomo.Runtime.Context.PromptTexts.OpenUi : text;
     }
 
-    private sealed record Prompt(string Text, int Attachments);
+    private sealed record Prompt(string Text, IReadOnlyList<FileRef> Attachments);
 
-    /// <summary>The user message that started this run (the router appends it with the run's ID).</summary>
+    /// <summary>
+    /// The user message that started this run (the router appends it with the run's ID), with a list of its attachments
+    /// and where they are in the workspace (<see cref="SandboxUploads"/>; <c>start</c> copies them there).
+    /// </summary>
     private static async Task<Prompt> PromptAsync(TaskContext<ExternalRunState> ctx, IDurableStorage storage, CancellationToken ct)
     {
         var s = ctx.State;
         var entries = await RunContextLoader.ReadEntriesAsync(storage, s.ThreadId, 0, ct);
         var messages = entries.Where(e => e.Type == EntryTypes.UserMessage && e.RunId == s.RunId)
             .Select(e => EntryJson.Read<UserMessagePayload>(e.Payload)).OfType<UserMessagePayload>().ToList();
-        return new Prompt(string.Join("\n\n", messages.Select(m => m.Text)), messages.Sum(m => m.Attachments.Length));
+        var attachments = messages.SelectMany(m => m.Attachments).ToList();
+        var text = string.Join("\n\n", messages.Select(m => m.Text).Where(t => !string.IsNullOrEmpty(t)));
+        if (attachments.Count > 0)
+        {
+            text = (text.Length > 0 ? text + "\n\n" : "") + AttachmentList(attachments);
+        }
+        return new Prompt(text, attachments);
+    }
+
+    /// <summary>The section of the prompt that tells the CLI where the message's attachments are.</summary>
+    public static string AttachmentList(IReadOnlyList<FileRef> attachments)
+    {
+        ArgumentNullException.ThrowIfNull(attachments);
+        var lines = attachments.Select(a => string.Create(CultureInfo.InvariantCulture,
+            $"- {AttachmentPath(a)} ({a.MimeType}, {a.SizeBytes} bytes)"));
+        return "The user attached these files; they are in your workspace (open images and other files with your file tools):\n"
+            + string.Join("\n", lines.Distinct(StringComparer.Ordinal));
+    }
+
+    /// <summary>The absolute path of an attachment in the agent's sandbox.</summary>
+    public static string AttachmentPath(FileRef file) => SandboxdApi.WorkspacePath + "/" + SandboxUploads.PathFor(file);
+
+    /// <summary>
+    /// Copies the run's attachments into the workspace (spec 08 §9.1). Returns a notice for the user when some could not
+    /// be copied, else null; the run goes on either way.
+    /// </summary>
+    private async Task<string?> CopyAttachmentsAsync(TaskContext<ExternalRunState> ctx, ISandboxSession sandbox, IReadOnlyList<FileRef> attachments, CancellationToken ct)
+    {
+        if (ctx.Services.GetService<IFileService>() is not { } files)
+        {
+            return "The attachments could not be copied into the agent's workspace: this server has no file store.";
+        }
+        IReadOnlyList<FileRef> missing;
+        try
+        {
+            missing = await SandboxUploads.CopyAsync(sandbox, files, attachments, ct);
+        }
+        catch (OtomoException ex) when (ex.StatusCode is >= 400 and < 600)
+        {
+            LogAttachmentsFailed(ctx.State.RunId, ex.ErrorCode);
+            return "The attachments could not be copied into the agent's workspace: " + ex.Message;
+        }
+        return missing.Count == 0 ? null
+            : "These attachments no longer exist and were not copied into the agent's workspace: " + string.Join(", ", missing.Select(m => m.FileName)) + ".";
     }
 
     /// <summary>After a crash, the open entry's sequence number may not be in the state yet: find the entry by its ID.</summary>
@@ -983,6 +1030,9 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Stopping the process of external run {RunId} failed: {Code}")]
     private partial void LogStopFailed(Guid runId, string code);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Copying the attachments of external run {RunId} failed: {Code}")]
+    private partial void LogAttachmentsFailed(Guid runId, string code);
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Removing the files of external run {RunId} failed: {Code}")]
     private partial void LogCleanUpFailed(Guid runId, string code);
