@@ -168,6 +168,33 @@ public sealed class ExternalRunTests
     }
 
     /// <summary>Crashes once, before the second commit of the <c>stream</c> phase that maps output.</summary>
+    [Fact]
+    public async Task A_thread_of_an_external_agent_without_any_model_is_named_after_its_first_message()
+    {
+        // Claude Code on a subscription, no provider connection: no small task, default or agent model writes titles (#59).
+        var sandboxes = new FakeSandboxManager();
+        await using var f = new RuntimeFixture(s => Configure(s, sandboxes));
+        var agent = CreateAgent(f, sandboxes);
+        // RuntimeFixture.CreateAgent gives every agent a model; an external agent on a subscription has none.
+        var version = f.Store.Versions[agent.CurrentVersionId];
+        version.Config = version.Config with { Model = version.Config.Model with { Primary = null } };
+        f.Store.Workspace.Settings.SmallTaskModel.ShouldBeNull();
+        f.Store.Workspace.Settings.DefaultModel.ShouldBeNull();
+        var threadId = await f.CreateThreadAsync(agent, title: "");
+        var runId = Guid.CreateVersion7();
+        await f.StartAsync();
+        await f.SubmitAsync(threadId, "Refactor the invoice export so it streams rows instead of loading everything", runId: runId);
+        var session = sandboxes.For(agent.Id);
+        var processId = await ProcessAsync(session);
+        session.AppendProcessOutput(processId, Claude.Lines(Claude.Init, Claude.Done, Claude.Result));
+        session.CompleteProcess(processId, 0);
+        (await FinishedAsync(f, runId)).Status.ShouldBe(RunStatus.Completed);
+
+        await RuntimeFixture.WaitUntilAsync(() => f.Projected<ThreadTitleGenerated>().Any(), "the title");
+        f.Store.Threads[threadId].Title.ShouldBe("Refactor the invoice export so it streams rows instead of…");
+        f.Models.Calls.ShouldNotContain(c => c.Context.Purpose == ModelPurpose.Title);
+    }
+
     private sealed class CrashInStream : IDurableFaultInjector
     {
         private int _streamCommits;

@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Otomo.Core;
 using Otomo.Durable;
 using Otomo.Runtime.Projections;
+using Otomo.Runtime.Tasks;
 using Otomo.Runtime.Tools;
 using Shouldly;
 
@@ -28,7 +29,9 @@ public sealed class TitleAndNotificationTests
         titleCall.Model.ShouldBe(RuntimeFixture.Primary);
         var titleRequest = f.Models.For(RuntimeFixture.Primary).Requests[^1];
         titleRequest.Streaming.ShouldBeFalse();
-        titleRequest.Options!.MaxOutputTokens.ShouldBe(30);
+        // Room for reasoning models, which spend output tokens before the title, and as little reasoning as they take (#59).
+        titleRequest.Options!.MaxOutputTokens.ShouldBe(TitleTaskDefinition.MaxOutputTokens);
+        titleRequest.Options.Reasoning.ShouldNotBeNull().Effort.ShouldBe(Microsoft.Extensions.AI.ReasoningEffort.Low);
         titleRequest.Texts().ShouldContain("How many people live in Vienna?");
         (await f.EventsAsync()).Where(e => e.Type == RuntimeEvents.ThreadUpdated)
             .Any(e => e.Data["title"]?.GetValue<string>() == "Population of Vienna").ShouldBeTrue();
@@ -42,7 +45,7 @@ public sealed class TitleAndNotificationTests
     }
 
     [Fact]
-    public async Task The_workspace_default_model_writes_titles_and_a_failure_leaves_the_title_empty()
+    public async Task The_workspace_default_model_writes_titles_and_a_failure_names_the_thread_after_its_first_message()
     {
         await using var f = new RuntimeFixture();
         var titleModel = new ModelRef(RuntimeFixture.ConnectionId, "title-model");
@@ -59,8 +62,60 @@ public sealed class TitleAndNotificationTests
         (await f.WaitForEndAsync(titleTask.Id)).Status.ShouldBe(DurableTaskStatus.Completed);
 
         f.Models.Calls.Single(c => c.Context.Purpose == ModelPurpose.Title).Model.ShouldBe(titleModel);
+        f.Projected<ThreadTitleGenerated>().ShouldHaveSingleItem().Title.ShouldBe("question");
+        f.Store.Threads[thread].Title.ShouldBe("question");
+    }
+
+    [Fact]
+    public async Task A_title_model_that_answers_with_nothing_names_the_thread_after_its_first_message()
+    {
+        // A reasoning model can spend its whole output budget on reasoning and answer with no text (#59).
+        await using var f = new RuntimeFixture();
+        var agent = f.CreateAgent();
+        var thread = await f.CreateThreadAsync(agent, title: "");
+        f.Models.Script(RuntimeFixture.Primary, Turns.Text("Here is the plan."), Turns.Text());
+        await f.StartAsync();
+
+        (await f.WaitForEndAsync((await f.SubmitAsync(thread, "  Plan the   migration of the billing service to the new cluster before Friday, please ")).TaskId!.Value))
+            .Status.ShouldBe(DurableTaskStatus.Completed);
+        await RuntimeFixture.WaitUntilAsync(() => f.Projected<ThreadTitleGenerated>().Any(), "the title");
+
+        f.Models.Calls.Count(c => c.Context.Purpose == ModelPurpose.Title).ShouldBe(1);
+        f.Store.Threads[thread].Title.ShouldBe("Plan the migration of the billing service to the new cluster…");
+        (await f.EventsAsync()).Where(e => e.Type == RuntimeEvents.ThreadUpdated)
+            .Any(e => e.Data["title"]?.GetValue<string>() == "Plan the migration of the billing service to the new cluster…").ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task A_thread_the_user_named_keeps_its_name()
+    {
+        await using var f = new RuntimeFixture();
+        var agent = f.CreateAgent();
+        var thread = await f.CreateThreadAsync(agent, title: "My billing notes");
+        f.Models.Script(RuntimeFixture.Primary, Turns.Text("ok"));
+        await f.StartAsync();
+
+        (await f.WaitForEndAsync((await f.SubmitAsync(thread, "Remember the invoice numbers")).TaskId!.Value)).Status.ShouldBe(DurableTaskStatus.Completed);
+        await Task.Delay(200, RuntimeFixture.Ct);
+
+        f.Models.Calls.ShouldNotContain(c => c.Context.Purpose == ModelPurpose.Title);
         f.Projected<ThreadTitleGenerated>().ShouldBeEmpty();
-        f.Store.Threads[thread].Title.ShouldBe("");
+        f.Store.Threads[thread].Title.ShouldBe("My billing notes");
+    }
+
+    [Theory]
+    [InlineData("How many people live in Vienna?", "How many people live in Vienna?")]
+    [InlineData("  two\n\n lines\tand  tabs ", "two lines and tabs")]
+    [InlineData("Plan the migration of the billing service to the new cluster before Friday", "Plan the migration of the billing service to the new cluster…")]
+    [InlineData("Exactly sixty characters long, no more and no less: 1234567", "Exactly sixty characters long, no more and no less: 1234567")]
+    [InlineData("Summarize this, then that, and the other thing, as well as one more,", "Summarize this, then that, and the other thing, as well as…")]
+    [InlineData("https://example.com/a/very/long/path/without/any/spaces/that/goes/on/and/on", "https://example.com/a/very/long/path/without/any/spaces/that…")]
+    [InlineData("   ", null)]
+    public void The_fallback_title_is_the_start_of_the_first_message(string message, string? title)
+    {
+        var fallback = TitleTaskDefinition.FallbackTitle(message);
+        fallback.ShouldBe(title);
+        (fallback?.TrimEnd('…').Length ?? 0).ShouldBeLessThanOrEqualTo(TitleTaskDefinition.MaxFallbackLength);
     }
 
     [Fact]
