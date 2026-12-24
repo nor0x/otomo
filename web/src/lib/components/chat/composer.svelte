@@ -223,10 +223,12 @@
 				})
 			: text.trim();
 		sending = true;
+		// The box stays editable while the message is on its way: text typed meanwhile is kept.
+		const sent = text;
 		try {
 			const ok = await onsend({ text: message, mode, attachments: attachments.fileIds });
 			if (ok) {
-				text = '';
+				if (text === sent) text = '';
 				attachments.clear();
 			}
 		} finally {
