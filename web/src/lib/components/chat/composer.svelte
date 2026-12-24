@@ -537,7 +537,8 @@
 					aria-activedescendant={menuOpen ? `composer-option-${active}` : undefined}
 					aria-autocomplete="list"
 					aria-label={t('chat.composer.label')}
-					placeholder={placeholder ?? t('chat.composer.placeholder')}
+					placeholder={placeholder ??
+						t(phone.current ? 'chat.composer.placeholderShort' : 'chat.composer.placeholder')}
 					class={cn(
 						'[field-sizing:content] max-h-60 min-h-9 flex-1 resize-none bg-transparent px-1 py-1.5 text-base outline-none max-sm:min-h-11 max-sm:min-w-0 max-sm:py-2.5 max-sm:placeholder:truncate sm:text-sm',
 						!compact && 'max-sm:order-first max-sm:basis-full'

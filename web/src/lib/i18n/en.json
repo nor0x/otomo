@@ -742,6 +742,7 @@
 	"chat.announce.question": "{agent} has a question for you",
 	"chat.composer.label": "Message",
 	"chat.composer.placeholder": "Message the agent…",
+	"chat.composer.placeholderShort": "Message…",
 	"chat.composer.send": "Send",
 	"chat.composer.steer": "Steer",
 	"chat.composer.stop": "Stop",
