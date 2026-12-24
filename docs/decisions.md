@@ -1175,3 +1175,18 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 
 **Consequences.** The tab, the installed PWA and the home-screen shortcut show the same face. Changing the site's favicon means running `scripts/site-favicon.mjs` and then `scripts/gen-web-icons.sh`, and committing both outputs. The manifest's `theme_color` stays the accent colour.
 
+---
+
+## D87 — Agents ask for secrets with a tool; the value lives in server memory per conversation, reaches only the places of use, and is redacted from everything else
+*Status: proposed, 2026-12-24 (spec 30; extends D5 and D16)*
+
+**Context.** Agents regularly need a credential the workspace doesn't have yet: a GitHub token to push, a database password, a key for a one-off API. Today the only routes are a workspace `Secret` wired into a sandbox template (which needs a rebuild and is visible to the whole container, spec 09 §8) or the user pasting the value into the chat, which puts it into model context, thread entries, the harness and the logs.
+
+**Decision.**
+- A built-in sleeping tool `request_secret` creates an input request of kind `Secret` (a name, the agent's reason, allowed hosts, a lifetime). Only an authenticated user can answer it, through its own endpoint (D16).
+- The value is held only in the server process's memory, keyed by thread, agent and name, with an expiry (default 8 h, max 24 h). It is never written to the database, the durable harness, thread entries, events, logs, traces, backups or exports. The answer, the signal and the thread entry carry only `{ provided, expiresAt }`. A server restart forgets every session secret, and the agent asks again.
+- With a sandbox, the value is an environment variable of each `shell` command (`ExecRequest.Env`), never of the container. External CLIs get it through files on a tmpfs (`/run/otomo/secrets`) and `EnvFiles` at their next launch. Without a sandbox, it's used only through `{{secret:NAME}}` in `web_fetch` headers, substituted after the approval gate and only for the secret's allowed hosts.
+- The model only ever sees names, expiry and how to use them. All tool output, CLI events, logs and errors are redacted of the value and its common encodings before they are stored or shown.
+
+**Consequences.** The user can hand over a credential in the conversation without it leaking into history. Code running in the sandbox can still read the value during a command, which is the same limitation as template secrets, until the egress proxy (spec 09 §11) arrives. Redaction catches plain and encoded copies, not deliberate transformations. The value isn't durable: a crash or restart between "provided" and "used" means asking again, which is accepted in exchange for never persisting it. Model keys still never take this path (reserved names, D5).
+
