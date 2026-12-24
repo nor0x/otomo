@@ -1,0 +1,140 @@
+<main class="dd">
+  {% assign needs = agents | where: "group", "needsYou" %}
+  {% assign working = agents | where: "group", "working" %}
+  {% assign around = agents | where: "group", "around" %}
+  {% assign resting = agents | where: "group", "resting" %}
+  {% assign ordered = needs | concat: working | concat: around | concat: resting %}
+
+  <header class="dd-top">
+    <div class="dd-hello">
+      <h1 class="dd-title">{{ user.greeting }}, {{ user.name }}!</h1>
+      <svg class="dd-under" viewBox="0 0 320 18" preserveAspectRatio="none" aria-hidden="true"><path d="M4 11 C40 3 70 16 110 9 S180 4 220 11 S290 15 316 6"/><path d="M30 15 C90 10 170 17 260 12"/></svg>
+    </div>
+    <div class="dd-meta">
+      <span class="chip chip-run"><svg class="chip-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 L5 14 L11 14 L9 22 L19 9 L13 9Z"/></svg>{{ working.size }} busy</span>
+      {% if inbox.count > 0 %}<otomo-link to="inbox" class="chip chip-wait">{{ inbox.count }} {% if inbox.count == 1 %}needs{% else %}need{% endif %} you!</otomo-link>{% endif %}
+      <span class="dd-clock"><otomo-block type="clock" format="HH:mm" frame="none"></otomo-block></span>
+    </div>
+  </header>
+
+  {% comment %}
+    Each agent is a little creature at a scribbled desk. The drawing is one SVG (300×330); the monitor's text,
+    the avatar head and the mood marks are HTML placed over it. The mode (run, think, wait, err, idle, off)
+    picks the highlighter color and the animation; the tint is worked out from the agent's ID and name, so an
+    agent keeps its color when the order changes.
+  {% endcomment %}
+  <section class="dd-room" aria-label="Your agents at their desks">
+    <div class="dd-bg" aria-hidden="true"><div class="dd-bg-tile"></div></div>
+    <span class="dd-sticker">the crew</span>
+    <ol class="dd-track" tabindex="0">
+      {% for a in ordered %}
+        {% assign act = a.activity | downcase %}
+        {% case a.status %}
+          {% when "Running" %}
+            {% assign mode = "run" %}{% assign label = "busy" %}
+            {% if act contains "think" or act contains "plan" or act contains "weigh" or act contains "decid" or act contains "consider" or act contains "brainstorm" %}{% assign mode = "think" %}{% assign label = "thinking" %}{% endif %}
+          {% when "WaitingForInput" %}{% assign mode = "wait" %}{% assign label = "needs you" %}
+          {% when "Error" %}{% assign mode = "err" %}{% assign label = "oops" %}
+          {% when "Disabled" %}{% assign mode = "off" %}{% assign label = "off" %}
+          {% else %}{% assign mode = "idle" %}{% assign label = "napping" %}
+        {% endcase %}
+        {% if mode == "idle" and a.pending > 0 %}{% assign mode = "wait" %}{% assign label = "needs you" %}{% endif %}
+        {% assign mine = threads.recent | where: "agentId", a.id %}
+        {% assign asks = inbox.items | where: "agentId", a.id %}
+        {% assign hair = forloop.index0 | modulo: 4 %}
+        {% assign idc = a.id | downcase | slice: -1 %}
+        {% assign idn = "0123456789abcdefghijklmnopqrstuvwxyz" | split: idc | first | size %}
+        {% assign tint = idn | plus: a.name.size | modulo: 8 %}
+        <li class="unit m-{{ mode }} t-{{ tint }}">
+          <div class="card">
+            <div class="scene">
+              <svg class="art" viewBox="0 0 300 330" aria-hidden="true">
+                <g class="legs">
+                  <g class="leg-a"><path d="M232 244 c-7 14 6 26 -2 40 c-4 7 -3 13 -3 18"/><path class="shoe" d="M208 309 C207 299 234 297 238 306 C241 316 209 319 208 309Z"/><circle class="shine" cx="216" cy="305" r="2.4"/></g>
+                  <g class="leg-b"><path d="M258 244 c7 14 -6 26 2 40 c4 7 3 13 3 18"/><path class="shoe" d="M254 306 C257 297 284 299 284 309 C284 319 251 316 254 306Z"/><circle class="shine" cx="276" cy="305" r="2.4"/></g>
+                </g>
+                <path class="paper" d="M6 232 C70 228 150 234 294 229 C295 235 294 240 292 244 C200 248 90 243 8 246 C6 241 5 237 6 232Z"/>
+                <path class="thin" d="M30 238 h20 M70 239 h10 M250 236 h18"/>
+                <path d="M26 246 C25 270 23 300 21 322 M44 246 C43 272 42 300 42 322 M12 323 C24 318 44 319 52 324"/>
+                <path d="M256 244 C257 270 258 298 258 322 M274 244 C276 270 278 298 280 322 M250 324 C260 319 280 318 288 323"/>
+                <path class="paper" d="M108 246 C134 245 166 247 192 245 C193 258 192 270 191 282 C164 284 136 283 110 283 C108 270 109 258 108 246Z"/>
+                <circle class="paper" cx="150" cy="264" r="5"/>
+                <path class="thin" d="M122 254 l6 6 M176 274 l6 -6"/>
+                <path d="M96 174 C95 190 93 205 92 222 M118 174 C119 190 121 205 122 222"/>
+                <path class="paper" d="M68 230 C78 216 136 216 146 230Z"/>
+                <path class="paper" d="M18 26 C70 20 140 22 196 24 C200 70 199 120 198 172 C140 176 70 174 16 174 C14 120 15 70 18 26Z"/>
+                <circle class="ink-fill" cx="184" cy="165" r="3.5"/>
+                <path class="thin" d="M28 166 h22 M58 166 h8"/>
+                <path class="steam" d="M40 192 c-6 -8 6 -12 0 -20 M50 194 c-6 -8 6 -12 0 -20"/>
+                <path class="paper" d="M32 200 C31 212 32 222 34 230 L56 230 C58 222 59 212 58 200Z"/>
+                <path d="M58 206 C68 206 68 222 57 222"/>
+                <path class="thin" d="M38 210 l4 4 l4 -4 l4 4"/>
+                <path class="paper" d="M220 130 C199 148 197 202 208 232 L280 232 C292 202 289 148 268 130 C256 122 232 122 220 130Z"/>
+                <path class="thin" d="M244 196 C230 186 235 174 244 181 C253 174 258 186 244 196Z"/>
+                <path class="thin" d="M225 160 l5 3 M263 158 l-5 4 M222 208 l6 -1 M266 210 l-6 -2"/>
+                <path class="paper" d="M146 218 L232 215 L240 229 L140 231Z"/>
+                <path class="thin" d="M152 225 h6 M164 224.5 h6 M176 224 h6 M188 223.5 h6 M200 223 h6 M212 222.5 h8"/>
+                <g class="arm arm-a"><path d="M214 158 c-16 -2 -14 20 -24 26 c-8 5 -8 14 -6 22"/><path class="paper" d="M175 213 c-3 -7 5 -10 7 -4 c0 -6 8 -6 8 0 c3 -4 9 -1 6 5 c-3 7 -18 8 -21 -1Z"/></g>
+                <g class="arm arm-b"><path d="M229 170 c-4 12 -16 14 -14 26 c1 6 -1 10 -3 12"/><path class="paper" d="M202 215 c-3 -7 5 -10 7 -4 c0 -6 8 -6 8 0 c3 -4 9 -1 6 5 c-3 7 -18 8 -21 -1Z"/></g>
+                <g class="hair">
+                {% case hair %}
+                  {% when 0 %}<path d="M244 54 C241 42 249 32 244 22"/><circle class="paper" cx="244" cy="16" r="7"/><circle class="ink-fill" cx="246" cy="14" r="2"/>
+                  {% when 1 %}<path d="M226 58 C222 46 224 38 218 28 M244 53 C244 41 247 32 243 20 M262 58 C266 46 264 38 270 28"/>
+                  {% when 2 %}<path class="paper" d="M212 68 L216 42 L230 56 L244 32 L258 56 L272 42 L276 68Z"/><circle class="ink-fill" cx="244" cy="50" r="3"/>
+                  {% else %}<path d="M236 54 c-14 -6 -12 -26 4 -26 c12 0 12 14 2 14 c-6 0 -6 -8 0 -8 M252 54 c4 -10 14 -12 20 -6"/>
+                {% endcase %}
+                </g>
+              </svg>
+
+              <div class="screen">
+                <p class="ln hd"><b class="nm">{{ a.name | truncate: 12 }}</b><span class="tag">{{ label }}</span></p>
+                {% case mode %}
+                  {% when "run", "think" %}
+                    <p class="ln task">{{ a.activity | default: "working on it" }}</p>
+                    {% if mode == "run" %}
+                      <svg class="wiggle" viewBox="0 0 140 14" preserveAspectRatio="none" aria-hidden="true"><path d="M3 7 q6 -8 12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0"/></svg>
+                    {% else %}
+                      <p class="ln">hmm<span class="dots" aria-hidden="true"></span></p>
+                    {% endif %}
+                    {% for t in mine limit: 1 %}<p class="ln thr">&#9998; {{ t.title | truncate: 26 }}</p>{% endfor %}
+                  {% when "wait" %}
+                    <p class="ln box">your turn!</p>
+                    {% assign ask = asks | first %}
+                    <p class="ln task">{{ ask.summary | default: a.activity | default: "Waiting for your answer" }}</p>
+                  {% when "err" %}
+                    <p class="ln box box-err">uh oh!</p>
+                    <p class="ln task">{{ a.activity | default: "The last run failed." }}</p>
+                  {% else %}
+                    <svg class="sleepy" viewBox="0 0 80 40" aria-hidden="true"><path d="M14 18 q8 8 16 0 M50 18 q8 8 16 0 M34 30 q6 4 12 0"/></svg>
+                    <p class="ln dim">{% if mode == "off" %}switched off{% else %}having a nap{% endif %}</p>
+                {% endcase %}
+                <p class="ln ft"><span>{{ a.stats.runsToday | default: 0 }} runs</span><span>{{ a.stats.tokensToday | default: 0 | number_short }} tok</span>{% if a.hasComputer %}<span class="pc {% if a.screen == "live" %}pc-on{% endif %}" title="Computer {{ a.screen | default: "off" }}"></span>{% endif %}</p>
+              </div>
+
+              <div class="head"><otomo-block type="agent-avatar" agent="{{ a.id }}" size="104" frame="none"></otomo-block></div>
+
+              {% case mode %}
+                {% when "wait" %}<span class="bubble b-wait" aria-hidden="true">!</span>
+                {% when "think" %}<span class="bubble b-think" aria-hidden="true">...</span>
+                {% when "err" %}<span class="bubble b-err" aria-hidden="true">#@!</span>
+                {% when "idle", "off" %}<span class="zz" aria-hidden="true">z<i>Z</i><b>z</b></span>
+                {% else %}<span class="spark" aria-hidden="true">&#10022;</span>
+              {% endcase %}
+            </div>
+            <p class="plate">
+              <otomo-link to="agent" agent="{{ a.id }}" class="name">{{ a.name }}</otomo-link>
+              {% if a.pending > 0 %}<span class="badge">{{ a.pending }}</span>{% endif %}
+            </p>
+          </div>
+        </li>
+      {% else %}
+        <li class="empty">No agents yet. Create one and they'll get a desk here!</li>
+      {% endfor %}
+    </ol>
+  </section>
+
+  <div class="dd-cmd-wrap">
+    <svg class="pencil" viewBox="0 0 60 60" aria-hidden="true"><path d="M10 50 L14 36 L42 8 L52 18 L24 46Z M14 36 L24 46 M36 14 L46 24 M10 50 L18 48"/></svg>
+    <otomo-block type="composer" placeholder="Scribble a note for your agents..." frame="none" class="dd-cmd"></otomo-block>
+  </div>
+</main>

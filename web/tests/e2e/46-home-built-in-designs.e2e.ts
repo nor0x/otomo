@@ -17,7 +17,8 @@ const designs: { name: string; title: string; schemes: ('light' | 'dark')[] }[] 
 	{ name: 'terminal', title: 'Terminal', schemes: ['dark'] },
 	{ name: 'synthwave', title: 'Synthwave', schemes: ['dark'] },
 	{ name: 'pixel-party', title: 'Pixel party', schemes: ['dark'] },
-	{ name: 'realm', title: 'Realm', schemes: ['dark'] }
+	{ name: 'realm', title: 'Realm', schemes: ['dark'] },
+	{ name: 'doodle', title: 'Doodle', schemes: ['light'] }
 ];
 
 async function putPreference(
@@ -85,8 +86,8 @@ test('built-in home designs: each renders, passes axe in its schemes and leaves 
 					const surface = page.getByTestId('home-surface');
 					if (design.schemes.length === 1)
 						await expect(surface).toHaveAttribute('data-home-scheme', scheme);
-					if (design.name === 'pixel-party') {
-						// The theme's pack font (Otomo Pixel) is the heading's font, and it loaded.
+					if (design.name === 'pixel-party' || design.name === 'doodle') {
+						// The theme's pack font (Otomo Pixel, Gochi Hand) is the heading's font, and it loaded.
 						const family = await surface
 							.locator('h1')
 							.first()
@@ -123,6 +124,10 @@ test('built-in home designs: each renders, passes axe in its schemes and leaves 
 					if (design.name === 'kanban') {
 						await expect(surface.getByRole('heading', { name: /^Needs you/ })).toBeVisible();
 						await expect(surface.getByRole('heading', { name: 'Done' })).toBeVisible();
+					}
+					if (design.name === 'doodle') {
+						// Every agent gets a desk with its avatar as the head.
+						await expect(surface.locator('.unit .head').first()).toBeVisible();
 					}
 					if (design.name === 'terminal') {
 						await expect(surface.locator('table')).toContainText(/\[(RUN|IDLE|ASK)\]/);

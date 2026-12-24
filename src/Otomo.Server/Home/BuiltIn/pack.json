@@ -40,6 +40,11 @@
       "name": "realm",
       "title": "Realm",
       "file": "themes/realm.json"
+    },
+    {
+      "name": "doodle",
+      "title": "Doodle",
+      "file": "themes/doodle.json"
     }
   ],
   "designs": [
@@ -84,6 +89,12 @@
       "title": "Realm",
       "file": "designs/realm.json",
       "preview": "previews/realm.webp"
+    },
+    {
+      "name": "doodle",
+      "title": "Doodle",
+      "file": "designs/doodle.json",
+      "preview": "previews/doodle.webp"
     }
   ],
   "blocks": [

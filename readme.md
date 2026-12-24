@@ -37,7 +37,7 @@
 - An artifact panel and a library for everything agents produce, plus knowledge and skills.
 - Agents can check on and delegate to other agents, and — if you allow it — customize the workspace itself (create agents, jobs, skills, dashboard widgets), always with your approval.
 - A customizable board of widgets below the room, an inbox, custom slash commands, themes, passkeys, backups, and settings for everything.
-- Home designs: pick another look for the home page (Mission control, Kanban, Terminal, Synthwave, Pixel party, the isometric Realm) or build your own from templates and sandboxed script blocks, and share them as packs ([guide](docs/guides/home-designs.md)).
+- Home designs: pick another look for the home page (Mission control, Kanban, Terminal, Synthwave, Pixel party, the isometric Realm, the hand-drawn Doodle) or build your own from templates and sandboxed script blocks, and share them as packs ([guide](docs/guides/home-designs.md)).
 - Updates: the server tells you when a new release is out (it never updates itself), and the desktop app updates itself.
 
 ## Get started

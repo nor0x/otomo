@@ -133,8 +133,9 @@ public sealed class HomePackTests
         var builtIn = (await client.GetFromJsonAsync<HomePackDto>($"/api/home/packs/{WellKnownIds.BuiltInHomePack}", OtomoJson.Options, Ct))!;
         builtIn.Items.Select(i => i.Ref).ShouldBe(
             ["otomo/otomo#default", "otomo/otomo#mission", "otomo/otomo#terminal", "otomo/otomo#synthwave", "otomo/otomo#pixel",
-             "otomo/otomo#realm", "otomo/otomo#room", "otomo/otomo#mission-control", "otomo/otomo#kanban", "otomo/otomo#terminal", "otomo/otomo#synthwave",
-             "otomo/otomo#pixel-party", "otomo/otomo#realm", "otomo/otomo#horizon", "otomo/otomo#realm-map"], ignoreOrder: true);
+             "otomo/otomo#realm", "otomo/otomo#doodle", "otomo/otomo#room", "otomo/otomo#mission-control", "otomo/otomo#kanban", "otomo/otomo#terminal",
+             "otomo/otomo#synthwave", "otomo/otomo#pixel-party", "otomo/otomo#realm", "otomo/otomo#doodle", "otomo/otomo#horizon", "otomo/otomo#realm-map"],
+            ignoreOrder: true);
         var room = JsonElement.Parse(await FileAsync(client, WellKnownIds.BuiltInHomePack, "designs/room.json"));
         room.GetProperty("layout").GetProperty("blocks").EnumerateArray().Select(b => b.GetProperty("type").GetString()).ShouldBe(["room", "board"]);
 
@@ -160,8 +161,8 @@ public sealed class HomePackTests
             validation.Warnings.ShouldBeEmpty(string.Join("\n", validation.Warnings));
             validation.Removed.ShouldBeEmpty(string.Join("\n", validation.Removed));
         }
-        BuiltInHomePack.Designs.ShouldBe(["room", "mission-control", "kanban", "terminal", "synthwave", "pixel-party", "realm"], ignoreOrder: true);
-        BuiltInHomePack.Themes.ShouldBe(["default", "mission", "terminal", "synthwave", "pixel", "realm"], ignoreOrder: true);
+        BuiltInHomePack.Designs.ShouldBe(["room", "mission-control", "kanban", "terminal", "synthwave", "pixel-party", "realm", "doodle"], ignoreOrder: true);
+        BuiltInHomePack.Themes.ShouldBe(["default", "mission", "terminal", "synthwave", "pixel", "realm", "doodle"], ignoreOrder: true);
     }
 
     [Fact]

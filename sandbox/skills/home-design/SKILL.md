@@ -107,7 +107,7 @@ Template rules:
 - `style` attributes are allowed; drive CSS from data with custom properties (`style="--fill: {{ … }}%"`).
 - `<otomo-block type="…">` places a built-in block; its attributes are its options (`agent="@ada"`, `size="96"`). `<otomo-link to="…">` goes to a page of the app.
 - Wrap the template in one element of your own (`<main class="party">…</main>`) and lay it out with your CSS: the template is placed in a container of the surface, so rules on `:root` do not reach its children.
-- For complete examples, read the built-in designs: `read_home_files` with `pack: "otomo/otomo"` and `design: "kanban"` (or `terminal`, `synthwave`, `pixel-party`, `mission-control`, `realm`; `realm` has a large script block).
+- For complete examples, read the built-in designs: `read_home_files` with `pack: "otomo/otomo"` and `design: "kanban"` (or `terminal`, `synthwave`, `pixel-party`, `mission-control`, `realm`, `doodle`; `realm` has a large script block, `doodle` draws with inline SVG).
 
 ## Themes
 

@@ -1,0 +1,6 @@
+{
+  "title": "Doodle",
+  "description": "Your agents as little marker-drawn creatures at scribbled desks on a drifting doodle wall; each monitor shows the task, and the mood shows who needs you.",
+  "theme": "doodle",
+  "layout": { "kind": "template", "template": "designs/doodle.liquid", "css": "designs/doodle.css" }
+}

@@ -343,6 +343,8 @@ Block names in templates are the names above (`<otomo-block type="agent-avatar" 
 - **Pixel party** (template): the example of §5.5 with a pixel theme and a pixel font (OFL).
 - **Realm** (template, dark oak and gold theme, app-wide): a game HUD (resources, party frames, quest board, ravens, clock tower, library, scrying mirrors with the `screen` block of each agent with a computer, chronicle, composer) around the script block `realm-map`, an isometric floating isle where each agent is a hero whose place says what it does: the forge (running), the library (running, with a knowledge base), the artificers' hall and its mirrors (running, with a computer), the rookery with ravens to the delegate (delegating), the quest board (waiting for the user), the shrine (failed), the inn (disabled) and the campfire, market, dock and fields (idle, roaming). Buildings show the rest: tomes per knowledge base, notes per inbox item, the clock tower's time and its bell before a job, coins for today's spend, day and night from the clock. Hover explains, a click navigates.
 
+- **Doodle** (template, light paper-and-marker theme with the handwriting font Gochi Hand, OFL): a doodle wall with a sideways row of hand-drawn desks; each agent is a little creature with its avatar as the head, typing at a scribbled monitor that shows its status, task and latest thread, with a mood (busy, thinking, needs you, error, napping) as a highlighter color, a bubble and an animation, and a pastel card color that stays the same per agent.
+
 They are written in the pack format with the same tools users have, are covered by the validation tests, and serve as examples for agents and in the guide.
 
 ### 6.3 Validation (server)

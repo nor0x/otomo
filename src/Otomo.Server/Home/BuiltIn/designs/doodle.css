@@ -1,0 +1,318 @@
+/* Doodle: black marker on paper. A header, a doodle wall with a sideways row of hand-drawn desks (one creature per
+   agent, its monitor showing task and status), and the composer. The wall's pattern drifts by one tile per loop. */
+.dd {
+  --ink: #141414;
+  --paper: #fffdf7;
+  --hl: #e8e3d4;
+  --wob: 255px 18px 225px 18px / 18px 225px 18px 255px;
+  --wob2: 20px 225px 18px 255px / 255px 18px 225px 20px;
+  --wob3: 60px 12px 70px 14px / 14px 70px 12px 60px;
+  --hand: var(--home-font-body), "Comic Sans MS", cursive;
+  --marker: var(--home-font-heading), "Comic Sans MS", cursive;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  padding: 1.5rem 1.5rem 2rem;
+  color: var(--ink);
+  font-family: var(--hand);
+  font-synthesis: none;
+  letter-spacing: 0.01em;
+}
+
+/* ---------- header ---------- */
+.dd-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 1.5rem; }
+.dd-hello { position: relative; padding-bottom: 0.6rem; }
+.dd-title { margin: 0; font-family: var(--marker); font-size: clamp(1.6rem, 3.2vw, 2.4rem); font-weight: 400; line-height: 1.1; transform: rotate(-1.2deg); }
+.dd-under { position: absolute; left: 0; right: 0; bottom: -0.2rem; width: 100%; height: 16px; }
+.dd-under path { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; }
+.dd-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.chip {
+  display: inline-flex; align-items: center; gap: 0.35rem;
+  padding: 0.3rem 0.9rem;
+  border: 3px solid var(--ink);
+  border-radius: var(--wob);
+  box-shadow: 3px 3px 0 var(--ink);
+  font-size: 1.05rem;
+  color: var(--ink);
+  text-decoration: none;
+  background: var(--paper);
+}
+.chip-ic { width: 1rem; height: 1rem; }
+.chip-ic path { fill: #8ff0b5; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
+.chip-run { transform: rotate(1.5deg); }
+.chip-wait { background: #ffe14d; transform: rotate(-2deg); animation: dd-hop 1.2s steps(1) infinite; }
+.chip-wait:hover, .chip-wait:focus-visible { background: #fff08a; outline: none; box-shadow: 5px 5px 0 var(--ink); }
+.dd-clock {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 5.2rem; height: 3.4rem; padding: 0 0.6rem;
+  border: 3px solid var(--ink);
+  border-radius: 50% 46% 52% 48% / 52% 50% 48% 50%;
+  background: var(--paper);
+  font-family: var(--marker);
+  font-size: 1.25rem;
+  transform: rotate(3deg);
+}
+
+/* ---------- the doodle wall and its scrolling row ---------- */
+.dd-room {
+  position: relative;
+  border: 4px solid var(--ink);
+  border-radius: var(--wob3);
+  box-shadow: 6px 7px 0 var(--ink);
+  background: var(--paper);
+}
+.dd-bg {
+  position: absolute; inset: 0; z-index: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.dd-bg-tile {
+  position: absolute;
+  top: -420px; left: -420px; right: 0; bottom: 0;
+  background: url(asset:assets/doodles.svg) 0 0 / 420px 420px repeat;
+  will-change: transform;
+  animation: dd-drift 140s linear infinite;
+}
+.dd-sticker {
+  position: absolute; z-index: 2; top: -1.1rem; left: 1.5rem;
+  padding: 0.15rem 0.9rem 0.25rem;
+  border: 3px solid var(--ink);
+  border-radius: var(--wob2);
+  background: #ffe14d;
+  font-family: var(--marker);
+  font-size: 1.05rem;
+  transform: rotate(-4deg);
+}
+.dd-track {
+  position: relative; z-index: 1;
+  display: flex;
+  gap: 1.75rem;
+  margin: 0;
+  padding: 2.25rem 2rem 2rem;
+  list-style: none;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 2rem;
+  scrollbar-color: var(--ink) transparent;
+}
+.dd-track:focus-visible { outline: 3px dashed var(--ink); outline-offset: -8px; }
+.empty {
+  padding: 2rem 2.5rem;
+  border: 3px solid var(--ink);
+  border-radius: var(--wob);
+  background: var(--paper);
+  font-size: 1.2rem;
+}
+
+.unit { flex: 0 0 auto; scroll-snap-align: center; }
+.t-0 { --tint: #fff3c4; }
+.t-1 { --tint: #ffe3ea; }
+.t-2 { --tint: #e0f5e7; }
+.t-3 { --tint: #e4edff; }
+.t-4 { --tint: #efe5ff; }
+.t-5 { --tint: #ffe9d9; }
+.t-6 { --tint: #def5f4; }
+.t-7 { --tint: #f2efda; }
+.m-run { --hl: #8ff0b5; }
+.m-think { --hl: #c9b6ff; }
+.m-wait { --hl: #ffe14d; }
+.m-err { --hl: #ff9bb0; }
+.m-idle, .m-off { --hl: #e8e3d4; }
+
+.card {
+  display: flex; flex-direction: column; align-items: center;
+  width: 316px;
+  padding: 10px 8px 14px;
+  border: 3.5px solid var(--ink);
+  border-radius: var(--wob);
+  background: var(--tint, var(--paper));
+  box-shadow: 5px 6px 0 var(--ink);
+  transform: rotate(-1.2deg);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.unit:nth-child(even) .card { border-radius: var(--wob2); transform: rotate(1deg); }
+.unit:nth-child(3n) .card { transform: rotate(-0.4deg); }
+.unit:hover .card, .unit:focus-within .card { transform: rotate(0) translateY(-4px); box-shadow: 8px 10px 0 var(--ink); }
+
+/* ---------- the scene: one SVG drawing with the monitor, head and marks on top ---------- */
+.scene { position: relative; width: 300px; height: 330px; }
+.art { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.art path, .art circle { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.art .paper { fill: var(--paper); }
+.art .thin { stroke-width: 2; }
+.art .ink-fill { fill: var(--ink); stroke: none; }
+.art .shoe { fill: var(--ink); }
+.art .shine { fill: var(--paper); stroke: none; }
+.art .steam { stroke-width: 2.2; animation: dd-steam 2.4s ease-in-out infinite; }
+.arm, .leg-a, .leg-b { transform-box: view-box; }
+.arm-a { transform-origin: 214px 158px; }
+.arm-b { transform-origin: 229px 170px; }
+.leg-a { transform-origin: 232px 244px; }
+.leg-b { transform-origin: 258px 244px; }
+.m-run .arm-a { animation: dd-tap 0.36s steps(1) infinite; }
+.m-run .arm-b { animation: dd-tap 0.36s steps(1) infinite reverse; }
+.m-idle .leg-a, .m-off .leg-a { animation: dd-swing 2.4s ease-in-out infinite; }
+.m-idle .leg-b, .m-off .leg-b { animation: dd-swing 2.4s ease-in-out infinite reverse; }
+.m-run .art, .m-think .art { animation: dd-boil 0.9s steps(1) infinite; }
+
+/* the monitor's screen: handwriting on paper */
+.screen {
+  position: absolute;
+  left: 28px; top: 34px;
+  width: 160px; height: 124px;
+  box-sizing: border-box;
+  display: flex; flex-direction: column;
+  padding: 6px 8px;
+  overflow: hidden;
+  border: 2.5px solid var(--ink);
+  border-radius: 14px 6px 16px 5px / 5px 16px 6px 14px;
+  background: #fff;
+  font-size: 13px;
+  line-height: 1.25;
+}
+.screen > * { flex-shrink: 0; }
+.ln { margin: 0 0 3px; overflow-wrap: anywhere; }
+.hd { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding-bottom: 3px; margin-bottom: 4px; border-bottom: 2px dashed var(--ink); }
+.nm { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 15px; font-weight: 400; }
+.tag {
+  flex-shrink: 0;
+  padding: 0 6px 1px;
+  border-radius: 3px 10px 4px 12px;
+  background: var(--hl);
+  font-size: 12px;
+  white-space: nowrap;
+  transform: rotate(-3deg);
+}
+.m-wait .tag, .m-err .tag { animation: dd-wobble 0.9s steps(1) infinite; }
+.task { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.wiggle { display: block; width: 100%; height: 12px; margin: 2px 0 4px; }
+.wiggle path { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-dasharray: 190; stroke-dashoffset: 190; animation: dd-draw 2.6s linear infinite; }
+.dots { display: inline-block; width: 0; overflow: hidden; white-space: nowrap; vertical-align: bottom; animation: dd-dots 1.2s steps(4) infinite; }
+.dots::after { content: "..."; }
+.thr { flex-shrink: 1; min-height: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; }
+.box {
+  align-self: flex-start;
+  margin: 2px 0 6px;
+  padding: 1px 10px 3px;
+  border: 2.5px solid var(--ink);
+  border-radius: var(--wob);
+  background: var(--hl);
+  font-family: var(--marker);
+  font-size: 14px;
+  transform: rotate(-2deg);
+}
+.box-err { animation: dd-shake 2s steps(1) infinite; }
+.sleepy { display: block; width: 72px; height: 34px; margin: 4px auto 2px; }
+.sleepy path { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; }
+.dim { text-align: center; color: #4a4a4a; }
+.ft { display: flex; align-items: center; gap: 8px; margin: auto 0 0; padding-top: 2px; font-size: 12px; color: #3d3d3d; }
+.pc { width: 9px; height: 9px; margin-left: auto; border: 2px solid var(--ink); border-radius: 50%; }
+.pc-on { background: #8ff0b5; }
+
+/* the head: the agent's avatar, a little larger than its wobbly ring and centered in it */
+.head {
+  position: absolute;
+  left: 202px; top: 50px;
+  width: 84px; height: 84px;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 3.5px solid var(--ink);
+  border-radius: 52% 48% 50% 50% / 48% 52% 48% 52%;
+  background: var(--paper);
+}
+.head > * {
+  position: absolute !important;
+  left: 50%; top: 50%;
+  display: block;
+  width: 104px !important; height: 104px !important;
+  margin: 0 !important;
+  transform: translate(-50%, -50%);
+}
+.head > * > *, .head :is(svg, canvas, img) { display: block; width: 100% !important; height: 100% !important; margin: 0 !important; }
+.m-wait .head { animation: dd-hop 1s steps(1) infinite; }
+.m-think .head { animation: dd-tilt 3s ease-in-out infinite; }
+.m-idle .head, .m-off .head { transform: rotate(14deg) translate(4px, 4px); filter: grayscale(0.5); }
+
+/* mood marks */
+.bubble {
+  position: absolute; z-index: 2;
+  left: 252px; top: 4px;
+  min-width: 34px;
+  padding: 2px 8px 4px;
+  border: 3px solid var(--ink);
+  background: var(--hl);
+  font-family: var(--marker);
+  font-size: 18px;
+  line-height: 1.1;
+  text-align: center;
+}
+.b-wait { border-radius: 50% 50% 50% 8px / 60% 60% 40% 40%; animation: dd-hop 1s steps(1) infinite; }
+.b-think { border-radius: 40% 60% 55% 45% / 55% 45% 60% 40%; background: var(--paper); box-shadow: -10px 16px 0 -6px var(--paper), -10px 16px 0 -3px var(--ink); }
+.b-err { border-radius: 4px; clip-path: polygon(0 20%, 15% 0, 30% 15%, 50% 0, 65% 15%, 85% 0, 100% 20%, 92% 50%, 100% 80%, 82% 100%, 62% 86%, 45% 100%, 28% 86%, 12% 100%, 0 80%, 8% 50%); border: none; padding: 8px 12px; font-size: 15px; animation: dd-shake 2s steps(1) infinite; }
+.zz { position: absolute; left: 266px; top: 10px; font-family: var(--marker); font-size: 16px; }
+.zz i, .zz b { position: absolute; font-style: normal; font-weight: 400; }
+.zz i { left: 12px; top: -14px; font-size: 20px; }
+.zz b { left: 26px; top: -30px; font-size: 14px; }
+.zz, .zz i, .zz b { animation: dd-float 2.6s ease-in-out infinite; }
+.zz i { animation-delay: 0.3s; }
+.zz b { animation-delay: 0.6s; }
+.spark { position: absolute; left: 270px; top: 18px; font-size: 22px; animation: dd-twinkle 1.4s steps(2) infinite; }
+
+/* name plate */
+.plate { display: flex; align-items: center; gap: 8px; margin: 6px 0 0; }
+.name {
+  font-family: var(--marker);
+  font-size: 1.35rem;
+  color: var(--ink);
+  text-decoration: underline wavy var(--ink) 2px;
+  text-underline-offset: 6px;
+}
+.name:hover, .name:focus-visible { outline: none; background: var(--hl); border-radius: var(--wob); }
+.badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 26px; height: 26px; padding: 0 4px;
+  border: 2.5px solid var(--ink);
+  border-radius: 48% 52% 46% 54% / 54% 46% 52% 48%;
+  background: #ffe14d;
+  transform: rotate(-6deg);
+}
+
+/* ---------- composer ---------- */
+.dd-cmd-wrap { position: relative; }
+.pencil { position: absolute; z-index: 1; right: -6px; top: -30px; width: 46px; height: 46px; transform: rotate(8deg); }
+.pencil path { fill: #ffe14d; stroke: var(--ink); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.dd-cmd {
+  display: block;
+  border: 3.5px solid var(--ink);
+  border-radius: var(--wob2);
+  box-shadow: 5px 6px 0 var(--ink);
+  background: var(--paper);
+  overflow: hidden;
+}
+
+/* ---------- motion ---------- */
+@keyframes dd-drift { from { transform: translate(0, 0); } to { transform: translate(420px, 420px); } }
+@keyframes dd-boil { 0% { transform: none; } 33% { transform: translate(0.5px, -0.4px) rotate(0.25deg); } 66% { transform: translate(-0.4px, 0.5px) rotate(-0.2deg); } }
+@keyframes dd-tap { 50% { transform: rotate(-5deg); } }
+@keyframes dd-swing { 50% { transform: rotate(9deg); } }
+@keyframes dd-hop { 50% { transform: translateY(-4px) rotate(-2deg); } }
+@keyframes dd-tilt { 50% { transform: rotate(-8deg); } }
+@keyframes dd-wobble { 50% { transform: rotate(4deg) scale(1.06); } }
+@keyframes dd-shake { 0%, 84% { transform: none; } 88% { transform: translate(-2px, 1px) rotate(-3deg); } 92% { transform: translate(2px, -1px) rotate(3deg); } 96% { transform: translate(-1px, 0); } }
+@keyframes dd-float { 0%, 100% { transform: translateY(0); opacity: 1; } 50% { transform: translateY(-5px); opacity: 0.55; } }
+@keyframes dd-twinkle { 50% { transform: rotate(25deg) scale(0.75); } }
+@keyframes dd-steam { 0%, 100% { transform: translateY(0); opacity: 1; } 50% { transform: translateY(-4px); opacity: 0.4; } }
+@keyframes dd-draw { 70% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 0; } }
+@keyframes dd-dots { to { width: 3ch; } }
+
+@media (max-width: 640px) {
+  .dd { padding: 1rem; gap: 1.25rem; }
+  .dd-track { padding: 2rem 1rem 1.5rem; scroll-padding-inline: 1rem; gap: 1.25rem; }
+  .pencil { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dd *, .dd *::before, .dd *::after { animation: none !important; transition: none !important; }
+  .wiggle path { stroke-dashoffset: 0; }
+  .dots { width: 3ch; }
+}
