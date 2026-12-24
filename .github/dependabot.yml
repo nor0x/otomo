@@ -8,6 +8,9 @@ updates:
     groups:
       dotnet-minor:
         update-types: [minor, patch]
+        # The maui-labs backends are previews pinned to the versions D37 tested; a new preview can change the
+        # published layout (preview.19 moved wwwroot/ under maui-assets/), so each comes as its own PR.
+        exclude-patterns: ['Microsoft.Maui.Platforms.*']
     commit-message:
       prefix: 'chore(deps)'
 
