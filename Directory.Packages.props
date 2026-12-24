@@ -7,7 +7,7 @@
     <PackageVersion Include="Microsoft.Extensions.AI" Version="11.1.0" />
     <PackageVersion Include="Microsoft.Extensions.AI.Abstractions" Version="11.1.0" />
     <PackageVersion Include="Microsoft.Extensions.AI.OpenAI" Version="11.1.0" />
-    <PackageVersion Include="Anthropic" Version="13.22.0" />
+    <PackageVersion Include="Anthropic" Version="13.25.0" />
     <PackageVersion Include="Microsoft.Extensions.Http" Version="11.0.1" />
   </ItemGroup>
   <ItemGroup Label="Data">
@@ -47,7 +47,7 @@
     <PackageVersion Include="Docker.DotNet" Version="3.125.15" />
   </ItemGroup>
   <ItemGroup Label="Home designs">
-    <PackageVersion Include="AngleSharp" Version="1.11.1" />
+    <PackageVersion Include="AngleSharp" Version="1.11.3" />
     <PackageVersion Include="Fluid.Core" Version="3.0.1" />
   </ItemGroup>
   <ItemGroup Label="Jobs">
@@ -70,7 +70,7 @@
   <ItemGroup Label="Native apps">
     <!-- Spec 21. The maui-labs backends are the versions D37 tested; their Microsoft.Maui.Controls dependency is 11.0.10. -->
     <PackageVersion Include="Microsoft.Maui.Controls" Version="11.0.20" />
-    <PackageVersion Include="Microsoft.Maui.Platforms.Linux.Gtk4" Version="0.1.0-preview.17.26612.1" />
+    <PackageVersion Include="Microsoft.Maui.Platforms.Linux.Gtk4" Version="0.1.0-preview.19.26623.4" />
     <PackageVersion Include="Microsoft.Maui.Platforms.MacOS" Version="0.1.0-preview.17.26612.1" />
     <!-- MAUI Essentials (Preferences, SecureStorage, Launcher, Share, FilePicker) on the AppKit backend (D61). -->
     <PackageVersion Include="Microsoft.Maui.Platforms.MacOS.Essentials" Version="0.1.0-preview.17.26612.1" />
