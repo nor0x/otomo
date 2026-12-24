@@ -1,0 +1,24 @@
+{
+  "title": "Doodle",
+  "description": "Off-white paper, black marker, a yellow highlighter and the handwriting font Gochi Hand.",
+  "scheme": "light",
+  "tokens": {
+    "background": "#fffdf7",
+    "foreground": "#141414",
+    "surface": "#fffdf7",
+    "surface-foreground": "#141414",
+    "muted": "#f3efe2",
+    "muted-foreground": "#474747",
+    "border": "#141414",
+    "input": "#141414",
+    "ring": "#141414",
+    "primary": "#141414",
+    "primary-foreground": "#fffdf7",
+    "accent": "#ffe14d",
+    "accent-foreground": "#141414",
+    "radius": "14px",
+    "font-body": "asset:assets/fonts/gochi-hand.woff2",
+    "font-heading": "asset:assets/fonts/gochi-hand.woff2"
+  },
+  "background": { "image": "asset:assets/doodles.svg", "size": "auto", "overlay": "rgb(255 253 247 / 0.88)" }
+}

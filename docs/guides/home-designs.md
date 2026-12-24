@@ -51,6 +51,7 @@ They are written in the same format and are the best examples to copy from (**Cu
 | Synthwave | template | A theme with background art (SVG) and the script block `horizon` drawn on a canvas. |
 | Pixel party | template | A pack font (`asset:` WOFF2) as the theme's fonts, and CSS driven by data through `--fill`. |
 | Realm | template | A large script block (`realm-map`) with several data scopes, hover details and `navigate` intents, and a template that loops over agents to place `screen` blocks. |
+| Doodle | template | Inline SVG drawings with HTML over them, `agent-avatar` blocks as heads, a per-agent color worked out in Liquid, and a seamless background drift that stops under reduced motion. |
 
 ## Asking an agent
 
