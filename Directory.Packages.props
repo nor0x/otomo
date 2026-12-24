@@ -70,7 +70,7 @@
   <ItemGroup Label="Native apps">
     <!-- Spec 21. The maui-labs backends are the versions D37 tested; their Microsoft.Maui.Controls dependency is 11.0.10. -->
     <PackageVersion Include="Microsoft.Maui.Controls" Version="11.0.20" />
-    <PackageVersion Include="Microsoft.Maui.Platforms.Linux.Gtk4" Version="0.1.0-preview.19.26623.4" />
+    <PackageVersion Include="Microsoft.Maui.Platforms.Linux.Gtk4" Version="0.1.0-preview.17.26612.1" />
     <PackageVersion Include="Microsoft.Maui.Platforms.MacOS" Version="0.1.0-preview.17.26612.1" />
     <!-- MAUI Essentials (Preferences, SecureStorage, Launcher, Share, FilePicker) on the AppKit backend (D61). -->
     <PackageVersion Include="Microsoft.Maui.Platforms.MacOS.Essentials" Version="0.1.0-preview.17.26612.1" />
