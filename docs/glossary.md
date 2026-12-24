@@ -67,7 +67,7 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **Plan** | `PlanDoc` | The checklist an agent keeps with `update_plan`, stored in the thread's `thread.plan` state doc and shown in the chat. |
 | **Steering** | | Sending a message while a run is active; it is added to the run before its next model call. The alternative is **queueing** (runs after the active run). |
 | **Approval policy** | `ApprovalPolicy` | Per-agent rule that decides whether a tool call needs human approval: mode `Ask`, `Auto` or `Never`, plus allow and block lists. |
-| **Input request** | `InputRequest` | A durable request for human input. Kind `Question` (from the `ask_user` tool) or `Approval` (from the approval gate). Answered through a Signal. |
+| **Input request** | `InputRequest` | A durable request for human input. Kind `Question` (from the `ask_user` tool), `Approval` (from the approval gate) or `Secret` (from `request_secret`, spec 30). Answered through a Signal. |
 | **Inbox** | | The UI list of pending input requests across all agents. |
 | **Approval pattern** | `ApprovalPattern` | An allow or block rule: a tool name or glob, optionally with a glob on the approval key, `tool(keyGlob)` (spec 15 §6.2). |
 | **Notification channel** | `StoredChannel` | Where external notifications go besides Web Push: ntfy, Gotify, Telegram or a generic webhook. Its URL and token are secrets (spec 15 §6.5). |
@@ -166,6 +166,15 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **Hosted speech model** | | A transcription model on a provider connection of a kind that offers it (`OpenAI`, `OpenAICompatible`), used through `ISpeechToTextClient` (spec 29 §5.3). |
 | **Transcription** | `TranscriptionDto` | One synchronous request that turns one recording (WAV, 16-bit PCM, mono, 16 kHz) into text; neither audio nor text is stored (spec 29 §6.4). |
 | **Speech readiness** | | Whether the speech settings can transcribe now, or the reason they cannot (`speech_off`, `speech_model_missing`, `speech_local_unavailable`, …); the composer shows the microphone button only when ready (spec 29 §6.1). |
+
+## Session secrets (spec 30)
+
+| Term | Type | Meaning |
+|---|---|---|
+| **Secret request** | `InputRequest` (kind `Secret`) | An input request created by the `request_secret` tool: the agent names an environment variable and says why; the user types the value into a password card. The response records only whether it was provided, never the value (spec 30 §4). |
+| **Session secret** | `SessionSecretInfo` | A value the user gave through a secret request, keyed by thread, agent and name, held only in the server's memory until it expires, is forgotten, the thread is deleted or the server restarts. Agents use it but never see it (D87). |
+| **Session secret placeholder** | | `{{secret:NAME}}` in a `web_fetch` header; the server fills in the session secret after the approval gate, only for the secret's allowed hosts (spec 30 §6.5). Not the same as a workspace package's secret placeholder. |
+| **Output redaction** | `ISecretRedactor` | Replacing session secret values (and their common encodings) in tool output, CLI events, logs and errors with `[secret:NAME]` before anything stores or shows them (spec 30 §6.6). |
 
 ## Durable execution (spec 07)
 

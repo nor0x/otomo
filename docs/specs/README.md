@@ -42,6 +42,7 @@ Read first, in this order:
 | 27 | [Generative UI with OpenUI](27-generative-ui.md) | M12 | 05, 06, 08, 14, 15, 19, 20, 26 | `OU` | Done |
 | 28 | [CLI accounts, plan limits and costs](28-cli-accounts.md) | M13 | 02–05, 08, 09, 15, 18–20 | `CA` | Done |
 | 29 | [Speech to text (voice input)](29-speech-to-text.md) | M14 | 02, 03, 04, 19, 20, 21, 22 | `SP` | In progress |
+| 30 | [Session secrets](30-session-secrets.md) | M15 | 02, 06–09, 13, 15, 18, 19 | `SS` | Not started |
 
 Status values: `Not started` → `In progress` → `Done`. Update the row as work lands, and mark finished tasks in the spec's task table by prefixing their ID with ✅.
 
@@ -66,6 +67,7 @@ Each milestone ends with something usable.
 | **M12 Generative UI** ✅ | 27 (`OU-01`–`OU-10`) | Agents answer with interactive UI written in OpenUI Lang: cards, tables, charts and forms in the chat, forms as questions, and live `openui` artifacts |
 | **M13 CLI accounts** | 28 (`CA-01`–`CA-12`) | Claude Code and Codex signed in once in Settings and used by every external CLI agent; 5-hour and weekly plan limits, spend and value at API prices per provider and account |
 | **M14 Voice input** | 29 (`SP-01`–`SP-10`) | Talk to an agent: a microphone button in the composer, transcribed on the otomo server with whisper.cpp or by a provider's transcription model |
+| **M15 Session secrets** | 30 (`SS-01`–`SS-09`) | An agent asks for a token or password in the chat; the user types it into a password card; the agent uses it in its sandbox commands or `web_fetch` headers without ever seeing it |
 
 Within a milestone, implement specs in the order listed, and tasks within a spec in ID order unless a task says otherwise.
 
