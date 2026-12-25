@@ -192,6 +192,8 @@ Clarifications made while implementing; they do not change the behavior above un
 
 ## 11. Open questions / later
 
+- Agent memory (spec 31, D88) is not a knowledge base: it is a separate store of short items per agent. It reuses the workspace's `DefaultEmbeddingModel` and the RRF merge of §6.2. Upgrading memory items to graph entities is listed in spec 31 §11.
+
 - Global/community summaries (Microsoft GraphRAG "global search") over entity communities using LiteGraph's community detection.
 - Rerankers (cross-encoder or LLM reranking).
 - Connectors that keep a knowledge base in sync with a folder in the sandbox, a git repo or a cloud drive.
