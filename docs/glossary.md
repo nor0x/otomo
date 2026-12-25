@@ -176,6 +176,17 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **Session secret placeholder** | | `{{secret:NAME}}` in a `web_fetch` header; the server fills in the session secret after the approval gate, only for the secret's allowed hosts (spec 30 §6.5). Not the same as a workspace package's secret placeholder. |
 | **Output redaction** | `ISecretRedactor` | Replacing session secret values (and their common encodings) in tool output, CLI events, logs and errors with `[secret:NAME]` before anything stores or shows them (spec 30 §6.6). |
 
+## Memory (spec 31)
+
+| Term | Type | Meaning |
+|---|---|---|
+| **Memory** | | All memory items of one agent: what it learned in earlier conversations. Context, not permission (D16, D88). Not the same as knowledge (spec 11), which holds documents the user adds. |
+| **Memory item** | `MemoryItem` | One short statement (≤ 300 characters) with a type (`User`, `Preference`, `Project`, `Fact`, `Reference`, `Feedback`), scope, status (`Active`, `Suggested`, `Stale`), source (`Tool`, `Capture`, `Reflect`, `User`), trust (`Stated`, `Inferred`), pinned flag and provenance: the thread, entry and run it came from (spec 31 §4). |
+| **Memory scope** | `MemoryScope`, `MemoryScopeKey` | Who an item is about: `User` items are only in that user's runs, `Agent` items in everyone's. Runs without a user see `Agent` items only (spec 31 §6.1). |
+| **Memory capture** | `otomo.memory.capture` | The task that starts after a completed user run and asks the memory model for the few things worth keeping, with a user message as evidence; it saves them (`Auto`) or puts them up for review (`Suggest`) (spec 31 §6.5). |
+| **Reflection** | `otomo.memory.reflect`, `MemoryReflection` | The nightly pass (or "Reflect now") over an agent's conversations since its watermark: extract, consolidate with the existing items, apply, report. Runs only while the agent is idle (spec 31 §6.6). |
+| **Memory block** | | The `<memory>` context message before the latest user message: pinned items, then items recalled for that message, within the agent's token budget, marked as context, not instructions (spec 31 §6.4). |
+
 ## Durable execution (spec 07)
 
 | Term | Type | Meaning |

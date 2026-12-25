@@ -154,6 +154,7 @@ Defined in `Otomo.Runtime/Tools/Builtin`. `BuiltinTools.DefaultSet` = `ask_user`
 | `search_files` | `{ pattern, path?, glob?, maxResults? }` | ReadOnly | Safe | Sandbox | 06 → 09 |
 | `publish_artifact` | spec 14 | ReadOnly (only creates an otomo artifact) | Safe | — | 14 |
 | `knowledge_search`, `knowledge_add` | spec 11 | ReadOnly / Write | Safe | Knowledge | 11 |
+| `memory_recall`, `memory_remember`, `memory_update`, `memory_forget` | spec 31 | ReadOnly / Write (allowed by default) | Safe | — (the `Memory` config section) | 31 |
 | `load_skill` | spec 12 | ReadOnly | Safe | — | 12 |
 | `browser_*` | spec 10 | External | varies | Browser | 10 |
 | `delegate_to_agent`, `get_agent_status` | spec 17 | External / ReadOnly | Safe | — | 17 |
@@ -198,6 +199,8 @@ Spec 23 adds to this layout: a colleagues section after the skills index (§6.7)
 
 Spec 27 adds the "Interactive UI" section after the output contract when `AgentConfig.Ui.Inline` is on or the output kind is `openui` (§5.2), UI action messages as `<ui_action>` blocks in the history, and one preamble paragraph on `<ui_action>` (§6.4).
 
+Spec 31 adds the `<memory>` block when `AgentConfig.Memory.Enabled`: one context message before the latest user message, next to auto-retrieved knowledge (§6.4 there), and lists `<memory>` in the preamble's untrusted-content rule with one paragraph on what to remember.
+
 `ChatOptions`: tools from the `ToolSet`, `ToolMode = Auto`, model settings from `ModelSelection`, `AllowMultipleToolCalls = true`.
 
 Token estimation: `Microsoft.ML.Tokenizers` (`o200k_base`) for all models (close enough for budgeting) plus 4 tokens per message overhead.
@@ -240,6 +243,7 @@ Phases:
 - Project `Run(Status = Completed | Failed, CompletedAt, totals)`, update `AgentRuntimeState`, clear `thread.activeRun`.
 - If `thread.queue` has messages → start the next `RunTask` for the first one.
 - If this was the thread's first completed run and the title is empty → start a `TitleTask`.
+- If the run had a user, added user messages and the agent has memory capture on → start `otomo.memory.capture` (spec 31 §6.5).
 - Emit `run.status`, `agent.status`, `thread.updated`. Create a `RunCompleted`/`RunFailed` notification if the user is not watching (spec 15).
 
 **Cancel** (`OnAbortAsync`): seal a streaming entry as `Aborted`, cancel children, mark pending tool calls `Cancelled`, project `Run(Status = Cancelled)`, clear `thread.activeRun`, start the next queued message.

@@ -83,7 +83,7 @@ Mapped with `MapMcp("/mcp")` from `ModelContextProtocol.AspNetCore`, stateless (
 
 | Identity | How | Tools |
 |---|---|---|
-| **Agent** (via host bridge) | bridge requests carry the agent and sandbox; optionally bound to an external run (`X-Otomo-Run`) | The agent's own otomo tools: `publish_artifact`, `ask_user`, `knowledge_search` (its KBs), `get_agent_status`, `delegate_to_agent` (if enabled), `permission_prompt` (only during an external-CLI run, spec 08 §6.4), workspace-control tools (if enabled, spec 17), the browser tools of spec 10 §5.2 (if the agent's browser is on, D79) |
+| **Agent** (via host bridge) | bridge requests carry the agent and sandbox; optionally bound to an external run (`X-Otomo-Run`) | The agent's own otomo tools: `publish_artifact`, `ask_user`, `knowledge_search` (its KBs), `get_agent_status`, `delegate_to_agent` (if enabled), `permission_prompt` (only during an external-CLI run, spec 08 §6.4), workspace-control tools (if enabled, spec 17), the browser tools of spec 10 §5.2 (if the agent's browser is on, D79), the memory tools of spec 31 §5.1 (if the agent's memory and its tools are on; writes use the MCP call ID as idempotency key) |
 | **User** (device token / cookie) | normal auth | `list_agents`, `get_agent`, `send_message` (submit to an agent, returns thread/run IDs), `get_thread_entries`, `list_input_requests`, `answer_input_request`, `list_artifacts`, `get_artifact`, plus workspace-control tools (spec 17), all gated by approval in otomo's UI only when called by an agent — the user's own calls are trusted |
 
 Agent-identity calls go through the same approval gate as native tool calls (spec 15) using the agent's policy.
