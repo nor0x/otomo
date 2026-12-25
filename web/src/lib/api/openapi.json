@@ -14664,6 +14664,10 @@
           "ui": {
             "description": "Interactive UI in chat (spec 27 §4.1): the \"Interactive UI\" section and the repair loop of §6.5.",
             "$ref": "#/components/schemas/UiSettings"
+          },
+          "memory": {
+            "description": "Agent memory (spec 31 §4, D88); off by default.",
+            "$ref": "#/components/schemas/MemorySettings"
           }
         }
       },
@@ -22168,6 +22172,88 @@
           }
         }
       },
+      "MemoryCaptureMode": {
+        "enum": [
+          "Off",
+          "Suggest",
+          "Auto"
+        ]
+      },
+      "MemoryScopeDefault": {
+        "enum": [
+          "User",
+          "Agent"
+        ],
+        "description": "The scope of memory items written without one (spec 31 §4)."
+      },
+      "MemorySettings": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "With memory off, the items stay but are neither shown to the agent nor written."
+          },
+          "tools": {
+            "type": "boolean",
+            "description": "Offers the four memory tools."
+          },
+          "capture": {
+            "$ref": "#/components/schemas/MemoryCaptureMode"
+          },
+          "reflect": {
+            "type": "boolean"
+          },
+          "reflectAt": {
+            "type": "string",
+            "description": "`HH:mm` in the workspace time zone."
+          },
+          "defaultScope": {
+            "description": "The scope of items written without one.",
+            "$ref": "#/components/schemas/MemoryScopeDefault"
+          },
+          "model": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Capture and reflection; null uses the workspace's small-task model, then its default model.",
+                "$ref": "#/components/schemas/ModelRef"
+              }
+            ]
+          },
+          "contextBudgetTokens": {
+            "type": "integer",
+            "description": "100–4000: the size of the memory block.",
+            "format": "int32"
+          },
+          "autoRecallTopK": {
+            "type": "integer",
+            "description": "0–20; 0 shows pinned items only.",
+            "format": "int32"
+          },
+          "maxItems": {
+            "type": "integer",
+            "description": "50–5000 per agent; reflection consolidates toward it.",
+            "format": "int32"
+          },
+          "forgetWithThread": {
+            "type": "boolean",
+            "description": "Deleting a thread deletes the items that came only from it."
+          },
+          "maxReflectThreads": {
+            "type": "integer",
+            "description": "Threads read per reflection pass.",
+            "format": "int32"
+          },
+          "maxReflectInputTokens": {
+            "type": "integer",
+            "description": "Input tokens per reflection pass, across its model calls.",
+            "format": "int32"
+          }
+        },
+        "description": "Agent memory settings (spec 31 §4)."
+      },
       "MentionRef": {
         "required": [
           "agentId",
@@ -22467,7 +22553,8 @@
           "Compaction",
           "Title",
           "Approval",
-          "Transcription"
+          "Transcription",
+          "Memory"
         ]
       },
       "ModelRef": {
@@ -22742,7 +22829,8 @@
           "SandboxFailed",
           "System",
           "GuestReplied",
-          "CliLimit"
+          "CliLimit",
+          "MemoryReflected"
         ]
       },
       "NotificationPageDto": {

@@ -17,7 +17,7 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261220212215_CliAccounts";
+    public override string LastMigrationId => "20261225120651_AgentMemory";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1804,6 +1804,204 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                     .HasDatabaseName("ix_mcp_servers_workspace_id_name");
 
                 b.ToTable("mcp_servers");
+            });
+
+        modelBuilder.Entity("Otomo.Core.Entities.MemoryItem", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("AgentId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("agent_id");
+
+                b.Property<int>("ConcurrencyStamp")
+                    .IsConcurrencyToken()
+                    .HasColumnType("integer")
+                    .HasColumnName("concurrency_stamp");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("created_by_user_id");
+
+                b.Property<byte[]>("Embedding")
+                    .HasColumnType("bytea")
+                    .HasColumnName("embedding");
+
+                b.Property<string>("EmbeddingModel")
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)")
+                    .HasColumnName("embedding_model");
+
+                b.Property<string>("IdempotencyKey")
+                    .HasMaxLength(200)
+                    .HasColumnType("character varying(200)")
+                    .HasColumnName("idempotency_key");
+
+                b.Property<DateTimeOffset?>("LastUsedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_used_at");
+
+                b.Property<bool>("Pinned")
+                    .HasColumnType("boolean")
+                    .HasColumnName("pinned");
+
+                b.Property<string>("Provenance")
+                    .IsRequired()
+                    .HasColumnType("jsonb")
+                    .HasColumnName("provenance")
+                    .HasAnnotation("Otomo:Json", true);
+
+                b.Property<string>("Scope")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("scope");
+
+                b.Property<string>("Source")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("source");
+
+                b.Property<string>("StaleReason")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("stale_reason");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("status");
+
+                b.Property<string>("Text")
+                    .IsRequired()
+                    .HasMaxLength(300)
+                    .HasColumnType("character varying(300)")
+                    .HasColumnName("text");
+
+                b.Property<string>("Trust")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("trust");
+
+                b.Property<string>("Type")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("type");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<int>("UseCount")
+                    .HasColumnType("integer")
+                    .HasColumnName("use_count");
+
+                b.Property<Guid?>("UserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("user_id");
+
+                b.Property<Guid>("WorkspaceId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("workspace_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_memory_items");
+
+                b.HasIndex("UserId")
+                    .HasDatabaseName("ix_memory_items_user_id");
+
+                b.HasIndex("WorkspaceId")
+                    .HasDatabaseName("ix_memory_items_workspace_id");
+
+                b.HasIndex("AgentId", "IdempotencyKey")
+                    .IsUnique()
+                    .HasDatabaseName("ix_memory_items_agent_id_idempotency_key")
+                    .HasFilter("idempotency_key IS NOT NULL");
+
+                b.HasIndex("AgentId", "Status")
+                    .HasDatabaseName("ix_memory_items_agent_id_status");
+
+                b.HasIndex("AgentId", "UserId")
+                    .HasDatabaseName("ix_memory_items_agent_id_user_id");
+
+                b.ToTable("memory_items");
+            });
+
+        modelBuilder.Entity("Otomo.Core.Entities.MemoryReflection", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<Guid>("AgentId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("agent_id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<Guid?>("CreatedByUserId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("created_by_user_id");
+
+                b.Property<string>("ErrorCode")
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("error_code");
+
+                b.Property<string>("OccurrenceKey")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("character varying(64)")
+                    .HasColumnName("occurrence_key");
+
+                b.Property<string>("Report")
+                    .HasColumnType("jsonb")
+                    .HasColumnName("report")
+                    .HasAnnotation("Otomo:Json", true);
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("status");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.Property<DateTimeOffset>("Watermark")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("watermark");
+
+                b.Property<Guid>("WorkspaceId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("workspace_id");
+
+                b.HasKey("Id")
+                    .HasName("pk_memory_reflections");
+
+                b.HasIndex("WorkspaceId")
+                    .HasDatabaseName("ix_memory_reflections_workspace_id");
+
+                b.HasIndex("AgentId", "OccurrenceKey")
+                    .IsUnique()
+                    .HasDatabaseName("ix_memory_reflections_agent_id_occurrence_key");
+
+                b.ToTable("memory_reflections");
             });
 
         modelBuilder.Entity("Otomo.Core.Entities.ModelInfo", b =>
@@ -3983,6 +4181,46 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired()
                     .HasConstraintName("fk_mcp_servers_workspaces_workspace_id");
+            });
+
+        modelBuilder.Entity("Otomo.Core.Entities.MemoryItem", b =>
+            {
+                b.HasOne("Otomo.Core.Entities.Agent", null)
+                    .WithMany()
+                    .HasForeignKey("AgentId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_memory_items_agents_agent_id");
+
+                b.HasOne("Otomo.Core.Entities.User", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .HasConstraintName("fk_memory_items_users_user_id");
+
+                b.HasOne("Otomo.Core.Entities.Workspace", null)
+                    .WithMany()
+                    .HasForeignKey("WorkspaceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_memory_items_workspaces_workspace_id");
+            });
+
+        modelBuilder.Entity("Otomo.Core.Entities.MemoryReflection", b =>
+            {
+                b.HasOne("Otomo.Core.Entities.Agent", null)
+                    .WithMany()
+                    .HasForeignKey("AgentId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_memory_reflections_agents_agent_id");
+
+                b.HasOne("Otomo.Core.Entities.Workspace", null)
+                    .WithMany()
+                    .HasForeignKey("WorkspaceId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired()
+                    .HasConstraintName("fk_memory_reflections_workspaces_workspace_id");
             });
 
         modelBuilder.Entity("Otomo.Core.Entities.ModelInfo", b =>

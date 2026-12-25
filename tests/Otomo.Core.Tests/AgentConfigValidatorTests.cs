@@ -79,6 +79,70 @@ public sealed class AgentConfigValidatorTests
         }
     }
 
+    [Fact]
+    public void Memory_defaults_are_valid_and_off()
+    {
+        var memory = new MemorySettings();
+
+        memory.Enabled.ShouldBeFalse();
+        memory.Capture.ShouldBe(MemoryCaptureMode.Suggest);
+        memory.DefaultScope.ShouldBe(MemoryScopeDefault.User);
+        Validate(Valid with { Memory = memory with { Enabled = true } }).IsValid.ShouldBeTrue();
+    }
+
+    public static TheoryData<string, MemorySettings, bool> MemoryLimitCases() => new()
+    {
+        { "contextBudgetTokens", new MemorySettings { ContextBudgetTokens = 99 }, false },
+        { "contextBudgetTokens", new MemorySettings { ContextBudgetTokens = 100 }, true },
+        { "contextBudgetTokens", new MemorySettings { ContextBudgetTokens = 4000 }, true },
+        { "contextBudgetTokens", new MemorySettings { ContextBudgetTokens = 4001 }, false },
+        { "autoRecallTopK", new MemorySettings { AutoRecallTopK = -1 }, false },
+        { "autoRecallTopK", new MemorySettings { AutoRecallTopK = 0 }, true },
+        { "autoRecallTopK", new MemorySettings { AutoRecallTopK = 20 }, true },
+        { "autoRecallTopK", new MemorySettings { AutoRecallTopK = 21 }, false },
+        { "maxItems", new MemorySettings { MaxItems = 49 }, false },
+        { "maxItems", new MemorySettings { MaxItems = 50 }, true },
+        { "maxItems", new MemorySettings { MaxItems = 5000 }, true },
+        { "maxItems", new MemorySettings { MaxItems = 5001 }, false },
+        { "maxReflectThreads", new MemorySettings { MaxReflectThreads = 0 }, false },
+        { "maxReflectThreads", new MemorySettings { MaxReflectThreads = 1 }, true },
+        { "maxReflectThreads", new MemorySettings { MaxReflectThreads = 200 }, true },
+        { "maxReflectThreads", new MemorySettings { MaxReflectThreads = 201 }, false },
+        { "maxReflectInputTokens", new MemorySettings { MaxReflectInputTokens = 3999 }, false },
+        { "maxReflectInputTokens", new MemorySettings { MaxReflectInputTokens = 4000 }, true },
+        { "maxReflectInputTokens", new MemorySettings { MaxReflectInputTokens = 500_000 }, true },
+        { "maxReflectInputTokens", new MemorySettings { MaxReflectInputTokens = 500_001 }, false },
+        { "reflectAt", new MemorySettings { ReflectAt = "00:00" }, true },
+        { "reflectAt", new MemorySettings { ReflectAt = "23:59" }, true },
+        { "reflectAt", new MemorySettings { ReflectAt = "24:00" }, false },
+        { "reflectAt", new MemorySettings { ReflectAt = "3:00" }, false },
+        { "reflectAt", new MemorySettings { ReflectAt = "03:60" }, false },
+        { "reflectAt", new MemorySettings { ReflectAt = "" }, false },
+        { "capture", new MemorySettings { Capture = (MemoryCaptureMode)7 }, false },
+        { "defaultScope", new MemorySettings { DefaultScope = (MemoryScopeDefault)7 }, false },
+    };
+
+    [Theory]
+    [MemberData(nameof(MemoryLimitCases))]
+    public void Memory_limits_are_checked(string field, MemorySettings memory, bool valid)
+    {
+        var result = Validate(Valid with { Memory = memory });
+
+        result.IsValid.ShouldBe(valid);
+        if (!valid)
+        {
+            result.Errors.ShouldHaveSingleItem().Field.ShouldBe("memory." + field);
+        }
+    }
+
+    [Fact]
+    public void The_memory_model_must_exist()
+    {
+        var result = Validate(Valid with { Memory = new MemorySettings { Model = new ModelRef(Guid.CreateVersion7(), "gone") } });
+
+        result.Errors.ShouldContain(e => e.Field == "memory.model" && e.Code == "model_not_found");
+    }
+
     public static TheoryData<string, AgentConfig, string> SandboxCases() => new()
     {
         { "shell tool", Valid with { Tools = new ToolSettings { EnabledBuiltins = ["shell"] } }, "the shell tool" },

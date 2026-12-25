@@ -104,7 +104,18 @@ public sealed class AgentConfigTests
         config.Tools.EnabledBuiltins.ShouldBe(BuiltinToolNames.DefaultSet);
         config.SkillIds.ShouldBeEmpty();
         config.Limits.MaxSteps.ShouldBe(50);
+        config.Memory.ShouldBe(new MemorySettings());
         ((AgentConfig?)null).Normalize().ShouldBe(new AgentConfig(), new AgentConfigComparer());
+    }
+
+    [Fact]
+    public void A_null_memory_section_and_reflection_time_get_defaults()
+    {
+        var config = JsonSerializer.Deserialize<AgentConfig>("""{"memory":{"enabled":true,"reflectAt":null}}""", OtomoJson.Options).Normalize();
+
+        config.Memory.Enabled.ShouldBeTrue();
+        config.Memory.ReflectAt.ShouldBe("03:00");
+        JsonSerializer.Deserialize<AgentConfig>("""{"memory":null}""", OtomoJson.Options).Normalize().Memory.ShouldBe(new MemorySettings());
     }
 
     private sealed class AgentConfigComparer : IEqualityComparer<AgentConfig>

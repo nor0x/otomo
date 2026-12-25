@@ -1317,6 +1317,7 @@
 	"notificationSettings.event.JobFailed": "A job fails",
 	"notificationSettings.event.SandboxFailed": "A sandbox fails",
 	"notificationSettings.event.CliLimit": "A CLI account nears or reaches a usage limit",
+	"notificationSettings.event.MemoryReflected": "An agent reflects on its memory and changes it",
 	"notificationSettings.event.System": "System messages",
 	"notificationSettings.channels.title": "Channels",
 	"notificationSettings.channels.body": "Send notifications to ntfy, Gotify, Telegram or any webhook, for example to reach your phone. URLs and tokens are stored as secrets.",

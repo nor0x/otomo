@@ -19,6 +19,7 @@ public static class AgentConfigNormalizer
         var approval = config.Approval ?? new ApprovalPolicy();
         var delegation = config.Delegation ?? new DelegationSettings();
         var harness = config.Harness ?? new HarnessConfig();
+        var memory = config.Memory ?? new MemorySettings();
         return config with
         {
             Instructions = config.Instructions ?? "",
@@ -38,6 +39,7 @@ public static class AgentConfigNormalizer
             WorkspaceControl = config.WorkspaceControl ?? new WorkspaceControlSettings(),
             Colleagues = config.Colleagues ?? new ColleaguesConfig(),
             Ui = config.Ui ?? new UiSettings(),
+            Memory = memory with { ReflectAt = memory.ReflectAt ?? new MemorySettings().ReflectAt },
         };
     }
 }

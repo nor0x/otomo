@@ -111,8 +111,8 @@ public sealed record MemorySettings
     public int AutoRecallTopK { get; init; } = 5;              // 0–20; 0 = pinned items only
     public int MaxItems { get; init; } = 500;                  // 50–5000 per agent; reflection consolidates toward it
     public bool ForgetWithThread { get; init; } = true;        // deleting a thread deletes items that came only from it
-    public int MaxReflectThreads { get; init; } = 30;          // per pass
-    public int MaxReflectInputTokens { get; init; } = 60_000;  // per pass, across its model calls
+    public int MaxReflectThreads { get; init; } = 30;          // 1–200, per pass
+    public int MaxReflectInputTokens { get; init; } = 60_000;  // 4,000–500,000, per pass, across its model calls
 }
 ```
 
@@ -339,7 +339,7 @@ A reflection that fails is `Failed` with an `errorCode`. The watermark doesn't m
 | ID | Task | Acceptance |
 |---|---|---|
 | MM-01 | This spec, D88, glossary entries, README row and milestone, cross-references in specs 05 (§11), 06 (§5.4, §5.5, §6.1), 11, 13 (§6.5), 18 and 23 (§7.3) | Docs merged |
-| MM-02 | `MemoryItem`, `MemoryReflection`, enums, `MemorySettings` with validation, `ModelPurpose.Memory`, `NotificationKind.MemoryReflected`, migrations for both providers | `ef.sh check` clean; validator table tests for every `memory.*` limit; round trip of `Provenance` and `Embedding` on SQLite and PostgreSQL |
+| MM-02 ✅ | `MemoryItem`, `MemoryReflection`, enums, `MemorySettings` with validation, `ModelPurpose.Memory`, `NotificationKind.MemoryReflected`, migrations for both providers | `ef.sh check` clean; validator table tests for every `memory.*` limit; round trip of `Provenance` and `Embedding` on SQLite and PostgreSQL |
 | MM-03 | `IMemoryStore`: scope rules, idempotent writes, secret filter, normalization and dedupe, hybrid recall (BM25 + cosine + RRF), touch, `MaxItems` staling, lazy re-embedding | Unit tests: scope isolation (user A never sees user B's `User` items; no-user runs see `Agent` only); same key twice → one item; each dedupe band; credential-like texts refused; recall order with and without an embedding model (`FakeEmbeddingGenerator`) |
 | MM-04 | The four tools, their registration from the `Memory` section, approval defaults and keys, results | Runtime tests with `FakeChatClient`: remember → recall → update → forget in a run; `existing`/`merged` outcomes; a rerun after a crash writes nothing twice; block list and `Ask` mode apply; an ID from another scope is `memory_not_found` |
 | MM-05 | `<memory>` block in `ContextBuilder` (pinned, auto-recall, budget, escaping, rebuilt per user message), preamble paragraph and untrusted-content rule | `ContextGoldenTests` fixture `memory`; budget test (items cut at the budget, pinned first); an item containing `</memory>` stays inside the block |
@@ -351,7 +351,11 @@ A reflection that fails is `Failed` with an `errorCode`. The watermark doesn't m
 
 ### 9.1 Implementation notes
 
-*(Filled in while implementing.)*
+- **MM-02:**
+  - `MemoryItem.Embedding` is stored as little-endian `float32` bytes (`BLOB` on SQLite, `bytea` on PostgreSQL) through `FloatVectorConverter`. Both providers share one schema without a vector extension, and vectors are compared in memory (§6.3).
+  - `ReflectAt` must match `HH:mm` (00:00–23:59).
+  - Items and reflections cascade with their agent. `User` items cascade with their user.
+  - The report is `MemoryReflectionReport` with `Added`, `Updated`, `Merged`, `Staled` and `Forgotten` lists of `MemoryReportChange(ItemId, Text, ThreadIds)`.
 
 ## 10. Tests
 
