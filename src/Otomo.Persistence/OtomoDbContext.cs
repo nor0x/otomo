@@ -49,6 +49,8 @@ public sealed class OtomoDbContext(DbContextOptions<OtomoDbContext> options, IWo
     public DbSet<KnowledgeBase> KnowledgeBases => Set<KnowledgeBase>();
     public DbSet<KnowledgeDocument> KnowledgeDocuments => Set<KnowledgeDocument>();
     public DbSet<OutputType> OutputTypes => Set<OutputType>();
+    public DbSet<MemoryItem> MemoryItems => Set<MemoryItem>();
+    public DbSet<MemoryReflection> MemoryReflections => Set<MemoryReflection>();
     public DbSet<Job> Jobs => Set<Job>();
     public DbSet<JobTrigger> JobTriggers => Set<JobTrigger>();
     public DbSet<JobRun> JobRuns => Set<JobRun>();
