@@ -160,7 +160,6 @@ internal sealed class RuntimeFixture : IAsyncDisposable
     {
         foreach (var change in changes)
         {
-            Projections.Enqueue(change);
             switch (change)
             {
                 case ThreadTitleGenerated t when Store.Threads.TryGetValue(t.ThreadId, out var thread) && thread.Title == "":
@@ -195,6 +194,8 @@ internal sealed class RuntimeFixture : IAsyncDisposable
                     request.AnsweredAt = r.At;
                     break;
             }
+            // Recorded after it is applied, so a test that waits for a projection sees its effect on the store.
+            Projections.Enqueue(change);
         }
     }
 
