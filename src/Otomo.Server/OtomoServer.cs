@@ -320,6 +320,8 @@ public static class OtomoServer
         // Native agent runtime (spec 06): router, run/tool/title tasks, projections and agent status events.
         services.AddSingleton<IRuntimeEnvironment, ServerRuntimeEnvironment>();
         services.AddOtomoRuntime(o => builder.Configuration.GetSection(RuntimeOptions.Section).Bind(o));
+        services.AddOptions<Otomo.Runtime.SessionSecrets.SessionSecretOptions>()
+            .Bind(builder.Configuration.GetSection(Otomo.Runtime.SessionSecrets.SessionSecretOptions.Section));
         services.AddScoped<IRuntimeStore, EfRuntimeStore>();
         services.AddScoped<IProjectionHandler<OtomoDbContext>, RuntimeProjectionHandler>();
         services.AddScoped<ThreadService>();

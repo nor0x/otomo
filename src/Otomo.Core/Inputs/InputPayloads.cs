@@ -121,3 +121,48 @@ public sealed record ApprovalResponse
     public string? Note { get; init; }
     public ApprovalRemember Remember { get; init; } = ApprovalRemember.Once;
 }
+
+/// <summary>Where a secret request comes from (spec 30 §4).</summary>
+public static class SecretSources
+{
+    public const string RequestSecret = "request_secret";
+    public const string Bridge = "bridge";
+}
+
+/// <summary>
+/// A request for a session secret (spec 30 §4): the agent names the secret and says why it needs it. The value never
+/// appears here or in the response.
+/// </summary>
+public sealed record SecretPayload
+{
+    public string Kind { get; init; } = nameof(InputRequestKind.Secret);
+
+    /// <summary>An environment variable name, <c>^[A-Z][A-Z0-9_]{0,63}$</c>, not reserved (spec 30 §6.1).</summary>
+    public string Name { get; init; } = "";
+
+    /// <summary>Markdown, at most 1,000 characters, written by the agent: untrusted, shown as the agent's words.</summary>
+    public string Reason { get; init; } = "";
+
+    /// <summary>Hosts <c>web_fetch</c> may send the secret to; empty = not usable in <c>web_fetch</c>.</summary>
+    public string[] AllowedHosts { get; init; } = [];
+
+    /// <summary>The lifetime the agent asked for; the user can choose another.</summary>
+    public int TtlMinutes { get; init; }
+
+    /// <summary>A secret with this name exists and the agent asked to replace it.</summary>
+    public bool Replaces { get; init; }
+
+    /// <summary>One of <see cref="SecretSources"/>.</summary>
+    public string Source { get; init; } = SecretSources.RequestSecret;
+}
+
+/// <summary>
+/// The answer to a secret request as it is stored, signalled and shown: whether a value was provided and until when.
+/// It never carries the value (spec 30 §4).
+/// </summary>
+public sealed record SecretResponse(
+    bool Provided,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? ExpiresAt = null)
+{
+    public static SecretResponse Declined { get; } = new(false);
+}

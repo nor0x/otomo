@@ -227,6 +227,11 @@ public sealed class InputRequestService(
     public async Task<AnswerResult> AnswerAsync(Guid requestId, JsonElement response, Guid userId, CancellationToken ct)
     {
         var request = await PendingAsync(requestId, ct);
+        if (request.Kind == InputRequestKind.Secret)
+        {
+            // The value must never pass through the generic answer path (spec 30 §5.2).
+            throw OtomoException.Validation("use_secret_endpoint", "Secret requests are answered with POST /api/input-requests/{id}/secret.");
+        }
         // A UI answer to a question without a UI, or another answer to one with a UI, is a 422 (spec 27 §5.7).
         if (request.Kind == InputRequestKind.Question && response.ValueKind == JsonValueKind.Object
             && UiProblem(request.Payload, response) is { } uiProblem)
@@ -354,6 +359,10 @@ public sealed class InputRequestService(
         if (response.ValueKind != JsonValueKind.Object)
         {
             return "The response must be a JSON object.";
+        }
+        if (kind == InputRequestKind.Secret)
+        {
+            return "Secret requests are answered through their own endpoint.";
         }
         try
         {

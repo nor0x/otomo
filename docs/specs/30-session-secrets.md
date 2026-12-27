@@ -271,7 +271,7 @@ The preamble says:
 | ID | Task | Acceptance |
 |---|---|---|
 | SS-01 | This spec, D87, glossary entries, README row, cross-references in specs 06, 08, 09, 15 and `docs/security.md` | Docs merged |
-| SS-02 | `InputRequestKind.Secret`, `SecretPayload` / `SecretResponse`, `ISessionSecretStore` (memory, expiry timer with `TimeProvider`, zeroing, `MaxPerThread`), `sessionSecret.*` events | Unit tests: set/get/replace/forget/expire with a fake time provider; values zeroed after removal; `ToString` and JSON serialization never contain the value |
+| SS-02 ✅ | `InputRequestKind.Secret`, `SecretPayload` / `SecretResponse`, `ISessionSecretStore` (memory, expiry timer with `TimeProvider`, zeroing, `MaxPerThread`), `sessionSecret.*` events | Unit tests: set/get/replace/forget/expire with a fake time provider; values zeroed after removal; `ToString` and JSON serialization never contain the value |
 | SS-03 | `request_secret` tool (validation, reserved names, `available` short cut, sleeping on `input.answer`), `POST …/secret`, `use_secret_endpoint` on `/answer`, cancel = decline, thread secret list and forget endpoints | Integration tests with `FakeChatClient`: request → provide → tool returns `provided` without the value; decline; `409 not_pending`; invalid names/values; the `input_requests` row, thread entries, harness tables and the event stream contain no value (search the SQLite file for the value bytes) |
 | SS-04 | `ISecretRedactor` (raw, base64, base64url, URL, hex, per line) wired into every tool result, MCP result, external CLI mapping, sandbox logs and error paths before memoization; redaction of tool arguments | Unit tests per encoding; integration test: `shell` `echo $TOKEN` / `echo $TOKEN \| base64` → `[secret:TOKEN]` in the result, thread and context |
 | SS-05 | `shell` env injection from the store; approval card chip for referenced names; `ContextBuilder` `<session_secrets>` block and preamble lines | Tests with `FakeSandboxProvider`: `ExecRequest.Env` has the value only for that agent's thread, not another thread's or a guest's; context golden test |
@@ -282,7 +282,16 @@ The preamble says:
 
 ### 9.1 Implementation notes
 
-*(Filled in while implementing.)*
+- **SS-02:**
+  - The store, its options and the value type are in `Otomo.Runtime.SessionSecrets`. `SessionSecretStore` is a singleton, and the server binds `Otomo:SessionSecrets`.
+  - Events go on the thread's topic, with a `SessionSecretInfo` as data:
+    - `sessionSecret.provided` on set and replace
+    - `sessionSecret.forgotten` on remove and thread removal
+    - `sessionSecret.expired` when the timer removes a secret
+  - One timer, from the `TimeProvider`, fires at the earliest expiry. In between, reads ignore expired secrets. Secrets that have expired don't count toward `MaxPerThread`.
+  - `Set` copies the caller's buffer into a pinned array. Replacing, forgetting, expiry and disposing zero that array. `Set` refuses empty or too long values (`400 invalid_secret_value`) and an expiry that isn't in the future (`400 invalid_ttl`).
+  - `SessionSecretValue` exposes the value only through `Bytes` and `Reveal()`. Its JSON converter throws on write and on read.
+  - `/answer` already refuses `Secret` requests with `400 use_secret_endpoint`, and `InputRequestService.Validate` never accepts a response for them.
 
 ## 10. Tests
 

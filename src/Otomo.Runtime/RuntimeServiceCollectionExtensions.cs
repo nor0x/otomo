@@ -39,6 +39,8 @@ public static class RuntimeServiceCollectionExtensions
         services.TryAddSingleton<InProcessInputs>();
         services.TryAddScoped<IMcpElicitation, McpElicitation>();
         services.TryAddScoped<IInputRequestService, InputRequestService>();
+        services.AddOptions<SessionSecrets.SessionSecretOptions>();
+        services.TryAddSingleton<SessionSecrets.ISessionSecretStore, SessionSecrets.SessionSecretStore>();
         services.TryAddSingleton<IHostResolver, DnsHostResolver>();
         services.TryAddSingleton<PublicHttpFetcher>();
         services.TryAddSingleton<KnowledgeGraphLocks>();

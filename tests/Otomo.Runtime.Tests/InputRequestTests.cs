@@ -16,7 +16,7 @@ namespace Otomo.Runtime.Tests;
 public sealed class InputRequestTests
 {
     /// <summary>A sleeping tool that asks a question and returns the answer.</summary>
-    private sealed class AskTool(QuestionPayload question) : ISleepingTool
+    private sealed class AskTool(object payload, InputRequestKind kind = InputRequestKind.Question) : ISleepingTool
     {
         public ToolDescriptor Descriptor { get; } = new("ask", "Asks.", JsonElement.Parse("""{ "type": "object" }"""), ToolSource.Builtin, ToolRisk.ReadOnly, ToolReplay.Safe, ToolNeeds.None);
 
@@ -26,7 +26,7 @@ public sealed class InputRequestTests
         {
             var service = invocation.Host.Services.GetRequiredService<IInputRequestService>();
             var id = service.Create(invocation.Host.Tx, new InputRequestDraft(
-                invocation.AgentId, "Helper", invocation.ThreadId, invocation.RunId, invocation.ToolCallId, InputRequestKind.Question, question, null, invocation.Host.TaskId));
+                invocation.AgentId, "Helper", invocation.ThreadId, invocation.RunId, invocation.ToolCallId, kind, payload, null, invocation.Host.TaskId));
             return ValueTask.FromResult(new ToolSleep(null, [new SignalWait(InputSignals.Answer.Name, id.ToString())], JsonSerializer.SerializeToElement(id)));
         }
 
@@ -47,9 +47,12 @@ public sealed class InputRequestTests
         AllowFreeText = false,
     };
 
-    private static async Task<(RuntimeFixture F, Guid Thread, Guid Run, InputRequest Request)> AskAsync(QuestionPayload? question = null)
+    private static Task<(RuntimeFixture F, Guid Thread, Guid Run, InputRequest Request)> AskAsync(QuestionPayload? question = null) =>
+        AskAsync(new AskTool(question ?? Question));
+
+    private static async Task<(RuntimeFixture F, Guid Thread, Guid Run, InputRequest Request)> AskAsync(AskTool tool)
     {
-        var f = new RuntimeFixture(s => s.AddSingleton<IToolProvider>(new TestToolProvider(new AskTool(question ?? Question))));
+        var f = new RuntimeFixture(s => s.AddSingleton<IToolProvider>(new TestToolProvider(tool)));
         var agent = f.CreateAgent();
         var thread = await f.CreateThreadAsync(agent);
         f.Models.Script(RuntimeFixture.Primary, Turns.Tools(("ask", new { })), Turns.Text("thanks"));
@@ -138,6 +141,19 @@ public sealed class InputRequestTests
         }
         var missing = await Should.ThrowAsync<OtomoException>(() => Service(f).AnswerAsync(Guid.CreateVersion7(), Json(new { text = "x" }), Guid.CreateVersion7(), RuntimeFixture.Ct));
         missing.StatusCode.ShouldBe(404);
+    }
+
+    [Fact]
+    public async Task Secret_requests_are_never_answered_through_the_generic_answer()
+    {
+        var (f, _, _, request) = await AskAsync(new AskTool(new SecretPayload { Name = "GITHUB_TOKEN", Reason = "push", TtlMinutes = 60 }, InputRequestKind.Secret));
+        await using var __ = f;
+
+        request.Kind.ShouldBe(InputRequestKind.Secret);
+        var ex = await Should.ThrowAsync<OtomoException>(() => Service(f).AnswerAsync(request.Id, Json(new { provided = true, value = "ghp_x" }), Guid.CreateVersion7(), RuntimeFixture.Ct));
+        ex.ErrorCode.ShouldBe("use_secret_endpoint");
+        f.Store.InputRequests[request.Id].Status.ShouldBe(InputRequestStatus.Pending);
+        InputRequestService.Validate(InputRequestKind.Secret, request.Payload, Json(new { provided = true })).ShouldNotBeNull();
     }
 
     [Theory]
