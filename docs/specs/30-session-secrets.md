@@ -272,7 +272,7 @@ The preamble says:
 |---|---|---|
 | SS-01 | This spec, D87, glossary entries, README row, cross-references in specs 06, 08, 09, 15 and `docs/security.md` | Docs merged |
 | SS-02 ✅ | `InputRequestKind.Secret`, `SecretPayload` / `SecretResponse`, `ISessionSecretStore` (memory, expiry timer with `TimeProvider`, zeroing, `MaxPerThread`), `sessionSecret.*` events | Unit tests: set/get/replace/forget/expire with a fake time provider; values zeroed after removal; `ToString` and JSON serialization never contain the value |
-| SS-03 | `request_secret` tool (validation, reserved names, `available` short cut, sleeping on `input.answer`), `POST …/secret`, `use_secret_endpoint` on `/answer`, cancel = decline, thread secret list and forget endpoints | Integration tests with `FakeChatClient`: request → provide → tool returns `provided` without the value; decline; `409 not_pending`; invalid names/values; the `input_requests` row, thread entries, harness tables and the event stream contain no value (search the SQLite file for the value bytes) |
+| SS-03 ✅ | `request_secret` tool (validation, reserved names, `available` short cut, sleeping on `input.answer`), `POST …/secret`, `use_secret_endpoint` on `/answer`, cancel = decline, thread secret list and forget endpoints | Integration tests with `FakeChatClient`: request → provide → tool returns `provided` without the value; decline; `409 not_pending`; invalid names/values; the `input_requests` row, thread entries, harness tables and the event stream contain no value (search the SQLite file for the value bytes) |
 | SS-04 | `ISecretRedactor` (raw, base64, base64url, URL, hex, per line) wired into every tool result, MCP result, external CLI mapping, sandbox logs and error paths before memoization; redaction of tool arguments | Unit tests per encoding; integration test: `shell` `echo $TOKEN` / `echo $TOKEN \| base64` → `[secret:TOKEN]` in the result, thread and context |
 | SS-05 | `shell` env injection from the store; approval card chip for referenced names; `ContextBuilder` `<session_secrets>` block and preamble lines | Tests with `FakeSandboxProvider`: `ExecRequest.Env` has the value only for that agent's thread, not another thread's or a guest's; context golden test |
 | SS-06 | `web_fetch` `headers` with `{{secret:NAME}}` substitution after the gate, `allowedHosts`, redirects drop the header, `secret_host_not_allowed` | Tests against a local HTTP server: header arrives for an allowed host, is refused for others, is dropped on a cross-host redirect; the card shows the placeholder |
@@ -292,6 +292,19 @@ The preamble says:
   - `Set` copies the caller's buffer into a pinned array. Replacing, forgetting, expiry and disposing zero that array. `Set` refuses empty or too long values (`400 invalid_secret_value`) and an expiry that isn't in the future (`400 invalid_ttl`).
   - `SessionSecretValue` exposes the value only through `Bytes` and `Reveal()`. Its JSON converter throws on write and on read.
   - `/answer` already refuses `Secret` requests with `400 use_secret_endpoint`, and `InputRequestService.Validate` never accepts a response for them.
+- **SS-03:**
+  - `IInputRequestService.ProvideSecretAsync` does §6.2: it validates the value, calls `Set` (it zeroes its UTF-8 copy afterwards), and commits the answer. If the commit fails, it removes the secret again. A request of another kind gets `400 not_a_secret_request`.
+  - Cancelling a secret request answers `{ provided: false }`, and the tool returns `declined`.
+  - `IRuntimeStore.GetSandboxEnvNamesAsync` gives the reserved template names. It uses the template of the agent's sandbox, else the configured one, else the workspace default. Without a sandbox, the list is empty.
+  - Allowed hosts:
+    - They are lowercased and deduplicated.
+    - A `*.` wildcard needs a dot after it (`*.com` is refused).
+    - `*.example.com` matches subdomains, not `example.com`.
+  - An agent without a sandbox must give `allowedHosts`, because nothing else could use the secret (`invalid_arguments`).
+  - `request_secret` returns errors as `invalid_secret_name` and `invalid_arguments`. For `unavailable`, the result also carries the `name`.
+  - Archiving and deleting a thread through the API call `RemoveThread`.
+  - The home inbox shows "Needs a secret: NAME", not the reason.
+  - D16: agent identities reach otomo only through the sandbox bridge (`/mcp`), never `/api`. A bearer token that isn't a user's device or embedded token doesn't authenticate, so the fallback policy answers `401`. A principal without a user ID gets `403 user_required`.
 
 ## 10. Tests
 

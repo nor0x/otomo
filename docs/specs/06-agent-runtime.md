@@ -138,7 +138,7 @@ Tools are exposed to the model with `AIFunctionFactory.CreateDeclaration(name, d
 
 ### 5.4 Built-in tool catalog
 
-Defined in `Otomo.Runtime/Tools/Builtin`. `BuiltinTools.DefaultSet` = `ask_user`, `update_plan`, `wait`, `web_fetch`, `publish_artifact`. `BuiltinTools.SandboxSet` = `shell`, `read_file`, `write_file`, `edit_file`, `list_files`, `search_files`; the agent editor adds it to `EnabledBuiltins` when the user enables the sandbox. `ask_user` is always available, even if removed from the list.
+Defined in `Otomo.Runtime/Tools/Builtin`. `BuiltinTools.DefaultSet` = `ask_user`, `update_plan`, `wait`, `web_fetch`, `publish_artifact`, `request_secret` (spec 30). `BuiltinTools.SandboxSet` = `shell`, `read_file`, `write_file`, `edit_file`, `list_files`, `search_files`; the agent editor adds it to `EnabledBuiltins` when the user enables the sandbox. `ask_user` is always available, even if removed from the list.
 
 | Tool | Args | Risk | Replay | Needs | Owner |
 |---|---|---|---|---|---|
@@ -153,6 +153,7 @@ Defined in `Otomo.Runtime/Tools/Builtin`. `BuiltinTools.DefaultSet` = `ask_user`
 | `list_files` | `{ path?, glob?, depth? }` | ReadOnly | Safe | Sandbox | 06 → 09 |
 | `search_files` | `{ pattern, path?, glob?, maxResults? }` | ReadOnly | Safe | Sandbox | 06 → 09 |
 | `publish_artifact` | spec 14 | ReadOnly (only creates an otomo artifact) | Safe | — | 14 |
+| `request_secret` | spec 30 §5.1 | ReadOnly (asks the user; not gated) | Safe | — | 30 |
 | `knowledge_search`, `knowledge_add` | spec 11 | ReadOnly / Write | Safe | Knowledge | 11 |
 | `load_skill` | spec 12 | ReadOnly | Safe | — | 12 |
 | `browser_*` | spec 10 | External | varies | Browser | 10 |

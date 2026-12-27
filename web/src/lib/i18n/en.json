@@ -609,6 +609,7 @@
 	"agents.tools.wait": "Pause and continue later",
 	"agents.tools.web_fetch": "Read web pages",
 	"agents.tools.publish_artifact": "Publish results as artifacts",
+	"agents.tools.request_secret": "Ask you for a secret it can use but never see",
 	"agents.tools.read_file": "Read files in the sandbox",
 	"agents.tools.write_file": "Create files in the sandbox",
 	"agents.tools.edit_file": "Edit files in the sandbox",

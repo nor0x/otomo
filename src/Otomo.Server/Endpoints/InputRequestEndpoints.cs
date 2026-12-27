@@ -42,6 +42,16 @@ public sealed record AnswerInputRequest(JsonElement Response);
 
 public sealed record InputRequestCountDto(int Pending);
 
+/// <summary>
+/// The value of a session secret (spec 30 §5.2) and, optionally, how long to keep it (else the agent's choice). The value is
+/// never stored, logged or returned.
+/// </summary>
+public sealed record ProvideSecretRequest(string Value, int? TtlMinutes = null)
+{
+    /// <summary>Never prints the value.</summary>
+    public override string ToString() => $"ProvideSecretRequest {{ TtlMinutes = {TtlMinutes} }}";
+}
+
 /// <summary>Input requests: the inbox, answering and dismissing (spec 15 §5.2, HL-06).</summary>
 internal static class InputRequestEndpoints
 {
@@ -54,6 +64,9 @@ internal static class InputRequestEndpoints
         requests.MapPost("/{id:guid}/answer", AnswerAsync).WithName("InputRequests_Answer")
             .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
         requests.MapPost("/{id:guid}/cancel", CancelAsync).WithName("InputRequests_Cancel")
+            .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
+        requests.MapPost("/{id:guid}/secret", ProvideSecretAsync).WithName("InputRequests_ProvideSecret")
+            .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
     }
 
@@ -108,7 +121,23 @@ internal static class InputRequestEndpoints
         return TypedResults.Ok(await LoadAsync(db, id, ct));
     }
 
-    private static Guid RequireUser(ClaimsPrincipal user) =>
+    /// <summary>
+    /// Provides the value of a secret request (spec 30 §5.2, §6.2). Only a signed-in user can (D16); the value goes into the
+    /// session secret store only, and the request is answered with <c>{ provided: true, expiresAt }</c>.
+    /// </summary>
+    private static async Task<NoContent> ProvideSecretAsync(
+        Guid id, ProvideSecretRequest request, ClaimsPrincipal user, IInputRequestService inputs, CancellationToken ct)
+    {
+        var userId = RequireUser(user);
+        if (request.Value is null)
+        {
+            throw OtomoException.Validation("invalid_secret_value", "The secret is empty.");
+        }
+        await inputs.ProvideSecretAsync(id, request.Value, request.TtlMinutes, userId, ct);
+        return TypedResults.NoContent();
+    }
+
+    internal static Guid RequireUser(ClaimsPrincipal user) =>
         user.GetUserId() ?? throw new OtomoException("user_required", "Only a signed-in user can answer input requests.", StatusCodes.Status403Forbidden);
 
     private static async Task<InputRequestDto> LoadAsync(OtomoDbContext db, Guid id, CancellationToken ct)

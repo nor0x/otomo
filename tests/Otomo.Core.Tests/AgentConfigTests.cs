@@ -16,7 +16,7 @@ public sealed class AgentConfigTests
         config.Model.Primary.ShouldBeNull();
         config.Model.ReasoningEffort.ShouldBe(ReasoningEffort.Default);
         config.Harness.Kind.ShouldBe(HarnessKind.Native);
-        config.Tools.EnabledBuiltins.ShouldBe(["ask_user", "update_plan", "wait", "web_fetch", "publish_artifact"]);
+        config.Tools.EnabledBuiltins.ShouldBe(["ask_user", "update_plan", "wait", "web_fetch", "publish_artifact", "request_secret"]);
         config.Knowledge.AutoRetrieve.ShouldBeFalse();
         config.Knowledge.AutoRetrieveTopK.ShouldBe(5);
         config.Knowledge.AllowWrite.ShouldBeFalse();
