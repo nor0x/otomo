@@ -277,7 +277,7 @@ The preamble says:
 | SS-05 ✅ | `shell` env injection from the store; approval card chip for referenced names; `ContextBuilder` `<session_secrets>` block and preamble lines | Tests with `FakeSandboxProvider`: `ExecRequest.Env` has the value only for that agent's thread, not another thread's or a guest's; context golden test |
 | SS-06 ✅ | `web_fetch` `headers` with `{{secret:NAME}}` substitution after the gate, `allowedHosts`, redirects drop the header, `secret_host_not_allowed` | Tests against a local HTTP server: header arrives for an allowed host, is refused for others, is dropped on a cross-host redirect; the card shows the placeholder |
 | SS-07 ✅ | External CLIs: `request_secret` on otomo's MCP server (held call), tmpfs `/run/otomo/secrets` in the sandbox launch, file writes and deletes, `EnvFiles` at CLI launch, rewrite after resume, cleanup on server start | Tests with the fake sandbox and golden CLI arguments: file written `0600` on provide, removed on forget; the next launch has `EnvFiles` for it; the Docker test checks that the tmpfs is not on the volume |
-| SS-08 | Secret card (chat and inbox), conversation Secrets list with Forget, key badge, notification text; API client regenerated; drafts never store the field | Vitest for the card (submit, decline, show/hide, cleared after submit, short value warning); Playwright with the Fake provider: an agent asks, the user provides, the next `shell` call sees the variable, the chat never shows the value |
+| SS-08 ✅ | Secret card (chat and inbox), conversation Secrets list with Forget, key badge, notification text; API client regenerated; drafts never store the field | Vitest for the card (submit, decline, show/hide, cleared after submit, short value warning); Playwright with the Fake provider: an agent asks, the user provides, the next `shell` call sees the variable, the chat never shows the value |
 | SS-09 | Docs: `docs/guides/session-secrets.md` (what the agent can and can't see, sandbox caveat, expiry), `docs/security.md` T1/T7, readme feature list | Guide merged |
 
 ### 9.1 Implementation notes
@@ -358,6 +358,15 @@ The preamble says:
   - At every external CLI launch, the thread's secrets for the agent are written again, which also covers a resumed sandbox, and become `EnvFiles` next to the CLI account's.
   - `ISessionSecretStore.Changed` reports provided, forgotten and expired secrets. `SessionSecretFileCleaner` deletes the file of a forgotten or expired secret, or of a deleted thread, in the agent's sandbox when it's live. It never starts a sandbox, because a stopped one has an empty tmpfs.
   - When the server connects to a container that was already running (`Started == false`, e.g. after a server restart), it empties the tmpfs once per sandbox and process.
+- **SS-08:**
+  - `InputRequestCard` hands `Secret` requests to `SecretRequestCard`. That card is the same in the chat and the inbox. The value is only in the card's own field: it isn't part of the composer draft, and it's cleared after sending.
+  - Under 8 characters (`minRedactableLength`), the card warns that redaction can't hide the value.
+  - "Keep for" offers 1 h, 8 h and 24 h, plus the agent's value when that's different. The agent's value is preselected.
+  - "Forget" on an answered card appears only in the chat, which knows the thread and agent. The inbox shows the summary line only.
+  - The thread header (`ThreadActions`) loads `GET /api/threads/{id}/session-secrets` and refreshes it on `sessionSecret.provided`, `.forgotten` and `.expired`. It shows the key badge with the count, and the conversation menu has **Secrets**, which opens `SessionSecretsDialog`.
+  - The `InputRequested` notification for a secret says "{agent} needs a secret" with the body "{NAME} — open the conversation to provide it". It never includes the reason.
+  - No endpoint changed, so the API client is the same.
+  - The e2e test uses the fake sandbox's `printenv NAME`, which prints the command's own variable. The test checks that the shell got the value and that the thread's entries have only `[secret:NAME]`.
 
 ## 10. Tests
 

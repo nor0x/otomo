@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick, type Snippet } from 'svelte';
 	import { ArrowDown, LoaderCircle } from '@lucide/svelte';
-	import type { ApprovalPayload, QuestionPayload } from '#lib/api/inputs.ts';
+	import type { ApprovalPayload, QuestionPayload, SecretPayload } from '#lib/api/inputs.ts';
 	import type { InputRequestPayload } from '#lib/api/threads.ts';
 	import InputRequestCard from '#lib/components/inputs/input-request-card.svelte';
 	import Button from '#lib/components/ui/button.svelte';
@@ -28,7 +28,9 @@
 		onloadolder,
 		top,
 		bottom,
-		stick = $bindable(true)
+		stick = $bindable(true),
+		threadId = null,
+		agentId = null
 	}: {
 		items: ChatItem[];
 		hasOlder: boolean;
@@ -40,6 +42,9 @@
 		bottom?: Snippet;
 		/** Follows new content; set to true to jump back to the latest message. */
 		stick?: boolean;
+		/** The thread and its agent: answered secret cards offer "Forget" (spec 30 §7). */
+		threadId?: string | null;
+		agentId?: string | null;
 	} = $props();
 
 	let viewport = $state<HTMLElement>();
@@ -108,8 +113,10 @@
 					{@const request = item.entry.payload as InputRequestPayload}
 					<InputRequestCard
 						id={request.inputRequestId}
-						payload={request.request as QuestionPayload | ApprovalPayload}
+						payload={request.request as QuestionPayload | ApprovalPayload | SecretPayload}
 						resolution={item.response}
+						{agentId}
+						{threadId}
 					/>
 				{:else if item.kind === 'guest-turn'}
 					<GuestTurnCard payload={item.payload} />

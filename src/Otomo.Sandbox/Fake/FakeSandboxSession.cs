@@ -218,13 +218,25 @@ public sealed class FakeSandboxSession : ISandboxSession
         {
             result = _execHandlers.Select(h => h(request)).FirstOrDefault(r => r is not null);
         }
-        result ??= new ExecResult(0, "", "", 1, false, false);
+        result ??= PrintEnv(request) ?? new ExecResult(0, "", "", 1, false, false);
         var max = request.MaxOutputBytes ?? SandboxdApi.DefaultMaxOutputBytes;
         if (Encoding.UTF8.GetByteCount(result.Stdout) > max || Encoding.UTF8.GetByteCount(result.Stderr) > max)
         {
             result = result with { Stdout = Cap(result.Stdout, max), Stderr = Cap(result.Stderr, max), Truncated = true };
         }
         return Task.FromResult(result);
+    }
+
+    /// <summary>
+    /// <c>printenv NAME</c> without a scripted handler prints the command's own variable, like a real shell: the e2e tests
+    /// use it to see that a command gets a session secret (spec 30 SS-08).
+    /// </summary>
+    private static ExecResult? PrintEnv(ExecRequest request)
+    {
+        var parts = request.Command.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts is ["printenv", var name] && request.Env?.TryGetValue(name, out var value) == true
+            ? new ExecResult(0, value + "\n", "", 1, false, false)
+            : null;
     }
 
     public Task<ProcessInfo> StartProcessAsync(ProcessStartSpec spec, CancellationToken ct)

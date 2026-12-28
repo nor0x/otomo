@@ -5,7 +5,8 @@
 	import {
 		listInputRequests,
 		type ApprovalPayload,
-		type QuestionPayload
+		type QuestionPayload,
+		type SecretPayload
 	} from '#lib/api/inputs.ts';
 	import { cancelRun, threadApi, type GuestTurnPayload } from '#lib/api/threads.ts';
 	import AgentAvatar from '#lib/avatars/agent-avatar.svelte';
@@ -144,7 +145,7 @@
 		<div class="ml-6">
 			<InputRequestCard
 				id={request.id}
-				payload={request.payload as QuestionPayload | ApprovalPayload}
+				payload={request.payload as QuestionPayload | ApprovalPayload | SecretPayload}
 				agentName={name}
 				onresolved={() => void queryClient.invalidateQueries({ queryKey: inputsKey })}
 			/>

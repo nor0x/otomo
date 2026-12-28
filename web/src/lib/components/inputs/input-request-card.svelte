@@ -25,7 +25,8 @@
 		type ApprovalRemember,
 		type InputRequest,
 		type QuestionPayload,
-		type QuestionResponse
+		type QuestionResponse,
+		type SecretPayload
 	} from '#lib/api/inputs.ts';
 	import Markdown from '#lib/components/markdown/markdown.svelte';
 	import Button from '#lib/components/ui/button.svelte';
@@ -34,6 +35,7 @@
 	import ApprovalPreview from './approval-preview.svelte';
 	import QuestionUi from './question-ui.svelte';
 	import SchemaForm from './schema-form.svelte';
+	import SecretRequestCard from './secret-request-card.svelte';
 
 	/**
 	 * An approval or question card (spec 15 §7), in the chat and the inbox. Pending cards are answerable; answered,
@@ -50,7 +52,7 @@
 		onresolved
 	}: {
 		id: string;
-		payload: QuestionPayload | ApprovalPayload;
+		payload: QuestionPayload | ApprovalPayload | SecretPayload;
 		/** Null while pending. */
 		resolution?: { response: unknown; answeredBy: 'User' | 'Timeout' | 'Cancelled' } | null;
 		/** Shown in the inbox, where cards of several agents are listed. */
@@ -75,6 +77,7 @@
 
 	const question = $derived(payload.kind === 'Question' ? payload : null);
 	const approval = $derived(payload.kind === 'Approval' ? payload : null);
+	const secret = $derived(payload.kind === 'Secret' ? payload : null);
 	const pending = $derived(!resolution && !submittedLocally);
 	const options = $derived(question?.options ?? []);
 	const ui = $derived(question?.ui ?? null);
@@ -99,7 +102,9 @@
 	});
 
 	const summary = $derived(
-		resolution ? summarizeResponse(payload, resolution.response, resolution.answeredBy) : null
+		resolution && payload.kind !== 'Secret'
+			? summarizeResponse(payload, resolution.response, resolution.answeredBy)
+			: null
 	);
 
 	async function run(action: () => Promise<InputRequest>) {
@@ -195,7 +200,17 @@
 	data-status={pending ? 'pending' : 'resolved'}
 	data-request-id={id}
 >
-	{#if !pending && summary}
+	{#if secret}
+		<SecretRequestCard
+			{id}
+			payload={secret}
+			{resolution}
+			{agentName}
+			{agentId}
+			{threadId}
+			{onresolved}
+		/>
+	{:else if !pending && summary}
 		<button
 			type="button"
 			class="flex w-full items-center gap-2 px-3 py-2 text-left"

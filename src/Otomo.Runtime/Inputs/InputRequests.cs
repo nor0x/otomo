@@ -151,6 +151,8 @@ public static class InputRequestCommits
         {
             ApprovalPayload a => ($"{draft.AgentName} needs your approval", $"Run {a.ToolName}: {a.Reason}"),
             QuestionPayload q => ($"{draft.AgentName} asks a question", Shorten(q.Prompt, 200)),
+            // Never the agent's reason: external channels are third parties (spec 30 §6.9).
+            SecretPayload s => ($"{draft.AgentName} needs a secret", $"{s.Name} — open the conversation to provide it"),
             _ => ($"{draft.AgentName} needs your input", ""),
         };
         NotificationCommits.Request(tx, NotificationKind.InputRequested, title, body, draft.AgentId, draft.ThreadId, now);
