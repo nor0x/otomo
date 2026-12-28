@@ -270,7 +270,7 @@ The preamble says:
 
 | ID | Task | Acceptance |
 |---|---|---|
-| SS-01 | This spec, D87, glossary entries, README row, cross-references in specs 06, 08, 09, 15 and `docs/security.md` | Docs merged |
+| SS-01 ✅ | This spec, D87, glossary entries, README row, cross-references in specs 06, 08, 09, 15 and `docs/security.md` | Docs merged |
 | SS-02 ✅ | `InputRequestKind.Secret`, `SecretPayload` / `SecretResponse`, `ISessionSecretStore` (memory, expiry timer with `TimeProvider`, zeroing, `MaxPerThread`), `sessionSecret.*` events | Unit tests: set/get/replace/forget/expire with a fake time provider; values zeroed after removal; `ToString` and JSON serialization never contain the value |
 | SS-03 ✅ | `request_secret` tool (validation, reserved names, `available` short cut, sleeping on `input.answer`), `POST …/secret`, `use_secret_endpoint` on `/answer`, cancel = decline, thread secret list and forget endpoints | Integration tests with `FakeChatClient`: request → provide → tool returns `provided` without the value; decline; `409 not_pending`; invalid names/values; the `input_requests` row, thread entries, harness tables and the event stream contain no value (search the SQLite file for the value bytes) |
 | SS-04 ✅ | `ISecretRedactor` (raw, base64, base64url, URL, hex, per line) wired into every tool result, MCP result, external CLI mapping, sandbox logs and error paths before memoization; redaction of tool arguments | Unit tests per encoding; integration test: `shell` `echo $TOKEN` / `echo $TOKEN \| base64` → `[secret:TOKEN]` in the result, thread and context |
@@ -278,7 +278,7 @@ The preamble says:
 | SS-06 ✅ | `web_fetch` `headers` with `{{secret:NAME}}` substitution after the gate, `allowedHosts`, redirects drop the header, `secret_host_not_allowed` | Tests against a local HTTP server: header arrives for an allowed host, is refused for others, is dropped on a cross-host redirect; the card shows the placeholder |
 | SS-07 ✅ | External CLIs: `request_secret` on otomo's MCP server (held call), tmpfs `/run/otomo/secrets` in the sandbox launch, file writes and deletes, `EnvFiles` at CLI launch, rewrite after resume, cleanup on server start | Tests with the fake sandbox and golden CLI arguments: file written `0600` on provide, removed on forget; the next launch has `EnvFiles` for it; the Docker test checks that the tmpfs is not on the volume |
 | SS-08 ✅ | Secret card (chat and inbox), conversation Secrets list with Forget, key badge, notification text; API client regenerated; drafts never store the field | Vitest for the card (submit, decline, show/hide, cleared after submit, short value warning); Playwright with the Fake provider: an agent asks, the user provides, the next `shell` call sees the variable, the chat never shows the value |
-| SS-09 | Docs: `docs/guides/session-secrets.md` (what the agent can and can't see, sandbox caveat, expiry), `docs/security.md` T1/T7, readme feature list | Guide merged |
+| SS-09 ✅ | Docs: `docs/guides/session-secrets.md` (what the agent can and can't see, sandbox caveat, expiry), `docs/security.md` T1/T7, readme feature list | Guide merged |
 
 ### 9.1 Implementation notes
 
@@ -367,6 +367,9 @@ The preamble says:
   - The `InputRequested` notification for a secret says "{agent} needs a secret" with the body "{NAME} — open the conversation to provide it". It never includes the reason.
   - No endpoint changed, so the API client is the same.
   - The e2e test uses the fake sandbox's `printenv NAME`, which prints the command's own variable. The test checks that the shell got the value and that the thread's entries have only `[secret:NAME]`.
+- **SS-09:**
+  - The user guide is `docs/guides/session-secrets.md`. `docs/security.md` covers session secrets in T1 and T7 and in its own section with the residual risks.
+  - The readme lists the feature and links the guide.
 
 ## 10. Tests
 
