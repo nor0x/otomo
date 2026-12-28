@@ -14,7 +14,8 @@ public sealed record AgentImportOptions(
     string? Slug = null,
     string? Description = null,
     AgentAppearance? Appearance = null,
-    string? SourceTemplateKey = null);
+    string? SourceTemplateKey = null,
+    IReadOnlyDictionary<string, Guid>? SecretEnv = null);
 
 public sealed record AgentImportResult(Agent Agent, IReadOnlyList<string> Warnings);
 
@@ -97,6 +98,7 @@ public sealed class AgentPackageService(OtomoDbContext db, AgentService agents, 
                     PidsLimit = config.Sandbox.Resources.PidsLimit,
                 },
                 IdleSuspendMinutes = config.Sandbox.IdleSuspendMinutes,
+                SecretEnv = config.Sandbox.SecretEnv.Count > 0 ? [.. config.Sandbox.SecretEnv.Keys.Order(StringComparer.Ordinal)] : null,
             },
             Browser = new BrowserYaml { Mode = config.Browser.Mode },
             Approval = new ApprovalYaml
@@ -160,7 +162,7 @@ public sealed class AgentPackageService(OtomoDbContext db, AgentService agents, 
         ArgumentNullException.ThrowIfNull(package);
         ArgumentNullException.ThrowIfNull(options);
         var m = package.Manifest;
-        var (config, warnings) = await BuildConfigAsync(package, ct);
+        var (config, warnings) = await BuildConfigAsync(package, options.SecretEnv, ct);
 
         var name = options.Name ?? m.Name;
         // A name chosen at import time (templates, renamed imports) names the slug too; otherwise the package's slug is kept.
@@ -204,21 +206,31 @@ public sealed class AgentPackageService(OtomoDbContext db, AgentService agents, 
     /// Saves the package's configuration as a new version of an existing agent (spec 20 §6.5, workspace import with
     /// <c>overwrite=true</c>); names are resolved as for a new agent. Name, slug and appearance stay.
     /// </summary>
-    public async Task<IReadOnlyList<string>> UpdateFromPackageAsync(Agent agent, AgentPackage package, string changeNote, CancellationToken ct)
+    public async Task<IReadOnlyList<string>> UpdateFromPackageAsync(
+        Agent agent, AgentPackage package, string changeNote, IReadOnlyDictionary<string, Guid>? secretEnv, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(agent);
         ArgumentNullException.ThrowIfNull(package);
-        var (config, warnings) = await BuildConfigAsync(package, ct);
+        var (config, warnings) = await BuildConfigAsync(package, secretEnv, ct);
         agent.Description = package.Manifest.Description ?? agent.Description;
         await agents.SaveConfigAsync(agent, config, changeNote, ct);
         return warnings;
     }
 
-    /// <summary>The package's configuration with its names resolved here, validated (<c>422</c> on errors), and the warnings.</summary>
-    private async Task<(AgentConfig Config, List<string> Warnings)> BuildConfigAsync(AgentPackage package, CancellationToken ct)
+    /// <summary>
+    /// The package's configuration with its names resolved here, validated (<c>422</c> on errors), and the warnings.
+    /// <paramref name="secretEnv"/> are the agent's secret variables resolved by a workspace import (spec 32 §6.6); without
+    /// it, the package's variable names are dropped with a warning.
+    /// </summary>
+    private async Task<(AgentConfig Config, List<string> Warnings)> BuildConfigAsync(
+        AgentPackage package, IReadOnlyDictionary<string, Guid>? secretEnv, CancellationToken ct)
     {
         var m = package.Manifest;
         var warnings = new List<string>();
+        if (secretEnv is null && m.Sandbox?.SecretEnv is { Count: > 0 } secretNames)
+        {
+            warnings.Add($"The agent's secret variables ({string.Join(", ", secretNames)}) are not part of the package; set them again under Sandbox & browser.");
+        }
         var defaults = new AgentConfig();
 
         var primary = await ResolveModelAsync(m.Model?.Primary, "primary model", warnings, ct);
@@ -375,6 +387,7 @@ public sealed class AgentPackageService(OtomoDbContext db, AgentService agents, 
                     PidsLimit = resources?.PidsLimit ?? defaults.Sandbox.Resources.PidsLimit,
                 },
                 IdleSuspendMinutes = m.Sandbox?.IdleSuspendMinutes ?? defaults.Sandbox.IdleSuspendMinutes,
+                SecretEnv = secretEnv is null ? [] : new Dictionary<string, Guid>(secretEnv, StringComparer.Ordinal),
             },
             Browser = new BrowserSettings { Mode = m.Browser?.Mode ?? defaults.Browser.Mode },
             Approval = new ApprovalPolicy

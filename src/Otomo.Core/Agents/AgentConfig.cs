@@ -101,6 +101,12 @@ public sealed record SandboxSettings
     public Guid? TemplateId { get; init; }
     public SandboxResources Resources { get; init; } = new();
     public int IdleSuspendMinutes { get; init; } = 30;
+
+    /// <summary>
+    /// Agent secret variables (spec 32): environment variable name → workspace <c>Secret</c> ID, decrypted for each of
+    /// the agent's shell commands and CLI launches. References only, never values.
+    /// </summary>
+    public Dictionary<string, Guid> SecretEnv { get; init; } = [];
 }
 
 public sealed record BrowserSettings

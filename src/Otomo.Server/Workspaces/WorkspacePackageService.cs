@@ -71,6 +71,11 @@ public sealed class WorkspacePackageService(
             // Skills, output types and templates travel once at workspace level, not inside each agent.
             var exported = await agentPackages.ExportAsync(agent.Id, includeSkills: false, includeTemplate: false, ct);
             package.Agents[agent.Slug] = new AgentPackage { Manifest = exported.Manifest, Instructions = exported.Instructions }.ToZip();
+            var secretEnv = await db.AgentVersions.AsNoTracking().Where(v => v.Id == agent.CurrentVersionId).Select(v => v.Config).FirstOrDefaultAsync(ct) is { } exportedConfig ? exportedConfig.Sandbox.SecretEnv : null;
+            if (secretEnv is { Count: > 0 })
+            {
+                package.AgentSecretEnv[agent.Slug] = Placeholders(secretEnv);
+            }
         }
 
         var skillRows = await db.Skills.AsNoTracking().Where(s => s.Source != SkillSource.BuiltIn).OrderBy(s => s.Name).ToListAsync(ct);
@@ -192,7 +197,8 @@ public sealed class WorkspacePackageService(
         }
         foreach (var (key, agentPackage) in DelegatesFirst(agentPackages))
         {
-            await run.ItemAsync("agent", agentPackage.Manifest.Name, ct => ImportAgentAsync(run, key, agentPackage, ct), ct);
+            var secretEnv = package.AgentSecretEnv.GetValueOrDefault(key);
+            await run.ItemAsync("agent", agentPackage.Manifest.Name, ct => ImportAgentAsync(run, key, agentPackage, secretEnv, ct), ct);
         }
 
         foreach (var item in package.Jobs)
@@ -364,9 +370,13 @@ public sealed class WorkspacePackageService(
         return existing is null ? Outcome.Create(messages) : Outcome.Update(messages);
     }
 
-    private async Task<Outcome> ImportAgentAsync(ImportRun run, string key, AgentPackage package, CancellationToken ct)
+    private async Task<Outcome> ImportAgentAsync(
+        ImportRun run, string key, AgentPackage package, Dictionary<string, SecretPlaceholder>? secretPlaceholders, CancellationToken ct)
     {
         var name = package.Manifest.Name;
+        // Spec 32 §6.6: the agent's secret variables by secret name; missing secrets are listed and the variable is left out.
+        var messages = new List<string>();
+        var secretEnv = run.ResolveAll(secretPlaceholders, "agent", name, messages, "secret variable");
         var existing = await db.Agents.FirstOrDefaultAsync(a => a.Name == name && a.ArchivedAt == null, ct);
         var slug = package.Manifest.Slug ?? key;
         if (existing is not null)
@@ -376,17 +386,17 @@ public sealed class WorkspacePackageService(
             {
                 return Outcome.Skip();
             }
-            var updateWarnings = run.DryRun ? [] : await agentPackages.UpdateFromPackageAsync(existing, package, "Updated by a workspace import", ct);
-            return Outcome.Update(updateWarnings);
+            var updateWarnings = run.DryRun ? [] : await agentPackages.UpdateFromPackageAsync(existing, package, "Updated by a workspace import", secretEnv, ct);
+            return Outcome.Update([.. messages, .. updateWarnings]);
         }
         if (run.DryRun)
         {
             run.AgentSlugs[slug] = Guid.Empty;
-            return Outcome.Create();
+            return Outcome.Create(messages);
         }
-        var result = await agentPackages.ImportAsync(package, new AgentImportOptions(), ct);
+        var result = await agentPackages.ImportAsync(package, new AgentImportOptions(SecretEnv: secretEnv), ct);
         run.AgentSlugs[slug] = result.Agent.Id;
-        return Outcome.Create(result.Warnings);
+        return Outcome.Create([.. messages, .. result.Warnings]);
     }
 
     private async Task<Outcome> ImportJobAsync(ImportRun run, JobPackage item, CancellationToken ct)

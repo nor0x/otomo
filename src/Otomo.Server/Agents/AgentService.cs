@@ -51,8 +51,11 @@ public sealed partial class AgentService(OtomoDbContext db, IOptions<OtomoServer
         var templates = await db.SandboxTemplates.AsNoTracking().Where(x => templateIds.Contains(x.Id)).Select(x => x.Id).ToListAsync(ct);
         var agentIds = config.Delegation.AllowedAgentIds;
         var agents = await db.Agents.AsNoTracking().Where(a => agentIds.Contains(a.Id)).Select(a => a.Id).ToListAsync(ct);
-        var secretIds = config.Harness.ExternalCli?.ApiKeySecretId is { } s ? new[] { s } : [];
+        var secretIds = (config.Harness.ExternalCli?.ApiKeySecretId is { } s ? new[] { s } : []).Concat(config.Sandbox.SecretEnv.Values).Distinct().ToArray();
         var secrets = await db.Secrets.AsNoTracking().Where(x => secretIds.Contains(x.Id)).Select(x => x.Id).ToListAsync(ct);
+        var envSecretIds = config.Sandbox.SecretEnv.Values.ToArray();
+        var modelKeySecrets = await db.ProviderConnections.AsNoTracking()
+            .Where(c => c.ApiKeySecretId != null && envSecretIds.Contains(c.ApiKeySecretId.Value)).Select(c => c.ApiKeySecretId!.Value).ToListAsync(ct);
         var accountIds = config.Harness.ExternalCli?.AccountId is { } acc ? new[] { acc } : [];
         var accounts = await db.CliAccounts.AsNoTracking().Where(x => accountIds.Contains(x.Id)).Select(x => new { x.Id, x.Cli }).ToListAsync(ct);
 
@@ -75,6 +78,7 @@ public sealed partial class AgentService(OtomoDbContext db, IOptions<OtomoServer
             SandboxTemplates = templates.ToHashSet(),
             Agents = agents.ToHashSet(),
             Secrets = secrets.ToHashSet(),
+            ModelKeySecrets = modelKeySecrets.ToHashSet(),
             CliAccounts = accounts.ToDictionary(x => x.Id, x => x.Cli),
             Connections = connections.ToHashSet(),
             Models = models.ToDictionary(m => new ModelRef(m.ConnectionId, m.ModelId), m => new ModelFacts(m.SupportsTools, m.SupportsVision, m.Hidden)),

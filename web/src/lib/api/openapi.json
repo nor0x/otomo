@@ -25079,6 +25079,14 @@
           "idleSuspendMinutes": {
             "type": "integer",
             "format": "int32"
+          },
+          "secretEnv": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Agent secret variables (spec 32): environment variable name → workspace `Secret` ID, decrypted for each of\nthe agent's shell commands and CLI launches. References only, never values."
           }
         }
       },

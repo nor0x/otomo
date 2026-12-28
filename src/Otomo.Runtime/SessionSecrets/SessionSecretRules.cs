@@ -7,14 +7,6 @@ namespace Otomo.Runtime.SessionSecrets;
 /// <summary>Names of session secrets (spec 30 §6.1): environment variable names that are not reserved.</summary>
 public static partial class SessionSecretNames
 {
-    private static readonly HashSet<string> Reserved = new(StringComparer.Ordinal) { "PATH", "HOME", "USER", "SHELL", "PWD", "LANG", "TERM" };
-
-    /// <summary>
-    /// Loader variables, otomo's own, and those the external CLIs use for their own auth, so a session secret never
-    /// stands in for the model key path (D5).
-    /// </summary>
-    private static readonly string[] ReservedPrefixes = ["LD_", "DYLD_", "OTOMO_", "ANTHROPIC_", "CLAUDE_", "OPENAI_", "CODEX_"];
-
     /// <summary>
     /// Null when <paramref name="name"/> can be a session secret. <paramref name="templateEnvNames"/> are the sandbox
     /// template's variables, which a session secret must never shadow.
@@ -22,13 +14,9 @@ public static partial class SessionSecretNames
     public static string? Problem(string? name, IReadOnlyCollection<string> templateEnvNames)
     {
         ArgumentNullException.ThrowIfNull(templateEnvNames);
-        if (string.IsNullOrEmpty(name) || !Pattern().IsMatch(name))
+        if (Otomo.Core.Agents.SecretEnvNames.Problem(name) is { } problem)
         {
-            return "A secret name is an environment variable name: an uppercase letter, then up to 63 uppercase letters, digits or underscores.";
-        }
-        if (Reserved.Contains(name) || ReservedPrefixes.Any(p => name.StartsWith(p, StringComparison.Ordinal)))
-        {
-            return $"{name} is reserved; choose another name.";
+            return problem;
         }
         if (templateEnvNames.Contains(name, StringComparer.Ordinal))
         {
@@ -48,9 +36,6 @@ public static partial class SessionSecretNames
         }
         return [.. names.Where(found.Contains).Order(StringComparer.Ordinal)];
     }
-
-    [GeneratedRegex("^[A-Z][A-Z0-9_]{0,63}$")]
-    private static partial Regex Pattern();
 
     [GeneratedRegex(@"\$(?:\{(?<braced>[A-Z][A-Z0-9_]*)\}|(?<plain>[A-Z][A-Z0-9_]*))")]
     private static partial Regex Reference();
