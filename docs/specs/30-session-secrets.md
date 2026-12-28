@@ -275,7 +275,7 @@ The preamble says:
 | SS-03 ✅ | `request_secret` tool (validation, reserved names, `available` short cut, sleeping on `input.answer`), `POST …/secret`, `use_secret_endpoint` on `/answer`, cancel = decline, thread secret list and forget endpoints | Integration tests with `FakeChatClient`: request → provide → tool returns `provided` without the value; decline; `409 not_pending`; invalid names/values; the `input_requests` row, thread entries, harness tables and the event stream contain no value (search the SQLite file for the value bytes) |
 | SS-04 ✅ | `ISecretRedactor` (raw, base64, base64url, URL, hex, per line) wired into every tool result, MCP result, external CLI mapping, sandbox logs and error paths before memoization; redaction of tool arguments | Unit tests per encoding; integration test: `shell` `echo $TOKEN` / `echo $TOKEN \| base64` → `[secret:TOKEN]` in the result, thread and context |
 | SS-05 ✅ | `shell` env injection from the store; approval card chip for referenced names; `ContextBuilder` `<session_secrets>` block and preamble lines | Tests with `FakeSandboxProvider`: `ExecRequest.Env` has the value only for that agent's thread, not another thread's or a guest's; context golden test |
-| SS-06 | `web_fetch` `headers` with `{{secret:NAME}}` substitution after the gate, `allowedHosts`, redirects drop the header, `secret_host_not_allowed` | Tests against a local HTTP server: header arrives for an allowed host, is refused for others, is dropped on a cross-host redirect; the card shows the placeholder |
+| SS-06 ✅ | `web_fetch` `headers` with `{{secret:NAME}}` substitution after the gate, `allowedHosts`, redirects drop the header, `secret_host_not_allowed` | Tests against a local HTTP server: header arrives for an allowed host, is refused for others, is dropped on a cross-host redirect; the card shows the placeholder |
 | SS-07 | External CLIs: `request_secret` on otomo's MCP server (held call), tmpfs `/run/otomo/secrets` in the sandbox launch, file writes and deletes, `EnvFiles` at CLI launch, rewrite after resume, cleanup on server start | Tests with the fake sandbox and golden CLI arguments: file written `0600` on provide, removed on forget; the next launch has `EnvFiles` for it; the Docker test checks that the tmpfs is not on the volume |
 | SS-08 | Secret card (chat and inbox), conversation Secrets list with Forget, key badge, notification text; API client regenerated; drafts never store the field | Vitest for the card (submit, decline, show/hide, cleared after submit, short value warning); Playwright with the Fake provider: an agent asks, the user provides, the next `shell` call sees the variable, the chat never shows the value |
 | SS-09 | Docs: `docs/guides/session-secrets.md` (what the agent can and can't see, sandbox caveat, expiry), `docs/security.md` T1/T7, readme feature list | Guide merged |
@@ -339,6 +339,16 @@ The preamble says:
     - `$NAME in shell commands` only when the run has a sandbox
     - the `web_fetch` header use only when the secret has allowed hosts (SS-06 makes the placeholder work)
   - The preamble lines are always there, so the stable prefix doesn't change when a secret is provided. Only the section after the instructions does.
+- **SS-06:**
+  - `web_fetch` takes `headers`: at most 20, names that are HTTP tokens, values of at most 8,192 characters with no control characters other than tab (`invalid_header`).
+  - The HTTP stack's own headers are refused, so they can't be used to smuggle requests: `Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, `Upgrade`, `Keep-Alive`, `TE`, `Trailer`, `Expect`, `Proxy-*`.
+  - Placeholders are `{{secret:NAME}}`. They are filled in when the tool runs, which is after the approval gate. The secret must be the calling agent's own in this thread; otherwise the call fails with `secret_not_available`, which points to `request_secret`.
+  - A host the secret isn't allowed for gets `secret_host_not_allowed`, and nothing is sent. The same goes for a secret without allowed hosts.
+  - A value with line breaks can't go into a header (`secret_not_usable_in_header`).
+  - With headers, `PublicHttpFetcher` follows redirects itself, with the same SSRF check on every connection. A header that had a placeholder is sent only while the URL stays on the first URL's origin (scheme, host and port). Other headers are kept.
+  - A placeholder in the URL is fetched as written, and the result starts with a note saying placeholders are filled in only in headers.
+  - The approval card shows the arguments with the placeholder. The approval key stays the host.
+  - A response that echoes the value is redacted by SS-04 like any tool output.
 
 ## 10. Tests
 

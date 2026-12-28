@@ -145,7 +145,7 @@ Defined in `Otomo.Runtime/Tools/Builtin`. `BuiltinTools.DefaultSet` = `ask_user`
 | `ask_user` | `{ question, options?: [{label, description?}], allowFreeText?, schema? }` | ReadOnly | Safe | — | 15 |
 | `update_plan` | `{ items: [{ text, status: pending\|in_progress\|done }] }` | ReadOnly | Safe | — | 06 |
 | `wait` | `{ minutes (1–10080), reason }` | ReadOnly | Safe | — | 06 |
-| `web_fetch` | `{ url, format?: markdown\|text\|html, maxChars? }` | External | Safe | — | 06 |
+| `web_fetch` | `{ url, format?: markdown\|text\|html, maxChars?, headers? }` | External | Safe | — | 06, 30 |
 | `shell` | `{ command, cwd?, timeoutSeconds? (≤ 3600), background? }` | Write | Interrupted | Sandbox | 06 → 09 |
 | `read_file` | `{ path, offset?, limit? }` | ReadOnly | Safe | Sandbox | 06 → 09 |
 | `write_file` | `{ path, content }` | Write | Safe | Sandbox | 06 → 09 |
@@ -163,7 +163,7 @@ Defined in `Otomo.Runtime/Tools/Builtin`. `BuiltinTools.DefaultSet` = `ask_user`
 Built-in tool behaviors owned here:
 - **`update_plan`** replaces the `thread.plan` state doc and emits `thread.updated`; the chat shows it as a checklist.
 - **`wait`** ends the tool phase with `Sleep(until = now + minutes)`; the tool result is "waited N minutes". Lets agents poll slow things without holding resources.
-- **`web_fetch`** runs in the server with `HttpClient`: only `http`/`https`, blocks private, loopback and link-local destinations after DNS resolution (SSRF guard), max 10 MB, 30 s timeout, converts HTML to markdown through xberg (`XbergConverter`), truncates to `maxChars` (default 20,000) with a note.
+- **`web_fetch`** runs in the server with `HttpClient`: only `http`/`https`, blocks private, loopback and link-local destinations after DNS resolution (SSRF guard), max 10 MB, 30 s timeout, converts HTML to markdown through xberg (`XbergConverter`), truncates to `maxChars` (default 20,000) with a note. `headers` (≤ 20) may use `{{secret:NAME}}` placeholders for session secrets (spec 30 §6.5).
 - **File tools** resolve relative paths against `/home/agent/workspace`; outputs over `MaxToolResultChars` are truncated with `[truncated: N more characters; use offset/limit]`.
 - **`shell`** returns `{ exitCode, stdout, stderr, durationMs, truncated }`; `background = true` returns a process ID immediately (the agent can read its output later with `shell` + `cat` of the log file sandboxd writes, documented in the tool description).
 

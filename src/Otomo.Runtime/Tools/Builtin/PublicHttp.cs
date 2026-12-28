@@ -33,6 +33,17 @@ public sealed record FetchedContent(Uri FinalUri, int StatusCode, string MediaTy
 }
 
 /// <summary>
+/// A request header for <see cref="PublicHttpFetcher.GetAsync(Uri, long, TimeSpan, IReadOnlyList{FetchHeader}, CancellationToken)"/>.
+/// A <paramref name="Sensitive"/> header (e.g. one with a session secret) is sent only to the URL's own origin: a redirect
+/// to another origin drops it.
+/// </summary>
+public sealed record FetchHeader(string Name, string Value, bool Sensitive)
+{
+    /// <summary>Never shows the value.</summary>
+    public override string ToString() => $"{Name}: {(Sensitive ? "[sensitive]" : Value)}";
+}
+
+/// <summary>
 /// The server's outbound http(s) client for content named by agents and users (<c>web_fetch</c>, knowledge "Add URL").
 /// The address is checked after DNS resolution on every connection, also after redirects, so private, loopback, link-local
 /// and metadata destinations stay unreachable unless <c>Otomo:Runtime:WebFetch:AllowPrivateNetworks</c> is set. A name that
@@ -43,6 +54,9 @@ public sealed class PublicHttpFetcher : IDisposable
     public const int MaxRedirects = 5;
 
     private readonly HttpClient _http;
+
+    // Follows no redirects: requests with headers follow them one by one, to drop sensitive headers across origins.
+    private readonly HttpClient _manual;
     private readonly TimeProvider _time;
 
     public PublicHttpFetcher(IOptions<RuntimeOptions> options, IHostResolver resolver, TimeProvider time)
@@ -68,15 +82,35 @@ public sealed class PublicHttpFetcher : IDisposable
         };
         _http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
         _http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("otomo", "1.0"));
+        var manual = new SocketsHttpHandler
+        {
+            UseProxy = false,
+            AllowAutoRedirect = false,
+            AutomaticDecompression = DecompressionMethods.All,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+            ConnectCallback = (context, ct) => ConnectAsync(context.DnsEndPoint, resolver, allowPrivate, isPrivate, ct),
+        };
+        _manual = new HttpClient(manual) { Timeout = Timeout.InfiniteTimeSpan };
+        _manual.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("otomo", "1.0"));
     }
 
     /// <summary>
     /// GETs <paramref name="uri"/>. Throws <see cref="OtomoException"/> <c>invalid_url</c>, <c>blocked_destination</c>,
     /// <c>response_too_large</c>, <c>fetch_timeout</c> or <c>fetch_failed</c>.
     /// </summary>
-    public async Task<FetchedContent> GetAsync(Uri uri, long maxBytes, TimeSpan timeout, CancellationToken ct)
+    public Task<FetchedContent> GetAsync(Uri uri, long maxBytes, TimeSpan timeout, CancellationToken ct) =>
+        GetAsync(uri, maxBytes, timeout, [], ct);
+
+    /// <summary>
+    /// GETs <paramref name="uri"/> with <paramref name="headers"/> (checked by the caller). With headers, redirects are
+    /// followed here, and <see cref="FetchHeader.Sensitive"/> ones are sent only while the URL stays on the first URL's
+    /// origin (scheme, host and port). Throws like <see cref="GetAsync(Uri, long, TimeSpan, CancellationToken)"/>, and
+    /// <c>too_many_redirects</c>.
+    /// </summary>
+    public async Task<FetchedContent> GetAsync(Uri uri, long maxBytes, TimeSpan timeout, IReadOnlyList<FetchHeader> headers, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(uri);
+        ArgumentNullException.ThrowIfNull(headers);
         if (!IsHttpUrl(uri))
         {
             throw new OtomoException("invalid_url", "Only absolute http and https URLs can be fetched.");
@@ -85,12 +119,39 @@ public sealed class PublicHttpFetcher : IDisposable
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timer.Token);
         try
         {
-            using var response = await _http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, linked.Token);
-            var body = await ReadLimitedAsync(response.Content, maxBytes, linked.Token)
-                ?? throw new OtomoException("response_too_large", $"The response is larger than {maxBytes} bytes.");
-            var type = response.Content.Headers.ContentType;
-            return new FetchedContent(response.RequestMessage?.RequestUri ?? uri, (int)response.StatusCode,
-                type?.MediaType ?? "application/octet-stream", type?.CharSet, body);
+            if (headers.Count == 0)
+            {
+                using var response = await _http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, linked.Token);
+                return await ContentAsync(response, uri, maxBytes, linked.Token);
+            }
+            var current = uri;
+            for (var redirects = 0; ; redirects++)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, current);
+                var sameOrigin = Uri.Compare(current, uri, UriComponents.SchemeAndServer, UriFormat.UriEscaped, StringComparison.OrdinalIgnoreCase) == 0;
+                foreach (var header in headers.Where(h => sameOrigin || !h.Sensitive))
+                {
+                    if (!request.Headers.TryAddWithoutValidation(header.Name, header.Value))
+                    {
+                        throw new OtomoException("invalid_header", $"The header {header.Name} can't be sent with a GET request.");
+                    }
+                }
+                using var response = await _manual.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linked.Token);
+                if (!IsRedirect(response.StatusCode) || response.Headers.Location is not { } location)
+                {
+                    return await ContentAsync(response, current, maxBytes, linked.Token);
+                }
+                if (redirects >= MaxRedirects)
+                {
+                    throw new OtomoException("too_many_redirects", $"The URL redirected more than {MaxRedirects} times.");
+                }
+                var next = location.IsAbsoluteUri ? location : new Uri(current, location);
+                if (!IsHttpUrl(next))
+                {
+                    throw new OtomoException("invalid_url", "The URL redirected to a URL that isn't http or https.");
+                }
+                current = next;
+            }
         }
         catch (HttpRequestException ex) when (FindBlocked(ex) is { } blocked)
         {
@@ -106,10 +167,27 @@ public sealed class PublicHttpFetcher : IDisposable
         }
     }
 
+    private static async Task<FetchedContent> ContentAsync(HttpResponseMessage response, Uri requested, long maxBytes, CancellationToken ct)
+    {
+        var body = await ReadLimitedAsync(response.Content, maxBytes, ct)
+            ?? throw new OtomoException("response_too_large", $"The response is larger than {maxBytes} bytes.");
+        var type = response.Content.Headers.ContentType;
+        return new FetchedContent(response.RequestMessage?.RequestUri ?? requested, (int)response.StatusCode,
+            type?.MediaType ?? "application/octet-stream", type?.CharSet, body);
+    }
+
+    private static bool IsRedirect(HttpStatusCode status) =>
+        status is HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther
+            or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect;
+
     public static bool IsHttpUrl(Uri uri) =>
         uri is { IsAbsoluteUri: true } && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
 
-    public void Dispose() => _http.Dispose();
+    public void Dispose()
+    {
+        _http.Dispose();
+        _manual.Dispose();
+    }
 
     /// <summary>Private, loopback, link-local and other non-public addresses (also IPv4-mapped IPv6).</summary>
     public static bool IsPrivate(IPAddress address)
