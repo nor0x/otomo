@@ -156,6 +156,7 @@ All of these need an authenticated user (cookie, device token, embedded), never 
   - anything starting with `OTOMO_`
   - the variables the external CLIs use for their own auth (`ANTHROPIC_*`, `CLAUDE_*`, `OPENAI_*`, `CODEX_*`), so a session secret can never stand in for D5's model key path
   - names of the template's `EnvVars` / `SecretEnvVars`, so a session secret never silently shadows a template value
+  - (An agent's own secret variables, spec 32, aren't refused: `request_secret` reports them `available`, and with `replace` the session secret overrides them in the conversation, spec 32 §6.4.)
 
 ### 6.2 Answering
 `POST …/secret`:
@@ -217,7 +218,7 @@ GITHUB_TOKEN — expires 18:00 (Europe/Vienna); $GITHUB_TOKEN in shell commands;
 </session_secrets>
 ```
 
-It lists names, expiry and use only.
+It lists names, expiry and use only. Spec 32 adds the agent's own secret variables to the same block (§6.3 there).
 
 The preamble says:
 - the values are hidden on purpose
@@ -379,7 +380,7 @@ The preamble says:
 
 ## 11. Open questions / later
 
-- "Also save to Settings → Secrets" on the card: turn a session secret into a permanent workspace `Secret` attached to the agent. This needs a place for agent-level secret env vars, which only templates have today.
+- "Also save to Settings → Secrets" on the card: turn a session secret into a permanent workspace `Secret` attached to the agent. Specified as **Keep for this agent** in spec 32 §6.7, with agent secret variables as the place.
 - Passing a session secret to a delegated child or a guest agent, with the user's consent per request.
 - Placeholders in MCP tool arguments and `web_fetch` bodies.
 - The egress proxy (spec 09 §11), so sandbox commands get placeholders and the proxy adds the real value for allowed hosts only. That would let sandbox use follow `allowedHosts` too.

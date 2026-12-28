@@ -174,6 +174,7 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **Secret request** | `InputRequest` (kind `Secret`) | An input request created by the `request_secret` tool: the agent names an environment variable and says why; the user types the value into a password card. The response records only whether it was provided, never the value (spec 30 §4). |
 | **Session secret** | `SessionSecretInfo` | A value the user gave through a secret request, keyed by thread, agent and name, held only in the server's memory until it expires, is forgotten, the thread is deleted or the server restarts. Agents use it but never see it (D87). |
 | **Session secret placeholder** | | `{{secret:NAME}}` in a `web_fetch` header; the server fills in the session secret after the approval gate, only for the secret's allowed hosts (spec 30 §6.5). Not the same as a workspace package's secret placeholder. |
+| **Agent secret variable** | `SandboxSettings.SecretEnv` | An environment variable name in an agent's config mapped to a workspace `Secret`; the value is decrypted for each of the agent's `shell` commands and CLI launches, never set in the container (spec 32, D89). |
 | **Output redaction** | `ISecretRedactor` | Replacing session secret values (and their common encodings) in tool output, CLI events, logs and errors with `[secret:NAME]` before anything stores or shows them (spec 30 §6.6). |
 
 ## Durable execution (spec 07)

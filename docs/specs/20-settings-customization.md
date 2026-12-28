@@ -98,7 +98,7 @@ Name `[a-z0-9-]{1,32}`, not clashing with built-ins (spec 19 §6.3). The prompt 
 - Scheduled backups: a setting creates a daily backup at a set time, keeping the last N (default 7).
 
 ### 6.5 Configuration export/import
-The workspace package contains agents (as agent packages, spec 05 §5.2), skills, output types, sandbox templates, jobs (triggers included, webhook tokens excluded), slash commands, MCP server definitions **without secret values** (secret references become named placeholders), and preferences. Import is idempotent by name: existing items are updated only if `?overwrite=true`; missing secrets are listed so the user can create them.
+The workspace package contains agents (as agent packages, spec 05 §5.2), skills, output types, sandbox templates, jobs (triggers included, webhook tokens excluded), slash commands, MCP server definitions **without secret values** (secret references, including agents' secret variables of spec 32, become named placeholders), and preferences. Import is idempotent by name: existing items are updated only if `?overwrite=true`; missing secrets are listed so the user can create them.
 
 ## 7. UI
 
