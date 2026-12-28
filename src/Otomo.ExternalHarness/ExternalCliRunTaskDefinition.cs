@@ -332,6 +332,28 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
                 {
                     EnvFiles = envFiles.Count > 0 ? envFiles : null,
                 });
+                // The agent's secret variables go into the CLI process's own environment (spec 32 §6.2). Session secrets
+                // with the same name come through EnvFiles and win; the CLI's own variables are never replaced.
+                if (ctx.Services.GetService<IAgentSecretEnv>() is { } agentSecrets)
+                {
+                    var resolved = await agentSecrets.ResolveAsync(s.AgentId, s.ThreadId, ct);
+                    if (resolved.Missing.Count > 0)
+                    {
+                        AgentSecretLog.Missing(ctx.Services, s.AgentId, s.RunId, resolved.Missing);
+                    }
+                    if (resolved.Values.Count > 0)
+                    {
+                        var env = new Dictionary<string, string>(spec.Env ?? new Dictionary<string, string>(), StringComparer.Ordinal);
+                        foreach (var (name, value) in resolved.Values)
+                        {
+                            if (!envFiles.ContainsKey(name))
+                            {
+                                env.TryAdd(name, value);
+                            }
+                        }
+                        spec = spec with { Env = env };
+                    }
+                }
                 s.LaunchIntent = true;
                 await ctx.CommitNowAsync(_ => { }, s, ct);
                 var process = await sandbox.StartProcessAsync(spec, ct);

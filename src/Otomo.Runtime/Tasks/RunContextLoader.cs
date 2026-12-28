@@ -15,7 +15,8 @@ public sealed class RunContextLoader(
     IToolRegistry registry,
     IModelCatalog catalog,
     IRuntimeEnvironment environment,
-    SessionSecrets.ISessionSecretStore? secrets = null)
+    SessionSecrets.ISessionSecretStore? secrets = null,
+    SessionSecrets.IAgentSecretEnv? agentSecrets = null)
 {
     private const int PageSize = 500;
 
@@ -49,6 +50,7 @@ public sealed class RunContextLoader(
             OutputType = output,
             SandboxAvailable = config.Sandbox.Enabled && environment.SandboxAvailable,
             SessionSecrets = secrets?.List(run.ThreadId, agent.Id) ?? [],
+            AgentSecrets = agentSecrets is null ? [] : await agentSecrets.ListAsync(agent.Id, ct),
             StartSeq = run.StartSeq ?? long.MaxValue,
             Guests = (await store.GetAgentsAsync(GuestIds(entries), ct)).ToDictionary(a => a.Id),
             Colleagues = config.Colleagues.Enabled ? await store.GetColleaguesAsync(agent.Id, ContextBuilder.MaxColleagues, ct) : [],

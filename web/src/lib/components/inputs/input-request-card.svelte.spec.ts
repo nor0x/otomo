@@ -40,4 +40,15 @@ describe('approval card of a shell call', () => {
 		await expect.element(screen.getByTestId('approval-command')).toBeVisible();
 		expect(screen.getByTestId('approval-session-secrets').query()).toBeNull();
 	});
+
+	it('shows a chip for each agent secret the command uses (spec 32)', async () => {
+		const screen = await render(InputRequestCard, {
+			id: '01900000-0000-7000-8000-000000000003',
+			payload: approval({ agentSecrets: ['GITHUB_TOKEN'] })
+		});
+		await expect
+			.element(screen.getByTestId('approval-agent-secrets'))
+			.toHaveTextContent('uses agent secret GITHUB_TOKEN');
+		expect(screen.getByTestId('approval-session-secrets').query()).toBeNull();
+	});
 });

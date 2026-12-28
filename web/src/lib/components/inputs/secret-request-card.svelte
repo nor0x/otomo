@@ -179,6 +179,11 @@
 						{t('input.secret.replaces', { name: payload.name })}
 					</p>
 				{/if}
+				{#if payload.overridesAgentSecret}
+					<p class="text-xs text-status-waiting" data-testid="secret-overrides-agent">
+						{t('input.secret.overridesAgent', { name: payload.name })}
+					</p>
+				{/if}
 			</div>
 		</div>
 		<div class="flex flex-col gap-1">

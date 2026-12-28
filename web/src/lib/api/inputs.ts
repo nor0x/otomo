@@ -59,6 +59,8 @@ export interface ApprovalPayload {
 	rememberPatterns: string[];
 	/** Session secrets a `shell` command references (spec 30); names only. */
 	sessionSecrets?: string[];
+	/** The agent's secret variables the command uses (spec 32 §6.3): names only. */
+	agentSecrets?: string[];
 }
 
 /** A request for a session secret (spec 30 §5.2); the value is answered through `POST …/secret`, never `/answer`. */
@@ -71,6 +73,8 @@ export interface SecretPayload {
 	ttlMinutes: number;
 	/** The thread already has a secret with this name, which the answer replaces. */
 	replaces: boolean;
+	/** The agent has a secret variable with this name, which the answer overrides in this conversation (spec 32 §6.4). */
+	overridesAgentSecret?: boolean;
 	source: string;
 }
 

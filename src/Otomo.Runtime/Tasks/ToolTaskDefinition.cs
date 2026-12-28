@@ -153,6 +153,7 @@ public sealed class ToolTaskDefinition(IOptions<RuntimeOptions> options, ILogger
                 ? []
                 : [.. ApprovalMatcher.ExactPatterns(descriptor.Name, key, descriptor.KeyKind)],
             SessionSecrets = SessionSecretsReferenced(ctx, descriptor, key),
+            AgentSecrets = await AgentSecretsReferencedAsync(ctx, descriptor, key, ct),
         };
         var requestId = InputRequestCommits.Create(ctx.Tx, new InputRequestDraft(
             s.AgentId, agent?.Name ?? "The agent", s.ThreadId, s.RunId, s.ToolCallId, InputRequestKind.Approval, payload, expires, ctx.TaskId), now);
@@ -172,6 +173,23 @@ public sealed class ToolTaskDefinition(IOptions<RuntimeOptions> options, ILogger
         }
         var names = store.List(ctx.State.ThreadId, ctx.State.AgentId).Select(i => i.Name);
         return [.. SessionSecrets.SessionSecretNames.ReferencedIn(command, names)];
+    }
+
+    /// <summary>The agent's secret variables a <c>shell</c> command references and no session secret overrides (spec 32 §6.3).</summary>
+    private static async Task<string[]> AgentSecretsReferencedAsync(TaskContext<ToolTaskState> ctx, ToolDescriptor descriptor, string? command, CancellationToken ct)
+    {
+        if (descriptor.Name != Tools.Builtin.BuiltinTools.Shell || command is null
+            || ctx.Services.GetService<SessionSecrets.IAgentSecretEnv>() is not { } agentSecrets)
+        {
+            return [];
+        }
+        var names = (await agentSecrets.ListAsync(ctx.State.AgentId, ct)).Select(v => v.Name).ToList();
+        if (names.Count == 0)
+        {
+            return [];
+        }
+        var session = SessionSecretsReferenced(ctx, descriptor, command);
+        return [.. SessionSecrets.SessionSecretNames.ReferencedIn(command, names).Where(n => !session.Contains(n, StringComparer.Ordinal))];
     }
 
     // ---------- decide ----------

@@ -96,25 +96,54 @@ public sealed class ShellTool : SandboxTool
     {
         var command = Str(args, "command")!;
         var cwd = Str(args, "cwd");
-        var env = SessionSecretEnv(invocation);
+        var (env, missing) = await SecretEnvAsync(invocation, ct);
+        ToolResult result;
         if (Bool(args, "background"))
         {
             var process = await session.StartProcessAsync(new ProcessStartSpec { Command = command, Shell = true, Cwd = cwd, Env = env }, ct);
             var dir = $"~/.otomo/proc/{process.ProcessId}";
-            return ToolResult.Json(new ShellBackgroundResult(process.ProcessId, process.Pid, $"{dir}/stdout", $"{dir}/stderr"));
+            result = ToolResult.Json(new ShellBackgroundResult(process.ProcessId, process.Pid, $"{dir}/stdout", $"{dir}/stderr"));
         }
-        return await ExecAsync(session, command, cwd, Int(args, "timeoutSeconds"), MaxChars(invocation), env, ct);
+        else
+        {
+            result = await ExecAsync(session, command, cwd, Int(args, "timeoutSeconds"), MaxChars(invocation), env, ct);
+        }
+        return missing.Count == 0 ? result : result with { Content = [Otomo.Core.Entries.ToolContent.FromText(MissingNote(missing)), .. result.Content] };
     }
 
+    /// <summary>The note a command gets when agent secret variables could not be set (spec 32 §6.1).</summary>
+    public static string MissingNote(IReadOnlyList<string> missing) =>
+        $"Note: {string.Join(", ", missing.Select(n => "$" + n))} {(missing.Count == 1 ? "is" : "are")} not set because {(missing.Count == 1 ? "its secret is" : "their secrets are")} missing. Ask the user to fix the secret variables in your settings.";
+
     /// <summary>
-    /// The session secrets of this thread and agent as variables of the command only (spec 30 §6.3): sandboxd sets them for
-    /// the process and its children, nothing is written to the container. Null when there are none.
+    /// The command's own variables: the agent's secret variables (spec 32 §6.2), then the thread's session secrets on top
+    /// (spec 30 §6.3). sandboxd sets them for the process and its children only; nothing is written to the container.
+    /// Null when there are none, and the names of agent variables whose secret is missing.
     /// </summary>
-    private static Dictionary<string, string>? SessionSecretEnv(ToolInvocation invocation)
+    private static async Task<(Dictionary<string, string>? Env, IReadOnlyList<string> Missing)> SecretEnvAsync(ToolInvocation invocation, CancellationToken ct)
     {
+        var env = new Dictionary<string, string>(StringComparer.Ordinal);
+        IReadOnlyList<string> missing = [];
+        // The current config, not the run's: a variable saved during the run applies to the next command (spec 32 §6.1).
+        if (invocation.Host.Services.GetService(typeof(SessionSecrets.IAgentSecretEnv)) is SessionSecrets.IAgentSecretEnv agentSecrets)
+        {
+            var resolved = await agentSecrets.ResolveAsync(invocation.AgentId, invocation.ThreadId, ct);
+            foreach (var (name, value) in resolved.Values)
+            {
+                env[name] = value;
+            }
+            missing = resolved.Missing;
+            if (missing.Count > 0)
+            {
+                SessionSecrets.AgentSecretLog.Missing(invocation.Host.Services, invocation.AgentId, invocation.RunId, missing);
+            }
+        }
         var store = invocation.Host.Services.GetService(typeof(SessionSecrets.ISessionSecretStore)) as SessionSecrets.ISessionSecretStore;
-        var env = store?.EnvFor(invocation.ThreadId, invocation.AgentId);
-        return env is { Count: > 0 } ? new Dictionary<string, string>(env, StringComparer.Ordinal) : null;
+        foreach (var (name, value) in store?.EnvFor(invocation.ThreadId, invocation.AgentId) ?? new Dictionary<string, string>())
+        {
+            env[name] = value;
+        }
+        return (env.Count > 0 ? env : null, missing);
     }
 
     /// <summary>

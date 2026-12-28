@@ -258,6 +258,6 @@ public sealed class SessionSecretStoreTests
         JsonSerializer.Serialize(new SecretResponse(true, expires), OtomoJson.Options).ShouldBe("""{"provided":true,"expiresAt":"2026-12-27T18:00:00+00:00"}""");
         JsonSerializer.Serialize(SecretResponse.Declined, OtomoJson.Options).ShouldBe("""{"provided":false}""");
         JsonSerializer.Serialize(new SecretPayload { Name = "GITHUB_TOKEN", Reason = "push", AllowedHosts = ["api.github.com"], TtlMinutes = 120 }, OtomoJson.Options)
-            .ShouldBe("""{"kind":"Secret","name":"GITHUB_TOKEN","reason":"push","allowedHosts":["api.github.com"],"ttlMinutes":120,"replaces":false,"source":"request_secret"}""");
+            .ShouldBe("""{"kind":"Secret","name":"GITHUB_TOKEN","reason":"push","allowedHosts":["api.github.com"],"ttlMinutes":120,"replaces":false,"overridesAgentSecret":false,"source":"request_secret"}""");
     }
 }
