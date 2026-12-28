@@ -22,6 +22,9 @@ public static class SandboxdApi
 
     public const string HomePath = "/home/agent";
 
+    /// <summary>The tmpfs for session secrets of external CLI agents (spec 30 §6.4); not on the volume.</summary>
+    public const string SessionSecretsPath = "/run/otomo/secrets";
+
     /// <summary>Where the token is copied into the container.</summary>
     public const string TokenPath = "/run/otomo/token";
 

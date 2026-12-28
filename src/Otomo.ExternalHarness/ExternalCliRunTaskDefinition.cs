@@ -15,6 +15,7 @@ using Otomo.Runtime;
 using Otomo.Runtime.Inputs;
 using Otomo.Runtime.Messages;
 using Otomo.Runtime.Projections;
+using Otomo.Runtime.SessionSecrets;
 using Otomo.Runtime.Tasks;
 using Otomo.Runtime.Threads;
 using Otomo.Runtime.Tools.Builtin;
@@ -308,10 +309,28 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
                     }
                 }
                 var apiKey = await RunApiKeyAsync(ctx, cli, ct);
+                // Read by sandboxd when the process starts; the account's value never passes through otomo (D82).
+                var envFiles = new Dictionary<string, string>(StringComparer.Ordinal);
+                if (account is not null)
+                {
+                    foreach (var (name, path) in adapter.AccountSpec(account.Auth).EnvFiles)
+                    {
+                        envFiles[name] = path;
+                    }
+                }
+                // The thread's session secrets, written to the tmpfs again at every launch (also after a sandbox resume,
+                // which empties it), become variables of the CLI and its tools (spec 30 §6.4).
+                var secrets = ctx.Services.GetService<ISessionSecretStore>()?.EnvFor(s.ThreadId, s.AgentId);
+                if (secrets is { Count: > 0 })
+                {
+                    foreach (var (name, path) in await SessionSecretFiles.WriteAsync(sandbox, s.ThreadId, secrets, ct))
+                    {
+                        envFiles.TryAdd(name, path);
+                    }
+                }
                 var spec = adapter.BuildStart(Context(s, cli, config, prompt.Text, apiKey) with
                 {
-                    // Read by sandboxd when the process starts; the value never passes through otomo (D82).
-                    EnvFiles = account is null ? null : adapter.AccountSpec(account.Auth).EnvFiles,
+                    EnvFiles = envFiles.Count > 0 ? envFiles : null,
                 });
                 s.LaunchIntent = true;
                 await ctx.CommitNowAsync(_ => { }, s, ct);

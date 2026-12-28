@@ -13,7 +13,9 @@ using Otomo.Runtime;
 using Otomo.Runtime.Approvals;
 using Otomo.Runtime.Artifacts;
 using Otomo.Runtime.Inputs;
+using Otomo.Runtime.SessionSecrets;
 using Otomo.Runtime.Tools;
+using Otomo.Sandbox;
 using Otomo.Sandbox.Bridge;
 using Otomo.Server.Runtime;
 
@@ -126,6 +128,11 @@ public static class OtomoMcpServer
               "required": ["question"]
             }
             """), ToolRisk.ReadOnly, ForAgents: true, AskUserAsync),
+        new("request_secret",
+            "Asks the user for a secret you need, such as an API token or a password, and waits until it's provided (only during one of your runs). " +
+            "You never see the value: it is written to a file you can read in your commands, and from your next turn on it is also an " +
+            "environment variable. Never ask for secrets in chat.",
+            Otomo.Runtime.Tools.Builtin.RequestSecretTool.Schema, ToolRisk.ReadOnly, ForAgents: true, RequestSecretAsync),
         PublishArtifactTool,
         PermissionPromptTool.Tool,
 
@@ -411,6 +418,61 @@ public static class OtomoMcpServer
         var response = answer.Response.Deserialize<QuestionResponse>(OtomoJson.Options);
         var selected = response?.SelectedOptionIds?.Select(id => options?.FirstOrDefault(x => x.Id == id)?.Label ?? id).ToArray();
         return new { answered = true, text = response?.Text, selected };
+    }
+
+    /// <summary>
+    /// <c>request_secret</c> for external CLI agents (spec 30 §6.4): a <c>Secret</c> request in the run's thread, held like
+    /// <c>ask_user</c>. A provided secret is written to the sandbox's tmpfs, where the CLI reads it now and through
+    /// <c>EnvFiles</c> from its next launch on. The value is never in the result.
+    /// </summary>
+    private static async Task<object> RequestSecretAsync(OtomoMcpCall call, CancellationToken ct)
+    {
+        var caller = (OtomoMcpCaller.Agent)call.Caller;
+        var db = call.Services.GetRequiredService<OtomoDbContext>();
+        var run = caller.RunId is { } runId ? await db.Runs.AsNoTracking().FirstOrDefaultAsync(r => r.Id == runId, ct) : null;
+        if (run is null)
+        {
+            throw OtomoException.Validation("run_required", $"Secrets need one of your active runs: send the run ID in {RunHeader}.");
+        }
+        var agent = await db.Agents.AsNoTracking().FirstAsync(a => a.Id == caller.Identity.AgentId, ct);
+        var version = await db.AgentVersions.AsNoTracking().FirstAsync(v => v.Id == agent.CurrentVersionId, ct);
+        var plan = await Otomo.Runtime.Tools.Builtin.RequestSecretTool.PlanAsync(
+            call.Services, run.ThreadId, agent.Id, version.Config, call.Arguments, SecretSources.Bridge, ct);
+        if (plan.ErrorCode is { } code)
+        {
+            throw OtomoException.Validation(code, plan.Error!);
+        }
+        var secrets = call.Services.GetRequiredService<ISessionSecretStore>();
+        var name = plan.Available?.Name ?? plan.Payload!.Name;
+        if (plan.Payload is { } payload)
+        {
+            var answer = await call.Services.GetRequiredService<InProcessInputs>().AskAsync(
+                new InputRequestDraft(agent.Id, agent.Name, run.ThreadId, run.Id, null, InputRequestKind.Secret, payload, null, null), InputTimeout, ct);
+            var response = answer is { AnsweredBy: InputAnsweredBy.User } && answer.Response.ValueKind == JsonValueKind.Object
+                ? answer.Response.Deserialize<SecretResponse>(OtomoJson.Options)
+                : null;
+            if (response is not { Provided: true })
+            {
+                return new { status = "declined", name };
+            }
+        }
+        var info = secrets.List(run.ThreadId, agent.Id).FirstOrDefault(i => i.Name == name);
+        if (info is null || !secrets.TryGet(run.ThreadId, agent.Id, name, out var value))
+        {
+            return new { status = "unavailable", name, reason = "The secret is no longer available: it expired or was forgotten. Ask again if you still need it." };
+        }
+        var sandbox = await call.Services.GetRequiredService<ISandboxManager>().GetSessionAsync(agent.Id, ct);
+        var written = await SessionSecretFiles.WriteAsync(sandbox, run.ThreadId, new Dictionary<string, string> { [name] = value.Reveal() }, ct);
+        var use = written.TryGetValue(name, out var path)
+            ? $"Read it with `$(cat {path})`; from your next turn on it is also ${name}. "
+            : "Your sandbox has no secrets folder yet; ask the user to restart the sandbox, then ask for the secret again. ";
+        return new
+        {
+            status = plan.Available is null ? "provided" : "available",
+            name,
+            expiresAt = info.ExpiresAt,
+            use = use + "You can't see the value; never print it, write it to other files or send it anywhere else.",
+        };
     }
 
     private static async Task<object> PublishArtifactAsync(OtomoMcpCall call, CancellationToken ct)

@@ -120,7 +120,16 @@ public interface ISessionSecretStore
 
     /// <summary>Name → value of the agent's unexpired secrets in the thread, for the environment of one command.</summary>
     IReadOnlyDictionary<string, string> EnvFor(Guid threadId, Guid agentId);
+
+    /// <summary>
+    /// Raised after a secret was provided, forgotten or expired (<see cref="SessionSecretEvents"/>), outside the store's lock;
+    /// e.g. to delete the files of external CLI agents (spec 30 §6.4). Handlers must not throw or block.
+    /// </summary>
+    event EventHandler<SessionSecretChange>? Changed;
 }
+
+/// <summary>A change of the store: <see cref="Type"/> is one of <see cref="SessionSecretEvents"/>.</summary>
+public sealed record SessionSecretChange(string Type, SessionSecretInfo Info);
 
 /// <summary>Realtime events about session secrets, on the thread's topic. Their data is a <see cref="SessionSecretInfo"/>.</summary>
 public static class SessionSecretEvents

@@ -220,6 +220,32 @@ public sealed class DockerSandboxProviderTests
         File.GetUnixFileMode(f.Tokens.PathFor(sandbox.Id)).ShouldBe(UnixFileMode.UserRead | UnixFileMode.UserWrite);
     }
 
+    /// <summary>SS-07: session secrets of external CLI agents live on a tmpfs, not on the volume, and are gone after a stop (spec 30 §6.4).</summary>
+    [Fact]
+    public async Task Session_secrets_live_on_a_tmpfs_that_is_not_on_the_volume()
+    {
+        await using var f = await DockerProviderFixture.CreateAsync();
+        var sandbox = f.NewSandbox();
+        var session = await f.StartAsync(sandbox, ct: Ct);
+        var root = SandboxdApi.SessionSecretsPath;
+        var file = $"{root}/{Guid.CreateVersion7()}/GITHUB_TOKEN";
+        const string Value = "tmpfs-sample-value-not-on-the-volume";
+
+        (await ExecAsync(session, $"stat -f -c %T {root}")).ShouldBe("tmpfs");
+        (await ExecAsync(session, $"stat -c '%a %U' {root}")).ShouldBe("700 agent");
+        (await DockerProviderFixture.InspectAsync(SandboxNames.Container(sandbox.Id), "{{json .HostConfig.Tmpfs}}", Ct)).ShouldContain(root);
+        using (var content = new MemoryStream(Encoding.UTF8.GetBytes(Value)))
+        {
+            await session.WriteFileAsync(file, content, "0600", Ct);
+        }
+        (await ExecAsync(session, $"stat -c '%a %U' {file}")).ShouldBe("600 agent");
+        (await ExecAsync(session, $"grep -rl '{Value}' /home/agent 2>/dev/null; echo none")).ShouldBe("none");
+
+        await f.Provider.StopAsync(sandbox, Ct);
+        session = await f.StartAsync(sandbox, ct: Ct);
+        (await ExecAsync(session, $"ls -A {root} | wc -l")).ShouldBe("0");
+    }
+
     [Fact]
     public async Task Sandboxes_on_the_shared_network_cannot_reach_each_other()
     {

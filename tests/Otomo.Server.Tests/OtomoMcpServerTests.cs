@@ -84,7 +84,7 @@ public sealed class OtomoMcpServerTests
         await using (var agent = await ConnectAsync(bridge))
         {
             (await agent.ListToolsAsync(cancellationToken: Ct)).Select(t => t.Name).ShouldBe(OtomoMcpServer.ToolNames(agent: true), ignoreOrder: true);
-            OtomoMcpServer.ToolNames(agent: true).ShouldBe(["get_agent_status", "ask_user", "publish_artifact", "permission_prompt"], ignoreOrder: true);
+            OtomoMcpServer.ToolNames(agent: true).ShouldBe(["get_agent_status", "ask_user", "request_secret", "publish_artifact", "permission_prompt"], ignoreOrder: true);
             var status = await agent.CallToolAsync("get_agent_status", cancellationToken: Ct);
             (status.IsError ?? false).ShouldBeFalse(Text(status));
             Text(status).ShouldContain(agentId.ToString());

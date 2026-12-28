@@ -11,6 +11,12 @@ using Otomo.Runtime.SessionSecrets;
 
 namespace Otomo.Runtime.Tools.Builtin;
 
+/// <summary>What a request for a secret leads to: an error, a secret that is available, or the payload to ask with.</summary>
+public sealed record SecretRequestPlan(SecretPayload? Payload, SessionSecretInfo? Available, string? ErrorCode = null, string? Error = null)
+{
+    public static SecretRequestPlan Fail(string code, string message) => new(null, null, code, message);
+}
+
 /// <summary>
 /// <c>request_secret</c> (spec 30 §5.1): asks the user for a session secret with a <c>Secret</c> input request and sleeps
 /// on <c>input.answer</c>. It returns <c>provided</c>, <c>available</c>, <c>declined</c> or <c>unavailable</c> with the
@@ -54,57 +60,75 @@ public sealed class RequestSecretTool : ISleepingTool
     {
         ArgumentNullException.ThrowIfNull(invocation);
         var host = invocation.Host;
-        var limits = host.Services.GetRequiredService<IOptions<SessionSecretOptions>>().Value;
-        var runtime = host.Services.GetRequiredService<IOptions<RuntimeOptions>>().Value;
-        var secrets = host.Services.GetRequiredService<ISessionSecretStore>();
-        var store = host.Services.GetRequiredService<IRuntimeStore>();
+        var plan = await PlanAsync(host.Services, invocation.ThreadId, invocation.AgentId, invocation.Config, invocation.Arguments, SecretSources.RequestSecret, ct);
+        if (plan.ErrorCode is { } code)
+        {
+            return ToolSleep.Finished(ToolResult.Error(code, plan.Error!));
+        }
+        if (plan.Available is { } existing)
+        {
+            return ToolSleep.Finished(ToolResult.Json(Result("available", existing, invocation.Config)));
+        }
+        var agent = await host.Services.GetRequiredService<IRuntimeStore>().GetAgentAsync(invocation.AgentId, ct);
+        var id = host.Services.GetRequiredService<IInputRequestService>().Create(host.Tx, new InputRequestDraft(
+            invocation.AgentId, agent?.Name ?? "The agent", invocation.ThreadId, invocation.RunId, invocation.ToolCallId,
+            InputRequestKind.Secret, plan.Payload!, null, host.TaskId));
+        var data = JsonSerializer.SerializeToElement(new SecretAskState(id, plan.Payload!.Name), OtomoJson.Options);
+        return new ToolSleep(null, [new SignalWait(InputSignals.Answer.Name, id.ToString())], data, id);
+    }
+
+    /// <summary>
+    /// Checks a request for a secret (spec 30 §5.1, §6.1), for this tool and for otomo's MCP server (§6.4): an error, the
+    /// secret when it is available and not to be replaced, or the payload to ask the user with.
+    /// </summary>
+    public static async Task<SecretRequestPlan> PlanAsync(
+        IServiceProvider services, Guid threadId, Guid agentId, AgentConfig config, JsonElement arguments, string source, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(config);
+        var limits = services.GetRequiredService<IOptions<SessionSecretOptions>>().Value;
+        var runtime = services.GetRequiredService<IOptions<RuntimeOptions>>().Value;
+        var secrets = services.GetRequiredService<ISessionSecretStore>();
+        var store = services.GetRequiredService<IRuntimeStore>();
 
         Arguments args;
         try
         {
-            args = Arguments.Parse(invocation.Arguments, limits);
+            args = Arguments.Parse(arguments, limits);
         }
         catch (ArgumentException ex)
         {
-            return ToolSleep.Finished(ToolResult.Error("invalid_arguments", ex.Message));
+            return SecretRequestPlan.Fail("invalid_arguments", ex.Message);
         }
-        var templateNames = await store.GetSandboxEnvNamesAsync(invocation.AgentId, invocation.Config, ct);
+        var templateNames = await store.GetSandboxEnvNamesAsync(agentId, config, ct);
         if (SessionSecretNames.Problem(args.Name, templateNames) is { } nameProblem)
         {
-            return ToolSleep.Finished(ToolResult.Error("invalid_secret_name", nameProblem));
+            return SecretRequestPlan.Fail("invalid_secret_name", nameProblem);
         }
         var (hosts, hostProblem) = SessionSecretHosts.Normalize(args.AllowedHosts, runtime.WebFetch.AllowPrivateNetworks);
         if (hostProblem is not null)
         {
-            return ToolSleep.Finished(ToolResult.Error("invalid_arguments", hostProblem));
+            return SecretRequestPlan.Fail("invalid_arguments", hostProblem);
         }
-        if (!HasSandbox(invocation.Config) && hosts.Length == 0)
+        if (!HasSandbox(config) && hosts.Length == 0)
         {
-            return ToolSleep.Finished(ToolResult.Error("invalid_arguments",
-                "You have no sandbox, so a secret is only usable in web_fetch headers: give the allowedHosts it may be sent to."));
+            return SecretRequestPlan.Fail("invalid_arguments",
+                "You have no sandbox, so a secret is only usable in web_fetch headers: give the allowedHosts it may be sent to.");
         }
-
-        var existing = secrets.List(invocation.ThreadId, invocation.AgentId).FirstOrDefault(s => s.Name == args.Name);
+        var existing = secrets.List(threadId, agentId).FirstOrDefault(s => s.Name == args.Name);
         if (existing is not null && !args.Replace)
         {
-            return ToolSleep.Finished(ToolResult.Json(Result("available", existing, invocation.Config)));
+            return new SecretRequestPlan(null, existing);
         }
-
-        var agent = await store.GetAgentAsync(invocation.AgentId, ct);
-        var payload = new SecretPayload
+        return new SecretRequestPlan(new SecretPayload
         {
             Name = args.Name,
             Reason = args.Reason,
             AllowedHosts = hosts,
             TtlMinutes = args.TtlMinutes,
             Replaces = existing is not null,
-            Source = SecretSources.RequestSecret,
-        };
-        var id = host.Services.GetRequiredService<IInputRequestService>().Create(host.Tx, new InputRequestDraft(
-            invocation.AgentId, agent?.Name ?? "The agent", invocation.ThreadId, invocation.RunId, invocation.ToolCallId,
-            InputRequestKind.Secret, payload, null, host.TaskId));
-        var data = JsonSerializer.SerializeToElement(new SecretAskState(id, args.Name), OtomoJson.Options);
-        return new ToolSleep(null, [new SignalWait(InputSignals.Answer.Name, id.ToString())], data, id);
+            Source = source,
+        }, null);
     }
 
     public async ValueTask<ToolResult> ResumeAsync(ToolInvocation invocation, ToolWake wake, CancellationToken ct)
@@ -166,6 +190,11 @@ public sealed class RequestSecretTool : ISleepingTool
     }
 
     private sealed record SecretAskState(Guid RequestId, string Name);
+
+    /// <summary>The tool's JSON schema, also offered by otomo's MCP server.</summary>
+    public static JsonElement Schema => Instance.Descriptor.InputSchema;
+
+    private static readonly RequestSecretTool Instance = new();
 
     private sealed record Arguments(string Name, string Reason, IReadOnlyList<string> AllowedHosts, int TtlMinutes, bool Replace)
     {

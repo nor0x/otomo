@@ -42,6 +42,12 @@ public sealed partial class SandboxManager(
     private readonly ConcurrentDictionary<Guid, DateTimeOffset> _touched = new();
     private readonly ConcurrentDictionary<Guid, int> _attached = new();
 
+    // Agent → its own sandbox, for sandboxes that went live in this process.
+    private readonly ConcurrentDictionary<Guid, Guid> _agentSandboxes = new();
+
+    // Sandboxes whose session secrets folder was emptied in this process (spec 30 §6.4).
+    private readonly ConcurrentDictionary<Guid, bool> _secretsCleared = new();
+
     private sealed record LiveSandbox(ISandboxSession Session, SandboxRuntimeInfo Runtime);
 
     /// <summary>Raised after a sandbox's status row changed (for tests and the reaper).</summary>
@@ -151,6 +157,10 @@ public sealed partial class SandboxManager(
     public ISandboxSession? TryGetLiveSession(Guid sandboxId) => _live.TryGetValue(sandboxId, out var live) ? live.Session : null;
 
     public bool IsLive(Guid sandboxId) => _live.ContainsKey(sandboxId);
+
+    /// <summary>The live session of the agent's own sandbox; null when it isn't running (this never starts it).</summary>
+    public ISandboxSession? TryGetLiveSessionOfAgent(Guid agentId) =>
+        _agentSandboxes.TryGetValue(agentId, out var sandboxId) ? TryGetLiveSession(sandboxId) : null;
 
     public async Task<SandboxStatus> GetStatusAsync(Guid sandboxId, CancellationToken ct)
     {
@@ -430,7 +440,14 @@ public sealed partial class SandboxManager(
                 await SandboxSetup.RunStartupAsync(session, template, setupLog, ct);
             }
 
+            if (!runtime.Started && _secretsCleared.TryAdd(sandbox.Id, true))
+            {
+                // A container that was running before this server process: its session secret files belong to a store
+                // that is gone (spec 30 §6.4). A freshly started one has an empty tmpfs.
+                await ClearSessionSecretsAsync(session, ct);
+            }
             _live[sandbox.Id] = new LiveSandbox(session, runtime);
+            _agentSandboxes[agent.Id] = sandbox.Id;
             bridge.Open(new BridgeIdentity(sandbox.WorkspaceId, agent.Id, sandbox.Id), c => Task.FromResult(
                 TryGetLiveSession(sandboxId) ?? throw new OtomoException("sandbox_unavailable", "The sandbox is not running.", 503)));
 
@@ -661,6 +678,21 @@ public sealed partial class SandboxManager(
     {
         public void Report(T value) => report(value);
     }
+
+    private async Task ClearSessionSecretsAsync(ISandboxSession session, CancellationToken ct)
+    {
+        try
+        {
+            await Otomo.Runtime.SessionSecrets.SessionSecretFiles.ClearAsync(session, ct);
+        }
+        catch (OtomoException ex)
+        {
+            LogSecretsClearFailed(ex.ErrorCode);
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not empty the session secrets folder of a sandbox: {ErrorCode}")]
+    private partial void LogSecretsClearFailed(string errorCode);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Sandbox provisioning: {Stage} {Message}")]
     private partial void LogProgress(string stage, string? message);

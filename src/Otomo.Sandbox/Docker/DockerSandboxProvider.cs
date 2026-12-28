@@ -36,6 +36,9 @@ public sealed partial class DockerSandboxProvider : ISandboxProvider, IDisposabl
     private static readonly TimeSpan RecheckInterval = TimeSpan.FromSeconds(60);
     private const long ShmSizeBytes = 1L << 30;
 
+    /// <summary>The session secrets tmpfs (spec 30 §6.4): 1 MB, only <c>agent</c> (uid 1000) can enter it, nothing on it runs.</summary>
+    public const string SessionSecretsMountOptions = "rw,nosuid,nodev,noexec,size=1m,mode=0700,uid=1000,gid=1000";
+
     private readonly SandboxOptions _options;
     private readonly SandboxTokenStore _tokens;
     private readonly TimeProvider _time;
@@ -404,6 +407,8 @@ public sealed partial class DockerSandboxProvider : ISandboxProvider, IDisposabl
                     new Mount { Type = "volume", Source = string.IsNullOrEmpty(sandbox.VolumeName) ? SandboxNames.Volume(sandbox.Id) : sandbox.VolumeName, Target = launch.VolumeTarget },
                     .. launch.Mounts.Select(m => new Mount { Type = "volume", Source = m.VolumeName, Target = m.Target, ReadOnly = m.ReadOnly }),
                 ],
+                // Session secrets of external CLI agents (spec 30 §6.4): in memory, not on the volume, gone when the container stops.
+                Tmpfs = new Dictionary<string, string> { [SandboxdApi.SessionSecretsPath] = SessionSecretsMountOptions },
                 ShmSize = ShmSizeBytes,
                 PortBindings = hostPort
                     ? new Dictionary<string, IList<PortBinding>> { [$"{SandboxdPort}/tcp"] = [new PortBinding { HostIP = "127.0.0.1", HostPort = "" }] }

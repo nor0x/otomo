@@ -276,7 +276,7 @@ The preamble says:
 | SS-04 ✅ | `ISecretRedactor` (raw, base64, base64url, URL, hex, per line) wired into every tool result, MCP result, external CLI mapping, sandbox logs and error paths before memoization; redaction of tool arguments | Unit tests per encoding; integration test: `shell` `echo $TOKEN` / `echo $TOKEN \| base64` → `[secret:TOKEN]` in the result, thread and context |
 | SS-05 ✅ | `shell` env injection from the store; approval card chip for referenced names; `ContextBuilder` `<session_secrets>` block and preamble lines | Tests with `FakeSandboxProvider`: `ExecRequest.Env` has the value only for that agent's thread, not another thread's or a guest's; context golden test |
 | SS-06 ✅ | `web_fetch` `headers` with `{{secret:NAME}}` substitution after the gate, `allowedHosts`, redirects drop the header, `secret_host_not_allowed` | Tests against a local HTTP server: header arrives for an allowed host, is refused for others, is dropped on a cross-host redirect; the card shows the placeholder |
-| SS-07 | External CLIs: `request_secret` on otomo's MCP server (held call), tmpfs `/run/otomo/secrets` in the sandbox launch, file writes and deletes, `EnvFiles` at CLI launch, rewrite after resume, cleanup on server start | Tests with the fake sandbox and golden CLI arguments: file written `0600` on provide, removed on forget; the next launch has `EnvFiles` for it; the Docker test checks that the tmpfs is not on the volume |
+| SS-07 ✅ | External CLIs: `request_secret` on otomo's MCP server (held call), tmpfs `/run/otomo/secrets` in the sandbox launch, file writes and deletes, `EnvFiles` at CLI launch, rewrite after resume, cleanup on server start | Tests with the fake sandbox and golden CLI arguments: file written `0600` on provide, removed on forget; the next launch has `EnvFiles` for it; the Docker test checks that the tmpfs is not on the volume |
 | SS-08 | Secret card (chat and inbox), conversation Secrets list with Forget, key badge, notification text; API client regenerated; drafts never store the field | Vitest for the card (submit, decline, show/hide, cleared after submit, short value warning); Playwright with the Fake provider: an agent asks, the user provides, the next `shell` call sees the variable, the chat never shows the value |
 | SS-09 | Docs: `docs/guides/session-secrets.md` (what the agent can and can't see, sandbox caveat, expiry), `docs/security.md` T1/T7, readme feature list | Guide merged |
 
@@ -349,6 +349,15 @@ The preamble says:
   - A placeholder in the URL is fetched as written, and the result starts with a note saying placeholders are filled in only in headers.
   - The approval card shows the arguments with the placeholder. The approval key stays the host.
   - A response that echoes the value is redacted by SS-04 like any tool output.
+- **SS-07:**
+  - otomo's MCP server offers `request_secret` to agent identities, with the native tool's schema and checks (`RequestSecretTool.PlanAsync`).
+    - It needs one of the agent's runs (`X-Otomo-Run`, else `run_required`). It creates the `Secret` request (source `bridge`) in that run's thread and holds the call through `InProcessInputs`, like `ask_user`.
+    - It returns `provided`, `available`, `declined` or `unavailable` with the name, the expiry and the use text, never the value.
+  - Sandboxes get a Docker tmpfs at `SandboxdApi.SessionSecretsPath` (`/run/otomo/secrets`): `rw,nosuid,nodev,noexec,size=1m,mode=0700,uid=1000,gid=1000`.
+  - `SessionSecretFiles` writes `<threadId>/<NAME>` with `0600` through sandboxd. It writes nothing when the tmpfs isn't mounted (a container created before this change), because the files would then stay in the container's writable layer. The use text then asks for a sandbox restart.
+  - At every external CLI launch, the thread's secrets for the agent are written again, which also covers a resumed sandbox, and become `EnvFiles` next to the CLI account's.
+  - `ISessionSecretStore.Changed` reports provided, forgotten and expired secrets. `SessionSecretFileCleaner` deletes the file of a forgotten or expired secret, or of a deleted thread, in the agent's sandbox when it's live. It never starts a sandbox, because a stopped one has an empty tmpfs.
+  - When the server connects to a container that was already running (`Started == false`, e.g. after a server restart), it empties the tmpfs once per sandbox and process.
 
 ## 10. Tests
 
