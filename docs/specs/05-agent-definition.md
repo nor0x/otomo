@@ -310,5 +310,5 @@ Clarifications made while implementing; they do not change the behavior above.
 
 ## 11. Open questions / later
 
-- Agent "memory" that the agent writes itself (long-term notes) — currently covered by `knowledge_add` into a dedicated knowledge base; a lighter "notes" state doc may be added later.
+- ~~Agent "memory" that the agent writes itself (long-term notes)~~ — specified in spec 31 (`AgentConfig.Memory`, D88). `knowledge_add` into a dedicated knowledge base keeps working for documents.
 - Sharing agents between workspaces / users (after D1's team step).

@@ -43,6 +43,7 @@ Read first, in this order:
 | 28 | [CLI accounts, plan limits and costs](28-cli-accounts.md) | M13 | 02–05, 08, 09, 15, 18–20 | `CA` | Done |
 | 29 | [Speech to text (voice input)](29-speech-to-text.md) | M14 | 02, 03, 04, 19, 20, 21, 22 | `SP` | In progress |
 | 30 | [Session secrets](30-session-secrets.md) | M15 | 02, 06–09, 13, 15, 18, 19 | `SS` | Not started |
+| 31 | [Agent memory](31-memory.md) | M16 | 02, 04–08, 11, 13, 15, 18–20, 23 | `MM` | Not started |
 
 Status values: `Not started` → `In progress` → `Done`. Update the row as work lands, and mark finished tasks in the spec's task table by prefixing their ID with ✅.
 
@@ -68,6 +69,7 @@ Each milestone ends with something usable.
 | **M13 CLI accounts** | 28 (`CA-01`–`CA-12`) | Claude Code and Codex signed in once in Settings and used by every external CLI agent; 5-hour and weekly plan limits, spend and value at API prices per provider and account |
 | **M14 Voice input** | 29 (`SP-01`–`SP-10`) | Talk to an agent: a microphone button in the composer, transcribed on the otomo server with whisper.cpp or by a provider's transcription model |
 | **M15 Session secrets** | 30 (`SS-01`–`SS-09`) | An agent asks for a token or password in the chat; the user types it into a password card; the agent uses it in its sandbox commands or `web_fetch` headers without ever seeing it |
+| **M16 Agent memory** | 31 (`MM-01`–`MM-10`) | Agents remember what they learn: memory tools, capture after runs and a nightly reflection while idle, a memory block in every conversation, and a Memory tab to review, edit and forget |
 
 Within a milestone, implement specs in the order listed, and tasks within a spec in ID order unless a task says otherwise.
 
@@ -133,6 +135,9 @@ flowchart LR
   S04 --> S29[29 Speech]
   S20 --> S29
   S21 --> S29
+  S06 --> S31[31 Memory]
+  S11 --> S31
+  S23 --> S31
 ```
 
 ## Traceability: original ideas → specs
