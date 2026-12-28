@@ -65,11 +65,11 @@ public enum JobTriggerKind { Cron, Webhook, Manual }
 
 public enum JobRunStatus { Queued, Running, Succeeded, Failed, Skipped, Cancelled }
 
-public enum NotificationKind { InputRequested, RunFailed, RunCompleted, JobFailed, SandboxFailed, System, GuestReplied, CliLimit }
+public enum NotificationKind { InputRequested, RunFailed, RunCompleted, JobFailed, SandboxFailed, System, GuestReplied, CliLimit, MemoryReflected }
 
 public enum PushSubscriptionKind { WebPush, Native }
 
-public enum ModelPurpose { Chat, Embedding, GraphExtraction, Compaction, Title, Approval, Transcription }
+public enum ModelPurpose { Chat, Embedding, GraphExtraction, Compaction, Title, Approval, Transcription, Memory }
 
 /// <summary>Where speech is turned into text (spec 29 §4.1, D83).</summary>
 public enum SpeechMode { Off, Local, Hosted }
@@ -124,3 +124,22 @@ public enum ExternalPermissionMode { AskOtomo, AcceptEdits, BypassAll }
 
 /// <summary>How a guest turn ended (spec 23 §4.3, <c>guest.message</c>).</summary>
 public enum GuestTurnStatus { Completed, Failed, Cancelled }
+
+// Agent memory (spec 31 §3, §4)
+
+public enum MemoryScope { User, Agent }
+
+public enum MemoryType { User, Preference, Project, Fact, Reference, Feedback }
+
+public enum MemoryStatus { Active, Suggested, Stale }
+
+public enum MemorySource { Tool, Capture, Reflect, User }
+
+public enum MemoryTrust { Stated, Inferred }
+
+public enum MemoryReflectionStatus { Running, Completed, Failed, Skipped }
+
+public enum MemoryCaptureMode { Off, Suggest, Auto }
+
+/// <summary>The scope of memory items written without one (spec 31 §4).</summary>
+public enum MemoryScopeDefault { User, Agent }

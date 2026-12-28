@@ -3637,6 +3637,8 @@ export interface components {
             colleagues?: components["schemas"]["ColleaguesConfig"];
             /** @description Interactive UI in chat (spec 27 §4.1): the "Interactive UI" section and the repair loop of §6.5. */
             ui?: components["schemas"]["UiSettings"];
+            /** @description Agent memory (spec 31 §4, D88); off by default. */
+            memory?: components["schemas"]["MemorySettings"];
         };
         /** @description One validation finding; Field is a camelCase path such as `model.fallbacks[0]`. */
         AgentConfigIssue: {
@@ -5693,6 +5695,54 @@ export interface components {
             authKind: string;
             hasPassword: boolean;
         };
+        /** @enum {unknown} */
+        MemoryCaptureMode: "Off" | "Suggest" | "Auto";
+        /**
+         * @description The scope of memory items written without one (spec 31 §4).
+         * @enum {unknown}
+         */
+        MemoryScopeDefault: "User" | "Agent";
+        /** @description Agent memory settings (spec 31 §4). */
+        MemorySettings: {
+            /** @description With memory off, the items stay but are neither shown to the agent nor written. */
+            enabled?: boolean;
+            /** @description Offers the four memory tools. */
+            tools?: boolean;
+            capture?: components["schemas"]["MemoryCaptureMode"];
+            reflect?: boolean;
+            /** @description `HH:mm` in the workspace time zone. */
+            reflectAt?: string;
+            /** @description The scope of items written without one. */
+            defaultScope?: components["schemas"]["MemoryScopeDefault"];
+            model?: null | components["schemas"]["ModelRef"];
+            /**
+             * Format: int32
+             * @description 100–4000: the size of the memory block.
+             */
+            contextBudgetTokens?: number;
+            /**
+             * Format: int32
+             * @description 0–20; 0 shows pinned items only.
+             */
+            autoRecallTopK?: number;
+            /**
+             * Format: int32
+             * @description 50–5000 per agent; reflection consolidates toward it.
+             */
+            maxItems?: number;
+            /** @description Deleting a thread deletes the items that came only from it. */
+            forgetWithThread?: boolean;
+            /**
+             * Format: int32
+             * @description Threads read per reflection pass.
+             */
+            maxReflectThreads?: number;
+            /**
+             * Format: int32
+             * @description Input tokens per reflection pass, across its model calls.
+             */
+            maxReflectInputTokens?: number;
+        };
         /**
          * @description A mention of an agent in a message's text (spec 23 §4.3): Start and Length are in UTF-16
          *     code units and cover `@` and the slug as typed.
@@ -5773,7 +5823,7 @@ export interface components {
             hidden?: null | boolean;
         };
         /** @enum {unknown} */
-        ModelPurpose: "Chat" | "Embedding" | "GraphExtraction" | "Compaction" | "Title" | "Approval" | "Transcription";
+        ModelPurpose: "Chat" | "Embedding" | "GraphExtraction" | "Compaction" | "Title" | "Approval" | "Transcription" | "Memory";
         /** @description A model on a provider connection. */
         ModelRef: {
             /** Format: uuid */
@@ -5853,7 +5903,7 @@ export interface components {
             readAt: null | string;
         };
         /** @enum {unknown} */
-        NotificationKind: "InputRequested" | "RunFailed" | "RunCompleted" | "JobFailed" | "SandboxFailed" | "System" | "GuestReplied" | "CliLimit";
+        NotificationKind: "InputRequested" | "RunFailed" | "RunCompleted" | "JobFailed" | "SandboxFailed" | "System" | "GuestReplied" | "CliLimit" | "MemoryReflected";
         /** @description A page of the user's notifications and how many are unread (for the bell's badge). */
         NotificationPageDto: {
             items: components["schemas"]["NotificationDto"][];
