@@ -57,6 +57,8 @@ export interface ApprovalPayload {
 	/** The document before and after the call, from tools that change one (e.g. `update_layout`, spec 20, D34). */
 	preview?: ApprovalPreview | null;
 	rememberPatterns: string[];
+	/** Session secrets a `shell` command references (spec 30); names only. */
+	sessionSecrets?: string[];
 }
 
 export interface QuestionResponse {

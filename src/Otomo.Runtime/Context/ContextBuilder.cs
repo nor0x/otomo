@@ -56,6 +56,9 @@ public sealed record RunContext
     public OutputType? OutputType { get; init; }
     public bool SandboxAvailable { get; init; }
 
+    /// <summary>The thread's session secrets for this agent (spec 30 §6.7): names, expiry and hosts only.</summary>
+    public IReadOnlyList<SessionSecrets.SessionSecretInfo> SessionSecrets { get; init; } = [];
+
     /// <summary>
     /// Entries without a run of their own (user messages for guests, guest answers) after this seq are left out: they
     /// arrived after the run started (spec 23 §6.6).
@@ -121,6 +124,10 @@ public sealed partial class ContextBuilder(TimeProvider time, IFileService? file
         Section(sb, "otomo", PromptTexts.Preamble);
         Section(sb, "Environment", Environment(run, now));
         Section(sb, "Instructions", RenderVariables(run.Config.Instructions, Variables(run, now)));
+        if (run.SessionSecrets.Count > 0)
+        {
+            Section(sb, "Session secrets", SessionSecretsBlock(run, now));
+        }
         if (run.OutputType is { } output)
         {
             Section(sb, "Output contract", Outputs.OutputContract.Render(output));
@@ -141,6 +148,34 @@ public sealed partial class ContextBuilder(TimeProvider time, IFileService? file
             Section(sb, "Colleagues", Colleagues(run));
         }
         return sb.ToString().TrimEnd();
+    }
+
+    /// <summary>
+    /// Spec 30 §6.7: one line per secret with its name, its expiry in the workspace's time and how to use it; never a value.
+    /// </summary>
+    private string SessionSecretsBlock(RunContext run, DateTimeOffset now)
+    {
+        var zone = Zone(run.Workspace);
+        var sb = new StringBuilder("<session_secrets>\n");
+        foreach (var secret in run.SessionSecrets.OrderBy(s => s.Name, StringComparer.Ordinal))
+        {
+            var expires = TimeZoneInfo.ConvertTime(secret.ExpiresAt, zone);
+            var when = expires.Date == now.Date
+                ? expires.ToString("HH:mm", CultureInfo.InvariantCulture)
+                : expires.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+            sb.Append(secret.Name).Append(" — expires ").Append(when).Append(" (").Append(zone.Id).Append(')');
+            if (run.SandboxAvailable)
+            {
+                sb.Append("; $").Append(secret.Name).Append(" in shell commands");
+            }
+            if (secret.AllowedHosts.Length > 0)
+            {
+                sb.Append("; web_fetch headers for ").Append(string.Join(", ", secret.AllowedHosts))
+                    .Append(" via {{secret:").Append(secret.Name).Append("}}");
+            }
+            sb.Append('\n');
+        }
+        return sb.Append("</session_secrets>").ToString();
     }
 
     private static void Section(StringBuilder sb, string heading, string body)
@@ -219,21 +254,23 @@ public sealed partial class ContextBuilder(TimeProvider time, IFileService? file
     [GeneratedRegex(@"\{\{\s*([A-Za-z0-9_.\-]+)\s*\}\}")]
     private static partial Regex VariablePattern();
 
-    private DateTimeOffset LocalNow(Workspace? workspace)
+    private DateTimeOffset LocalNow(Workspace? workspace) => TimeZoneInfo.ConvertTime(time.GetUtcNow(), Zone(workspace));
+
+    /// <summary>The workspace's time zone, else the server's.</summary>
+    private TimeZoneInfo Zone(Workspace? workspace)
     {
-        var now = time.GetUtcNow();
         if (workspace?.Settings.TimeZone is { Length: > 0 } id)
         {
             try
             {
-                return TimeZoneInfo.ConvertTime(now, TimeZoneInfo.FindSystemTimeZoneById(id));
+                return TimeZoneInfo.FindSystemTimeZoneById(id);
             }
             catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
             {
                 // Fall back to the server's zone.
             }
         }
-        return TimeZoneInfo.ConvertTime(now, time.LocalTimeZone);
+        return time.LocalTimeZone;
     }
 
     // ---------- history ----------

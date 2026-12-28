@@ -148,6 +148,7 @@ public sealed class ToolTaskDefinition(IOptions<RuntimeOptions> options, ILogger
             RememberPatterns = descriptor.AlwaysAsk || descriptor.Source == ToolSource.Workspace
                 ? []
                 : [.. ApprovalMatcher.ExactPatterns(descriptor.Name, key, descriptor.KeyKind)],
+            SessionSecrets = SessionSecretsReferenced(ctx, descriptor, key),
         };
         var requestId = InputRequestCommits.Create(ctx.Tx, new InputRequestDraft(
             s.AgentId, agent?.Name ?? "The agent", s.ThreadId, s.RunId, s.ToolCallId, InputRequestKind.Approval, payload, expires, ctx.TaskId), now);
@@ -155,6 +156,18 @@ public sealed class ToolTaskDefinition(IOptions<RuntimeOptions> options, ILogger
         ThreadEvents.EmitToolCallStatus(ctx.Tx, s.ThreadId, new ToolCallStatusEventData(s.ToolCallId, s.RunId, ToolCallStatus.AwaitingApproval));
         s.ApprovalRequestId = requestId;
         return PhaseOutcome<ToolTaskState>.Sleep("decide", s, expires, [new SignalWait(InputSignals.Answer.Name, requestId.ToString())]);
+    }
+
+    /// <summary>The thread's session secrets for the agent that a <c>shell</c> command references (spec 30 §6.3).</summary>
+    private static string[] SessionSecretsReferenced(TaskContext<ToolTaskState> ctx, ToolDescriptor descriptor, string? command)
+    {
+        if (descriptor.Name != Tools.Builtin.BuiltinTools.Shell || command is null
+            || ctx.Services.GetService<SessionSecrets.ISessionSecretStore>() is not { } store)
+        {
+            return [];
+        }
+        var names = store.List(ctx.State.ThreadId, ctx.State.AgentId).Select(i => i.Name);
+        return [.. SessionSecrets.SessionSecretNames.ReferencedIn(command, names)];
     }
 
     // ---------- decide ----------

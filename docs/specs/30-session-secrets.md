@@ -274,7 +274,7 @@ The preamble says:
 | SS-02 ✅ | `InputRequestKind.Secret`, `SecretPayload` / `SecretResponse`, `ISessionSecretStore` (memory, expiry timer with `TimeProvider`, zeroing, `MaxPerThread`), `sessionSecret.*` events | Unit tests: set/get/replace/forget/expire with a fake time provider; values zeroed after removal; `ToString` and JSON serialization never contain the value |
 | SS-03 ✅ | `request_secret` tool (validation, reserved names, `available` short cut, sleeping on `input.answer`), `POST …/secret`, `use_secret_endpoint` on `/answer`, cancel = decline, thread secret list and forget endpoints | Integration tests with `FakeChatClient`: request → provide → tool returns `provided` without the value; decline; `409 not_pending`; invalid names/values; the `input_requests` row, thread entries, harness tables and the event stream contain no value (search the SQLite file for the value bytes) |
 | SS-04 ✅ | `ISecretRedactor` (raw, base64, base64url, URL, hex, per line) wired into every tool result, MCP result, external CLI mapping, sandbox logs and error paths before memoization; redaction of tool arguments | Unit tests per encoding; integration test: `shell` `echo $TOKEN` / `echo $TOKEN \| base64` → `[secret:TOKEN]` in the result, thread and context |
-| SS-05 | `shell` env injection from the store; approval card chip for referenced names; `ContextBuilder` `<session_secrets>` block and preamble lines | Tests with `FakeSandboxProvider`: `ExecRequest.Env` has the value only for that agent's thread, not another thread's or a guest's; context golden test |
+| SS-05 ✅ | `shell` env injection from the store; approval card chip for referenced names; `ContextBuilder` `<session_secrets>` block and preamble lines | Tests with `FakeSandboxProvider`: `ExecRequest.Env` has the value only for that agent's thread, not another thread's or a guest's; context golden test |
 | SS-06 | `web_fetch` `headers` with `{{secret:NAME}}` substitution after the gate, `allowedHosts`, redirects drop the header, `secret_host_not_allowed` | Tests against a local HTTP server: header arrives for an allowed host, is refused for others, is dropped on a cross-host redirect; the card shows the placeholder |
 | SS-07 | External CLIs: `request_secret` on otomo's MCP server (held call), tmpfs `/run/otomo/secrets` in the sandbox launch, file writes and deletes, `EnvFiles` at CLI launch, rewrite after resume, cleanup on server start | Tests with the fake sandbox and golden CLI arguments: file written `0600` on provide, removed on forget; the next launch has `EnvFiles` for it; the Docker test checks that the tmpfs is not on the volume |
 | SS-08 | Secret card (chat and inbox), conversation Secrets list with Forget, key badge, notification text; API client regenerated; drafts never store the field | Vitest for the card (submit, decline, show/hide, cleared after submit, short value warning); Playwright with the Fake provider: an agent asks, the user provides, the next `shell` call sees the variable, the chat never shows the value |
@@ -329,6 +329,16 @@ The preamble says:
   - `IToolHost.MemoAsync` isn't wrapped. Shell, file, `web_fetch` and MCP results aren't memoized. The memos that do exist (`publish_artifact`, knowledge, screenshots, delegation) hold files and IDs that redaction would corrupt.
   - The store takes no `ILogger`, because the logger factory needs the redactor. It resolves a logger from a scope only when publishing an event fails.
   - The `shell` `echo $TOKEN` test comes with SS-05, which injects the env. The SS-04 integration test uses a test tool that prints the value plainly, as `echo … | base64` output and inside JSON.
+- **SS-05:**
+  - `shell` passes `EnvFor(thread, agent)` as `ExecRequest.Env`, and for `background` as `ProcessStartSpec.Env`. It passes nothing when there are none. sandboxd's `meta.json` keeps only the command.
+  - `exec_in_agent_sandbox` passes no secrets, because they belong to the calling agent's own thread and sandbox.
+  - A background process keeps the environment it started with after its secret ends. Forgetting a secret doesn't reach a process that is already running.
+  - `ApprovalPayload.SessionSecrets` lists the names a `shell` command references (`$NAME`, `${NAME}`) that the thread has for the agent. A referenced name the thread doesn't have isn't shown. The card shows a chip "uses session secret NAME" under the command.
+  - `RunContextLoader` reads `List(thread, agent)` into `RunContext.SessionSecrets`. `ContextBuilder` adds a "Session secrets" section after the instructions, with the `<session_secrets>` block, one line per secret ordered by name:
+    - the expiry in the workspace's time zone (`HH:mm`, with the date when it isn't today) and the zone's ID
+    - `$NAME in shell commands` only when the run has a sandbox
+    - the `web_fetch` header use only when the secret has allowed hosts (SS-06 makes the placeholder work)
+  - The preamble lines are always there, so the stable prefix doesn't change when a secret is provided. Only the section after the instructions does.
 
 ## 10. Tests
 

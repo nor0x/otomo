@@ -87,7 +87,7 @@ public sealed class ExecInAgentSandboxTool : IAgentTool, IApprovalSummary
         }
         var session = await manager.GetSessionAsync(target.Id, ct);
         var timeout = invocation.Arguments.TryGetProperty("timeoutSeconds", out var t) && t.TryGetInt32(out var seconds) ? seconds : (int?)null;
-        return await ShellTool.ExecAsync(session, command, null, timeout, invocation.Config.Context.MaxToolResultChars, ct);
+        return await ShellTool.ExecAsync(session, command, null, timeout, invocation.Config.Context.MaxToolResultChars, null, ct);
     }
 
     /// <summary>The target agent if the caller lists it explicitly, and it is enabled and not archived (spec 17 §5.2).</summary>

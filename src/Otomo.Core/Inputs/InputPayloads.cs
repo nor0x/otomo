@@ -89,6 +89,12 @@ public sealed record ApprovalPayload
     /// with the exact key (one per part of a shell command).
     /// </summary>
     public string[] RememberPatterns { get; init; } = [];
+
+    /// <summary>
+    /// The session secrets a <c>shell</c> command references (<c>$NAME</c>, <c>${NAME}</c>) that the thread has for the agent:
+    /// the card shows a chip "uses session secret NAME" for each (spec 30 §6.3). Names only, never values.
+    /// </summary>
+    public string[] SessionSecrets { get; init; } = [];
 }
 
 /// <summary>A before/after view of the document a call changes (D34). <c>Kind</c> names the document, e.g. <c>layout</c>.</summary>
