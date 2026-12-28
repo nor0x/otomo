@@ -173,7 +173,8 @@ public sealed class SandboxReaperTests
         (await RowAsync(app, neverId)).Status.ShouldBe(SandboxStatus.None);
         app.Manager().IsLive(adoptedId).ShouldBeTrue();
         app.Manager().IsLive(exitedId).ShouldBeFalse();
-        app.Provider().Session(adoptedId).ExecCalls.Count.ShouldBe(startups);
+        // Adopting runs no startup script again; it only empties the session secrets folder (spec 30 §6.4).
+        app.Provider().Session(adoptedId).ExecCalls.Skip(startups).ShouldAllBe(c => c.Command.Contains(Otomo.Sandbox.Contracts.SandboxdApi.SessionSecretsPath));
         app.Provider().HasContainer(orphan).ShouldBeFalse();
     }
 
