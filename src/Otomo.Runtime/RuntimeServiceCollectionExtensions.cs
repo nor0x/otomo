@@ -40,7 +40,9 @@ public static class RuntimeServiceCollectionExtensions
         services.TryAddScoped<IMcpElicitation, McpElicitation>();
         services.TryAddScoped<IInputRequestService, InputRequestService>();
         services.AddOptions<SessionSecrets.SessionSecretOptions>();
-        services.TryAddSingleton<SessionSecrets.ISessionSecretStore, SessionSecrets.SessionSecretStore>();
+        services.TryAddSingleton<SessionSecrets.SessionSecretStore>();
+        services.TryAddSingleton<SessionSecrets.ISessionSecretStore>(sp => sp.GetRequiredService<SessionSecrets.SessionSecretStore>());
+        services.TryAddSingleton<SessionSecrets.ISecretRedactor>(sp => sp.GetRequiredService<SessionSecrets.SessionSecretStore>());
         services.TryAddSingleton<IHostResolver, DnsHostResolver>();
         services.TryAddSingleton<PublicHttpFetcher>();
         services.TryAddSingleton<KnowledgeGraphLocks>();

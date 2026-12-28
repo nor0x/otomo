@@ -294,10 +294,13 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
         }
         var now = ctx.Time.GetUtcNow();
         var cost = usage is null ? 0 : UsageCost.ComputeMicroUsd(usage, run.Model) ?? 0;
+        var redactor = ctx.Services.GetService<SessionSecrets.ISecretRedactor>();
         var stepCalls = calls.Select(c =>
         {
             var descriptor = run.Tools.Find(c.Name)?.Descriptor;
             var arguments = JsonSerializer.Serialize(c.Arguments ?? new Dictionary<string, object?>(), OtomoJson.Options);
+            // A value the model echoes back is hidden in the entry, the tool call and what runs (spec 30 §6.6).
+            arguments = redactor is null ? arguments : JsonSerializer.Serialize(redactor.Redact(s.ThreadId, JsonElement.Parse(arguments)), OtomoJson.Options);
             return (Call: new StepToolCall(Guid.CreateVersion7(now), Guid.CreateVersion7(now), c.CallId, c.Name, arguments,
                 descriptor?.CanRunInParallel ?? false, Started: false), Source: descriptor?.Source ?? ToolSource.Builtin);
         }).ToList();

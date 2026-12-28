@@ -1,7 +1,6 @@
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using Otomo.Core;
@@ -32,7 +31,7 @@ public sealed class SessionSecretStoreTests
         var services = new ServiceCollection().AddSingleton<IEventPublisher>(events).BuildServiceProvider();
         var clock = TestClock.Create();
         var store = new SessionSecretStore(clock, Options.Create(options ?? new SessionSecretOptions()),
-            services.GetRequiredService<IServiceScopeFactory>(), NullLogger<SessionSecretStore>.Instance);
+            services.GetRequiredService<IServiceScopeFactory>());
         return new Setup(store, events, clock);
     }
 

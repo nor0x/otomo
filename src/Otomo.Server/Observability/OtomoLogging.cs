@@ -36,7 +36,8 @@ public static class OtomoLogging
         builder.Logging.ClearProviders();
         builder.Services.AddSerilog((sp, lc) => Configure(lc, configuration, development,
             writeFiles ? sp.GetRequiredService<OtomoDataPaths>().Logs : null, sp.GetServices<ILogEventSink>(),
-            OtomoLoggingOptions.ParseLevel(configuration[OtomoLoggingOptions.Section + ":DatabaseMinimumLevel"])),
+            OtomoLoggingOptions.ParseLevel(configuration[OtomoLoggingOptions.Section + ":DatabaseMinimumLevel"]),
+            sp.GetService<Otomo.Runtime.SessionSecrets.ISecretRedactor>()),
             preserveStaticLogger: true, writeToProviders: OtomoTelemetry.OtlpEndpoint(configuration) is not null);
     }
 
@@ -46,7 +47,7 @@ public static class OtomoLogging
     /// </summary>
     public static LoggerConfiguration Configure(
         LoggerConfiguration lc, IConfiguration configuration, bool development, string? logDirectory, IEnumerable<ILogEventSink> sinks,
-        LogEventLevel databaseLevel)
+        LogEventLevel databaseLevel, Otomo.Runtime.SessionSecrets.ISecretRedactor? secrets = null)
     {
         ArgumentNullException.ThrowIfNull(lc);
         ArgumentNullException.ThrowIfNull(sinks);
@@ -65,27 +66,34 @@ public static class OtomoLogging
         }
         lc.Enrich.FromLogContext()
             .Enrich.With<RedactingEnricher>()
-            .WriteTo.Logger(local =>
+            .Enrich.With(secrets is null ? new NoEnricher() : new SessionSecretEnricher(secrets));
+        // Session secret values in templates and exception texts are replaced on the way to every sink (spec 30 §6.6).
+        lc.WriteTo.Sink(Serilog.Configuration.LoggerSinkConfiguration.Wrap(
+            sink => secrets is null ? sink : new SessionSecretSink(sink, secrets),
+            to =>
             {
-                local.Filter.ByIncludingOnly(e => e.Level >= levels.For(e));
-                if (development)
+                to.Logger(local =>
                 {
-                    local.WriteTo.Console(outputTemplate: PrettyTemplate, formatProvider: System.Globalization.CultureInfo.InvariantCulture);
-                }
-                else
+                    local.Filter.ByIncludingOnly(e => e.Level >= levels.For(e));
+                    if (development)
+                    {
+                        local.WriteTo.Console(outputTemplate: PrettyTemplate, formatProvider: System.Globalization.CultureInfo.InvariantCulture);
+                    }
+                    else
+                    {
+                        local.WriteTo.Console(new CompactJsonFormatter());
+                    }
+                    if (logDirectory is not null)
+                    {
+                        local.WriteTo.File(new CompactJsonFormatter(), Path.Combine(logDirectory, FileName),
+                            rollingInterval: RollingInterval.Day, retainedFileCountLimit: RetainedFiles);
+                    }
+                });
+                foreach (var sink in sinks)
                 {
-                    local.WriteTo.Console(new CompactJsonFormatter());
+                    to.Sink(sink);
                 }
-                if (logDirectory is not null)
-                {
-                    local.WriteTo.File(new CompactJsonFormatter(), Path.Combine(logDirectory, FileName),
-                        rollingInterval: RollingInterval.Day, retainedFileCountLimit: RetainedFiles);
-                }
-            });
-        foreach (var sink in sinks)
-        {
-            lc.WriteTo.Sink(sink);
-        }
+            }));
         return lc;
     }
 }
@@ -157,4 +165,12 @@ public sealed class LevelMap
 
     private static LogEventLevel? Parse(string? value) =>
         Enum.TryParse<LogEventLevel>(value, ignoreCase: true, out var level) ? level : null;
+}
+
+/// <summary>Stands in for an enricher that isn't configured.</summary>
+internal sealed class NoEnricher : Serilog.Core.ILogEventEnricher
+{
+    public void Enrich(Serilog.Events.LogEvent logEvent, Serilog.Core.ILogEventPropertyFactory propertyFactory)
+    {
+    }
 }
