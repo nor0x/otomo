@@ -57,7 +57,11 @@
 			{#if tab === 'terminal'}
 				<TerminalTabs sandboxId={sandbox.id} class="min-h-96 flex-1" />
 			{:else if tab === 'files'}
-				<FileBrowser sandboxId={sandbox.id} class="min-h-96 flex-1" />
+				<FileBrowser
+					sandboxId={sandbox.id}
+					reveal={page.url.searchParams.get('path')}
+					class="min-h-96 flex-1"
+				/>
 			{:else if tab === 'browser'}
 				<BrowserView {agentId} sandboxId={sandbox.id} class="min-h-96 flex-1" />
 			{:else}
