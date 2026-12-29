@@ -128,6 +128,7 @@ public sealed class SecretTests
         var usedBy = secrets.Single(s => s.Id == shared.Id).UsedBy;
         usedBy.Select(u => (u.Kind, u.Name)).OrderBy(u => u.Kind).ShouldBe([("agent", "Claude Code"), ("sandboxTemplate", "Keyed")]);
         usedBy.Single(u => u.Kind == "agent").Id.ShouldBe(cli);
+        usedBy.Single(u => u.Kind == "agent").Section.ShouldBe("harness");
         secrets.SelectMany(s => s.UsedBy).Select(u => (u.Kind, u.Name)).ShouldContain(("mcpServer", "remote"));
         secrets.SelectMany(s => s.UsedBy).Where(u => u.Kind == "notificationChannel").Select(u => u.Name).Distinct().ShouldBe(["Phone"]);
         secrets.SelectMany(s => s.UsedBy).Select(u => (u.Kind, u.Name)).ShouldContain(("providerConnection", "Keyed provider"));

@@ -25498,9 +25498,15 @@
           },
           "name": {
             "type": "string"
+          },
+          "section": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         },
-        "description": "Where a secret is used: `kind` is providerConnection, mcpServer, sandboxTemplate, notificationChannel or agent."
+        "description": "Where a secret is used: `kind` is providerConnection, mcpServer, sandboxTemplate, notificationChannel or agent.\nFor an agent, `section` is the agent settings section that has the reference: `harness` (the external CLI's\nAPI key) or `sandbox` (a secret variable, spec 32 §7)."
       },
       "ServerUpdateDto": {
         "required": [

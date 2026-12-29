@@ -9,8 +9,12 @@ using Otomo.Server.Notifications;
 
 namespace Otomo.Server.Secrets;
 
-/// <summary>Where a secret is used: <c>kind</c> is providerConnection, mcpServer, sandboxTemplate, notificationChannel or agent.</summary>
-public sealed record SecretUsageDto(string Kind, Guid Id, string Name);
+/// <summary>
+/// Where a secret is used: <c>kind</c> is providerConnection, mcpServer, sandboxTemplate, notificationChannel or agent.
+/// For an agent, <c>section</c> is the agent settings section that has the reference: <c>harness</c> (the external CLI's
+/// API key) or <c>sandbox</c> (a secret variable, spec 32 §7).
+/// </summary>
+public sealed record SecretUsageDto(string Kind, Guid Id, string Name, string? Section = null);
 
 /// <summary>A secret's metadata (spec 20 §5). There is no field for the value: values are write-only.</summary>
 public sealed record SecretDto(
@@ -107,16 +111,16 @@ public sealed class SecretService(OtomoDbContext db, ISecretStore store)
     public async Task<Dictionary<Guid, List<SecretUsageDto>>> FindUsagesAsync(CancellationToken ct)
     {
         var usages = new Dictionary<Guid, List<SecretUsageDto>>();
-        void Add(Guid? secretId, string kind, Guid id, string name)
+        void Add(Guid? secretId, string kind, Guid id, string name, string? section = null)
         {
             if (secretId is not { } s)
             {
                 return;
             }
             var list = usages.TryGetValue(s, out var found) ? found : usages[s] = [];
-            if (!list.Any(u => u.Kind == kind && u.Id == id))
+            if (!list.Any(u => u.Kind == kind && u.Id == id && u.Section == section))
             {
-                list.Add(new SecretUsageDto(kind, id, name));
+                list.Add(new SecretUsageDto(kind, id, name, section));
             }
         }
 
@@ -160,10 +164,10 @@ public sealed class SecretService(OtomoDbContext db, ISecretStore store)
             select new { agent.Id, agent.Name, version.Config }).ToListAsync(ct);
         foreach (var a in agents)
         {
-            Add(a.Config.Harness.ExternalCli?.ApiKeySecretId, "agent", a.Id, a.Name);
+            Add(a.Config.Harness.ExternalCli?.ApiKeySecretId, "agent", a.Id, a.Name, "harness");
             foreach (var id in Otomo.Core.Agents.AgentConfigNormalizer.Normalize(a.Config).Sandbox.SecretEnv.Values)
             {
-                Add(id, "agent", a.Id, a.Name); // spec 32 §6.6
+                Add(id, "agent", a.Id, a.Name, "sandbox"); // spec 32 §6.6
             }
         }
         return usages;

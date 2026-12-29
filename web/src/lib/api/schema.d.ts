@@ -6590,12 +6590,17 @@ export interface components {
             value?: null | string;
             description?: null | string;
         };
-        /** @description Where a secret is used: `kind` is providerConnection, mcpServer, sandboxTemplate, notificationChannel or agent. */
+        /**
+         * @description Where a secret is used: `kind` is providerConnection, mcpServer, sandboxTemplate, notificationChannel or agent.
+         *     For an agent, `section` is the agent settings section that has the reference: `harness` (the external CLI's
+         *     API key) or `sandbox` (a secret variable, spec 32 §7).
+         */
         SecretUsageDto: {
             kind: string;
             /** Format: uuid */
             id: string;
             name: string;
+            section?: null | string;
         };
         /**
          * @description What the owner sees about newer otomo releases (spec 25 §5.2). `Status`: `disabled`, `managedByApp`,

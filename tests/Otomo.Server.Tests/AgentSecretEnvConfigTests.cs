@@ -91,7 +91,7 @@ public sealed class AgentSecretEnvConfigTests
             versions.ShouldAllBe(c => !JsonSerializer.Serialize(c, OtomoJson.Options).Contains(TokenValue));
         }
         var secrets = (await client.GetFromJsonAsync<List<SecretDto>>("/api/secrets", OtomoJson.Options, Ct))!;
-        secrets.Single(s => s.Id == secretId).UsedBy.ShouldBe([new SecretUsageDto("agent", agent.Id, "Coder")]);
+        secrets.Single(s => s.Id == secretId).UsedBy.ShouldBe([new SecretUsageDto("agent", agent.Id, "Coder", "sandbox")]);
 
         var get = await client.GetAsync($"/api/secrets/{secretId}", Ct);
         using var delete = new HttpRequestMessage(HttpMethod.Delete, $"/api/secrets/{secretId}");

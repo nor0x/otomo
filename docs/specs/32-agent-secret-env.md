@@ -187,7 +187,7 @@ public interface IAgentSecretEnv                        // Otomo.Runtime, single
 | AE-02 ✅ | `SandboxSettings.SecretEnv`, validation (§4) including `model_key_in_sandbox`, missing-reference check, `not_allowed_by_agent` for workspace-control tools, secret usages (§6.6), agent and workspace package rules; OpenAPI client regenerated | Unit tests for every validation rule; usages list the agent and `409 secret_in_use` on delete; package round trips (agent: names dropped with a warning; workspace: placeholders resolved, missing listed) |
 | AE-03 ✅ | `IAgentSecretEnv`, delivery to `shell` (foreground and background) and the CLI launch, the missing-secret line, `LastUsedAt`, context lines, approval chip, the `request_secret` rules of §6.4 | Integration tests with the fake sandbox: `ExecRequest.Env` has the variable, with a session secret on top when replaced; the CLI launch has it in `Env`; a deleted secret gives the note and no variable; a saved change applies to the next command; context and chip snapshots; the config version and thread entries don't contain the value |
 | AE-04 ✅ | Redaction registrations (§6.5) | Tests: `shell` output that echoes the value or its base64 is stored as `[secret:NAME]`; registrations end when the secret changes; the no-leak search of spec 30 §10 extended to an agent secret |
-| AE-05 | Editor section, Settings → Secrets usage link, the Conversation → Secrets "From the agent's settings" list | Vitest for the section (add, pick, create inline, override note, missing note, sandbox off); Playwright: set a variable, the next `shell` call sees it, the chat never shows the value |
+| AE-05 ✅ | Editor section, Settings → Secrets usage link, the Conversation → Secrets "From the agent's settings" list | Vitest for the section (add, pick, create inline, override note, missing note, sandbox off); Playwright: set a variable, the next `shell` call sees it, the chat never shows the value |
 | AE-06 | **Keep for this agent** (§6.7): checkbox, `keepForAgent`, secret creation, config version, rollback, answered line | Integration tests: kept → secret and version exist and the next run's command has it; config conflict → secret deleted, `409 agent_config_changed`, the session secret still works; Vitest for the checkbox |
 | AE-07 | Docs: a section in `docs/guides/session-secrets.md` (keep a secret for an agent), `docs/guides/sandbox-templates.md` (template vs agent variables), `docs/security.md` T7 | Guide merged |
 
@@ -215,6 +215,13 @@ public interface IAgentSecretEnv                        // Otomo.Runtime, single
     - `AgentService.SaveConfigAsync` ends the agent's registrations when `sandbox.secretEnv` differs from the previous version, and deleting the agent ends them too.
     - Deleting or archiving a thread ends its registrations, like its session secrets.
   - The 24 hours (`Otomo:SessionSecrets:AgentSecretRedactionHours`) count from the last resolve, and expired registrations are removed lazily on the next redaction or registration. Values are kept in zeroed-on-removal buffers like session secrets.
+- **AE-05:**
+  - The editor is `secret-env-editor.svelte`, under the template picker. Rows keep half-filled entries while typing; the config gets only complete rows. A map changed from outside (Discard changes, a reloaded version) replaces the rows.
+  - **New secret…** opens `secret-create-dialog.svelte`, Settings → Secrets' create form as its own component, and selects the new secret. Settings → Secrets keeps its own form for now.
+  - The template note compares the row names with the selected template's `secretEnvVars`.
+  - "Secret missing" shows when the referenced ID isn't among the workspace secrets. The agent's status has no issue list, so the warning is the validator's `secret_not_found` on the row (an error, from AE-02) plus that note.
+  - `SecretUsageDto` got an optional `section` (`sandbox` for a variable, `harness` for the external CLI's API key), so the "used by" chip opens the right section of the agent settings.
+  - Conversation → Secrets lists the owner agent's variable names from its cached config when its sandbox is on, with a link to its Sandbox & browser section and no Forget.
 
 ## 10. Tests
 
