@@ -3452,6 +3452,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sandboxes/{id}/browser/screenshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Browser_SaveScreenshot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sandboxes/{id}/browser/navigate": {
         parameters: {
             query?: never;
@@ -4007,6 +4023,24 @@ export interface components {
             title: string;
             /** Format: int32 */
             status: null | number;
+        };
+        /**
+         * @description A screenshot saved into the sandbox: `Path` is relative to the workspace (`screenshots/screenshot-….png`),
+         *     like a download's; `Url` and `Title` are the page's when it was taken.
+         */
+        BrowserSavedScreenshotDto: {
+            path: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            url: null | string;
+            title: null | string;
+            /** Format: date-time */
+            takenAt: string;
+        };
+        /** @description "Screenshot" in the live view (BR-08): the visible area of the active tab, or of `TabId`; `FullPage` takes the whole page. */
+        BrowserSaveScreenshotDto: {
+            fullPage: null | boolean;
+            tabId: null | string;
         };
         BrowserSettings: {
             mode?: components["schemas"]["BrowserMode"];
@@ -17775,6 +17809,50 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Browser_SaveScreenshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": null | components["schemas"]["BrowserSaveScreenshotDto"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserSavedScreenshotDto"];
+                };
             };
             /** @description Not Found */
             404: {

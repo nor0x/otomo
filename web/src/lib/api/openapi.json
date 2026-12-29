@@ -14112,6 +14112,73 @@
         }
       }
     },
+    "/api/sandboxes/{id}/browser/screenshots": {
+      "post": {
+        "tags": [
+          "Browser"
+        ],
+        "operationId": "Browser_SaveScreenshot",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BrowserSaveScreenshotDto"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserSavedScreenshotDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sandboxes/{id}/browser/navigate": {
       "post": {
         "tags": [
@@ -15932,6 +15999,64 @@
             "format": "int32"
           }
         }
+      },
+      "BrowserSavedScreenshotDto": {
+        "required": [
+          "path",
+          "sizeBytes",
+          "url",
+          "title",
+          "takenAt"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "takenAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "description": "A screenshot saved into the sandbox: `Path` is relative to the workspace (`screenshots/screenshot-….png`),\nlike a download's; `Url` and `Title` are the page's when it was taken."
+      },
+      "BrowserSaveScreenshotDto": {
+        "required": [
+          "fullPage",
+          "tabId"
+        ],
+        "type": "object",
+        "properties": {
+          "fullPage": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "tabId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "\"Screenshot\" in the live view (BR-08): the visible area of the active tab, or of `TabId`; `FullPage` takes the whole page."
       },
       "BrowserSettings": {
         "type": "object",
