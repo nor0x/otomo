@@ -1234,3 +1234,16 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 - **No automatic rollback** in this step: a version that fails to install or fails its smoke test is never activated, so there is nothing to roll back; it is recorded (after a failed smoke test as `FailedCliVersion`, not retried until a newer target; download failures are retried the next window) and reported with a `CliUpdate` notification. Rolling back after runs fail with unknown events stays a manual action until there is a reliable signal for it (spec 28 §11).
 
 **Consequences.** Accounts stay current without attention, and new releases newer than the tested range wait until otomo has checked them — the price is that a fix in a new release can arrive days late (choose `Automatic` for that account). A busy account may skip a night. Existing accounts start with `AutomaticTested` after the migration, so they may update in the first window after the upgrade. Each automatic update costs one npm install in the account sandbox at night.
+
+## D91 — Agent pins install side by side through the account helper and are never updated automatically
+*Status: proposed, 2026-12-29 (spec 28 §6.14–6.15; issue #75; builds on D89, D90)*
+
+**Context.** An external agent can pin its own CLI version (`cliVersion`, spec 08). Its install ran `npm install -g` over the version in `~/.local`, so a bad release replaced a working one, and nothing told the user which CLI a run used (its own or a mounted account's) or that a newer release exists. Issue #75 asked for "Pinned to X · latest Y" with "Update pin", and for a CI check of new releases.
+
+**Decision.**
+- The agent's install uses the same helper as accounts (D89) with its root in `~/.local/lib/otomo-cli`: side by side, smoke tested, switched by a link rename, the previous version kept; `~/.local/bin/<binary>` links to the active version. Images without the helper keep the plain npm install.
+- A pin is the user's choice for that agent and is **never updated automatically**; the update policies of D90 are for accounts. "Update pin" only suggests the latest release in the agent's settings; saving and installing apply it.
+- The status check reports the binary's path, so the UI can say whose CLI runs and compare it with the pin and the tested range.
+- A daily workflow installs the latest releases with the helper (the same smoke test) and runs the golden tests, and keeps one open issue per CLI while its latest is newer than the tested range. It uses no credentials, so it cannot check a release's events; raising `TestedVersions` stays a reviewed change.
+
+**Consequences.** A broken release cannot replace a working agent install, and the user sees which version an agent runs. Pinned agents fall behind until someone presses "Update pin". The agent volume holds up to two CLI versions. The workflow's issues are a reminder, not a gate: accounts on `AutomaticTested` wait for the tested range to move.

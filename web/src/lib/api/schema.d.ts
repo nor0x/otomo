@@ -4218,6 +4218,8 @@ export interface components {
             /** Format: int32 */
             hours?: number;
         };
+        /** @enum {unknown} */
+        CliVersionSource: "Agent" | "Account" | null;
         /** @description Copies a design into the local pack; `newName` defaults to the design's name. */
         CloneHomeDesignRequest: {
             ref: string;
@@ -4568,7 +4570,11 @@ export interface components {
         ExternalCliKind: "ClaudeCode" | "Codex";
         /**
          * @description An external agent's CLI (spec 08 §6.1). `Checked` is false until a check ran (after a restart, or before the first
-         *     one); the other fields then say nothing. Commands are shown to the user for reference.
+         *     one); the other fields then say nothing. Commands are shown to the user for reference. Versions (spec 28 §6.14):
+         *     `VersionSource` says whose CLI runs (the agent's own install or a mounted account's); `PinnedVersion` is the
+         *     agent's `cliVersion` (null for latest), `PinInstalled` whether the agent's own install has it (true without
+         *     an exact pin), `PinUpdate` the newer release to move an exact pin to; `LatestVersion` (npm, null when
+         *     unknown), `TestedVersion` and `Compatibility` as for CLI accounts (§6.12).
          */
         ExternalCliStatusDto: {
             cli: components["schemas"]["ExternalCliKind"];
@@ -4576,6 +4582,14 @@ export interface components {
             checked: boolean;
             installed: boolean;
             version: null | string;
+            versionSource: null | components["schemas"]["CliVersionSource"];
+            pinnedVersion: null | string;
+            pinInstalled: boolean;
+            pinUpdate: null | string;
+            latestVersion: null | string;
+            testedVersion: string;
+            compatibility: components["schemas"]["CliCompatibility"];
+            updateAvailable: boolean;
             signedIn: boolean;
             ready: boolean;
             /** Format: date-time */

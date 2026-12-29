@@ -63,7 +63,7 @@ public interface IExternalCliAdapter
 
 | | Claude Code | Codex CLI |
 |---|---|---|
-| Install | `npm install -g @anthropic-ai/claude-code` into `~/.local` (on the volume) | `npm install -g @openai/codex` into `~/.local` |
+| Install | `@anthropic-ai/claude-code` into `~/.local` (on the volume), side by side through the account helper (spec 28 §6.14) | `@openai/codex` into `~/.local`, the same way |
 | Sign-in (terminal) | `claude auth login` | `codex login --device-auth` (device-code flow; works without a browser in the sandbox) |
 | Credential file (existence check only) | `~/.claude/.credentials.json` (or the platform's documented location) | `~/.codex/auth.json` |
 | API key alternative | env `ANTHROPIC_API_KEY` | env `CODEX_API_KEY` and `OPENAI_API_KEY` (both set; only on the CLI process) |

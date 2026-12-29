@@ -115,7 +115,11 @@ public interface ICliAccountRuntime
 }
 
 /// <summary>What a status check found. <paramref name="SignedIn"/>: a credential file exists.</summary>
-public sealed record CliStatus(bool Installed, string? Version, bool SignedIn);
+/// <summary>
+/// What a status check found; <see cref="Path"/> is the binary <c>PATH</c> resolves (the agent's own install or a mounted
+/// account's, spec 28 §6.5), when known.
+/// </summary>
+public sealed record CliStatus(bool Installed, string? Version, bool SignedIn, string? Path = null);
 
 /// <summary>A file to write into the sandbox before the CLI starts.</summary>
 public sealed record CliFile(string Path, string Content, string Mode = "0644");

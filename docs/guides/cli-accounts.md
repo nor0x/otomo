@@ -105,6 +105,14 @@ install or fails its check is not installed: the card shows the error and you ge
 Notifications → An automatic CLI update fails*). A version that failed its check is not tried again until a newer one
 comes out; a failed download is tried again the next night.
 
+### Agents with their own CLI version
+
+An agent that signs in in its own sandbox (or names a **CLI version** in *Harness*) installs the CLI in its sandbox.
+That install works like an account's: the new version goes next to the old one, is checked, and only then replaces it.
+The agent's status card says which CLI it runs (**the agent's own install** or **the account's CLI**) and whether
+otomo was tested with that version. A pinned version is never updated automatically: when a newer release exists, the
+*Harness* section offers **Update pin**; save, then press **Install** on the status card.
+
 ## Sign out, revoke and delete
 
 - **Sign out** (card menu) removes the sign-in from the account's volume. Agents that use the account fail until it is

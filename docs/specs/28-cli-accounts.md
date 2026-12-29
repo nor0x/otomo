@@ -282,7 +282,18 @@ Manual updates ("Update to …" on the card) run at once, with the same steps.
    - `install`: the helper's side-by-side install of the target with its smoke test (§6.12), memoized per window and version so a rerun does not install twice. Success records `CliVersion`, `PreviousCliVersion`, `CliUpdatedAt` and clears `LastUpdateError`; failure records `LastUpdateError` — and `FailedCliVersion` when the smoke test failed (an npm or network failure is tried again in the next window) — and sends a `CliUpdate` notification (its own toggle in notification settings; memoized). The active version stays in either case.
 4. `LastUpdateCheckAt` is set at every decision. Events: `cliAccount.updated` as for other account changes.
 
-Agent pins ("Update pin" for agents with `CliVersion`), automatic rollback after an update, and the scheduled compatibility workflow are in §11.
+### 6.14 Agent pins and the agent's CLI version (D91, issue #75)
+
+1. **Side-by-side agent installs.** An external agent's own install (spec 08 §6.1, "Install" on its status card) uses the account helper with `OTOMO_CLI_ACCOUNTS_ROOT=$HOME/.local/lib/otomo-cli`: the same resolve, side-by-side install, smoke test, atomic switch and prune as §6.12, on the agent's volume, then `~/.local/bin/<binary>` links to `…/<slug>/cli/bin/<binary>`. A failed install or smoke test keeps the version that was there. Images without the helper fall back to `npm install -g --prefix ~/.local`.
+2. **Pins are never updated automatically.** The agent's `cliVersion` (spec 08 §4) is its pin; the update policy of §6.13 is for accounts only.
+3. **The status names the version and its source.** The status check prints the path `command -v` resolves next to `--version`; the status DTO adds `versionSource` (`Agent` for the agent's own install, `Account` for a mounted account's `cli/bin`), `pinnedVersion`, `pinInstalled` (the agent's own install runs the exact pin; true without an exact pin), `pinUpdate` (the latest release when it is newer than an exact pin), `latestVersion`, `testedVersion`, `compatibility` and `updateAvailable` (§6.12 rules).
+4. **UI.** The status card shows "Installed (version X) · the agent's own install / the account's CLI", a "Newer than tested" / "Older than supported" notice, and "Pinned version X is not installed yet [Install X]". The harness section shows "Version Y is available. Update pin" under the version field when `pinUpdate` is set; it sets the field to Y, and saving and "Install Y" switch to it. Without a pin it shows the latest and the tested version.
+
+### 6.15 Compatibility workflow (issue #75)
+
+`.github/workflows/cli-compat.yml` runs daily and on demand: `scripts/cli-compat.sh` installs each CLI's npm `latest` with the account helper (so the same smoke test of §6.12 step 3 runs against the real release), and the adapters' golden event-parsing tests run. When a CLI's latest is newer than `TestedVersions.Max`, or it fails the smoke test, the workflow opens one issue per CLI ("CLI compatibility: Claude Code X is not tested yet" / "… fails the smoke test") or updates the open one (title and body). No credentials are used and no model is called; checking a release's events and raising `TestedVersions` stays a manual step.
+
+Automatic rollback after an update is in §11.
 
 ## 7. UI
 
@@ -332,6 +343,9 @@ Agent pins ("Update pin" for agents with `CliVersion`), automatic rollback after
 | ✅ CA-16 | Update policy and window (§6.13 steps 1–2): `CliUpdatePolicy`, `PinnedCliVersion`, `WorkspaceSettings.CliUpdates`, validation, `CliUpdatePlanner`, migrations for both providers (existing accounts get `AutomaticTested`) | Planner tests: every policy's target, never older, failed versions skipped, pins in both directions and retried, windows across midnight and in a zone; `invalid_pinned_version`, `invalid_cli_update_window`, API-key accounts refused |
 | ✅ CA-17 | `otomo.cli.update` and its scheduler (§6.13 step 3): one task per account, restart on policy change, ensure on start, busy detection, memoized install, result recording, `CliUpdate` notification | Server test with the fake sandbox and fake registry: nothing before the window; a busy account waits; the window installs the latest release; a failing pin keeps the active version, records the error and notifies once; `Manual` ends the task; a missing task is started again |
 | ✅ CA-18 | UI: "Update policy…" dialog on the account card with the pinned version, policy and last-check line, last update error; update window in Settings → General; the `CliUpdate` notification toggle | Type check, lint and unit tests; strings through `t()` |
+| ✅ CA-19 | Agent pins (§6.14 steps 1–2): the agent's install through the helper side by side in `~/.local/lib/otomo-cli` with the npm fallback; `FakeCliEmulator` learns it | Status test of the install command; endpoint test with the fake sandbox and registry: a pinned install, moving the pin to the latest and installing it, a broken pin keeps the installed version |
+| ✅ CA-20 | The agent's CLI version (§6.14 steps 3–4): the binary's path in the status check, the status DTO's version fields, the status card's source and notices, "Install <pin>", "Update pin" in the harness section | Status tests of the path and version parsing; endpoint tests of `versionSource` (agent and account), `pinInstalled`, `pinUpdate` and `compatibility`; unit tests of the card's version notice; strings through `t()` |
+| ✅ CA-21 | Compatibility workflow (§6.15): `scripts/cli-compat.sh` and `.github/workflows/cli-compat.yml` | The script run by hand against npm: both latest releases installed and smoke tested; the workflow opens or updates one issue per CLI |
 
 ### 9.1 Implementation notes
 
@@ -358,8 +372,6 @@ Clarifications made while implementing go here; they do not change the behavior 
 ## 11. Open questions / later
 
 - **Automatic rollback** (issue #75): whether a run that fails with unknown events or CLI errors right after an automatic update should roll back by itself. A failed smoke test already never activates a version (§6.12).
-- **Agent pins:** "Pinned to X · latest Y" with "Update pin", installing side by side in the agent's `~/.local` the same way.
-- **Compatibility in CI:** a scheduled workflow that installs the latest CLIs in the base image, runs the help and version checks and the golden mapper tests, and opens an issue when `latest > TestedVersions.Max`.
 
 - Holding job runs and queued messages until a reached window resets, and choosing another account of the same CLI when one is limited.
 - Budgets with warnings and hard stops for API connections (spec 04 §11), and balances for providers with a documented endpoint.

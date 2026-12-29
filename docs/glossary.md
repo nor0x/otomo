@@ -161,6 +161,8 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **Update policy** | `CliUpdatePolicy` | How an account's CLI is kept current: `AutomaticTested` (default; up to the tested versions), `Automatic` (latest), `Manual`, `Pinned` (spec 28 §6.13, D90). |
 | **Update window** | `WorkspaceSettings.CliUpdates` | The daily time span (start and hours, workspace time zone) in which automatic CLI updates run. |
 | **Update task** | `otomo.cli.update` | The durable task per CLI account that waits for the update window and an idle account, then installs the policy's target version. |
+| **Agent pin** | `ExternalCliConfig.CliVersion` | The CLI version an external agent installs in its own sandbox; installed side by side like an account's, never updated automatically; "Update pin" moves it to the latest release (spec 28 §6.14, D91). |
+| **CLI version source** | `CliVersionSource` | Whose CLI an external agent runs: `Agent` (its own install in `~/.local`) or `Account` (a mounted account's `cli/bin`). |
 | **Rollback** | `POST /api/cli-accounts/{id}/rollback` | Switching an account's CLI back to the version that was active before the last update (`PreviousCliVersion`). |
 
 ## Speech (spec 29)

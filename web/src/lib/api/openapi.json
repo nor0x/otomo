@@ -16650,6 +16650,13 @@
         },
         "description": "The daily window for automatic CLI updates (spec 28 §6.13): from string CliUpdateWindow.Start (HH:mm in the workspace's time\nzone) for int CliUpdateWindow.Hours hours; 24 hours means at any time."
       },
+      "CliVersionSource": {
+        "enum": [
+          "Agent",
+          "Account",
+          null
+        ]
+      },
       "CloneHomeDesignRequest": {
         "required": [
           "ref",
@@ -17984,6 +17991,14 @@
           "checked",
           "installed",
           "version",
+          "versionSource",
+          "pinnedVersion",
+          "pinInstalled",
+          "pinUpdate",
+          "latestVersion",
+          "testedVersion",
+          "compatibility",
+          "updateAvailable",
           "signedIn",
           "ready",
           "checkedAt",
@@ -18010,6 +18025,46 @@
               "null",
               "string"
             ]
+          },
+          "versionSource": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CliVersionSource"
+              }
+            ]
+          },
+          "pinnedVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pinInstalled": {
+            "type": "boolean"
+          },
+          "pinUpdate": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "latestVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "testedVersion": {
+            "type": "string"
+          },
+          "compatibility": {
+            "$ref": "#/components/schemas/CliCompatibility"
+          },
+          "updateAvailable": {
+            "type": "boolean"
           },
           "signedIn": {
             "type": "boolean"
@@ -18038,7 +18093,7 @@
             "format": "date-time"
           }
         },
-        "description": "An external agent's CLI (spec 08 §6.1). `Checked` is false until a check ran (after a restart, or before the first\none); the other fields then say nothing. Commands are shown to the user for reference."
+        "description": "An external agent's CLI (spec 08 §6.1). `Checked` is false until a check ran (after a restart, or before the first\none); the other fields then say nothing. Commands are shown to the user for reference. Versions (spec 28 §6.14):\n`VersionSource` says whose CLI runs (the agent's own install or a mounted account's); `PinnedVersion` is the\nagent's `cliVersion` (null for latest), `PinInstalled` whether the agent's own install has it (true without\nan exact pin), `PinUpdate` the newer release to move an exact pin to; `LatestVersion` (npm, null when\nunknown), `TestedVersion` and `Compatibility` as for CLI accounts (§6.12)."
       },
       "ExternalPermissionMode": {
         "enum": [

@@ -153,6 +153,121 @@ public sealed class CliAccountUpdateTests
         (await ErrorCodeAsync(await client.PostAsync($"/api/cli-accounts/{keyed.Id}/rollback", null, Ct), HttpStatusCode.Conflict)).ShouldBe("cli_account_immutable");
     }
 
+    [Fact]
+    public async Task An_agent_pin_installs_side_by_side_in_the_agent_sandbox_and_shows_its_version_and_source()
+    {
+        var registry = new FakeRegistry { ["@anthropic-ai/claude-code"] = "2.1.360", ["@openai/codex"] = "0.177.4" };
+        await using var app = SandboxTestApp.Create(new() { [SandboxServiceCollectionExtensions.FakeCliDirKey] = Path.GetTempPath() });
+        app.ExtraServices = services => services.AddHttpClient(CliReleaseFeed.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => registry);
+        var client = await app.AuthenticatedClientAsync();
+        await RuntimeTestApp.AddConnectionAsync(app);
+        await app.Services.GetRequiredService<CliReleaseFeed>().CheckAsync(Ct);
+        var config = ExternalCliEndpointTests.ExternalConfig();
+        config = config with { Harness = config.Harness with { ExternalCli = config.Harness.ExternalCli! with { CliVersion = "2.1.346" } } };
+        var agentId = await RuntimeTestApp.CreateAgentAsync(client, config, "Pinned");
+
+        var unchecked_ = await StatusAsync(client, agentId);
+        unchecked_.PinnedVersion.ShouldBe("2.1.346");
+        unchecked_.PinInstalled.ShouldBeFalse();
+        unchecked_.PinUpdate.ShouldBe("2.1.360");
+        unchecked_.LatestVersion.ShouldBe("2.1.360");
+        unchecked_.TestedVersion.ShouldBe("2.1.346");
+        unchecked_.InstallCommand.ShouldContain("otomo-cli-account install claude-code 2.1.346");
+
+        (await AgentInstallAsync(client, agentId)).ExitCode.ShouldBe(0);
+        var installed = await AgentCheckAsync(client, agentId);
+        installed.Version.ShouldBe("2.1.346");
+        installed.VersionSource.ShouldBe(CliVersionSource.Agent);
+        installed.PinInstalled.ShouldBeTrue();
+        installed.Compatibility.ShouldBe(CliCompatibility.Tested);
+        installed.UpdateAvailable.ShouldBeTrue();
+
+        // Update pin: the agent's settings move the pin to the newest release, then the install switches to it.
+        await SaveAgentConfigAsync(client, agentId, config with { Harness = config.Harness with { ExternalCli = config.Harness.ExternalCli! with { CliVersion = "2.1.360" } } });
+        var moved = await AgentCheckAsync(client, agentId);
+        moved.PinnedVersion.ShouldBe("2.1.360");
+        moved.PinInstalled.ShouldBeFalse();
+        moved.PinUpdate.ShouldBeNull();
+        (await AgentInstallAsync(client, agentId)).ExitCode.ShouldBe(0);
+        var updated = await AgentCheckAsync(client, agentId);
+        updated.Version.ShouldBe("2.1.360");
+        updated.PinInstalled.ShouldBeTrue();
+        updated.Compatibility.ShouldBe(CliCompatibility.NewerThanTested);
+
+        // A pin that fails the smoke test keeps the version that was there.
+        await SaveAgentConfigAsync(client, agentId, config with { Harness = config.Harness with { ExternalCli = config.Harness.ExternalCli! with { CliVersion = "2.1.361-broken" } } });
+        (await AgentInstallAsync(client, agentId)).ExitCode.ShouldNotBe(0);
+        var kept = await AgentCheckAsync(client, agentId);
+        kept.Version.ShouldBe("2.1.360");
+        kept.PinInstalled.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task An_agent_without_its_own_install_reports_the_account_cli_as_its_source()
+    {
+        await using var app = SandboxTestApp.Create(new() { [SandboxServiceCollectionExtensions.FakeCliDirKey] = Path.GetTempPath() });
+        var client = await app.AuthenticatedClientAsync();
+        await RuntimeTestApp.AddConnectionAsync(app);
+        var agentId = await RuntimeTestApp.CreateAgentAsync(client, ExternalCliEndpointTests.ExternalConfig(), "Plain");
+        await using (var db = app.CreateDbContext())
+        {
+            var sandboxId = db.Agents.Single(a => a.Id == agentId).SandboxId!.Value;
+            await app.Manager().GetSessionAsync(agentId, Ct);
+            app.Provider().Session(sandboxId).OnExec("command -v claude", "otomo-cli-path:/otomo/accounts/claude-code/cli/bin/claude\n2.1.400 (Claude Code)\n");
+        }
+
+        var status = await AgentCheckAsync(client, agentId);
+
+        status.VersionSource.ShouldBe(CliVersionSource.Account);
+        status.Version.ShouldBe("2.1.400");
+        status.PinnedVersion.ShouldBeNull();
+        status.PinInstalled.ShouldBeTrue();
+        status.Compatibility.ShouldBe(CliCompatibility.NewerThanTested);
+        status.LatestVersion.ShouldBeNull(); // the registry is not reachable in tests
+    }
+
+    private static async Task<ExternalCliStatusDto> StatusAsync(HttpClient client, Guid agentId) =>
+        (await client.GetFromJsonAsync<ExternalCliStatusDto>($"/api/agents/{agentId}/external-cli", OtomoJson.Options, Ct))!;
+
+    private static async Task<ExternalCliStatusDto> AgentCheckAsync(HttpClient client, Guid agentId)
+    {
+        var response = await client.PostAsync($"/api/agents/{agentId}/external-cli/check", null, Ct);
+        var text = await response.Content.ReadAsStringAsync(Ct);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, text);
+        return JsonSerializer.Deserialize<ExternalCliStatusDto>(text, OtomoJson.Options)!;
+    }
+
+    private static async Task<CliProcessOutputDto> AgentInstallAsync(HttpClient client, Guid agentId)
+    {
+        var started = await client.PostAsync($"/api/agents/{agentId}/external-cli/install", null, Ct);
+        var text = await started.Content.ReadAsStringAsync(Ct);
+        started.StatusCode.ShouldBe(HttpStatusCode.Accepted, text);
+        var processId = JsonSerializer.Deserialize<CliProcessStartedDto>(text, OtomoJson.Options)!.ProcessId;
+        for (var i = 0; i < 100; i++)
+        {
+            var output = (await client.GetFromJsonAsync<CliProcessOutputDto>($"/api/agents/{agentId}/external-cli/install/{processId}", OtomoJson.Options, Ct))!;
+            if (output.Status != "running")
+            {
+                return output;
+            }
+            await Task.Delay(50, Ct);
+        }
+        throw new TimeoutException("The install did not end.");
+    }
+
+    private static async Task SaveAgentConfigAsync(HttpClient client, Guid agentId, Otomo.Core.Agents.AgentConfig config)
+    {
+        using var current = await client.GetAsync($"/api/agents/{agentId}", Ct);
+        current.StatusCode.ShouldBe(HttpStatusCode.OK);
+        using var request = new HttpRequestMessage(HttpMethod.Put, $"/api/agents/{agentId}/config")
+        {
+            Content = System.Net.Http.Json.JsonContent.Create(new { config }, options: OtomoJson.Options),
+        };
+        request.Headers.IfMatch.Add(current.Headers.ETag!);
+        var response = await client.SendAsync(request, Ct);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(Ct));
+    }
+
     private static async Task<Guid?> SandboxOfAsync(OtomoAppFactory app, Guid accountId)
     {
         await using var db = app.CreateDbContext();

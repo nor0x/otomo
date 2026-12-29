@@ -170,11 +170,24 @@ public static class FakeCliEmulator
                 if (request.Command.Contains($"command -v {cli.Binary}", StringComparison.Ordinal))
                 {
                     // The agent's own install, or a mounted account's when the command puts it on PATH (spec 28 §6.5).
-                    var account = AccountClis.First(a => a.Binary == cli.Binary).Slug;
-                    var onPath = request.Command.Contains($"/otomo/accounts/{account}/cli/bin", StringComparison.Ordinal);
-                    return session.Exists(Marker(cli)) || (onPath && session.Exists(AccountMarker(account, cli.Binary)))
-                        ? new ExecResult(0, cli.Version + "\n", "", 5, false, false)
-                        : new ExecResult(127, "", "", 5, false, false);
+                    var account = AccountClis.First(a => a.Binary == cli.Binary);
+                    var onPath = request.Command.Contains($"/otomo/accounts/{account.Slug}/cli/bin", StringComparison.Ordinal);
+                    var path = request.Command.Contains("otomo-cli-path:", StringComparison.Ordinal);
+                    if (session.Exists(Marker(cli)))
+                    {
+                        // The agent's own install; a side-by-side one names its version in the marker.
+                        var own = session.ReadText(Marker(cli)) is var text && text.Contains("# fake ", StringComparison.Ordinal)
+                            ? string.Format(System.Globalization.CultureInfo.InvariantCulture, account.Format, text[(text.IndexOf("# fake ", StringComparison.Ordinal) + 7)..].Trim())
+                            : cli.Version;
+                        return new ExecResult(0, (path ? $"otomo-cli-path:{Marker(cli)}\n" : "") + own + "\n", "", 5, false, false);
+                    }
+                    if (onPath && session.Exists(AccountMarker(account.Slug, cli.Binary)))
+                    {
+                        var active = ReadVersion(session, ActiveFile(account.Slug)) ?? account.Version;
+                        return new ExecResult(0, (path ? $"otomo-cli-path:{AccountMarker(account.Slug, cli.Binary)}\n" : "")
+                            + string.Format(System.Globalization.CultureInfo.InvariantCulture, account.Format, active) + "\n", "", 5, false, false);
+                    }
+                    return new ExecResult(127, "", "", 5, false, false);
                 }
             }
             return null;
@@ -182,6 +195,10 @@ public static class FakeCliEmulator
         session.OnProcess(spec =>
         {
             var command = spec.Shell ? spec.Command : string.Join(' ', new[] { spec.Command }.Concat(spec.Args ?? []));
+            if (command.Contains("OTOMO_CLI_ACCOUNTS_ROOT=", StringComparison.Ordinal) && AgentInstall(session, command) is { } own)
+            {
+                return own;
+            }
             if (command.Contains("otomo-cli-account install ", StringComparison.Ordinal) && Helper(session, command) is { } installed)
             {
                 return installed with { Stdout = "added 1 package (fake)\n" + installed.Stdout };
@@ -215,6 +232,34 @@ public static class FakeCliEmulator
                 }
             }
         };
+    }
+
+    /// <summary>
+    /// The agent's side-by-side install through the helper (spec 28 §6.14): the marker names the version; a version that
+    /// names "broken" fails the smoke test and leaves the installed one as it is.
+    /// </summary>
+    private static ExecResult? AgentInstall(FakeSandboxSession session, string command)
+    {
+        var parts = command.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var at = Array.IndexOf(parts, "install");
+        if (at < 1 || parts.Length < at + 3 || parts[at - 1] != "otomo-cli-account")
+        {
+            return null;
+        }
+        var account = AccountClis.FirstOrDefault(c => c.Slug == parts[at + 1]);
+        if (account.Binary is null)
+        {
+            return null;
+        }
+        var version = parts[at + 2].Trim('\'');
+        if (version.Contains("broken", StringComparison.Ordinal))
+        {
+            return new ExecResult(1, JsonSerializer.Serialize(new { error = new { code = "smoke_test_failed", message = account.Binary + " --help no longer lists --json. The current version stays active." } }) + "\n", "", 5, false, false);
+        }
+        var cli = Clis.First(c => c.Binary == account.Binary);
+        var exact = version == "latest" ? account.Version : version;
+        session.AddFile(Marker(cli), $"#!/bin/sh\n# fake {exact}\n", "0755");
+        return new ExecResult(0, $"added 1 package ({cli.Package}@{exact}, fake)\n" + JsonSerializer.Serialize(new { cliVersion = string.Format(System.Globalization.CultureInfo.InvariantCulture, account.Format, exact), activeVersion = exact }) + "\n", "", 5, false, false);
     }
 
     private static string Transcript(Cli cli, string? folder)

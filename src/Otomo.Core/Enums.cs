@@ -114,6 +114,9 @@ public enum CliAccountStatus { NotSignedIn, SignedIn, Expired, Error }
 /// <summary>How an account's installed CLI version relates to its adapter's tested range (spec 28 §6.12).</summary>
 public enum CliCompatibility { Unknown, Tested, NewerThanTested, OlderThanSupported }
 
+/// <summary>Whose CLI an external agent runs: its own install in the sandbox or a mounted account's (spec 28 §6.14).</summary>
+public enum CliVersionSource { Agent, Account }
+
 /// <summary>
 /// How a CLI account's CLI is kept current (spec 28 §6.13): up to the adapter's tested version (the default), to the
 /// newest release, only by hand, or held at a pinned version.

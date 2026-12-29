@@ -37,12 +37,26 @@ public abstract partial class ExternalCliAdapterBase : IExternalCliAdapter
         ArgumentNullException.ThrowIfNull(sandbox);
         var result = await sandbox.ExecAsync(new ExecRequest
         {
-            Command = $"{AccountPath} command -v {Install.Binary} >/dev/null 2>&1 && {Install.Binary} --version",
+            Command = $"{AccountPath} p=\"$(command -v {Install.Binary})\" && echo \"{PathLine}$p\" && {Install.Binary} --version",
             TimeoutSeconds = 60,
             MaxOutputBytes = 4096,
         }, ct);
         var installed = result.ExitCode == 0;
-        var version = installed ? VersionPattern().Match(result.Stdout) is { Success: true } m ? m.Value : result.Stdout.Trim() : null;
+        string? binary = null;
+        var lines = new List<string>();
+        foreach (var line in result.Stdout.ReplaceLineEndings("\n").Split('\n'))
+        {
+            if (binary is null && line.StartsWith(PathLine, StringComparison.Ordinal))
+            {
+                binary = line[PathLine.Length..].Trim();
+            }
+            else
+            {
+                lines.Add(line);
+            }
+        }
+        var output = string.Join('\n', lines);
+        var version = installed ? VersionPattern().Match(output) is { Success: true } m ? m.Value : output.Trim() : null;
         if (version is { Length: > 64 })
         {
             version = version[..64];
@@ -65,12 +79,35 @@ public abstract partial class ExternalCliAdapterBase : IExternalCliAdapter
                 // Not there.
             }
         }
-        return new CliStatus(installed, string.IsNullOrEmpty(version) ? null : version, signedIn);
+        return new CliStatus(installed, string.IsNullOrEmpty(version) ? null : version, signedIn,
+            installed && binary is { Length: > 0 and <= 512 } ? binary : null);
     }
 
-    /// <summary>The install command (npm into <see cref="InstallPrefix"/>), pinned to <paramref name="version"/> when given.</summary>
-    public string InstallCommand(string? version) =>
-        $"npm install -g --no-audit --no-fund --prefix \"{InstallPrefix}\" {Quote(Install.NpmPackage + "@" + (string.IsNullOrWhiteSpace(version) ? "latest" : version))}";
+    /// <summary>The status check's marker for the line with the binary's path.</summary>
+    private const string PathLine = "otomo-cli-path:";
+
+    /// <summary>
+    /// Where the agent's own side-by-side versions live (spec 28 §6.14): the CLI account helper's layout
+    /// (<c>&lt;slug&gt;/cli/versions/&lt;v&gt;</c>, <c>current</c>, <c>previous</c>) under <see cref="InstallPrefix"/>.
+    /// </summary>
+    public const string AgentCliRoot = "$HOME/.local/lib/otomo-cli";
+
+    /// <summary>
+    /// The install command, pinned to <paramref name="version"/> when given. With the CLI account helper in the image
+    /// (spec 28 §5.3) the version is installed next to the current one, smoke tested and switched to in one step, and
+    /// <c>~/.local/bin/&lt;binary&gt;</c> points at the active version (spec 28 §6.14); a failed install or smoke test keeps
+    /// the version that was there. Without the helper (older images) npm installs into <see cref="InstallPrefix"/>.
+    /// </summary>
+    public string InstallCommand(string? version)
+    {
+        var spec = string.IsNullOrWhiteSpace(version) ? "latest" : version;
+        var slug = CliAccountPaths.Slug(Kind);
+        var npm = $"npm install -g --no-audit --no-fund --prefix \"{InstallPrefix}\" {Quote(Install.NpmPackage + "@" + spec)}";
+        return $"if command -v {CliAccountPaths.Helper} >/dev/null 2>&1; then "
+            + $"OTOMO_CLI_ACCOUNTS_ROOT=\"{AgentCliRoot}\" {CliAccountPaths.Helper} install {slug} {Quote(spec)} && mkdir -p \"{InstallPrefix}/bin\" "
+            + $"&& ln -sfn \"{AgentCliRoot}/{slug}/cli/bin/{Install.Binary}\" \"{InstallPrefix}/bin/{Install.Binary}\"; "
+            + $"else {npm}; fi";
+    }
 
     /// <summary>
     /// Gives <c>~/.npm</c> back to the agent user when anything in it belongs to someone else. Older full images left a
