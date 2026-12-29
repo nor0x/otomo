@@ -323,6 +323,7 @@ internal static class AgentEndpoints
         db.Agents.Remove(agent);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+        agents.ForgetSecretEnv(id);
         loggers.CreateLogger(typeof(AgentEndpoints)).LogInformation("Deleted agent {AgentId}", id);
         await agents.PublishUpdatedAsync(agent, ct);
         return TypedResults.NoContent();

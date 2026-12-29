@@ -23,6 +23,26 @@ public interface IAgentSecretEnv
     Task<AgentSecretValues> ResolveAsync(Guid agentId, Guid threadId, CancellationToken ct);
 }
 
+/// <summary>One resolved agent secret variable, for <see cref="IAgentSecretRedaction.Register"/>.</summary>
+public sealed record AgentSecretRegistration(string Name, Guid SecretId, string Value);
+
+/// <summary>
+/// The redaction registrations of agent secret variables (spec 32 §6.5): every value delivered in a thread is replaced
+/// with <c>[secret:NAME]</c> in that thread's output, with the encodings of spec 30 §6.6, until 24 hours after its last
+/// use, or earlier when the secret or the agent's variables change.
+/// </summary>
+public interface IAgentSecretRedaction
+{
+    /// <summary>
+    /// The agent's variables as just resolved for one command or launch in the thread. Registrations of the agent in the
+    /// thread that are not among them (removed variable, other secret, new value) end.
+    /// </summary>
+    void Register(Guid threadId, Guid agentId, IReadOnlyList<AgentSecretRegistration> values);
+
+    /// <summary>Ends the agent's registrations in every thread (its variables were saved or it was deleted).</summary>
+    void ForgetAgent(Guid agentId);
+}
+
 /// <summary>Logs missing agent secret variables once per run and name (spec 32 §6.1).</summary>
 public static partial class AgentSecretLog
 {

@@ -18,7 +18,8 @@ public sealed class DataProtectionSecretStore(
     IDataProtectionProvider dataProtection,
     ReferenceGuard references,
     TimeProvider time,
-    ILogger<DataProtectionSecretStore> logger) : ISecretStore
+    ILogger<DataProtectionSecretStore> logger,
+    IEnumerable<ISecretChangeListener>? listeners = null) : ISecretStore
 {
     public const string Purpose = "Otomo.Secrets.v1";
     private static readonly TimeSpan LastUsedDebounce = TimeSpan.FromMinutes(1);
@@ -47,6 +48,7 @@ public sealed class DataProtectionSecretStore(
         SetValue(secret, value);
         await db.SaveChangesAsync(ct);
         logger.LogInformation("Updated value of secret {SecretName}", secret.Name);
+        Notify(secretId);
     }
 
     public async Task<string> RevealAsync(Guid secretId, string purpose, CancellationToken ct)
@@ -83,6 +85,22 @@ public sealed class DataProtectionSecretStore(
         db.Secrets.Remove(secret);
         await db.SaveChangesAsync(ct);
         logger.LogInformation("Deleted secret {SecretName}", secret.Name);
+        Notify(secretId);
+    }
+
+    private void Notify(Guid secretId)
+    {
+        foreach (var listener in listeners ?? [])
+        {
+            try
+            {
+                listener.SecretChanged(secretId);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                logger.LogWarning(ex, "A listener failed after secret {SecretId} changed", secretId);
+            }
+        }
     }
 
     /// <summary>Everything that references the secret: connections, MCP servers, templates and agents.</summary>

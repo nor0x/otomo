@@ -9,16 +9,18 @@ namespace Otomo.Runtime.SessionSecrets;
 /// <summary>
 /// The in-memory <see cref="ISessionSecretStore"/> (spec 30 §5, §6.8). One timer fires at the next expiry, removes and
 /// zeroes what expired and emits <see cref="SessionSecretEvents.Expired"/>; reads ignore expired secrets in between.
-/// It also is the <see cref="ISecretRedactor"/>. It takes no logger: logging redacts through it, and a logger here would
+/// It also is the <see cref="ISecretRedactor"/>, and keeps the redaction registrations of agent secret variables
+/// (<see cref="IAgentSecretRedaction"/>, spec 32 §6.5): they expire lazily, 24 hours after their last use. It takes no logger: logging redacts through it, and a logger here would
 /// make the logger factory depend on itself.
 /// </summary>
 public sealed partial class SessionSecretStore(
     TimeProvider time,
     IOptions<SessionSecretOptions> options,
-    IServiceScopeFactory scopes) : ISessionSecretStore, ISecretRedactor, IDisposable
+    IServiceScopeFactory scopes) : ISessionSecretStore, ISecretRedactor, IAgentSecretRedaction, ISecretChangeListener, IDisposable
 {
     private readonly Lock _lock = new();
     private readonly Dictionary<Key, Entry> _entries = [];
+    private readonly Dictionary<Key, AgentEntry> _agentEntries = [];
     private ITimer? _timer;
     private DateTimeOffset? _timerDue;
     private bool _disposed;
@@ -106,6 +108,7 @@ public sealed partial class SessionSecretStore(
         List<Entry> removed;
         lock (_lock)
         {
+            RemoveAgentEntriesLocked(k => k.ThreadId == threadId);
             removed = [.. _entries.Where(e => e.Key.ThreadId == threadId).Select(e => e.Value)];
             foreach (var entry in removed)
             {
@@ -131,6 +134,71 @@ public sealed partial class SessionSecretStore(
         }
     }
 
+    public void Register(Guid threadId, Guid agentId, IReadOnlyList<AgentSecretRegistration> values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        var minLength = options.Value.MinRedactableLength;
+        lock (_lock)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            var now = time.GetUtcNow();
+            RemoveAgentEntriesLocked(k => k.ThreadId == threadId && k.AgentId == agentId
+                && !values.Any(v => v.Name == k.Name && Same(_agentEntries[k], v)));
+            RemoveExpiredAgentEntriesLocked(now);
+            foreach (var value in values)
+            {
+                var key = new Key(threadId, agentId, value.Name);
+                if (_agentEntries.TryGetValue(key, out var entry))
+                {
+                    _agentEntries[key] = entry with { LastUsedAt = now };
+                    continue;
+                }
+                var secret = new SessionSecretValue(value.Name, System.Text.Encoding.UTF8.GetBytes(value.Value));
+                var patterns = SecretRedaction.PatternsOf(value.Value, minLength).Select(p => new SecretPattern(p, value.Name)).ToArray();
+                _agentEntries[key] = new AgentEntry(value.SecretId, secret, patterns, now);
+            }
+        }
+    }
+
+    public void ForgetAgent(Guid agentId)
+    {
+        lock (_lock)
+        {
+            RemoveAgentEntriesLocked(k => k.AgentId == agentId);
+        }
+    }
+
+    public void SecretChanged(Guid secretId)
+    {
+        lock (_lock)
+        {
+            RemoveAgentEntriesLocked(k => _agentEntries[k].SecretId == secretId);
+        }
+    }
+
+    private static bool Same(AgentEntry entry, AgentSecretRegistration value) =>
+        entry.SecretId == value.SecretId && !entry.Value.IsCleared
+        && entry.Value.Bytes.SequenceEqual(System.Text.Encoding.UTF8.GetBytes(value.Value));
+
+    private void RemoveExpiredAgentEntriesLocked(DateTimeOffset now)
+    {
+        var lifetime = TimeSpan.FromHours(options.Value.AgentSecretRedactionHours);
+        RemoveAgentEntriesLocked(k => now - _agentEntries[k].LastUsedAt >= lifetime);
+    }
+
+    private void RemoveAgentEntriesLocked(Func<Key, bool> match)
+    {
+        if (_agentEntries.Count == 0)
+        {
+            return;
+        }
+        foreach (var key in _agentEntries.Keys.Where(match).ToList())
+        {
+            _agentEntries.Remove(key, out var entry);
+            entry!.Value.Clear();
+        }
+    }
+
     public string Redact(Guid threadId, string text) => SecretRedaction.Apply(text, PatternsFor(threadId));
 
     public System.Text.Json.JsonElement Redact(Guid threadId, System.Text.Json.JsonElement json) => SecretRedaction.Apply(json, PatternsFor(threadId));
@@ -145,13 +213,15 @@ public sealed partial class SessionSecretStore(
     {
         lock (_lock)
         {
-            if (_entries.Count == 0)
+            if (_entries.Count == 0 && _agentEntries.Count == 0)
             {
                 return [];
             }
+            RemoveExpiredAgentEntriesLocked(time.GetUtcNow());
             return [.. _entries.Values
                 .Where(e => threadId is null || e.Info.ThreadId == threadId)
                 .SelectMany(e => e.Patterns)
+                .Concat(_agentEntries.Where(e => threadId is null || e.Key.ThreadId == threadId).SelectMany(e => e.Value.Patterns))
                 .OrderByDescending(p => p.Text.Length)
                 .ThenBy(p => p.Text, StringComparer.Ordinal)];
         }
@@ -272,6 +342,11 @@ public sealed partial class SessionSecretStore(
                 entry.Value.Clear();
             }
             _entries.Clear();
+            foreach (var entry in _agentEntries.Values)
+            {
+                entry.Value.Clear();
+            }
+            _agentEntries.Clear();
         }
     }
 
@@ -281,4 +356,6 @@ public sealed partial class SessionSecretStore(
     private readonly record struct Key(Guid ThreadId, Guid AgentId, string Name);
 
     private sealed record Entry(SessionSecretInfo Info, SessionSecretValue Value, SecretPattern[] Patterns);
+
+    private sealed record AgentEntry(Guid SecretId, SessionSecretValue Value, SecretPattern[] Patterns, DateTimeOffset LastUsedAt);
 }

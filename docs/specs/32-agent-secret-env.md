@@ -186,7 +186,7 @@ public interface IAgentSecretEnv                        // Otomo.Runtime, single
 | AE-01 ✅ | This spec, D89, glossary entry, README row, cross-references in specs 05, 09, 20, 30 and `docs/security.md` | Docs merged |
 | AE-02 ✅ | `SandboxSettings.SecretEnv`, validation (§4) including `model_key_in_sandbox`, missing-reference check, `not_allowed_by_agent` for workspace-control tools, secret usages (§6.6), agent and workspace package rules; OpenAPI client regenerated | Unit tests for every validation rule; usages list the agent and `409 secret_in_use` on delete; package round trips (agent: names dropped with a warning; workspace: placeholders resolved, missing listed) |
 | AE-03 ✅ | `IAgentSecretEnv`, delivery to `shell` (foreground and background) and the CLI launch, the missing-secret line, `LastUsedAt`, context lines, approval chip, the `request_secret` rules of §6.4 | Integration tests with the fake sandbox: `ExecRequest.Env` has the variable, with a session secret on top when replaced; the CLI launch has it in `Env`; a deleted secret gives the note and no variable; a saved change applies to the next command; context and chip snapshots; the config version and thread entries don't contain the value |
-| AE-04 | Redaction registrations (§6.5) | Tests: `shell` output that echoes the value or its base64 is stored as `[secret:NAME]`; registrations end when the secret changes; the no-leak search of spec 30 §10 extended to an agent secret |
+| AE-04 ✅ | Redaction registrations (§6.5) | Tests: `shell` output that echoes the value or its base64 is stored as `[secret:NAME]`; registrations end when the secret changes; the no-leak search of spec 30 §10 extended to an agent secret |
 | AE-05 | Editor section, Settings → Secrets usage link, the Conversation → Secrets "From the agent's settings" list | Vitest for the section (add, pick, create inline, override note, missing note, sandbox off); Playwright: set a variable, the next `shell` call sees it, the chat never shows the value |
 | AE-06 | **Keep for this agent** (§6.7): checkbox, `keepForAgent`, secret creation, config version, rollback, answered line | Integration tests: kept → secret and version exist and the next run's command has it; config conflict → secret deleted, `409 agent_config_changed`, the session secret still works; Vitest for the checkbox |
 | AE-07 | Docs: a section in `docs/guides/session-secrets.md` (keep a secret for an agent), `docs/guides/sandbox-templates.md` (template vs agent variables), `docs/security.md` T7 | Guide merged |
@@ -207,7 +207,14 @@ public interface IAgentSecretEnv                        // Otomo.Runtime, single
   - Context lines appear only when the sandbox is available. A name with a session secret in the conversation is listed once, as the session secret.
   - `ApprovalPayload.AgentSecrets` leaves out names a session secret overrides, which get the session chip instead.
   - `request_secret` reports `available` with `source: "agent"` only when the variable's secret is usable; otherwise it asks. Its payload has `overridesAgentSecret`, and the card shows the note.
-  - The `printenv`-style redaction of these values comes with AE-04; until then `shell` output is not scrubbed of them.
+- **AE-04:**
+  - `IAgentSecretRedaction` is implemented by the session secret store, so one `ISecretRedactor` covers both kinds.
+  - Every `ResolveAsync` registers the values it returns for the thread before handing them out, and the registration replaces the agent's earlier ones in that thread. A removed variable, another secret or a new value ends the old registration at the next command.
+  - Changes are also seen without a next command:
+    - `DataProtectionSecretStore` tells every `ISecretChangeListener` (new, in Core) after a value is replaced or a secret is deleted, whichever page or service did it.
+    - `AgentService.SaveConfigAsync` ends the agent's registrations when `sandbox.secretEnv` differs from the previous version, and deleting the agent ends them too.
+    - Deleting or archiving a thread ends its registrations, like its session secrets.
+  - The 24 hours (`Otomo:SessionSecrets:AgentSecretRedactionHours`) count from the last resolve, and expired registrations are removed lazily on the next redaction or registration. Values are kept in zeroed-on-removal buffers like session secrets.
 
 ## 10. Tests
 

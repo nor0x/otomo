@@ -25,6 +25,9 @@ public sealed class SessionSecretOptions
 
     /// <summary>Shorter values are used but can't be redacted reliably (spec 30 §6.6).</summary>
     public int MinRedactableLength { get; set; } = 8;
+
+    /// <summary>How long an agent secret variable's value stays registered for redaction after its last use (spec 32 §6.5).</summary>
+    public int AgentSecretRedactionHours { get; set; } = 24;
 }
 
 /// <summary>What the agent, the API and the UI may know about a session secret: everything but the value.</summary>
