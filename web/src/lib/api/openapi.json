@@ -2624,6 +2624,68 @@
         }
       }
     },
+    "/api/cli-accounts/{id}/rollback": {
+      "post": {
+        "tags": [
+          "CliAccounts"
+        ],
+        "description": "Switches the account's CLI back to the version that was active before the last update (spec 28 §6.12).",
+        "operationId": "CliAccounts_Rollback",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliAccountDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/cli-accounts/{id}/sign-in": {
       "post": {
         "tags": [
@@ -16298,6 +16360,16 @@
           "status",
           "plan",
           "cliVersion",
+          "previousCliVersion",
+          "cliUpdatedAt",
+          "latestCliVersion",
+          "updateAvailable",
+          "compatibility",
+          "testedCliVersion",
+          "updatePolicy",
+          "pinnedCliVersion",
+          "lastUpdateCheckAt",
+          "lastUpdateError",
           "signedInAt",
           "credentialExpiresAt",
           "termsAcknowledgedAt",
@@ -16348,6 +16420,59 @@
             ]
           },
           "cliVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "previousCliVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "cliUpdatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "latestCliVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "updateAvailable": {
+            "type": "boolean"
+          },
+          "compatibility": {
+            "$ref": "#/components/schemas/CliCompatibility"
+          },
+          "testedCliVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "updatePolicy": {
+            "$ref": "#/components/schemas/CliUpdatePolicy"
+          },
+          "pinnedCliVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lastUpdateCheckAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastUpdateError": {
             "type": [
               "null",
               "string"
@@ -16405,7 +16530,7 @@
             "$ref": "#/components/schemas/UsagePeriodsDto"
           }
         },
-        "description": "A CLI account (spec 28 §5.1). `Limits` are as of now: a window whose reset passed shows as reset.\n`AgentCount` counts agents that name the account and, for the default account, agents that use their CLI's default."
+        "description": "A CLI account (spec 28 §5.1). `Limits` are as of now: a window whose reset passed shows as reset.\n`AgentCount` counts agents that name the account and, for the default account, agents that use their CLI's default.\nVersions (spec 28 §6.12): `CliVersion` as the CLI prints it; `PreviousCliVersion` is what a rollback returns\nto; `LatestCliVersion` is the npm registry's `latest` (null until the server could ask);\n`TestedCliVersion` is the newest version otomo's adapter was checked against. `UpdatePolicy`,\n`PinnedCliVersion`, `LastUpdateCheckAt` and `LastUpdateError` describe automatic updates (§6.13)."
       },
       "CliAccountInstallRequest": {
         "type": "object",
@@ -16523,9 +16648,37 @@
                 "$ref": "#/components/schemas/CliAccountAuth"
               }
             ]
+          },
+          "updatePolicy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CliUpdatePolicy"
+              }
+            ]
+          },
+          "pinnedCliVersion": {
+            "maxLength": 50,
+            "minLength": 0,
+            "pattern": "^[0-9A-Za-z.\\-]+$",
+            "type": [
+              "null",
+              "string"
+            ]
           }
         },
         "description": "Changes; null fields keep their value. `cli` and `auth`, when given, must match (`cli_account_immutable`)."
+      },
+      "CliCompatibility": {
+        "enum": [
+          "Unknown",
+          "Tested",
+          "NewerThanTested",
+          "OlderThanSupported"
+        ],
+        "description": "How an account's installed CLI version relates to its adapter's tested range (spec 28 §6.12)."
       },
       "CliLimitSnapshot": {
         "type": "object",
@@ -16599,6 +16752,35 @@
           }
         },
         "description": "The install process that was started (or is already running)."
+      },
+      "CliUpdatePolicy": {
+        "enum": [
+          "AutomaticTested",
+          "Automatic",
+          "Manual",
+          "Pinned"
+        ],
+        "description": "How a CLI account's CLI is kept current (spec 28 §6.13): up to the adapter's tested version (the default), to the\nnewest release, only by hand, or held at a pinned version."
+      },
+      "CliUpdateWindow": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string"
+          },
+          "hours": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "description": "The daily window for automatic CLI updates (spec 28 §6.13): from string CliUpdateWindow.Start (HH:mm in the workspace's time\nzone) for int CliUpdateWindow.Hours hours; 24 hours means at any time."
+      },
+      "CliVersionSource": {
+        "enum": [
+          "Agent",
+          "Account",
+          null
+        ]
       },
       "CloneHomeDesignRequest": {
         "required": [
@@ -17934,6 +18116,14 @@
           "checked",
           "installed",
           "version",
+          "versionSource",
+          "pinnedVersion",
+          "pinInstalled",
+          "pinUpdate",
+          "latestVersion",
+          "testedVersion",
+          "compatibility",
+          "updateAvailable",
           "signedIn",
           "ready",
           "checkedAt",
@@ -17960,6 +18150,46 @@
               "null",
               "string"
             ]
+          },
+          "versionSource": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CliVersionSource"
+              }
+            ]
+          },
+          "pinnedVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pinInstalled": {
+            "type": "boolean"
+          },
+          "pinUpdate": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "latestVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "testedVersion": {
+            "type": "string"
+          },
+          "compatibility": {
+            "$ref": "#/components/schemas/CliCompatibility"
+          },
+          "updateAvailable": {
+            "type": "boolean"
           },
           "signedIn": {
             "type": "boolean"
@@ -17988,7 +18218,7 @@
             "format": "date-time"
           }
         },
-        "description": "An external agent's CLI (spec 08 §6.1). `Checked` is false until a check ran (after a restart, or before the first\none); the other fields then say nothing. Commands are shown to the user for reference."
+        "description": "An external agent's CLI (spec 08 §6.1). `Checked` is false until a check ran (after a restart, or before the first\none); the other fields then say nothing. Commands are shown to the user for reference. Versions (spec 28 §6.14):\n`VersionSource` says whose CLI runs (the agent's own install or a mounted account's); `PinnedVersion` is the\nagent's `cliVersion` (null for latest), `PinInstalled` whether the agent's own install has it (true without\nan exact pin), `PinUpdate` the newer release to move an exact pin to; `LatestVersion` (npm, null when\nunknown), `TestedVersion` and `Compatibility` as for CLI accounts (§6.12)."
       },
       "ExternalPermissionMode": {
         "enum": [
@@ -22955,7 +23185,8 @@
           "System",
           "GuestReplied",
           "CliLimit",
-          "MemoryReflected"
+          "MemoryReflected",
+          "CliUpdate"
         ]
       },
       "NotificationPageDto": {
@@ -27893,6 +28124,10 @@
           "speech": {
             "description": "Voice input (spec 29 §4.1); changed only through `PUT /api/speech/settings`.",
             "$ref": "#/components/schemas/SpeechSettings"
+          },
+          "cliUpdates": {
+            "description": "When CLI accounts update their CLIs automatically (spec 28 §6.13).",
+            "$ref": "#/components/schemas/CliUpdateWindow"
           }
         }
       },

@@ -12,3 +12,5 @@ case $- in
     fi
     ;;
 esac
+# otomo is the only thing that changes an account's CLI version (spec 28 §6.12): Claude Code's own updater stays off.
+export DISABLE_AUTOUPDATER=1
