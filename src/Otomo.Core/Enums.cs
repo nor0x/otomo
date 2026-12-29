@@ -65,7 +65,7 @@ public enum JobTriggerKind { Cron, Webhook, Manual }
 
 public enum JobRunStatus { Queued, Running, Succeeded, Failed, Skipped, Cancelled }
 
-public enum NotificationKind { InputRequested, RunFailed, RunCompleted, JobFailed, SandboxFailed, System, GuestReplied, CliLimit, MemoryReflected }
+public enum NotificationKind { InputRequested, RunFailed, RunCompleted, JobFailed, SandboxFailed, System, GuestReplied, CliLimit, MemoryReflected, CliUpdate }
 
 public enum PushSubscriptionKind { WebPush, Native }
 
@@ -110,6 +110,15 @@ public enum ExternalCliAuth { Subscription, ApiKey, Account }
 public enum CliAccountAuth { Subscription, ApiKey }
 
 public enum CliAccountStatus { NotSignedIn, SignedIn, Expired, Error }
+
+/// <summary>How an account's installed CLI version relates to its adapter's tested range (spec 28 §6.12).</summary>
+public enum CliCompatibility { Unknown, Tested, NewerThanTested, OlderThanSupported }
+
+/// <summary>
+/// How a CLI account's CLI is kept current (spec 28 §6.13): up to the adapter's tested version (the default), to the
+/// newest release, only by hand, or held at a pinned version.
+/// </summary>
+public enum CliUpdatePolicy { AutomaticTested, Automatic, Manual, Pinned }
 
 /// <summary>What a sandbox is for: an agent's computer, or the small container of a CLI account (spec 28 §6.6).</summary>
 public enum SandboxPurpose { Agent, CliAccount }

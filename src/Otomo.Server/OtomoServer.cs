@@ -332,6 +332,14 @@ public static class OtomoServer
         services.AddSingleton<Otomo.Server.CliAccounts.CliAccountBroadcaster>();
         services.AddSingleton<IOutboxListener>(sp => sp.GetRequiredService<Otomo.Server.CliAccounts.CliAccountBroadcaster>());
         services.AddHostedService(sp => sp.GetRequiredService<Otomo.Server.CliAccounts.CliAccountBroadcaster>());
+        // The CLIs' newest versions from the npm registry (spec 28 §6.12); never an install itself.
+        services.AddHttpClient(Otomo.Server.CliAccounts.CliReleaseFeed.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(15));
+        services.AddSingleton<Otomo.Server.CliAccounts.CliReleaseFeed>();
+        services.AddHostedService(sp => sp.GetRequiredService<Otomo.Server.CliAccounts.CliReleaseFeed>());
+        // Automatic CLI updates (spec 28 §6.13): one durable task per account, kept by the scheduler.
+        services.AddDurableTask<Otomo.Server.CliAccounts.CliUpdateTaskDefinition, Otomo.Server.CliAccounts.CliUpdateState>();
+        services.AddSingleton<Otomo.Server.CliAccounts.CliUpdateScheduler>();
+        services.AddHostedService(sp => sp.GetRequiredService<Otomo.Server.CliAccounts.CliUpdateScheduler>());
         // Orchestration (spec 17)
         services.AddScoped<Orchestration.DelegationDirectory>();
         services.AddScoped<Otomo.Runtime.Tools.IToolProvider, Orchestration.DelegationToolProvider>();

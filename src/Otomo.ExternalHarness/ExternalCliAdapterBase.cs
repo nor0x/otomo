@@ -30,6 +30,8 @@ public abstract partial class ExternalCliAdapterBase : IExternalCliAdapter
 
     public abstract CliInstallSpec Install { get; }
 
+    public abstract CliVersionRange TestedVersions { get; }
+
     public async Task<CliStatus> GetStatusAsync(ISandboxSession sandbox, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(sandbox);

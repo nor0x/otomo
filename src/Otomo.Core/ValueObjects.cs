@@ -30,6 +30,19 @@ public sealed record WorkspaceSettings
 
     /// <summary>Voice input (spec 29 §4.1); changed only through <c>PUT /api/speech/settings</c>.</summary>
     public SpeechSettings Speech { get; init; } = new();
+
+    /// <summary>When CLI accounts update their CLIs automatically (spec 28 §6.13).</summary>
+    public CliUpdateWindow CliUpdates { get; init; } = new();
+}
+
+/// <summary>
+/// The daily window for automatic CLI updates (spec 28 §6.13): from <see cref="Start"/> (HH:mm in the workspace's time
+/// zone) for <see cref="Hours"/> hours; 24 hours means at any time.
+/// </summary>
+public sealed record CliUpdateWindow
+{
+    public string Start { get; init; } = "03:00";
+    public int Hours { get; init; } = 4;
 }
 
 /// <summary>The workspace's speech-to-text engine (spec 29 §4.1, D83).</summary>

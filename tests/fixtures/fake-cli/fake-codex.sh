@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # A stand-in for the Codex CLI in tests (spec 08 EH-04/EH-10). It never contacts OpenAI and needs no account.
 # Installed as `codex` on the sandbox's PATH, it answers what otomo runs:
-#   codex --version                 prints a version
+#   codex --version                 prints a version (${FAKE_CLI_VERSION:-0.177.4})
+#   codex exec --help               lists the flags otomo's adapter passes (none with FAKE_CLI_HELP=broken)
 #   codex login --device-auth       "signs in": writes a placeholder auth file (no real credentials)
 #   codex login status              exit 0 when signed in, 1 otherwise; codex logout removes the file
 #   codex app-server                answers initialize, account/read and account/rateLimits/read (JSON lines)
@@ -15,7 +16,14 @@ dir="${FAKE_CLI_DIR:-$HOME/.fake-cli}"
 codex_home="${CODEX_HOME:-$HOME/.codex}"
 
 case "${1:-}" in
-  --version|-V) echo "codex-cli 0.177.4"; exit 0 ;;
+  --version|-V) echo "codex-cli ${FAKE_CLI_VERSION:-0.177.4}"; exit 0 ;;
+  exec)
+    if [[ "${2:-}" == "--help" ]]; then
+      echo "Usage: codex exec [OPTIONS] [PROMPT]"
+      if [[ "${FAKE_CLI_HELP:-}" == "broken" ]]; then exit 0; fi
+      printf '  %s\n' "-c, --config <key=value>" "-m, --model <MODEL>" "-s, --sandbox <SANDBOX_MODE>" "--skip-git-repo-check" "--json"
+      exit 0
+    fi ;;
   login)
     if [[ "${2:-}" == "status" ]]; then
       if [[ -f "$codex_home/auth.json" ]]; then echo "Logged in using ChatGPT"; exit 0; fi
@@ -38,7 +46,6 @@ case "${1:-}" in
       esac
     done
     exit 0 ;;
-  exec) ;;
   *) echo "usage: codex exec --json -" >&2; exit 2 ;;
 esac
 

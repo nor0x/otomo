@@ -16,7 +16,7 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225120647_AgentMemory";
+    public override string LastMigrationId => "20261229160850_CliAccountUpdates";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -655,6 +655,10 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("TEXT")
                     .HasColumnName("cli");
 
+                b.Property<long?>("CliUpdatedAt")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("cli_updated_at");
+
                 b.Property<string>("CliVersion")
                     .HasMaxLength(50)
                     .HasColumnType("TEXT")
@@ -677,6 +681,11 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("INTEGER")
                     .HasColumnName("credential_expires_at");
 
+                b.Property<string>("FailedCliVersion")
+                    .HasMaxLength(50)
+                    .HasColumnType("TEXT")
+                    .HasColumnName("failed_cli_version");
+
                 b.Property<bool>("IsDefault")
                     .HasColumnType("INTEGER")
                     .HasColumnName("is_default");
@@ -690,6 +699,15 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("INTEGER")
                     .HasColumnName("last_checked_at");
 
+                b.Property<long?>("LastUpdateCheckAt")
+                    .HasColumnType("INTEGER")
+                    .HasColumnName("last_update_check_at");
+
+                b.Property<string>("LastUpdateError")
+                    .HasMaxLength(500)
+                    .HasColumnType("TEXT")
+                    .HasColumnName("last_update_error");
+
                 b.Property<string>("Limits")
                     .HasColumnType("TEXT")
                     .HasColumnName("limits")
@@ -701,10 +719,20 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("TEXT")
                     .HasColumnName("name");
 
+                b.Property<string>("PinnedCliVersion")
+                    .HasMaxLength(50)
+                    .HasColumnType("TEXT")
+                    .HasColumnName("pinned_cli_version");
+
                 b.Property<string>("Plan")
                     .HasMaxLength(100)
                     .HasColumnType("TEXT")
                     .HasColumnName("plan");
+
+                b.Property<string>("PreviousCliVersion")
+                    .HasMaxLength(50)
+                    .HasColumnType("TEXT")
+                    .HasColumnName("previous_cli_version");
 
                 b.Property<Guid?>("SandboxId")
                     .HasColumnType("TEXT")
@@ -727,6 +755,16 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                 b.Property<long?>("TermsAcknowledgedAt")
                     .HasColumnType("INTEGER")
                     .HasColumnName("terms_acknowledged_at");
+
+                b.Property<string>("UpdatePolicy")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT")
+                    .HasColumnName("update_policy");
+
+                b.Property<Guid?>("UpdateTaskId")
+                    .HasColumnType("TEXT")
+                    .HasColumnName("update_task_id");
 
                 b.Property<long>("UpdatedAt")
                     .HasColumnType("INTEGER")

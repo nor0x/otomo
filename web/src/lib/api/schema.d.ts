@@ -775,6 +775,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cli-accounts/{id}/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Switches the account's CLI back to the version that was active before the last update (spec 28 §6.12). */
+        post: operations["CliAccounts_Rollback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cli-accounts/{id}/sign-in": {
         parameters: {
             query?: never;
@@ -4087,6 +4104,10 @@ export interface components {
         /**
          * @description A CLI account (spec 28 §5.1). `Limits` are as of now: a window whose reset passed shows as reset.
          *     `AgentCount` counts agents that name the account and, for the default account, agents that use their CLI's default.
+         *     Versions (spec 28 §6.12): `CliVersion` as the CLI prints it; `PreviousCliVersion` is what a rollback returns
+         *     to; `LatestCliVersion` is the npm registry's `latest` (null until the server could ask);
+         *     `TestedCliVersion` is the newest version otomo's adapter was checked against. `UpdatePolicy`,
+         *     `PinnedCliVersion`, `LastUpdateCheckAt` and `LastUpdateError` describe automatic updates (§6.13).
          */
         CliAccountDto: {
             /** Format: uuid */
@@ -4102,6 +4123,18 @@ export interface components {
             status: components["schemas"]["CliAccountStatus"];
             plan: null | string;
             cliVersion: null | string;
+            previousCliVersion: null | string;
+            /** Format: date-time */
+            cliUpdatedAt: null | string;
+            latestCliVersion: null | string;
+            updateAvailable: boolean;
+            compatibility: components["schemas"]["CliCompatibility"];
+            testedCliVersion: null | string;
+            updatePolicy: components["schemas"]["CliUpdatePolicy"];
+            pinnedCliVersion: null | string;
+            /** Format: date-time */
+            lastUpdateCheckAt: null | string;
+            lastUpdateError: null | string;
             /** Format: date-time */
             signedInAt: null | string;
             /** Format: date-time */
@@ -4139,7 +4172,14 @@ export interface components {
             apiKey?: null | string;
             cli?: null | components["schemas"]["ExternalCliKind"];
             auth?: null | components["schemas"]["CliAccountAuth"];
+            updatePolicy?: null | components["schemas"]["CliUpdatePolicy"];
+            pinnedCliVersion?: null | string;
         };
+        /**
+         * @description How an account's installed CLI version relates to its adapter's tested range (spec 28 §6.12).
+         * @enum {unknown}
+         */
+        CliCompatibility: "Unknown" | "Tested" | "NewerThanTested" | "OlderThanSupported";
         /** @description A CLI account's last known plan limits (spec 28 §4.2), merged window by window (D81). */
         CliLimitSnapshot: {
             /** Format: date-time */
@@ -4162,6 +4202,21 @@ export interface components {
         /** @description The install process that was started (or is already running). */
         CliProcessStartedDto: {
             processId: string;
+        };
+        /**
+         * @description How a CLI account's CLI is kept current (spec 28 §6.13): up to the adapter's tested version (the default), to the
+         *     newest release, only by hand, or held at a pinned version.
+         * @enum {unknown}
+         */
+        CliUpdatePolicy: "AutomaticTested" | "Automatic" | "Manual" | "Pinned";
+        /**
+         * @description The daily window for automatic CLI updates (spec 28 §6.13): from string CliUpdateWindow.Start (HH:mm in the workspace's time
+         *     zone) for int CliUpdateWindow.Hours hours; 24 hours means at any time.
+         */
+        CliUpdateWindow: {
+            start?: string;
+            /** Format: int32 */
+            hours?: number;
         };
         /** @description Copies a design into the local pack; `newName` defaults to the design's name. */
         CloneHomeDesignRequest: {
@@ -5903,7 +5958,7 @@ export interface components {
             readAt: null | string;
         };
         /** @enum {unknown} */
-        NotificationKind: "InputRequested" | "RunFailed" | "RunCompleted" | "JobFailed" | "SandboxFailed" | "System" | "GuestReplied" | "CliLimit" | "MemoryReflected";
+        NotificationKind: "InputRequested" | "RunFailed" | "RunCompleted" | "JobFailed" | "SandboxFailed" | "System" | "GuestReplied" | "CliLimit" | "MemoryReflected" | "CliUpdate";
         /** @description A page of the user's notifications and how many are unread (for the bell's badge). */
         NotificationPageDto: {
             items: components["schemas"]["NotificationDto"][];
@@ -7246,6 +7301,8 @@ export interface components {
             backup?: components["schemas"]["BackupSchedule"];
             /** @description Voice input (spec 29 §4.1); changed only through `PUT /api/speech/settings`. */
             speech?: components["schemas"]["SpeechSettings"];
+            /** @description When CLI accounts update their CLIs automatically (spec 28 §6.13). */
+            cliUpdates?: components["schemas"]["CliUpdateWindow"];
         };
         /** @description Everything the overview page shows, in one call; events keep it live afterwards (spec 17 §5.1). */
         WorkspaceStatusDto: {
@@ -9251,6 +9308,55 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CliAccounts_Rollback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliAccountDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

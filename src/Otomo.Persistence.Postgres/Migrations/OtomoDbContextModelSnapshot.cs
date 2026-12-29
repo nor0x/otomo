@@ -17,7 +17,7 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261225120651_AgentMemory";
+    public override string LastMigrationId => "20261229160921_CliAccountUpdates";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -664,6 +664,10 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(32)")
                     .HasColumnName("cli");
 
+                b.Property<DateTimeOffset?>("CliUpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("cli_updated_at");
+
                 b.Property<string>("CliVersion")
                     .HasMaxLength(50)
                     .HasColumnType("character varying(50)")
@@ -686,6 +690,11 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("credential_expires_at");
 
+                b.Property<string>("FailedCliVersion")
+                    .HasMaxLength(50)
+                    .HasColumnType("character varying(50)")
+                    .HasColumnName("failed_cli_version");
+
                 b.Property<bool>("IsDefault")
                     .HasColumnType("boolean")
                     .HasColumnName("is_default");
@@ -699,6 +708,15 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("last_checked_at");
 
+                b.Property<DateTimeOffset?>("LastUpdateCheckAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("last_update_check_at");
+
+                b.Property<string>("LastUpdateError")
+                    .HasMaxLength(500)
+                    .HasColumnType("character varying(500)")
+                    .HasColumnName("last_update_error");
+
                 b.Property<string>("Limits")
                     .HasColumnType("jsonb")
                     .HasColumnName("limits")
@@ -710,10 +728,20 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("character varying(100)")
                     .HasColumnName("name");
 
+                b.Property<string>("PinnedCliVersion")
+                    .HasMaxLength(50)
+                    .HasColumnType("character varying(50)")
+                    .HasColumnName("pinned_cli_version");
+
                 b.Property<string>("Plan")
                     .HasMaxLength(100)
                     .HasColumnType("character varying(100)")
                     .HasColumnName("plan");
+
+                b.Property<string>("PreviousCliVersion")
+                    .HasMaxLength(50)
+                    .HasColumnType("character varying(50)")
+                    .HasColumnName("previous_cli_version");
 
                 b.Property<Guid?>("SandboxId")
                     .HasColumnType("uuid")
@@ -736,6 +764,16 @@ partial class OtomoDbContextModelSnapshot : ModelSnapshot
                 b.Property<DateTimeOffset?>("TermsAcknowledgedAt")
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("terms_acknowledged_at");
+
+                b.Property<string>("UpdatePolicy")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)")
+                    .HasColumnName("update_policy");
+
+                b.Property<Guid?>("UpdateTaskId")
+                    .HasColumnType("uuid")
+                    .HasColumnName("update_task_id");
 
                 b.Property<DateTimeOffset>("UpdatedAt")
                     .HasColumnType("timestamp with time zone")

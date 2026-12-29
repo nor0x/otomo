@@ -12,7 +12,8 @@ namespace Otomo.Sandbox.Fake;
 /// (<c>claude.jsonl</c> / <c>codex.jsonl</c> from the transcripts folder, or a short built-in one). Lines starting
 /// with <c>#</c> (the scripts' directives) are left out. It also answers the CLI account helper
 /// (<c>otomo-cli-account</c>, spec 28 §5.3) with placeholder files in the account folder: install, login (also through
-/// the sign-in terminal), status, limits and logout. Testing only.
+/// the sign-in terminal), status, limits and logout, and side-by-side installs with <c>activate</c> (spec 28 §6.12): the
+/// active and the previous version are kept in placeholder files. Testing only.
 /// </summary>
 public static class FakeCliEmulator
 {
@@ -37,8 +38,36 @@ public static class FakeCliEmulator
 
     private static string Marker(Cli cli) => $"{SandboxdApi.HomePath}/.local/bin/{cli.Binary}";
 
-    private static readonly (string Slug, string Binary, string Version)[] AccountClis =
-        [("claude-code", "claude", "2.1.346 (Claude Code)"), ("codex", "codex", "codex-cli 0.177.4")];
+    private static readonly (string Slug, string Binary, string Version, string Format)[] AccountClis =
+        [("claude-code", "claude", "2.1.346", "{0} (Claude Code)"), ("codex", "codex", "0.177.4", "codex-cli {0}")];
+
+    private static string ActiveFile(string slug) => $"/otomo/accounts/{slug}/cli/.fake-current";
+
+    private static string PreviousFile(string slug) => $"/otomo/accounts/{slug}/cli/.fake-previous";
+
+    private static string? ReadVersion(FakeSandboxSession session, string path) => session.FileExists(path) ? session.ReadText(path).Trim() : null;
+
+    /// <summary>Switches the active version like the helper: the replaced one becomes the previous one.</summary>
+    private static (string Active, string? Previous) Activate(FakeSandboxSession session, string slug, string defaultVersion, string version)
+    {
+        var active = ReadVersion(session, ActiveFile(slug)) ?? defaultVersion;
+        var previous = ReadVersion(session, PreviousFile(slug));
+        if (active != version)
+        {
+            previous = active;
+        }
+        session.AddFile(ActiveFile(slug), version + "\n");
+        if (previous is null || previous == version)
+        {
+            session.RemoveFile(PreviousFile(slug));
+            previous = null;
+        }
+        else
+        {
+            session.AddFile(PreviousFile(slug), previous + "\n");
+        }
+        return (version, previous);
+    }
 
     private static string AccountMarker(string slug, string binary) => $"/otomo/accounts/{slug}/cli/bin/{binary}";
 
@@ -60,6 +89,7 @@ public static class FakeCliEmulator
             return null;
         }
         var (verb, slug) = (parts[at + 1], parts[at + 2]);
+        var arg = parts.Length > at + 3 && parts[at + 3] != "2>&1" ? parts[at + 3].Trim('\'') : null;
         var cli = AccountClis.FirstOrDefault(c => c.Slug == slug);
         if (cli.Binary is null)
         {
@@ -70,13 +100,36 @@ public static class FakeCliEmulator
         switch (verb)
         {
             case "install":
+            {
+                // A version that names "broken" fails the smoke test and leaves the active version as it is.
+                if (arg?.Contains("broken", StringComparison.Ordinal) == true)
+                {
+                    return Answer(JsonSerializer.Serialize(new { error = new { code = "smoke_test_failed", message = cli.Binary + " --help no longer lists --json. The current version stays active." } }), 1);
+                }
+                var first = !installed;
                 session.AddFile(AccountMarker(slug, cli.Binary), "#!/bin/sh\n# fake\n", "0755");
-                return Answer(JsonSerializer.Serialize(new { cliVersion = cli.Version }));
+                var (active, previous) = first ? Activate(session, slug, arg ?? cli.Version, arg ?? cli.Version) : Activate(session, slug, cli.Version, arg ?? cli.Version);
+                return Answer(JsonSerializer.Serialize(new { cliVersion = string.Format(System.Globalization.CultureInfo.InvariantCulture, cli.Format, active), activeVersion = active, previousVersion = previous }));
+            }
+            case "activate":
+            {
+                var previous = ReadVersion(session, PreviousFile(slug));
+                var current = ReadVersion(session, ActiveFile(slug)) ?? cli.Version;
+                if (!installed || arg is null || (arg != previous && arg != current))
+                {
+                    return Answer(JsonSerializer.Serialize(new { error = new { code = "version_not_installed", message = $"Version {arg} is not installed in this account." } }), 1);
+                }
+                var (active, now) = Activate(session, slug, cli.Version, arg);
+                return Answer(JsonSerializer.Serialize(new { cliVersion = string.Format(System.Globalization.CultureInfo.InvariantCulture, cli.Format, active), activeVersion = active, previousVersion = now }));
+            }
             case "status":
+                var version = ReadVersion(session, ActiveFile(slug)) ?? cli.Version;
                 return Answer(JsonSerializer.Serialize(new
                 {
                     installed,
-                    cliVersion = installed ? cli.Version : null,
+                    cliVersion = installed ? string.Format(System.Globalization.CultureInfo.InvariantCulture, cli.Format, version) : null,
+                    activeVersion = installed ? version : null,
+                    previousVersion = installed ? ReadVersion(session, PreviousFile(slug)) : null,
                     signedIn,
                     expired = false,
                     plan = signedIn && slug == "codex" ? "plus" : null,

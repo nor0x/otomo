@@ -38,6 +38,8 @@
 	let defaultEmbeddingModel = $state<ModelRef | null>(null);
 	let defaultSandboxTemplateId = $state('');
 	let retentionDays = $state(30);
+	let cliUpdateStart = $state('03:00');
+	let cliUpdateHours = $state(4);
 	let busy = $state(false);
 	let error = $state('');
 
@@ -51,6 +53,8 @@
 		defaultEmbeddingModel = s.defaultEmbeddingModel ?? null;
 		defaultSandboxTemplateId = s.defaultSandboxTemplateId ?? '';
 		retentionDays = s.retentionDays ?? 30;
+		cliUpdateStart = s.cliUpdates?.start ?? '03:00';
+		cliUpdateHours = s.cliUpdates?.hours ?? 4;
 	}
 
 	// Fill the form once per loaded version, so typing is not overwritten by refetches.
@@ -75,7 +79,8 @@
 					smallTaskModel,
 					defaultEmbeddingModel,
 					defaultSandboxTemplateId: defaultSandboxTemplateId || null,
-					retentionDays
+					retentionDays,
+					cliUpdates: { start: cliUpdateStart, hours: cliUpdateHours }
 				}
 			});
 			queryClient.setQueryData(workspaceSettingsKey, saved);
@@ -173,6 +178,35 @@
 				/>
 				<p class="text-xs text-muted-foreground">{t('settings.general.retentionHelp')}</p>
 			</div>
+
+			<fieldset class="flex flex-col gap-1.5" data-testid="general-cli-updates">
+				<legend class="text-sm font-medium">{t('settings.general.cliUpdates')}</legend>
+				<div class="flex flex-wrap items-end gap-3">
+					<div class="flex flex-col gap-1.5">
+						<Label for="ws-cli-start">{t('settings.general.cliUpdatesStart')}</Label>
+						<Input
+							id="ws-cli-start"
+							type="time"
+							class="w-32"
+							bind:value={cliUpdateStart}
+							required
+						/>
+					</div>
+					<div class="flex flex-col gap-1.5">
+						<Label for="ws-cli-hours">{t('settings.general.cliUpdatesHours')}</Label>
+						<Input
+							id="ws-cli-hours"
+							type="number"
+							min={1}
+							max={24}
+							class="w-24"
+							bind:value={cliUpdateHours}
+							required
+						/>
+					</div>
+				</div>
+				<p class="text-xs text-muted-foreground">{t('settings.general.cliUpdatesHelp')}</p>
+			</fieldset>
 
 			{#if error}<p class="text-sm text-destructive" role="alert">{error}</p>{/if}
 			<div>

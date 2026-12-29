@@ -154,6 +154,14 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **Limit snapshot** | `CliLimitSnapshot` | A CLI account's last known limit windows, observed in a run or by a check, merged window by window (D81). |
 | **Value at API prices** | `UsageRecord.ValueMicroUsd` | What a subscription account's usage would have cost on the vendor's API; shown as a value, never counted as spend. |
 | **Provider balance** | `ProviderConnection.Balance` | The credit a provider reports for an API key (OpenRouter in v1). |
+| **Tested versions** | `IExternalCliAdapter.TestedVersions` (`CliVersionRange`) | The oldest and newest CLI version an adapter's arguments and event mapping were checked against; bumped when the fixtures are checked against a new release (spec 28 §6.12). |
+| **CLI compatibility** | `CliCompatibility` | Where an account's installed CLI version stands against its adapter's tested versions: `Tested`, `NewerThanTested`, `OlderThanSupported` or `Unknown`. |
+| **Release check** | `CliReleaseFeed` | The server's daily question to the npm registry for each CLI's `latest` dist-tag; it never installs anything (spec 28 §6.12, D89). |
+| **Side-by-side install** | `cli/versions/<version>` | An account's CLI versions each in their own npm prefix on the account volume; `cli/current` points at the active one and `cli/bin` points through it, so an update or rollback is one atomic link switch (D89). |
+| **Update policy** | `CliUpdatePolicy` | How an account's CLI is kept current: `AutomaticTested` (default; up to the tested versions), `Automatic` (latest), `Manual`, `Pinned` (spec 28 §6.13, D90). |
+| **Update window** | `WorkspaceSettings.CliUpdates` | The daily time span (start and hours, workspace time zone) in which automatic CLI updates run. |
+| **Update task** | `otomo.cli.update` | The durable task per CLI account that waits for the update window and an idle account, then installs the policy's target version. |
+| **Rollback** | `POST /api/cli-accounts/{id}/rollback` | Switching an account's CLI back to the version that was active before the last update (`PreviousCliVersion`). |
 
 ## Speech (spec 29)
 
