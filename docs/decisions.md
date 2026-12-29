@@ -1192,7 +1192,7 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 
 ---
 
-## D89 — An agent's permanent secret variables are references in its config, resolved per command, never set in the container
+## D92 — An agent's permanent secret variables are references in its config, resolved per command, never set in the container
 *Status: proposed, 2026-12-28 (spec 32; extends D5, D16 and D87). D88 is taken by spec 31 (agent memory).*
 
 **Context.** To give one agent a lasting credential, the user has to make a sandbox template for it. The template's `SecretEnvVars` are decrypted into the container's environment when it's created: every process can read them, and each change needs a rebuild. Session secrets (D87) avoid both problems but end with the conversation. Users look for a place in the agent's own settings.

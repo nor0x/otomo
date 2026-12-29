@@ -30,7 +30,7 @@ environment, where every process can read it (spec 09 §8).
 
 - 05 (agent config, versions, packages), 06 (`shell`, `ContextBuilder`), 08 (CLI launch environment), 09 (`ExecRequest.Env`,
   templates), 15 (approval cards), 20 (secrets, usages, workspace packages), 30 (session secrets, redaction, name rules).
-- Decisions: D5 (model keys stay out of sandboxes), D16, D87, and the new D89.
+- Decisions: D5 (model keys stay out of sandboxes), D16, D87, and the new D92.
 
 ## 3. Concepts
 
@@ -183,7 +183,7 @@ public interface IAgentSecretEnv                        // Otomo.Runtime, single
 
 | ID | Task | Acceptance |
 |---|---|---|
-| AE-01 ✅ | This spec, D89, glossary entry, README row, cross-references in specs 05, 09, 20, 30 and `docs/security.md` | Docs merged |
+| AE-01 ✅ | This spec, D92, glossary entry, README row, cross-references in specs 05, 09, 20, 30 and `docs/security.md` | Docs merged |
 | AE-02 ✅ | `SandboxSettings.SecretEnv`, validation (§4) including `model_key_in_sandbox`, missing-reference check, `not_allowed_by_agent` for workspace-control tools, secret usages (§6.6), agent and workspace package rules; OpenAPI client regenerated | Unit tests for every validation rule; usages list the agent and `409 secret_in_use` on delete; package round trips (agent: names dropped with a warning; workspace: placeholders resolved, missing listed) |
 | AE-03 ✅ | `IAgentSecretEnv`, delivery to `shell` (foreground and background) and the CLI launch, the missing-secret line, `LastUsedAt`, context lines, approval chip, the `request_secret` rules of §6.4 | Integration tests with the fake sandbox: `ExecRequest.Env` has the variable, with a session secret on top when replaced; the CLI launch has it in `Env`; a deleted secret gives the note and no variable; a saved change applies to the next command; context and chip snapshots; the config version and thread entries don't contain the value |
 | AE-04 | Redaction registrations (§6.5) | Tests: `shell` output that echoes the value or its base64 is stored as `[secret:NAME]`; registrations end when the secret changes; the no-leak search of spec 30 §10 extended to an agent secret |
