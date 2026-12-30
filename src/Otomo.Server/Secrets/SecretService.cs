@@ -161,6 +161,10 @@ public sealed class SecretService(OtomoDbContext db, ISecretStore store)
         foreach (var a in agents)
         {
             Add(a.Config.Harness.ExternalCli?.ApiKeySecretId, "agent", a.Id, a.Name);
+            foreach (var id in Otomo.Core.Agents.AgentConfigNormalizer.Normalize(a.Config).Sandbox.SecretEnv.Values)
+            {
+                Add(id, "agent", a.Id, a.Name); // spec 32 §6.6
+            }
         }
         return usages;
     }

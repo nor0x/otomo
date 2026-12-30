@@ -184,7 +184,7 @@ public interface IAgentSecretEnv                        // Otomo.Runtime, single
 | ID | Task | Acceptance |
 |---|---|---|
 | AE-01 ✅ | This spec, D92, glossary entry, README row, cross-references in specs 05, 09, 20, 30 and `docs/security.md` | Docs merged |
-| AE-02 | `SandboxSettings.SecretEnv`, validation (§4) including `model_key_in_sandbox`, missing-reference check, `not_allowed_by_agent` for workspace-control tools, secret usages (§6.6), agent and workspace package rules; OpenAPI client regenerated | Unit tests for every validation rule; usages list the agent and `409 secret_in_use` on delete; package round trips (agent: names dropped with a warning; workspace: placeholders resolved, missing listed) |
+| AE-02 ✅ | `SandboxSettings.SecretEnv`, validation (§4) including `model_key_in_sandbox`, missing-reference check, `not_allowed_by_agent` for workspace-control tools, secret usages (§6.6), agent and workspace package rules; OpenAPI client regenerated | Unit tests for every validation rule; usages list the agent and `409 secret_in_use` on delete; package round trips (agent: names dropped with a warning; workspace: placeholders resolved, missing listed) |
 | AE-03 | `IAgentSecretEnv`, delivery to `shell` (foreground and background) and the CLI launch, the missing-secret line, `LastUsedAt`, context lines, approval chip, the `request_secret` rules of §6.4 | Integration tests with the fake sandbox: `ExecRequest.Env` has the variable, with a session secret on top when replaced; the CLI launch has it in `Env`; a deleted secret gives the note and no variable; a saved change applies to the next command; context and chip snapshots; the config version and thread entries don't contain the value |
 | AE-04 | Redaction registrations (§6.5) | Tests: `shell` output that echoes the value or its base64 is stored as `[secret:NAME]`; registrations end when the secret changes; the no-leak search of spec 30 §10 extended to an agent secret |
 | AE-05 | Editor section, Settings → Secrets usage link, the Conversation → Secrets "From the agent's settings" list | Vitest for the section (add, pick, create inline, override note, missing note, sandbox off); Playwright: set a variable, the next `shell` call sees it, the chat never shows the value |
@@ -192,6 +192,14 @@ public interface IAgentSecretEnv                        // Otomo.Runtime, single
 | AE-07 | Docs: a section in `docs/guides/session-secrets.md` (keep a secret for an agent), `docs/guides/sandbox-templates.md` (template vs agent variables), `docs/security.md` T7 | Guide merged |
 
 ### 9.1 Implementation notes
+
+- **AE-02:**
+  - The name rules of spec 30 §6.1 moved to `Otomo.Core.Agents.SecretEnvNames`; `SessionSecretNames` adds only the template-name rule on top.
+  - Secret variables are a sandbox requirement ("secret environment variables"), so a config without the sandbox gets the usual `sandbox_required` error on `sandbox.enabled`.
+  - `AgentReferenceFacts.ModelKeySecrets` lists the referenced secrets that are a provider connection's key, for `model_key_in_sandbox`.
+  - The refusal before the approval gate is a new tool contract, `IApprovalRefusal`. Native workspace-control tools implement it through `WorkspaceTool.Refuse`, and otomo's MCP server through `OtomoMcpTool.Refuse`, so CLI agents get the same answer. The calls check again after the merge, which also catches `sandbox: null`.
+  - Users on `/mcp` (no agent caller) can set the field, like in the editor.
+  - Agent packages list the names under `sandbox.secretEnv`. Workspace packages carry the placeholders in `agent-secret-env.json` (slug → name → placeholder). A workspace import with `overwrite` replaces the agent's variables with the resolved ones.
 
 ## 10. Tests
 

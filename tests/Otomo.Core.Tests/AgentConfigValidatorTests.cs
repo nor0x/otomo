@@ -409,4 +409,75 @@ public sealed class AgentConfigValidatorTests
         (exception.ErrorCode, exception.StatusCode).ShouldBe(("invalid_config", 422));
         exception.Details["errors"].ShouldBeOfType<Dictionary<string, string[]>>().Keys.ShouldBe(["outputTypeId"]);
     }
+
+    // ---------- Spec 32 §4: agent secret variables ----------
+
+    private static readonly Guid ModelKey = Guid.CreateVersion7();
+
+    private static AgentConfig WithSecretEnv(Dictionary<string, Guid> env, bool sandbox = true) =>
+        Valid with { Sandbox = new SandboxSettings { Enabled = sandbox, SecretEnv = env } };
+
+    private static AgentReferenceFacts FactsWithModelKey() => Facts() with
+    {
+        Secrets = new HashSet<Guid> { Secret, ModelKey },
+        ModelKeySecrets = new HashSet<Guid> { ModelKey },
+    };
+
+    [Fact]
+    public void Secret_variables_referencing_workspace_secrets_are_valid()
+    {
+        var result = Validate(WithSecretEnv(new() { ["GITHUB_TOKEN"] = Secret, ["DB_PASSWORD"] = Secret }), FactsWithModelKey());
+
+        result.IsValid.ShouldBeTrue(string.Join("; ", result.Errors.Select(e => e.Message)));
+    }
+
+    [Theory]
+    [InlineData("github_token", "invalid_secret_name")]
+    [InlineData("1TOKEN", "invalid_secret_name")]
+    [InlineData("PATH", "invalid_secret_name")]
+    [InlineData("LD_PRELOAD", "invalid_secret_name")]
+    [InlineData("OTOMO_TOKEN", "invalid_secret_name")]
+    [InlineData("ANTHROPIC_API_KEY", "invalid_secret_name")]
+    [InlineData("OPENAI_API_KEY", "invalid_secret_name")]
+    public void Secret_variable_names_are_unreserved_environment_variable_names(string name, string code)
+    {
+        var result = Validate(WithSecretEnv(new() { [name] = Secret }));
+
+        result.Errors.ShouldContain(e => e.Field == $"sandbox.secretEnv.{name}" && e.Code == code);
+    }
+
+    [Fact]
+    public void A_secret_variable_needs_an_existing_secret_that_is_no_model_key()
+    {
+        var missing = Validate(WithSecretEnv(new() { ["TOKEN"] = Guid.CreateVersion7() }), FactsWithModelKey());
+        var modelKey = Validate(WithSecretEnv(new() { ["TOKEN"] = ModelKey }), FactsWithModelKey());
+
+        missing.Errors.ShouldContain(e => e.Field == "sandbox.secretEnv.TOKEN" && e.Code == "secret_not_found");
+        modelKey.Errors.ShouldContain(e => e.Field == "sandbox.secretEnv.TOKEN" && e.Code == "model_key_in_sandbox");
+    }
+
+    [Fact]
+    public void At_most_twenty_secret_variables()
+    {
+        var env = Enumerable.Range(0, AgentConfigValidator.MaxSecretEnv + 1).ToDictionary(i => $"TOKEN_{i}", _ => Secret);
+
+        Validate(WithSecretEnv(env)).Errors.ShouldContain(e => e.Field == "sandbox.secretEnv" && e.Code == "too_many_secret_env");
+        Validate(WithSecretEnv(env.Take(AgentConfigValidator.MaxSecretEnv).ToDictionary())).IsValid.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Secret_variables_need_the_sandbox()
+    {
+        var result = Validate(WithSecretEnv(new() { ["GITHUB_TOKEN"] = Secret }, sandbox: false));
+
+        result.Errors.ShouldContain(e => e.Field == "sandbox.enabled" && e.Code == "sandbox_required" && e.Message.Contains("secret environment variables"));
+    }
+
+    [Fact]
+    public void A_null_secret_variable_map_is_normalized_to_empty()
+    {
+        var config = Valid with { Sandbox = new SandboxSettings { SecretEnv = null! } };
+
+        config.Normalize().Sandbox.SecretEnv.ShouldBeEmpty();
+    }
 }

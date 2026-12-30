@@ -106,6 +106,10 @@ public sealed class ToolTaskDefinition(IOptions<RuntimeOptions> options, ILogger
         }
         var gate = ctx.Services.GetRequiredService<IApprovalGate>();
         var arguments = ParseArguments(s.ArgumentsJson);
+        if (tool is IApprovalRefusal refusal && await refusal.RefuseAsync(Invocation(ctx, config, arguments), ct) is { } refused)
+        {
+            return Finish(ctx, refused);
+        }
         var storage = ctx.Services.GetRequiredService<IDurableStorage>();
         var threadAllow = await storage.GetStateDocAsync(s.ThreadId, ThreadDocs.Approvals, ct) is { } doc ? EntryJson.Read<ThreadApprovalsDoc>(doc.Value) : null;
         var approval = new ApprovalContext(s.AgentId, s.ThreadId, s.RunId, config, tool.Descriptor, arguments, new CallerIdentity.Agent(s.AgentId))

@@ -63,6 +63,9 @@ public sealed class WorkspacePackage
     public List<SlashCommandPackage> SlashCommands { get; } = [];
     public List<PreferencePackage> Preferences { get; } = [];
 
+    /// <summary>Agents' secret variables by agent slug (spec 32 §6.6): name → secret placeholder.</summary>
+    public Dictionary<string, Dictionary<string, SecretPlaceholder>> AgentSecretEnv { get; } = new(StringComparer.Ordinal);
+
     /// <summary>Home packs as pack zips by key (spec 26 §6.9): the local pack (<c>local/local</c>) and the installed ones.</summary>
     public Dictionary<string, byte[]> HomePacks { get; } = new(StringComparer.Ordinal);
 
@@ -100,6 +103,10 @@ public sealed class WorkspacePackage
                 Write(zip, $"jobs/{FileName(item.Name)}.json", Json(item));
             }
             Write(zip, "slash-commands.json", Json(SlashCommands));
+            if (AgentSecretEnv.Count > 0)
+            {
+                Write(zip, "agent-secret-env.json", Json(AgentSecretEnv));
+            }
             foreach (var item in Preferences)
             {
                 Write(zip, $"preferences/{FileName(item.Key)}.json", Json(item));
@@ -178,6 +185,12 @@ public sealed class WorkspacePackage
                         break;
                     case ["slash-commands.json"]:
                         package.SlashCommands.AddRange(Parse<List<SlashCommandPackage>>(bytes, name));
+                        break;
+                    case ["agent-secret-env.json"]:
+                        foreach (var (slug, map) in Parse<Dictionary<string, Dictionary<string, SecretPlaceholder>>>(bytes, name))
+                        {
+                            package.AgentSecretEnv[slug] = map;
+                        }
                         break;
                     case ["preferences", var file] when file.EndsWith(".json", StringComparison.Ordinal):
                         package.Preferences.Add(Parse<PreferencePackage>(bytes, name));

@@ -32,6 +32,9 @@ public sealed record AgentReferenceFacts
     public IReadOnlySet<Guid> Agents { get; init; } = new HashSet<Guid>();
     public IReadOnlySet<Guid> Secrets { get; init; } = new HashSet<Guid>();
 
+    /// <summary>Secrets that are a model provider connection's API key: never in a sandbox (D5, spec 32 §4).</summary>
+    public IReadOnlySet<Guid> ModelKeySecrets { get; init; } = new HashSet<Guid>();
+
     /// <summary>CLI accounts that exist, with their CLI (spec 28).</summary>
     public IReadOnlyDictionary<Guid, ExternalCliKind> CliAccounts { get; init; } = new Dictionary<Guid, ExternalCliKind>();
 
@@ -90,6 +93,10 @@ public sealed record AgentRequirements(
         if (config.Harness.Kind == HarnessKind.ExternalCli)
         {
             reasons.Add("the external CLI harness");
+        }
+        if (config.Sandbox.SecretEnv.Count > 0)
+        {
+            reasons.Add("secret environment variables");
         }
 
         // Native agents always have ask_user, so they always need a model that can call tools. External CLIs bring

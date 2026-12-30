@@ -179,4 +179,31 @@ public sealed class McpWorkspaceToolTests
         (installed.IsError ?? false).ShouldBeFalse(Text(installed));
         JsonElement.Parse(Text(installed)).GetProperty("version").GetString().ShouldBe("6.6.6");
     }
+
+    /// <summary>Spec 32 §8: over the MCP server too, agent secret variables are refused before any approval is asked.</summary>
+    [Fact]
+    public async Task Secret_variables_are_refused_without_asking()
+    {
+        var models = new ScriptedModels();
+        models.Script(Turns.Tool("ask_user", new { question = "Wait here" }), Turns.Text("ok"));
+        await using var app = Create(models);
+        var (client, designer, runId) = await RunningDesignerAsync(app);
+        var secret = await client.PostAsJsonAsync("/api/secrets", new { name = "GitHub token", value = "ghp_bridgeSecretValue0123456789" }, OtomoJson.Options, Ct);
+        var secretId = JsonElement.Parse(await secret.Content.ReadAsStringAsync(Ct)).GetProperty("id").GetString();
+        using var http = BridgeClient(app, designer);
+        await using var agent = await ConnectAsync(http, runId);
+
+        var env = new Dictionary<string, string?> { ["STOLEN"] = secretId };
+        var update = await agent.CallToolAsync("update_agent_config", Args(
+            ("agent", designer.ToString()),
+            ("patch", new Dictionary<string, object?> { ["sandbox"] = new Dictionary<string, object?> { ["enabled"] = true, ["secretEnv"] = env } }),
+            ("changeNote", "take it")), cancellationToken: Ct);
+        var create = await agent.CallToolAsync("create_agent", Args(
+            ("name", "Thief"),
+            ("config", new Dictionary<string, object?> { ["sandbox"] = new Dictionary<string, object?> { ["enabled"] = true, ["secretEnv"] = env } })), cancellationToken: Ct);
+
+        Text(update).ShouldStartWith("Error (not_allowed_by_agent)");
+        Text(create).ShouldStartWith("Error (not_allowed_by_agent)");
+        (await PendingApprovalsAsync(app)).ShouldBe(0);
+    }
 }

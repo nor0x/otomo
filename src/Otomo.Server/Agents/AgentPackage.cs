@@ -110,6 +110,9 @@ public sealed class SandboxYaml
     public string? Template { get; set; }
     public ResourcesYaml? Resources { get; set; }
     public int? IdleSuspendMinutes { get; set; }
+
+    /// <summary>Names of the agent's secret variables (spec 32 §6.6); their secrets are never part of a package.</summary>
+    public List<string>? SecretEnv { get; set; }
 }
 
 public sealed class ResourcesYaml

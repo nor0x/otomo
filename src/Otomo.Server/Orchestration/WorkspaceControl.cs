@@ -73,7 +73,14 @@ public sealed record WorkspaceTool(
     Func<WorkspaceCall, CancellationToken, Task<object>> Run,
     Func<WorkspaceCall, CancellationToken, Task<string>> Summarize,
     Func<WorkspaceCall, CancellationToken, Task<ApprovalPreview?>>? Preview = null,
-    Func<WorkspaceCall, CancellationToken, Task<string?>>? Exempt = null);
+    Func<WorkspaceCall, CancellationToken, Task<string?>>? Exempt = null)
+{
+    /// <summary>Refuses an agent's call before the approval gate (<see cref="IApprovalRefusal"/>); null lets it go on.</summary>
+    public Func<WorkspaceCall, CancellationToken, Task<WorkspaceRefusal?>>? Refuse { get; init; }
+}
+
+/// <summary>Why a workspace-control call is refused without asking (spec 32 §8).</summary>
+public sealed record WorkspaceRefusal(string Code, string Message);
 
 /// <summary>
 /// The workspace-control tools (spec 17 §5.3): agents with <c>WorkspaceControl.Enabled</c> get them as tools of source
@@ -113,7 +120,10 @@ public static class WorkspaceControl
               "additionalProperties": false
             }
             """), ToolRisk.Write, true,
-            CreateAgentAsync, (c, _) => Task.FromResult($"Create the agent \"{c.String("name")}\"{(c.String("templateKey") is { } k ? $" from the template {k}" : "")}.")),
+            CreateAgentAsync, (c, _) => Task.FromResult($"Create the agent \"{c.String("name")}\"{(c.String("templateKey") is { } k ? $" from the template {k}" : "")}."))
+        {
+            Refuse = SecretEnvRefusalAsync,
+        },
         new("update_agent_config", "Changes an agent's configuration with a JSON merge patch on its AgentConfig and saves it as a new version.",
             Schema($$"""
             {
@@ -127,7 +137,10 @@ public static class WorkspaceControl
               "additionalProperties": false
             }
             """), ToolRisk.Write, true,
-            UpdateAgentConfigAsync, async (c, ct) => $"Change the configuration of {await AgentLabelAsync(c, ct)}: {c.String("changeNote")}"),
+            UpdateAgentConfigAsync, async (c, ct) => $"Change the configuration of {await AgentLabelAsync(c, ct)}: {c.String("changeNote")}")
+        {
+            Refuse = SecretEnvRefusalAsync,
+        },
         new("list_jobs", "Lists the jobs (scheduled or triggered prompts) of the workspace, optionally of one agent.",
             Schema($$"""{ "type": "object", "properties": { {{AgentArg}} }, "additionalProperties": false }"""), ToolRisk.ReadOnly, false,
             ListJobsAsync, (_, _) => Task.FromResult("List the jobs of the workspace.")),
@@ -320,6 +333,10 @@ public static class WorkspaceControl
         else
         {
             var config = Patch(new AgentConfig(), call.Element("config"));
+            if (call.Caller.AgentId is not null && config.Sandbox.SecretEnv.Count > 0)
+            {
+                throw SecretEnvByAgent();
+            }
             agent = await call.Service<AgentService>().CreateAsync(new AgentDraft(name, null, description ?? "", new AgentAppearance(), config,
                 ChangeNote: call.Caller.AgentId is null ? "Created over MCP" : "Created by an agent"), ct);
         }
@@ -334,6 +351,10 @@ public static class WorkspaceControl
         var agent = await AgentAsync(call, ct);
         var current = (await db.AgentVersions.AsNoTracking().FirstAsync(v => v.Id == agent.CurrentVersionId, ct)).Config;
         var config = Patch(current, patch);
+        if (call.Caller.AgentId is not null && !Same(current.Sandbox.SecretEnv, config.Sandbox.SecretEnv))
+        {
+            throw SecretEnvByAgent();
+        }
         if (call.Caller.AgentId == agent.Id && RaisesOwnPermissions(current, config) is { } section)
         {
             throw OtomoException.Forbidden("self_escalation",
@@ -342,6 +363,43 @@ public static class WorkspaceControl
         var version = await call.Service<AgentService>().SaveConfigAsync(agent, config, changeNote, ct);
         return new { id = agent.Id, slug = agent.Slug, version = version.Number };
     }
+
+    /// <summary>
+    /// Spec 32 §8: agents never set agent secret variables, for any agent and even with approval, so a manipulated agent
+    /// cannot ask the user to route a workspace secret into a sandbox. Checked before the approval gate and again in the call.
+    /// </summary>
+    private static async Task<WorkspaceRefusal?> SecretEnvRefusalAsync(WorkspaceCall call, CancellationToken ct)
+    {
+        if (call.Caller.AgentId is null)
+        {
+            return null;
+        }
+        try
+        {
+            if (call.Element("patch") is { ValueKind: JsonValueKind.Object } patch)
+            {
+                var agent = await AgentAsync(call, ct);
+                var current = (await call.Service<OtomoDbContext>().AgentVersions.AsNoTracking().FirstAsync(v => v.Id == agent.CurrentVersionId, ct)).Config;
+                return Same(current.Sandbox.SecretEnv, Patch(current, patch).Sandbox.SecretEnv) ? null : Refusal();
+            }
+            return call.String("templateKey") is not { Length: > 0 } && Patch(new AgentConfig(), call.Element("config")).Sandbox.SecretEnv.Count > 0
+                ? Refusal()
+                : null;
+        }
+        catch (OtomoException)
+        {
+            return null; // the call itself reports a bad agent or patch
+        }
+
+        static WorkspaceRefusal Refusal()
+        {
+            var ex = SecretEnvByAgent();
+            return new WorkspaceRefusal(ex.ErrorCode, ex.Message);
+        }
+    }
+
+    private static OtomoException SecretEnvByAgent() => OtomoException.Forbidden("not_allowed_by_agent",
+        "Agents cannot set secret environment variables (sandbox.secretEnv). Ask the user to set them in the agent's settings.");
 
     /// <summary>The section of its own config an agent may not change (spec 17 §5.3), or null.</summary>
     public static string? RaisesOwnPermissions(AgentConfig current, AgentConfig next)
@@ -611,7 +669,7 @@ public sealed class WorkspaceControlToolProvider : IToolProvider
 /// approval card shows the full arguments (the patch) and a summary. Calls that change the workspace are not rerun after a
 /// crash (<c>Interrupted</c>).
 /// </summary>
-public sealed class WorkspaceAgentTool(WorkspaceTool tool) : IAgentTool, IApprovalSummary, IApprovalPreview, IApprovalExemption
+public sealed class WorkspaceAgentTool(WorkspaceTool tool) : IAgentTool, IApprovalSummary, IApprovalPreview, IApprovalExemption, IApprovalRefusal
 {
     public ToolDescriptor Descriptor { get; } = new(
         tool.Name,
@@ -648,6 +706,12 @@ public sealed class WorkspaceAgentTool(WorkspaceTool tool) : IAgentTool, IApprov
     {
         ArgumentNullException.ThrowIfNull(invocation);
         return tool.Preview is null ? null : await tool.Preview(Call(invocation), ct);
+    }
+
+    public async ValueTask<ToolResult?> RefuseAsync(ToolInvocation invocation, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(invocation);
+        return tool.Refuse is not null && await tool.Refuse(Call(invocation), ct) is { } refused ? ToolResult.Error(refused.Code, refused.Message) : null;
     }
 
     public async ValueTask<string?> ExemptAsync(ToolInvocation invocation, CancellationToken ct)

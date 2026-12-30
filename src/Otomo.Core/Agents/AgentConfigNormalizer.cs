@@ -30,7 +30,7 @@ public static class AgentConfigNormalizer
             SkillIds = config.SkillIds ?? [],
             McpServers = config.McpServers ?? [],
             Knowledge = knowledge with { KnowledgeBaseIds = knowledge.KnowledgeBaseIds ?? [] },
-            Sandbox = sandbox with { Resources = sandbox.Resources ?? new SandboxResources() },
+            Sandbox = sandbox with { Resources = sandbox.Resources ?? new SandboxResources(), SecretEnv = sandbox.SecretEnv ?? [] },
             Browser = config.Browser ?? new BrowserSettings(),
             Approval = approval with { Allow = approval.Allow ?? [], Block = approval.Block ?? [] },
             Context = config.Context ?? new ContextSettings(),

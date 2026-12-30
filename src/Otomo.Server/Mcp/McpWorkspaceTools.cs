@@ -46,6 +46,9 @@ internal static class McpWorkspaceTools
             },
             Preview = tool.Preview is { } preview ? async (call, ct) => await preview(await CallAsync(call, ct), ct) : null,
             Exempt = tool.Exempt is { } exempt ? async (call, ct) => await exempt(await CallAsync(call, ct), ct) : null,
+            Refuse = tool.Refuse is { } refuse
+                ? async (call, ct) => await refuse(await CallAsync(call, ct), ct) is { } r ? new OtomoMcpServer.GateRefusal(r.Code, r.Message) : null
+                : null,
         };
     }
 

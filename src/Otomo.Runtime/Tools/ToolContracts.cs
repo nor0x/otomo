@@ -184,6 +184,15 @@ public interface IApprovalExemption
     ValueTask<string?> ExemptAsync(ToolInvocation invocation, CancellationToken ct);
 }
 
+/// <summary>
+/// A tool that refuses some calls outright, before the approval gate, so the user is never asked to approve them (spec 32
+/// §8: workspace-control tools and agent secret variables). Null lets the call go on to the gate.
+/// </summary>
+public interface IApprovalRefusal
+{
+    ValueTask<ToolResult?> RefuseAsync(ToolInvocation invocation, CancellationToken ct);
+}
+
 /// <summary>Why a sleeping tool woke: <c>Signals</c> are the signals that woke it, empty when its timer did.</summary>
 public sealed record ToolWake(JsonElement? Data, IReadOnlyList<SignalRecord> Signals);
 

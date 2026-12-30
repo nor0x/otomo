@@ -33,6 +33,9 @@ public static partial class AgentConfigValidator
 {
     public const int MaxInstructionsLength = 50_000;
 
+    /// <summary>Agent secret variables per agent (spec 32 §4).</summary>
+    public const int MaxSecretEnv = 20;
+
     public static AgentValidationResult Validate(AgentConfig config, AgentReferenceFacts facts)
     {
         ArgumentNullException.ThrowIfNull(config);
@@ -253,6 +256,28 @@ public static partial class AgentConfigValidator
         if (config.Sandbox.IdleSuspendMinutes < 1)
         {
             Error("sandbox.idleSuspendMinutes", "invalid_value", "Idle suspend must be at least 1 minute.");
+        }
+
+        // Agent secret variables (spec 32 §4)
+        if (config.Sandbox.SecretEnv.Count > MaxSecretEnv)
+        {
+            Error("sandbox.secretEnv", "too_many_secret_env", $"An agent can have at most {MaxSecretEnv} secret variables.");
+        }
+        foreach (var (name, secretId) in config.Sandbox.SecretEnv.OrderBy(e => e.Key, StringComparer.Ordinal))
+        {
+            var field = $"sandbox.secretEnv.{name}";
+            if (SecretEnvNames.Problem(name) is { } problem)
+            {
+                Error(field, "invalid_secret_name", problem);
+            }
+            else if (!facts.Secrets.Contains(secretId))
+            {
+                Error(field, "secret_not_found", "The secret does not exist.");
+            }
+            else if (facts.ModelKeySecrets.Contains(secretId))
+            {
+                Error(field, "model_key_in_sandbox", "This secret is a model provider's API key; model keys never go into sandboxes.");
+            }
         }
 
         // Knowledge, context, limits, delegation

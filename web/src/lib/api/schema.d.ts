@@ -6643,6 +6643,13 @@ export interface components {
             resources?: components["schemas"]["SandboxResources"];
             /** Format: int32 */
             idleSuspendMinutes?: number;
+            /**
+             * @description Agent secret variables (spec 32): environment variable name → workspace `Secret` ID, decrypted for each of
+             *     the agent's shell commands and CLI launches. References only, never values.
+             */
+            secretEnv?: {
+                [key: string]: string;
+            };
         };
         /** @enum {unknown} */
         SandboxStatus: "None" | "Provisioning" | "Running" | "Suspended" | "Stopped" | "Failed" | "Deleting" | null;

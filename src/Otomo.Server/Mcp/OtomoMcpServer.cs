@@ -58,6 +58,9 @@ internal sealed record OtomoMcpTool(
     /// <summary>The one-line summary on the approval card (<see cref="IApprovalSummary"/>).</summary>
     public Func<OtomoMcpCall, CancellationToken, Task<string?>>? Summarize { get; init; }
 
+    /// <summary>Refuses an agent's call before the gate (<see cref="IApprovalRefusal"/>, spec 32 §8); null lets it go on.</summary>
+    public Func<OtomoMcpCall, CancellationToken, Task<OtomoMcpServer.GateRefusal?>>? Refuse { get; init; }
+
     /// <summary>The before and after on the approval card (<see cref="IApprovalPreview"/>, D34).</summary>
     public Func<OtomoMcpCall, CancellationToken, Task<ApprovalPreview?>>? Preview { get; init; }
 
@@ -253,6 +256,10 @@ public static class OtomoMcpServer
                     return Error("run_required", $"This tool works only during one of your runs: send the run ID in {RunHeader}.");
                 }
                 var call = new OtomoMcpCall(services, caller, arguments);
+                if (caller is OtomoMcpCaller.Agent && tool.Refuse is { } refuse && await refuse(call, ct) is { } refusal)
+                {
+                    return Error(refusal.Code, refusal.Message);
+                }
                 if (caller is OtomoMcpCaller.Agent a && tool.Gated)
                 {
                     var gate = await GateAsync(services, a, tool, arguments, ct);
