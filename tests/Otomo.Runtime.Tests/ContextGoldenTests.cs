@@ -442,6 +442,34 @@ public sealed class ContextGoldenTests
         Render(await new ContextBuilder(Clock()).BuildAsync(Run(thread, RunA), Ct)).ShouldNotContain("# Colleagues");
     }
 
+    /// <summary>SS-05: the session secrets block after the instructions, in the workspace's time, names and use only.</summary>
+    [Fact]
+    public async Task The_session_secrets_block()
+    {
+        var thread = new FixtureThread();
+        thread.User("Push the fix.", RunA);
+        var user = Guid.Parse("01900000-0000-7000-8000-0000000000c1");
+        Otomo.Runtime.SessionSecrets.SessionSecretInfo[] secrets =
+        [
+            new("GITHUB_TOKEN", ThreadId, Guid.Empty, user, Now, Now.AddHours(2), ["api.github.com"]),
+            new("DB_PASSWORD", ThreadId, Guid.Empty, user, Now, Now.AddHours(20), []),
+        ];
+        var config = new AgentConfig { Instructions = "You maintain the repository." };
+        await VerifyAsync("session-secrets", Run(thread, RunA, config, c => c with
+        {
+            SessionSecrets = secrets,
+            SandboxAvailable = true,
+            Workspace = new Workspace { Name = "Acme", Settings = new WorkspaceSettings { TimeZone = "Europe/Vienna" } },
+        }));
+
+        // Without a sandbox only the web_fetch use is offered; without secrets there is no block.
+        var noSandbox = Render(await new ContextBuilder(Clock()).BuildAsync(Run(thread, RunA, config, c => c with { SessionSecrets = secrets }), Ct));
+        noSandbox.ShouldContain("GITHUB_TOKEN — expires 23:30 (UTC); web_fetch headers for api.github.com via {{secret:GITHUB_TOKEN}}\n");
+        noSandbox.ShouldContain("DB_PASSWORD — expires 2026-03-15 17:30 (UTC)\n");
+        noSandbox.ShouldNotContain("in shell commands");
+        Render(await new ContextBuilder(Clock()).BuildAsync(Run(thread, RunA, config), Ct)).ShouldNotContain("# Session secrets");
+    }
+
     [Fact]
     public async Task Inline_ui_adds_the_interactive_ui_section_after_the_output_contract()
     {

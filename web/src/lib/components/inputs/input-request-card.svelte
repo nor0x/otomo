@@ -5,6 +5,7 @@
 		ChevronRight,
 		CircleSlash,
 		Clock,
+		KeyRound,
 		MessageCircleQuestion,
 		ShieldAlert,
 		ShieldCheck,
@@ -283,6 +284,17 @@
 					class="max-h-64 overflow-auto rounded-md bg-muted p-2 font-mono text-xs"
 					data-testid="approval-command"><span class="text-muted-foreground select-none"
 						>$ </span>{args.command}</pre>
+				{#if approval.sessionSecrets?.length}
+					<div class="flex flex-wrap gap-1" data-testid="approval-session-secrets">
+						{#each approval.sessionSecrets as name (name)}
+							<span
+								class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs text-muted-foreground"
+							>
+								<KeyRound class="size-3" />{t('input.approval.usesSessionSecret', { name })}
+							</span>
+						{/each}
+					</div>
+				{/if}
 			{:else if diff}
 				<div
 					class="overflow-hidden rounded-md border font-mono text-xs"

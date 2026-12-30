@@ -96,26 +96,41 @@ public sealed class ShellTool : SandboxTool
     {
         var command = Str(args, "command")!;
         var cwd = Str(args, "cwd");
+        var env = SessionSecretEnv(invocation);
         if (Bool(args, "background"))
         {
-            var process = await session.StartProcessAsync(new ProcessStartSpec { Command = command, Shell = true, Cwd = cwd }, ct);
+            var process = await session.StartProcessAsync(new ProcessStartSpec { Command = command, Shell = true, Cwd = cwd, Env = env }, ct);
             var dir = $"~/.otomo/proc/{process.ProcessId}";
             return ToolResult.Json(new ShellBackgroundResult(process.ProcessId, process.Pid, $"{dir}/stdout", $"{dir}/stderr"));
         }
-        return await ExecAsync(session, command, cwd, Int(args, "timeoutSeconds"), MaxChars(invocation), ct);
+        return await ExecAsync(session, command, cwd, Int(args, "timeoutSeconds"), MaxChars(invocation), env, ct);
+    }
+
+    /// <summary>
+    /// The session secrets of this thread and agent as variables of the command only (spec 30 §6.3): sandboxd sets them for
+    /// the process and its children, nothing is written to the container. Null when there are none.
+    /// </summary>
+    private static Dictionary<string, string>? SessionSecretEnv(ToolInvocation invocation)
+    {
+        var store = invocation.Host.Services.GetService(typeof(SessionSecrets.ISessionSecretStore)) as SessionSecrets.ISessionSecretStore;
+        var env = store?.EnvFor(invocation.ThreadId, invocation.AgentId);
+        return env is { Count: > 0 } ? new Dictionary<string, string>(env, StringComparer.Ordinal) : null;
     }
 
     /// <summary>
     /// Runs a command with <c>ExecAsync</c> and returns the <c>shell</c> result: <c>{ exitCode, stdout, stderr, durationMs,
-    /// truncated }</c>, the output cut to <paramref name="maxChars"/> (also used by <c>exec_in_agent_sandbox</c>, spec 17 §6.3).
+    /// truncated }</c>, the output cut to <paramref name="maxChars"/> (also used by <c>exec_in_agent_sandbox</c>, spec 17 §6.3,
+    /// which passes no <paramref name="env"/>: session secrets belong to the calling agent's own sandbox).
     /// </summary>
-    public static async Task<ToolResult> ExecAsync(ISandboxSession session, string command, string? cwd, int? timeoutSeconds, int maxChars, CancellationToken ct)
+    public static async Task<ToolResult> ExecAsync(ISandboxSession session, string command, string? cwd, int? timeoutSeconds, int maxChars,
+        Dictionary<string, string>? env, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(session);
         var result = await session.ExecAsync(new ExecRequest
         {
             Command = command,
             Cwd = cwd,
+            Env = env,
             TimeoutSeconds = timeoutSeconds ?? SandboxdApi.DefaultExecTimeoutSeconds,
             // Bytes ≥ characters; the text is cut to characters below.
             MaxOutputBytes = Math.Min(SandboxdApi.DefaultMaxOutputBytes, maxChars * 4),

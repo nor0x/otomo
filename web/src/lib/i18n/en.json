@@ -1121,6 +1121,7 @@
 	"input.approval.reject": "Reject",
 	"input.approval.note": "Note for the agent (optional)",
 	"input.approval.patterns": "Remembering adds: {patterns}",
+	"input.approval.usesSessionSecret": "uses session secret {name}",
 	"input.risk.ReadOnly": "Read-only",
 	"input.risk.Write": "Write",
 	"input.risk.External": "External",
