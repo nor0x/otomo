@@ -104,6 +104,7 @@ public static class OtomoServer
         services.AddScoped<IProviderStore, EfProviderStore>();
         services.AddScoped<AgentService>();
         services.AddScoped<Otomo.Runtime.SessionSecrets.IAgentSecretEnv, AgentSecretEnvService>();
+        services.AddScoped<Otomo.Runtime.SessionSecrets.IAgentSecretKeeper, AgentSecretKeeper>();
         services.AddScoped<AgentProfileService>();
         services.AddScoped<Otomo.Runtime.Inputs.IApprovalRuleStore, ApprovalRuleStore>();
         services.AddScoped<AgentPackageService>();

@@ -154,6 +154,8 @@ public sealed class RequestSecretTool : ISleepingTool
             TtlMinutes = args.TtlMinutes,
             Replaces = existing is not null,
             OverridesAgentSecret = agentVariable is not null,
+            CanKeepForAgent = HasSandbox(config) && services.GetService<IAgentSecretKeeper>() is not null
+                && Otomo.Core.Agents.SecretEnvNames.Problem(args.Name) is null,
             Source = source,
         }, null);
     }

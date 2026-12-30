@@ -49,6 +49,10 @@
 	let busy = $state(false);
 	let submitted = $state<'provided' | 'declined' | null>(null);
 	let forgotten = $state(false);
+	// Spec 32 §6.7: also store the value as one of the agent's secret variables.
+	let keep = $state(false);
+	let keptFor = $state<string | null>(null);
+	let notKept = $state(false);
 	// The agent's lifetime, unless the user picks another one.
 	let chosenTtl = $state<number | null>(null);
 	const ttl = $derived(chosenTtl ?? payload.ttlMinutes);
@@ -61,6 +65,8 @@
 	const provided = $derived(
 		submitted === 'provided' || (resolution?.answeredBy === 'User' && response?.provided === true)
 	);
+	const keptForAgent = $derived(response?.keptForAgent ?? keptFor);
+	const keepFailed = $derived(response?.notKept === true || notKept);
 	const short = $derived(value.length > 0 && value.length < minRedactableLength);
 
 	function keepLabel(minutes: number): string {
@@ -78,7 +84,15 @@
 			visible = false;
 			onresolved?.(await getInputRequest(id));
 		} catch (error) {
-			if (error instanceof ApiError && error.errorCode === 'not_pending') {
+			if (error instanceof ApiError && error.errorCode === 'agent_config_changed') {
+				// Provided for this conversation, but the agent's settings couldn't take it.
+				submitted = outcome;
+				notKept = true;
+				value = '';
+				visible = false;
+				toast.warning(error.detail ?? t('input.secret.notKept'));
+				onresolved?.(await getInputRequest(id));
+			} else if (error instanceof ApiError && error.errorCode === 'not_pending') {
 				submitted = outcome;
 				value = '';
 				toast.info(t('input.error.notPending'));
@@ -96,7 +110,11 @@
 		event.preventDefault();
 		if (!value || busy) return;
 		const secret = value;
-		void act(() => provideSecret(id, secret, ttl), 'provided');
+		const keepIt = keep && !!payload.canKeepForAgent;
+		void act(async () => {
+			await provideSecret(id, secret, ttl, keepIt);
+			if (keepIt) keptFor = agentName ?? '';
+		}, 'provided');
 	}
 
 	function decline() {
@@ -136,6 +154,17 @@
 		<span class="min-w-0 flex-1 truncate" data-testid="input-summary">
 			{#if provided}
 				{t('input.secret.provided', { name: payload.name })}
+				{#if keptForAgent !== null && keptForAgent !== undefined}
+					<span data-testid="secret-kept">
+						· {keptForAgent
+							? t('input.secret.keptFor', { agent: keptForAgent })
+							: t('input.secret.kept')}
+					</span>
+				{:else if keepFailed}
+					<span class="text-status-waiting" data-testid="secret-not-kept">
+						· {t('input.secret.notKeptShort')}
+					</span>
+				{/if}
 				{#if response?.expiresAt}
 					<span class="text-muted-foreground">
 						· {t('input.secret.expires', {
@@ -246,6 +275,22 @@
 				{/each}
 			</select>
 		</label>
+		{#if payload.canKeepForAgent}
+			<label class="flex items-start gap-2 text-xs" data-testid="secret-keep">
+				<input
+					type="checkbox"
+					class="mt-0.5 accent-primary"
+					bind:checked={keep}
+					data-testid="secret-keep-checkbox"
+				/>
+				<span class="flex flex-col">
+					<span class="font-medium">{t('input.secret.keepForAgent')}</span>
+					<span class="text-muted-foreground">
+						{t('input.secret.keepForAgentHelp', { name: payload.name })}
+					</span>
+				</span>
+			</label>
+		{/if}
 		<p class="text-xs text-muted-foreground">{t('input.secret.note')}</p>
 		<div class="flex flex-wrap gap-2">
 			<Button type="submit" size="sm" disabled={busy || !value} data-testid="secret-provide">

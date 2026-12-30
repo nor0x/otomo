@@ -75,6 +75,8 @@ export interface SecretPayload {
 	replaces: boolean;
 	/** The agent has a secret variable with this name, which the answer overrides in this conversation (spec 32 §6.4). */
 	overridesAgentSecret?: boolean;
+	/** The card may offer "Keep for this agent" (spec 32 §6.7). */
+	canKeepForAgent?: boolean;
 	source: string;
 }
 
@@ -82,6 +84,10 @@ export interface SecretPayload {
 export interface SecretResponse {
 	provided: boolean;
 	expiresAt?: string | null;
+	/** The agent the value was also kept for as a secret variable (spec 32 §6.7). */
+	keptForAgent?: string | null;
+	/** Keeping was asked for and failed: provided for this conversation only. */
+	notKept?: boolean;
 }
 
 export interface QuestionResponse {

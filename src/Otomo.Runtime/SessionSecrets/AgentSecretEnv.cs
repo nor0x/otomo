@@ -43,6 +43,19 @@ public interface IAgentSecretRedaction
     void ForgetAgent(Guid agentId);
 }
 
+/// <summary>
+/// "Keep for this agent" on a secret card (spec 32 §6.7): stores a provided value as a workspace secret and saves a new
+/// agent config version that maps the variable name to it. Scoped (it writes the database).
+/// </summary>
+public interface IAgentSecretKeeper
+{
+    /// <summary>
+    /// Returns the agent's name. When the config can't be saved the new secret is deleted again and it throws
+    /// <c>409 agent_config_changed</c>.
+    /// </summary>
+    Task<string> KeepAsync(Guid agentId, string name, string value, CancellationToken ct);
+}
+
 /// <summary>Logs missing agent secret variables once per run and name (spec 32 §6.1).</summary>
 public static partial class AgentSecretLog
 {

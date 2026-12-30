@@ -6,7 +6,8 @@ import SecretRequestCard from './secret-request-card.svelte';
 // The secret card (spec 30 §7, SS-08) against a fake server.
 
 const server = vi.hoisted(() => ({
-	provided: [] as { id: string; value: string; ttlMinutes: number }[],
+	provided: [] as { id: string; value: string; ttlMinutes: number; keep: boolean }[],
+	keepFails: false,
 	cancelled: [] as string[],
 	forgotten: [] as { threadId: string; agentId: string; name: string }[]
 }));
@@ -27,9 +28,17 @@ vi.mock('#lib/api/session-secrets.ts', async (importOriginal) => {
 	const original = await importOriginal<typeof import('#lib/api/session-secrets.ts')>();
 	return {
 		...original,
-		provideSecret: (id: string, value: string, ttlMinutes: number) => {
-			server.provided.push({ id, value, ttlMinutes });
-			return Promise.resolve();
+		provideSecret: async (id: string, value: string, ttlMinutes: number, keep = false) => {
+			server.provided.push({ id, value, ttlMinutes, keep });
+			if (keep && server.keepFails) {
+				const { ApiError } = await import('#lib/api/errors.ts');
+				throw new ApiError({
+					status: 409,
+					errorCode: 'agent_config_changed',
+					title: 'Conflict',
+					detail: "Coder's settings could not be saved."
+				});
+			}
 		},
 		forgetSessionSecret: (threadId: string, agentId: string, name: string) => {
 			server.forgotten.push({ threadId, agentId, name });
@@ -54,6 +63,7 @@ const secret = (more: Partial<SecretPayload> = {}): SecretPayload => ({
 
 beforeEach(() => {
 	server.provided = [];
+	server.keepFails = false;
 	server.cancelled = [];
 	server.forgotten = [];
 });
@@ -125,7 +135,7 @@ describe('secret card', () => {
 		await expect
 			.poll(() => screen.getByTestId('secret-summary').element().textContent)
 			.toContain('GITHUB_TOKEN');
-		expect(server.provided).toEqual([{ id, value, ttlMinutes: 480 }]);
+		expect(server.provided).toEqual([{ id, value, ttlMinutes: 480, keep: false }]);
 		expect(resolved).toHaveBeenCalledOnce();
 		expect(screen.getByTestId('secret-value').query()).toBeNull();
 		expect(screen.container.innerHTML).not.toContain(value);
@@ -157,5 +167,55 @@ describe('secret card', () => {
 			.toContain('GITHUB_TOKEN');
 		expect(screen.getByTestId('secret-value').query()).toBeNull();
 		expect(screen.getByTestId('secret-forget').query()).toBeNull();
+	});
+
+	it('offers Keep for this agent only when it can, and sends it', async () => {
+		const plain = await render(SecretRequestCard, { id, payload: secret() });
+		expect(plain.getByTestId('secret-keep').query()).toBeNull();
+		await plain.unmount();
+
+		const screen = await render(SecretRequestCard, {
+			id,
+			payload: secret({ canKeepForAgent: true }),
+			agentName: 'Coder'
+		});
+		const checkbox = screen.getByTestId('secret-keep-checkbox');
+		await expect.element(checkbox).not.toBeChecked();
+		await checkbox.click();
+		await screen.getByTestId('secret-value').fill(value);
+		await screen.getByTestId('secret-provide').click();
+
+		await expect
+			.poll(() => screen.getByTestId('secret-kept').element().textContent)
+			.toContain('kept for Coder');
+		expect(server.provided).toEqual([{ id, value, ttlMinutes: 120, keep: true }]);
+	});
+
+	it('says provided but not kept when the agent settings refuse it', async () => {
+		server.keepFails = true;
+		const screen = await render(SecretRequestCard, {
+			id,
+			payload: secret({ canKeepForAgent: true }),
+			agentName: 'Coder'
+		});
+		await screen.getByTestId('secret-keep-checkbox').click();
+		await screen.getByTestId('secret-value').fill(value);
+		await screen.getByTestId('secret-provide').click();
+
+		await expect.element(screen.getByTestId('secret-not-kept')).toBeVisible();
+		await expect
+			.poll(() => screen.getByTestId('input-summary').element().textContent)
+			.toContain('Provided GITHUB_TOKEN');
+	});
+
+	it('shows kept on an answered card', async () => {
+		const screen = await render(SecretRequestCard, {
+			id,
+			payload: secret({ canKeepForAgent: true }),
+			resolution: { response: { provided: true, keptForAgent: 'Coder' }, answeredBy: 'User' }
+		});
+		await expect
+			.poll(() => screen.getByTestId('input-summary').element().textContent)
+			.toContain('Provided GITHUB_TOKEN · kept for Coder');
 	});
 });

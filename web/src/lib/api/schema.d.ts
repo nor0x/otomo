@@ -6390,12 +6390,15 @@ export interface components {
         };
         /**
          * @description The value of a session secret (spec 30 §5.2) and, optionally, how long to keep it (else the agent's choice). The value is
-         *     never stored, logged or returned.
+         *     never stored, logged or returned, unless `KeepForAgent` asks to keep it as a secret variable of the agent
+         *     (spec 32 §6.7): then it is stored encrypted as a workspace secret.
          */
         ProvideSecretRequest: {
             value: string;
             /** Format: int32 */
             ttlMinutes?: null | number;
+            /** @default false */
+            keepForAgent: boolean;
         };
         PushSubscriptionDto: {
             /** Format: uuid */

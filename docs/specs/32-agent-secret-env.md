@@ -188,7 +188,7 @@ public interface IAgentSecretEnv                        // Otomo.Runtime, single
 | AE-03 ✅ | `IAgentSecretEnv`, delivery to `shell` (foreground and background) and the CLI launch, the missing-secret line, `LastUsedAt`, context lines, approval chip, the `request_secret` rules of §6.4 | Integration tests with the fake sandbox: `ExecRequest.Env` has the variable, with a session secret on top when replaced; the CLI launch has it in `Env`; a deleted secret gives the note and no variable; a saved change applies to the next command; context and chip snapshots; the config version and thread entries don't contain the value |
 | AE-04 ✅ | Redaction registrations (§6.5) | Tests: `shell` output that echoes the value or its base64 is stored as `[secret:NAME]`; registrations end when the secret changes; the no-leak search of spec 30 §10 extended to an agent secret |
 | AE-05 ✅ | Editor section, Settings → Secrets usage link, the Conversation → Secrets "From the agent's settings" list | Vitest for the section (add, pick, create inline, override note, missing note, sandbox off); Playwright: set a variable, the next `shell` call sees it, the chat never shows the value |
-| AE-06 | **Keep for this agent** (§6.7): checkbox, `keepForAgent`, secret creation, config version, rollback, answered line | Integration tests: kept → secret and version exist and the next run's command has it; config conflict → secret deleted, `409 agent_config_changed`, the session secret still works; Vitest for the checkbox |
+| AE-06 ✅ | **Keep for this agent** (§6.7): checkbox, `keepForAgent`, secret creation, config version, rollback, answered line | Integration tests: kept → secret and version exist and the next run's command has it; config conflict → secret deleted, `409 agent_config_changed`, the session secret still works; Vitest for the checkbox |
 | AE-07 | Docs: a section in `docs/guides/session-secrets.md` (keep a secret for an agent), `docs/guides/sandbox-templates.md` (template vs agent variables), `docs/security.md` T7 | Guide merged |
 
 ### 9.1 Implementation notes
@@ -222,6 +222,12 @@ public interface IAgentSecretEnv                        // Otomo.Runtime, single
   - "Secret missing" shows when the referenced ID isn't among the workspace secrets. The agent's status has no issue list, so the warning is the validator's `secret_not_found` on the row (an error, from AE-02) plus that note.
   - `SecretUsageDto` got an optional `section` (`sandbox` for a variable, `harness` for the external CLI's API key), so the "used by" chip opens the right section of the agent settings.
   - Conversation → Secrets lists the owner agent's variable names from its cached config when its sandbox is on, with a link to its Sandbox & browser section and no Forget.
+- **AE-06:**
+  - `SecretPayload.canKeepForAgent` is set when the request is planned: the agent has a sandbox, the server has an `IAgentSecretKeeper`, and the name is a valid variable name. `keepForAgent` on any other request is `400 keep_not_allowed`.
+  - The order is: session secret stored, then `AgentSecretKeeper` (secret, then config version through `AgentService.SaveConfigAsync`), then the request answered. A failed save clears what it left tracked, deletes the new secret, and answers the request with `notKept: true`; the endpoint then returns `409 agent_config_changed`. A kept value answers with `keptForAgent: "<agent name>"`, which the card's answered line shows.
+  - If the agent lost its sandbox since the request, that counts as a failed save.
+  - The secret's description is "Kept for <agent> from a conversation". Names past 100 characters are cut with "…" before the number.
+  - Agent config versions now record `CreatedByUserId` on every save (`db.Workspace.UserId`). Before, the save interceptor only stamped workspace entities, so versions never had a user. This is how "attributed to the user" is met.
 
 ## 10. Tests
 
