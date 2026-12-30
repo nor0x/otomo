@@ -297,6 +297,7 @@ Clarifications made while implementing; they do not change the behavior above.
 - Import:
   - A package's slug is kept (suffixed if taken) unless a name is given.
   - An `ExternalCli` harness with `ApiKey` auth is switched to `Subscription` with a warning, because API key secrets are never exported.
+  - Agent secret variables (`sandbox.secretEnv`, spec 32) are exported as names only and dropped on import with a warning naming each one.
   - Embedded skills, output types and sandbox templates are reported as warnings ("cannot import … yet") until specs 12, 14 and 09 add their stores. The same goes for templates that name an output type.
 - Deleting an agent removes its rows (DB cascades, artifacts explicitly). Sandbox volume cleanup is left to spec 09.
 - `GET /api/meta` `features` gained `skills`, `mcp`, `outputTypes`, `externalCli`, `approvals` and `delegation` (spec 03 §5.1). Until their specs are done they report `unavailable`, and the editor hides the matching sections: harness, skills, MCP, knowledge, output, sandbox & browser, delegation, and the approval part of Tools.

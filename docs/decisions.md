@@ -1247,3 +1247,18 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 - A daily workflow installs the latest releases with the helper (the same smoke test) and runs the golden tests, and keeps one open issue per CLI while its latest is newer than the tested range. It uses no credentials, so it cannot check a release's events; raising `TestedVersions` stays a reviewed change.
 
 **Consequences.** A broken release cannot replace a working agent install, and the user sees which version an agent runs. Pinned agents fall behind until someone presses "Update pin". The agent volume holds up to two CLI versions. The workflow's issues are a reminder, not a gate: accounts on `AutomaticTested` wait for the tested range to move.
+
+## D92 — An agent's permanent secret variables are references in its config, resolved per command, never set in the container
+*Status: proposed, 2026-12-28 (spec 32; extends D5, D16 and D87). D88 is taken by spec 31 (agent memory).*
+
+**Context.** To give one agent a lasting credential, the user has to make a sandbox template for it. The template's `SecretEnvVars` are decrypted into the container's environment when it's created: every process can read them, and each change needs a rebuild. Session secrets (D87) avoid both problems but end with the conversation. Users look for a place in the agent's own settings.
+
+**Decision.**
+- The agent config holds `Sandbox.SecretEnv`: environment variable name → workspace `Secret` ID. The config and its versions hold references, never values.
+- The values are decrypted when a `shell` command runs or a CLI launches. They go into that process's environment only (`ExecRequest.Env`, the CLI's `Env`), with the thread's session secrets on top. Nothing goes into the container's environment or volume.
+- Delivered values are registered with the session secret redactor for that thread, so output is scrubbed the same way.
+- Only an authenticated user can set them. The workspace-control tools refuse the field even with approval. A model provider key can't be mapped (D5).
+- A session secret card can "Keep for this agent". That's the only path that stores a value given in a conversation, and only as an encrypted workspace secret.
+
+**Consequences.** Changes take effect at the next command without a rebuild, and processes outside the agent's commands (terminals, MCP servers, setup scripts) don't see the values. Code running in a command can still read them, as with every sandbox secret, until the egress proxy (spec 09 §11).
+

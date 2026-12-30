@@ -194,7 +194,7 @@ Built with the Docker Engine build API; logs streamed to `LogEvent`s (category `
    - port `7000/tcp` → `127.0.0.1:0` (HostPort mode) or none (ContainerNetwork mode, §6.4);
    - limits: `NanoCpus`, `Memory`, `PidsLimit` from `Sandbox.Resources`;
    - `CapDrop: ALL`, `CapAdd: CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID, KILL, NET_BIND_SERVICE, AUDIT_WRITE`; default seccomp; no `--privileged`, no Docker socket;
-   - env: template `EnvVars`, resolved `SecretEnvVars` (decrypted at create time, v1 limitation — §8), `OTOMO_BRIDGE_URL`, `OTOMO_AGENT_ID`, `OTOMO_SANDBOX_ID`;
+   - env: template `EnvVars`, resolved `SecretEnvVars` (decrypted at create time, v1 limitation — §8; an agent's own secret variables are not here but per command, spec 32), `OTOMO_BRIDGE_URL`, `OTOMO_AGENT_ID`, `OTOMO_SANDBOX_ID`;
    - copy the token to `/run/otomo/token` with the archive API before start.
 5. Start; read the published host port; poll `/v1/health` (timeout 60 s).
 6. **First-time setup per revision**: if `~/.otomo/setup-<revision>.done` is missing: clone template repos (credentials from the repo's `SecretId` via a one-shot `GIT_ASKPASS` helper), run `SetupScript` as `agent` with output to the sandbox log; on success write the marker. Setup scripts must be idempotent (they rerun when the revision changes; documented in the template editor).
