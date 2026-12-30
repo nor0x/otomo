@@ -30,6 +30,10 @@ answered, the card collapses to one line: "Provided GITHUB_TOKEN · expires 18:0
 
 If the agent asks again for a name it already has, the card says it **replaces** the value you gave earlier.
 
+If the agent already has a secret variable of that name in its settings (see below), it doesn't ask: the tool tells
+it the variable is set. It asks only to replace it, for example because the token expired. The card then says the
+value **overrides** the one from the agent's settings in this conversation.
+
 ## What the agent can and can't see
 
 The agent knows the secret's **name**, its **expiry** and its **allowed hosts**. It never gets the value:
@@ -74,6 +78,42 @@ What helps:
 The full fix is the egress proxy (spec 09 §11). There, sandbox commands would see only placeholders, and the proxy would
 add the real value for allowed hosts.
 
+## Keep a secret for an agent
+
+A session secret ends with the conversation. If the agent needs the same token in every conversation, keep it:
+
+- On the card, tick **Keep for this agent** before you click **Provide**. The checkbox is only there when the agent
+  has a sandbox.
+- otomo provides the value for this conversation as usual. It also stores it as a workspace secret named
+  `GITHUB_TOKEN (Coder)` and saves a new version of the agent's settings that sets `GITHUB_TOKEN` from that secret.
+  The version is yours, with the note "Kept GITHUB_TOKEN from a conversation", so you can roll it back under
+  **History**.
+- The card collapses to "Provided GITHUB_TOKEN · kept for Coder".
+- If the agent's settings can't be saved (for example it already has 20 secret variables), the new secret is deleted
+  again. The value still works in this conversation, and the card says "not kept".
+
+This is the only way a value you type into a conversation ends up in the database, encrypted like every other secret,
+and only because you ticked the box.
+
+### Agent secret variables
+
+The kept value becomes one of the agent's **secret environment variables**, under **Agent settings → Sandbox &
+browser**. You can also add them there directly: a variable name and a secret from **Settings → Secrets** (or **New
+secret…** to create one in place). Spec: [`docs/specs/32-agent-secret-env.md`](../specs/32-agent-secret-env.md), D92.
+
+- They are set for each of the agent's `shell` commands and each external CLI launch, never on the container. A change
+  applies to the next command; nothing needs a rebuild.
+- A session secret with the same name wins in its conversation.
+- Output is scrubbed of their values from their first use in a conversation, like session secrets.
+- Approval cards show the chip "uses agent secret GITHUB_TOKEN".
+- **Conversation menu → Secrets** lists them under "From the agent's settings". There is no Forget there; change them
+  in the agent's settings.
+- If a variable's secret is deleted, commands run without it and the agent is told the variable isn't set.
+- A model provider's API key can't be used as a variable, and agents can't set these variables themselves, not even
+  with workspace control.
+
+The sandbox caveat above applies to them too: anything running in the sandbox during a command can read them.
+
 ## Expiry and forgetting
 
 A session secret belongs to one conversation and one agent. It ends:
@@ -102,6 +142,7 @@ Server configuration, section `Otomo:SessionSecrets`:
 | `MaxPerThread` | 20 | Secrets per conversation |
 | `MinRedactableLength` | 8 | Shortest value whose encodings are scrubbed too; shorter values get the warning |
 
-To keep a secret permanently, for example for a sandbox template, use **Settings → Secrets** instead
-([sandbox templates](sandbox-templates.md)). You can turn off `request_secret` per agent in the agent editor's tool
+To keep a secret permanently, tick **Keep for this agent** (above), add it under **Agent settings → Sandbox &
+browser → Secret environment variables**, or put it into a sandbox template ([sandbox templates](sandbox-templates.md)
+explains the difference). You can turn off `request_secret` per agent in the agent editor's tool
 list.
