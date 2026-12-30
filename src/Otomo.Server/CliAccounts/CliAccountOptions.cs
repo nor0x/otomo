@@ -10,4 +10,13 @@ public sealed class CliAccountOptions
 
     /// <summary>Limit checks of one account run at most this often.</summary>
     public int CheckMinIntervalSeconds { get; set; } = 60;
+
+    /// <summary>Whether the server asks the npm registry for the CLIs' newest versions (spec 28 §6.12).</summary>
+    public bool CheckReleases { get; set; } = true;
+
+    /// <summary>The npm registry the release check asks; npm's public one by default.</summary>
+    public string RegistryUrl { get; set; } = "https://registry.npmjs.org/";
+
+    /// <summary>Hours between release checks.</summary>
+    public int ReleaseCheckHours { get; set; } = 24;
 }

@@ -775,6 +775,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cli-accounts/{id}/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Switches the account's CLI back to the version that was active before the last update (spec 28 §6.12). */
+        post: operations["CliAccounts_Rollback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cli-accounts/{id}/sign-in": {
         parameters: {
             query?: never;
@@ -3500,6 +3517,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sandboxes/{id}/browser/screenshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Browser_SaveScreenshot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sandboxes/{id}/browser/navigate": {
         parameters: {
             query?: never;
@@ -3685,6 +3718,8 @@ export interface components {
             colleagues?: components["schemas"]["ColleaguesConfig"];
             /** @description Interactive UI in chat (spec 27 §4.1): the "Interactive UI" section and the repair loop of §6.5. */
             ui?: components["schemas"]["UiSettings"];
+            /** @description Agent memory (spec 31 §4, D88); off by default. */
+            memory?: components["schemas"]["MemorySettings"];
         };
         /** @description One validation finding; Field is a camelCase path such as `model.fallbacks[0]`. */
         AgentConfigIssue: {
@@ -4056,6 +4091,24 @@ export interface components {
             /** Format: int32 */
             status: null | number;
         };
+        /**
+         * @description A screenshot saved into the sandbox: `Path` is relative to the workspace (`screenshots/screenshot-….png`),
+         *     like a download's; `Url` and `Title` are the page's when it was taken.
+         */
+        BrowserSavedScreenshotDto: {
+            path: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            url: null | string;
+            title: null | string;
+            /** Format: date-time */
+            takenAt: string;
+        };
+        /** @description "Screenshot" in the live view (BR-08): the visible area of the active tab, or of `TabId`; `FullPage` takes the whole page. */
+        BrowserSaveScreenshotDto: {
+            fullPage: null | boolean;
+            tabId: null | string;
+        };
         BrowserSettings: {
             mode?: components["schemas"]["BrowserMode"];
         };
@@ -4133,6 +4186,10 @@ export interface components {
         /**
          * @description A CLI account (spec 28 §5.1). `Limits` are as of now: a window whose reset passed shows as reset.
          *     `AgentCount` counts agents that name the account and, for the default account, agents that use their CLI's default.
+         *     Versions (spec 28 §6.12): `CliVersion` as the CLI prints it; `PreviousCliVersion` is what a rollback returns
+         *     to; `LatestCliVersion` is the npm registry's `latest` (null until the server could ask);
+         *     `TestedCliVersion` is the newest version otomo's adapter was checked against. `UpdatePolicy`,
+         *     `PinnedCliVersion`, `LastUpdateCheckAt` and `LastUpdateError` describe automatic updates (§6.13).
          */
         CliAccountDto: {
             /** Format: uuid */
@@ -4148,6 +4205,18 @@ export interface components {
             status: components["schemas"]["CliAccountStatus"];
             plan: null | string;
             cliVersion: null | string;
+            previousCliVersion: null | string;
+            /** Format: date-time */
+            cliUpdatedAt: null | string;
+            latestCliVersion: null | string;
+            updateAvailable: boolean;
+            compatibility: components["schemas"]["CliCompatibility"];
+            testedCliVersion: null | string;
+            updatePolicy: components["schemas"]["CliUpdatePolicy"];
+            pinnedCliVersion: null | string;
+            /** Format: date-time */
+            lastUpdateCheckAt: null | string;
+            lastUpdateError: null | string;
             /** Format: date-time */
             signedInAt: null | string;
             /** Format: date-time */
@@ -4185,7 +4254,14 @@ export interface components {
             apiKey?: null | string;
             cli?: null | components["schemas"]["ExternalCliKind"];
             auth?: null | components["schemas"]["CliAccountAuth"];
+            updatePolicy?: null | components["schemas"]["CliUpdatePolicy"];
+            pinnedCliVersion?: null | string;
         };
+        /**
+         * @description How an account's installed CLI version relates to its adapter's tested range (spec 28 §6.12).
+         * @enum {unknown}
+         */
+        CliCompatibility: "Unknown" | "Tested" | "NewerThanTested" | "OlderThanSupported";
         /** @description A CLI account's last known plan limits (spec 28 §4.2), merged window by window (D81). */
         CliLimitSnapshot: {
             /** Format: date-time */
@@ -4209,6 +4285,23 @@ export interface components {
         CliProcessStartedDto: {
             processId: string;
         };
+        /**
+         * @description How a CLI account's CLI is kept current (spec 28 §6.13): up to the adapter's tested version (the default), to the
+         *     newest release, only by hand, or held at a pinned version.
+         * @enum {unknown}
+         */
+        CliUpdatePolicy: "AutomaticTested" | "Automatic" | "Manual" | "Pinned";
+        /**
+         * @description The daily window for automatic CLI updates (spec 28 §6.13): from string CliUpdateWindow.Start (HH:mm in the workspace's time
+         *     zone) for int CliUpdateWindow.Hours hours; 24 hours means at any time.
+         */
+        CliUpdateWindow: {
+            start?: string;
+            /** Format: int32 */
+            hours?: number;
+        };
+        /** @enum {unknown} */
+        CliVersionSource: "Agent" | "Account" | null;
         /** @description Copies a design into the local pack; `newName` defaults to the design's name. */
         CloneHomeDesignRequest: {
             ref: string;
@@ -4559,7 +4652,11 @@ export interface components {
         ExternalCliKind: "ClaudeCode" | "Codex";
         /**
          * @description An external agent's CLI (spec 08 §6.1). `Checked` is false until a check ran (after a restart, or before the first
-         *     one); the other fields then say nothing. Commands are shown to the user for reference.
+         *     one); the other fields then say nothing. Commands are shown to the user for reference. Versions (spec 28 §6.14):
+         *     `VersionSource` says whose CLI runs (the agent's own install or a mounted account's); `PinnedVersion` is the
+         *     agent's `cliVersion` (null for latest), `PinInstalled` whether the agent's own install has it (true without
+         *     an exact pin), `PinUpdate` the newer release to move an exact pin to; `LatestVersion` (npm, null when
+         *     unknown), `TestedVersion` and `Compatibility` as for CLI accounts (§6.12).
          */
         ExternalCliStatusDto: {
             cli: components["schemas"]["ExternalCliKind"];
@@ -4567,6 +4664,14 @@ export interface components {
             checked: boolean;
             installed: boolean;
             version: null | string;
+            versionSource: null | components["schemas"]["CliVersionSource"];
+            pinnedVersion: null | string;
+            pinInstalled: boolean;
+            pinUpdate: null | string;
+            latestVersion: null | string;
+            testedVersion: string;
+            compatibility: components["schemas"]["CliCompatibility"];
+            updateAvailable: boolean;
             signedIn: boolean;
             ready: boolean;
             /** Format: date-time */
@@ -5741,6 +5846,54 @@ export interface components {
             authKind: string;
             hasPassword: boolean;
         };
+        /** @enum {unknown} */
+        MemoryCaptureMode: "Off" | "Suggest" | "Auto";
+        /**
+         * @description The scope of memory items written without one (spec 31 §4).
+         * @enum {unknown}
+         */
+        MemoryScopeDefault: "User" | "Agent";
+        /** @description Agent memory settings (spec 31 §4). */
+        MemorySettings: {
+            /** @description With memory off, the items stay but are neither shown to the agent nor written. */
+            enabled?: boolean;
+            /** @description Offers the four memory tools. */
+            tools?: boolean;
+            capture?: components["schemas"]["MemoryCaptureMode"];
+            reflect?: boolean;
+            /** @description `HH:mm` in the workspace time zone. */
+            reflectAt?: string;
+            /** @description The scope of items written without one. */
+            defaultScope?: components["schemas"]["MemoryScopeDefault"];
+            model?: null | components["schemas"]["ModelRef"];
+            /**
+             * Format: int32
+             * @description 100–4000: the size of the memory block.
+             */
+            contextBudgetTokens?: number;
+            /**
+             * Format: int32
+             * @description 0–20; 0 shows pinned items only.
+             */
+            autoRecallTopK?: number;
+            /**
+             * Format: int32
+             * @description 50–5000 per agent; reflection consolidates toward it.
+             */
+            maxItems?: number;
+            /** @description Deleting a thread deletes the items that came only from it. */
+            forgetWithThread?: boolean;
+            /**
+             * Format: int32
+             * @description Threads read per reflection pass.
+             */
+            maxReflectThreads?: number;
+            /**
+             * Format: int32
+             * @description Input tokens per reflection pass, across its model calls.
+             */
+            maxReflectInputTokens?: number;
+        };
         /**
          * @description A mention of an agent in a message's text (spec 23 §4.3): Start and Length are in UTF-16
          *     code units and cover `@` and the slug as typed.
@@ -5821,7 +5974,7 @@ export interface components {
             hidden?: null | boolean;
         };
         /** @enum {unknown} */
-        ModelPurpose: "Chat" | "Embedding" | "GraphExtraction" | "Compaction" | "Title" | "Approval" | "Transcription";
+        ModelPurpose: "Chat" | "Embedding" | "GraphExtraction" | "Compaction" | "Title" | "Approval" | "Transcription" | "Memory";
         /** @description A model on a provider connection. */
         ModelRef: {
             /** Format: uuid */
@@ -5901,7 +6054,7 @@ export interface components {
             readAt: null | string;
         };
         /** @enum {unknown} */
-        NotificationKind: "InputRequested" | "RunFailed" | "RunCompleted" | "JobFailed" | "SandboxFailed" | "System" | "GuestReplied" | "CliLimit";
+        NotificationKind: "InputRequested" | "RunFailed" | "RunCompleted" | "JobFailed" | "SandboxFailed" | "System" | "GuestReplied" | "CliLimit" | "MemoryReflected" | "CliUpdate";
         /** @description A page of the user's notifications and how many are unread (for the bell's badge). */
         NotificationPageDto: {
             items: components["schemas"]["NotificationDto"][];
@@ -7268,6 +7421,8 @@ export interface components {
             backup?: components["schemas"]["BackupSchedule"];
             /** @description Voice input (spec 29 §4.1); changed only through `PUT /api/speech/settings`. */
             speech?: components["schemas"]["SpeechSettings"];
+            /** @description When CLI accounts update their CLIs automatically (spec 28 §6.13). */
+            cliUpdates?: components["schemas"]["CliUpdateWindow"];
         };
         /** @description Everything the overview page shows, in one call; events keep it live afterwards (spec 17 §5.1). */
         WorkspaceStatusDto: {
@@ -9273,6 +9428,55 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CliAccounts_Rollback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CliAccountDto"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17987,6 +18191,50 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Browser_SaveScreenshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": null | components["schemas"]["BrowserSaveScreenshotDto"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrowserSavedScreenshotDto"];
+                };
             };
             /** @description Not Found */
             404: {

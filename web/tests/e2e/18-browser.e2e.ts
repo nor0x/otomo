@@ -4,11 +4,13 @@ import { scriptedAgent, signIn } from './helpers.ts';
 // Spec 10 BR-06 against the fake sandbox engine, whose browser streams a fake screen (two small JPEG frames in
 // turn): browser tool cards with the page URL and a screenshot thumbnail, the live view beside the chat and on the
 // computer page with the driver lease, the URL bar for the driver, the browser mode setting with its warning, and
-// the screenshot of a headless browser, and resetting the profile.
+// the screenshot of a headless browser, resetting the profile, and saving screenshots into the sandbox (BR-08).
 
 test('browser: tool cards, live view with take control and give back, settings, headless screenshot', async ({
 	page
 }, info) => {
+	// One long walk through the browser features; the default 30 s is too tight for it on a slow machine.
+	test.setTimeout(90_000);
 	await page.setViewportSize({ width: 1400, height: 950 });
 	await signIn(page, '/agents');
 	const agent = await scriptedAgent(page.request, 'Surfer', 'browser', { browser: 'Headful' });
@@ -46,6 +48,18 @@ test('browser: tool cards, live view with take control and give back, settings, 
 	await expect(address).toHaveAttribute('readonly', '');
 	await page.screenshot({ path: info.outputPath('live-view-panel.png') });
 
+	// Screenshot (BR-08): saved into the sandbox without driving; "Add to message" puts its path into the message box.
+	await view.getByRole('button', { name: 'Save a screenshot to the sandbox' }).click();
+	const saved = page.getByTestId('screenshot-toast');
+	await expect(saved).toContainText(/Saved to screenshots\/screenshot-\d{8}-\d{6}\.png/);
+	const savedName = (await saved.getByTestId('screenshot-toast-path').innerText()).match(
+		/screenshot-[\d-]+\.png/
+	)![0];
+	await saved.getByRole('button', { name: 'Add to message' }).click();
+	await expect(saved).toBeHidden();
+	await expect(composer).toHaveValue(`\`/home/agent/workspace/screenshots/${savedName}\``);
+	await composer.fill('');
+
 	// Take control: the lease shows it, the URL bar navigates, input reaches the screen.
 	await view.getByRole('button', { name: 'Take control' }).click();
 	await expect(view.getByTestId('browser-lease')).toHaveText('You are driving');
@@ -73,6 +87,31 @@ test('browser: tool cards, live view with take control and give back, settings, 
 	await expect(full).toHaveClass(/fixed/);
 	await page.screenshot({ path: info.outputPath('live-view-full-screen.png') });
 	await full.getByRole('button', { name: 'Leave full screen' }).click();
+
+	// Screenshot of the whole page from the menu, then "Open in Files": the file is listed and selected.
+	await full.getByRole('button', { name: 'Screenshot options' }).click();
+	await page.getByRole('menuitem', { name: 'Full page' }).click();
+	const fullPage = page.getByTestId('screenshot-toast');
+	await expect(fullPage).toBeVisible();
+	const fullPageName = (await fullPage.getByTestId('screenshot-toast-path').innerText()).match(
+		/screenshot-[\d-]+\.png/
+	)![0];
+	await fullPage.getByRole('button', { name: 'Open in Files' }).click();
+	await expect(page).toHaveURL(/\/computer\/files\?path=/);
+	const files = page.getByTestId('file-browser');
+	await expect(files.getByTestId('file-path')).toHaveText('/home/agent/workspace/screenshots');
+	await expect(files.getByRole('button', { name: savedName, exact: true })).toBeVisible();
+	await expect(files.getByRole('button', { name: fullPageName, exact: true })).toBeVisible();
+	await expect(files.getByTestId('file-preview')).toContainText(fullPageName);
+	await expect
+		.poll(() =>
+			files
+				.getByTestId('file-preview')
+				.getByRole('img')
+				.evaluate((img: HTMLImageElement) => img.naturalWidth)
+		)
+		.toBeGreaterThan(0);
+	await page.goto(`/agents/${agent.id}/computer/browser`);
 	await full.getByRole('button', { name: 'Give control back' }).click();
 	await expect(full.getByTestId('browser-lease')).toHaveText('Nobody is driving');
 	await expect(full.getByLabel('Address')).toHaveAttribute('readonly', '');

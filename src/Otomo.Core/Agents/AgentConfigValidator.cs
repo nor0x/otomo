@@ -66,6 +66,10 @@ public static partial class AgentConfigValidator
         {
             CheckModel("approval.autoApproverModel", approver, primary: false);
         }
+        if (config.Memory.Model is { } memoryModel)
+        {
+            CheckModel("memory.model", memoryModel, primary: false);
+        }
         if (config.Model.Primary is null && facts.WorkspaceDefaultModel is null && config.Harness.Kind == HarnessKind.Native)
         {
             Warn("model.primary", "no_model", "No model is selected and the workspace has no default model.");
@@ -284,6 +288,7 @@ public static partial class AgentConfigValidator
         {
             Error("ui.maxRepairs", "invalid_value", $"UI repairs must be between 0 and {UiSettings.MaxRepairsLimit}.");
         }
+        CheckMemory(config.Memory);
         if (config.Delegation.MaxDepth is < 1 or > 5)
         {
             Error("delegation.maxDepth", "invalid_value", "Delegation depth must be between 1 and 5.");
@@ -296,6 +301,44 @@ public static partial class AgentConfigValidator
         CheckPatterns("approval.block", config.Approval.Block);
 
         return new AgentValidationResult(errors, warnings, requirements);
+
+        void CheckMemory(MemorySettings memory)
+        {
+            if (!Enum.IsDefined(memory.Capture))
+            {
+                Error("memory.capture", "invalid_value", "Capture must be off, suggest or auto.");
+            }
+            if (!Enum.IsDefined(memory.DefaultScope))
+            {
+                Error("memory.defaultScope", "invalid_value", "The default scope must be user or agent.");
+            }
+            if (!ReflectTime().IsMatch(memory.ReflectAt))
+            {
+                Error("memory.reflectAt", "invalid_value", "The reflection time must be a time of day such as 03:00.");
+            }
+            if (memory.ContextBudgetTokens is < MemorySettings.MinContextBudgetTokens or > MemorySettings.MaxContextBudgetTokens)
+            {
+                Error("memory.contextBudgetTokens", "invalid_value",
+                    $"The memory budget must be between {MemorySettings.MinContextBudgetTokens} and {MemorySettings.MaxContextBudgetTokens:N0} tokens.");
+            }
+            if (memory.AutoRecallTopK is < 0 or > MemorySettings.MaxAutoRecallTopK)
+            {
+                Error("memory.autoRecallTopK", "invalid_value", $"Recalled items must be between 0 and {MemorySettings.MaxAutoRecallTopK}.");
+            }
+            if (memory.MaxItems is < MemorySettings.MinItems or > MemorySettings.MaxItemsLimit)
+            {
+                Error("memory.maxItems", "invalid_value", $"Max items must be between {MemorySettings.MinItems} and {MemorySettings.MaxItemsLimit:N0}.");
+            }
+            if (memory.MaxReflectThreads is < 1 or > MemorySettings.MaxReflectThreadsLimit)
+            {
+                Error("memory.maxReflectThreads", "invalid_value", $"Threads per reflection must be between 1 and {MemorySettings.MaxReflectThreadsLimit}.");
+            }
+            if (memory.MaxReflectInputTokens is < MemorySettings.MinReflectInputTokens or > MemorySettings.MaxReflectInputTokensLimit)
+            {
+                Error("memory.maxReflectInputTokens", "invalid_value",
+                    $"Reflection input must be between {MemorySettings.MinReflectInputTokens:N0} and {MemorySettings.MaxReflectInputTokensLimit:N0} tokens.");
+            }
+        }
 
         void CheckPatterns(string field, string[] patterns)
         {
@@ -329,6 +372,10 @@ public static partial class AgentConfigValidator
             }
         }
     }
+
+    /// <summary><c>HH:mm</c>, 00:00–23:59.</summary>
+    [GeneratedRegex("^([01][0-9]|2[0-3]):[0-5][0-9]$")]
+    private static partial Regex ReflectTime();
 
     [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]{0,63}$")]
     private static partial Regex VariableName();
