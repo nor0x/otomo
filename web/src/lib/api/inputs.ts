@@ -61,6 +61,25 @@ export interface ApprovalPayload {
 	sessionSecrets?: string[];
 }
 
+/** A request for a session secret (spec 30 §5.2); the value is answered through `POST …/secret`, never `/answer`. */
+export interface SecretPayload {
+	kind: 'Secret';
+	name: string;
+	/** The agent's words (markdown); untrusted. */
+	reason: string;
+	allowedHosts: string[];
+	ttlMinutes: number;
+	/** The thread already has a secret with this name, which the answer replaces. */
+	replaces: boolean;
+	source: string;
+}
+
+/** How a secret request was answered; never the value. */
+export interface SecretResponse {
+	provided: boolean;
+	expiresAt?: string | null;
+}
+
 export interface QuestionResponse {
 	selectedOptionIds?: string[];
 	text?: string;

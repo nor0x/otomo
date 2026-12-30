@@ -7,7 +7,8 @@
 		listInputRequests,
 		type ApprovalPayload,
 		type InputRequest,
-		type QuestionPayload
+		type QuestionPayload,
+		type SecretPayload
 	} from '#lib/api/inputs.ts';
 	import EmptyState from '#lib/components/common/empty-state.svelte';
 	import PageHeader from '#lib/components/common/page-header.svelte';
@@ -149,7 +150,7 @@
 								</div>
 								<InputRequestCard
 									id={request.id}
-									payload={request.payload as QuestionPayload | ApprovalPayload}
+									payload={request.payload as QuestionPayload | ApprovalPayload | SecretPayload}
 									resolution={resolution(request)}
 									agentName={request.agentName}
 									agentId={request.agentId}

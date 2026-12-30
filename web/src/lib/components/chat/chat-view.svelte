@@ -493,6 +493,8 @@
 		<MessageList
 			bind:stick
 			{items}
+			threadId={store.threadId}
+			{agentId}
 			hasOlder={store.hasOlder}
 			loadingOlder={store.loadingOlder}
 			onloadolder={() => store.loadOlder()}

@@ -40,6 +40,9 @@ public sealed class SessionSecretServerTests
         client.PostAsJsonAsync($"/api/input-requests/{id}/secret", new { value, ttlMinutes }, OtomoJson.Options, Ct);
 
     /// <summary>The tool result as the model sees it.</summary>
+    private static JsonElement.ArrayEnumerator Items(JsonElement page) =>
+        (page.ValueKind == JsonValueKind.Array ? page : page.GetProperty("items")).EnumerateArray();
+
     private static string ToolText(Otomo.TestKit.FakeChatRequest request) =>
         request.Messages.Last(m => m.Role == ChatRole.Tool).Contents.OfType<FunctionResultContent>().Single().Result!.ToString()!;
 
@@ -85,6 +88,12 @@ public sealed class SessionSecretServerTests
         pending.Payload.GetProperty("allowedHosts").EnumerateArray().Select(h => h.GetString()).ShouldBe(["api.github.com"]);
         pending.Payload.GetProperty("replaces").GetBoolean().ShouldBeFalse();
         (await WaitForRunAsync(client, runId, RunStatus.WaitingForInput)).Status.ShouldBe(RunStatus.WaitingForInput);
+
+        // The notification names the secret but never carries the agent's reason (spec 30 §6.9).
+        var notifications = await client.GetFromJsonAsync<JsonElement>("/api/notifications", OtomoJson.Options, Ct);
+        var notification = Items(notifications).Single(n => n.GetProperty("kind").GetString() == "InputRequested");
+        notification.GetProperty("title").GetString().ShouldEndWith("needs a secret");
+        notification.GetProperty("body").GetString().ShouldBe("GITHUB_TOKEN — open the conversation to provide it");
 
         // The generic answer path never takes a secret, and bad values or lifetimes are refused.
         await (await client.PostAsJsonAsync($"/api/input-requests/{pending.Id}/answer", new { response = new { provided = true, value = Value } }, OtomoJson.Options, Ct))

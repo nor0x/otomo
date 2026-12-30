@@ -6,6 +6,7 @@
 		Download,
 		FileBox,
 		Globe,
+		KeyRound,
 		ListTree,
 		Monitor,
 		MoreHorizontal,
@@ -20,16 +21,23 @@
 		Trash2
 	} from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
-	import { useQueryClient } from '@tanstack/svelte-query';
+	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { goto } from '$app/navigation';
 	import { ApiError } from '#lib/api/errors.ts';
 	import { allEntries, archiveThread, deleteThread, updateThread } from '#lib/api/threads.ts';
 	import { openThreadTerminal, type TerminalLaunch } from '#lib/api/external-cli.ts';
+	import {
+		listSessionSecrets,
+		sessionSecretEvents,
+		sessionSecretQueryKeys
+	} from '#lib/api/session-secrets.ts';
 	import CliTerminalDialog from '#lib/components/agents/cli-terminal-dialog.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Dialog from '#lib/components/ui/dialog.svelte';
 	import Menu, { type MenuItem } from '#lib/components/ui/menu.svelte';
 	import type { ThreadStore } from '#lib/state/thread.svelte.ts';
+	import { useHub } from '#lib/realtime/hub.svelte.ts';
+	import SessionSecretsDialog from './session-secrets-dialog.svelte';
 	import { shell } from '#lib/state/shell.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
 	import { exportFileName, threadToMarkdown } from './export.ts';
@@ -63,6 +71,27 @@
 	let terminalOpen = $state(false);
 
 	const thread = $derived(store?.thread ?? null);
+
+	// The thread's session secrets (spec 30 §7): a key badge while there are any, and the Secrets dialog.
+	const hub = useHub();
+	let secretsOpen = $state(false);
+	const sessionSecrets = createQuery(() => ({
+		queryKey: sessionSecretQueryKeys.thread(thread?.id ?? ''),
+		queryFn: () => listSessionSecrets(thread!.id),
+		enabled: !!thread
+	}));
+	const secrets = $derived(sessionSecrets.data ?? []);
+	$effect(() => {
+		const id = thread?.id;
+		if (!id) return;
+		const offs = sessionSecretEvents.map((type) =>
+			hub.on<{ threadId?: string }>(type, (event) => {
+				if (event.data.threadId === id)
+					void queryClient.invalidateQueries({ queryKey: sessionSecretQueryKeys.thread(id) });
+			})
+		);
+		return () => offs.forEach((off) => off());
+	});
 
 	async function act(action: () => Promise<unknown>, done?: string): Promise<boolean> {
 		busy = true;
@@ -155,6 +184,7 @@
 						onselect: () => void togglePin()
 					},
 					{ label: t('chat.thread.rename'), icon: Pencil, onselect: onrename },
+					{ label: t('chat.secrets.menu'), icon: KeyRound, onselect: () => (secretsOpen = true) },
 					...(externalCli
 						? [
 								{
@@ -196,6 +226,18 @@
 </script>
 
 <div class="flex shrink-0 items-center gap-1">
+	{#if secrets.length}
+		<button
+			type="button"
+			class="inline-flex items-center gap-1 rounded-full border border-status-waiting/40 px-2 py-0.5 text-xs text-status-waiting hover:bg-muted"
+			title={t('chat.secrets.badge')}
+			aria-label={t('chat.secrets.badge')}
+			onclick={() => (secretsOpen = true)}
+			data-testid="session-secrets-badge"
+		>
+			<KeyRound class="size-3" />{secrets.length}
+		</button>
+	{/if}
 	{#if modelId}
 		<span
 			class="hidden max-w-40 truncate rounded-full border px-2 py-0.5 font-mono text-xs text-muted-foreground md:inline"
@@ -313,6 +355,10 @@
 		</div>
 	</div>
 </Dialog>
+
+{#if thread}
+	<SessionSecretsDialog bind:open={secretsOpen} threadId={thread.id} {secrets} />
+{/if}
 
 <CliTerminalDialog
 	bind:open={terminalOpen}
