@@ -213,7 +213,20 @@ public sealed partial class SessionSecretStore(
         }
     }
 
-    private void Publish(string type, SessionSecretInfo info) => _ = PublishAsync(type, info);
+    public event EventHandler<SessionSecretChange>? Changed;
+
+    private void Publish(string type, SessionSecretInfo info)
+    {
+        try
+        {
+            Changed?.Invoke(this, new SessionSecretChange(type, info));
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // A listener's failure doesn't undo the change.
+        }
+        _ = PublishAsync(type, info);
+    }
 
     private async Task PublishAsync(string type, SessionSecretInfo info)
     {

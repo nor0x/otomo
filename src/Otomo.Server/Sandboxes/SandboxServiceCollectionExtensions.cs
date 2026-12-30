@@ -71,6 +71,7 @@ public static class SandboxServiceCollectionExtensions
     {
         services.AddHostedService<SandboxEngineMonitor>();
         services.AddHostedService<SandboxReaperService>();
+        services.AddHostedService<SessionSecretFileCleaner>();
         return services;
     }
 }
