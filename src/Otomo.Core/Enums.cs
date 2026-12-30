@@ -20,7 +20,7 @@ public enum ToolSource { Builtin, Mcp, Workspace }
 
 public enum ToolCallStatus { Pending, AwaitingApproval, Running, Succeeded, Failed, Denied, Interrupted, Cancelled }
 
-public enum InputRequestKind { Question, Approval }
+public enum InputRequestKind { Question, Approval, Secret }
 
 public enum InputRequestStatus { Pending, Answered, Expired, Cancelled }
 

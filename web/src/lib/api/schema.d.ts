@@ -5274,7 +5274,7 @@ export interface components {
             agentName: string;
         };
         /** @enum {unknown} */
-        InputRequestKind: "Question" | "Approval";
+        InputRequestKind: "Question" | "Approval" | "Secret";
         /** @enum {unknown} */
         InputRequestStatus: "Pending" | "Answered" | "Expired" | "Cancelled";
         /** @description Installs (or previews, `dryRun`) the pack of a gallery entry: a URL import with the entry's SHA-256. */

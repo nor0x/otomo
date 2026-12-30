@@ -20604,7 +20604,8 @@
       "InputRequestKind": {
         "enum": [
           "Question",
-          "Approval"
+          "Approval",
+          "Secret"
         ]
       },
       "InputRequestStatus": {
