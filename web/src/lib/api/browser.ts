@@ -1,5 +1,6 @@
 import { api, getConnection, unwrap, type Schemas } from './client.ts';
 import { readApiError, toApiError } from './errors.ts';
+import { workspacePath } from './sandboxes.ts';
 
 // An agent's browser: state, driver lease, live view and screenshots (spec 10 §5.3, §6.1, §7).
 
@@ -81,6 +82,29 @@ export async function browserScreenshotUrl(
 	}
 	if (!response.ok) throw await readApiError(response);
 	return URL.createObjectURL(await response.blob());
+}
+
+export type SavedScreenshot = Schemas['BrowserSavedScreenshotDto'];
+
+/**
+ * Takes a screenshot of the active tab (the whole page with `fullPage`) and saves it to `workspace/screenshots/` in
+ * the sandbox. Needs no lease and never starts the browser (`409 browser_not_running`).
+ */
+export function saveBrowserScreenshot(
+	sandboxId: string,
+	fullPage = false
+): Promise<SavedScreenshot> {
+	return unwrap(
+		api.POST('/api/sandboxes/{id}/browser/screenshots', {
+			params: { path: { id: sandboxId } },
+			body: { fullPage, tabId: null }
+		})
+	);
+}
+
+/** The absolute sandbox path of a saved screenshot (its `path` is relative to the workspace). */
+export function screenshotSandboxPath(saved: Pick<SavedScreenshot, 'path'>): string {
+	return `${workspacePath}/${saved.path}`;
 }
 
 /** The WebSocket URL of the screen stream (`/ws/sandboxes/{id}/screen`). */

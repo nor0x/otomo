@@ -34,6 +34,12 @@ public sealed class ClaudeCodeAdapter : ExternalCliAdapterBase
         ["claude", "auth", "login"],
         "~/.claude/skills");
 
+    /// <summary>The fixtures and the stream-JSON mapping follow Claude Code 2.1.346 (spec 08 §9.1).</summary>
+    public override CliVersionRange TestedVersions { get; } = new("2.1.346", "2.1.346");
+
+    /// <summary>Turns off Claude Code's own updater: otomo is the only thing that changes the installed version (spec 28 §6.12).</summary>
+    public const string DisableUpdaterEnv = "DISABLE_AUTOUPDATER";
+
     public override IReadOnlyList<CliFile> BuildFiles(ExternalRunContext ctx)
     {
         ArgumentNullException.ThrowIfNull(ctx);
@@ -103,6 +109,7 @@ public sealed class ClaudeCodeAdapter : ExternalCliAdapterBase
             Env = new Dictionary<string, string>(Environment(ctx), StringComparer.Ordinal)
             {
                 ["MCP_TOOL_TIMEOUT"] = ((long)OtomoToolTimeout.TotalMilliseconds).ToString(CultureInfo.InvariantCulture),
+                [DisableUpdaterEnv] = "1",
             },
             EnvFiles = EnvFiles(ctx),
             Stdin = message.ToJsonString() + "\n",

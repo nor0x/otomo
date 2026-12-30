@@ -19,6 +19,7 @@ public sealed class ExternalCliAdapters(IEnumerable<IExternalCliAdapter> adapter
 
 /// <summary>
 /// An external agent's CLI status (spec 08 §6.1). <see cref="Ready"/>: installed, and signed in or using an API key.
+/// <see cref="Path"/>: the binary that runs (the agent's own install or a mounted account's, spec 28 §6.14).
 /// </summary>
 public sealed record ExternalCliStatus(
     ExternalCliKind Cli,
@@ -26,7 +27,8 @@ public sealed record ExternalCliStatus(
     bool Installed,
     string? Version,
     bool SignedIn,
-    DateTimeOffset CheckedAt)
+    DateTimeOffset CheckedAt,
+    string? Path = null)
 {
     public bool Ready => Installed && (SignedIn || Auth is ExternalCliAuth.ApiKey or ExternalCliAuth.Account);
 }
@@ -69,7 +71,7 @@ public sealed class ExternalCliStatusService(
     {
         ArgumentNullException.ThrowIfNull(cli);
         var found = await adapters.Get(cli.Cli).GetStatusAsync(session, ct);
-        var status = new ExternalCliStatus(cli.Cli, cli.Auth, found.Installed, found.Version, found.SignedIn, time.GetUtcNow());
+        var status = new ExternalCliStatus(cli.Cli, cli.Auth, found.Installed, found.Version, found.SignedIn, time.GetUtcNow(), found.Path);
         cache.Set(agentId, status);
         return status;
     }

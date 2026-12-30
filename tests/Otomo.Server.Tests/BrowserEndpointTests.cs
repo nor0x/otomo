@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Otomo.Core;
@@ -135,6 +136,122 @@ public sealed class BrowserEndpointTests
         response.Content.Headers.ContentType!.MediaType.ShouldBe("image/png");
         response.Headers.CacheControl!.NoStore.ShouldBeTrue();
         (await response.Content.ReadAsByteArrayAsync(Ct)).ShouldBe(Otomo.Sandbox.Fake.FakeSandboxBrowser.Png);
+    }
+
+    [Fact]
+    public async Task Saving_a_screenshot_writes_a_png_into_the_workspace_without_the_lease()
+    {
+        await using var app = SandboxTestApp.Create(new ScriptedModels());
+        var (client, agentId, sandboxId) = await SetUpAsync(app);
+        await (await client.PostAsync($"/api/sandboxes/{sandboxId}/start", null, Ct)).Content.ReadAsStringAsync(Ct);
+        await WaitUntilAsync(() => Task.FromResult(app.Manager().TryGetLiveSession(sandboxId) is not null), "the sandbox to run");
+        var session = app.Provider().Session(sandboxId);
+        var browser = session.Browser;
+        await browser.StartAsync("headful", Ct);
+        await browser.NavigateAsync(new Otomo.Sandbox.Contracts.BrowserNavigateRequest { Url = "https://example.com/" }, Ct);
+        browser.Calls.Clear();
+        // The fake clock stands still, so every save below happens in the same second.
+        var stem = "screenshot-" + app.Clock.GetUtcNow().ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+        var url = $"/api/sandboxes/{sandboxId}/browser/screenshots";
+
+        // Nobody drives; no body at all is the visible area of the active tab.
+        var response = await client.PostAsync(url, null, Ct);
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(Ct));
+        var saved = (await response.Content.ReadFromJsonAsync<BrowserSavedScreenshotDto>(OtomoJson.Options, Ct))!;
+        saved.Path.ShouldBe($"screenshots/{stem}.png");
+        saved.SizeBytes.ShouldBe(Otomo.Sandbox.Fake.FakeSandboxBrowser.Png.Length);
+        (saved.Url, saved.TakenAt).ShouldBe(("https://example.com/", app.Clock.GetUtcNow()));
+        response.Headers.Location!.OriginalString.ShouldBe(
+            $"/api/sandboxes/{sandboxId}/files/content?path=%2Fhome%2Fagent%2Fworkspace%2Fscreenshots%2F{stem}.png");
+        var first = $"/home/agent/workspace/screenshots/{stem}.png";
+        session.FileExists(first).ShouldBeTrue();
+        Convert.ToString(session.ModeOf(first), 8).ShouldBe("644");
+        (await session.ReadFileAsync(first, 0, null, Ct)).Data.ShouldBe(Otomo.Sandbox.Fake.FakeSandboxBrowser.Png);
+        var request = (Otomo.Sandbox.Contracts.BrowserScreenshotRequest)browser.Calls.Single(c => c.Op == "screenshot").Request!;
+        (request.FullPage, request.TabId).ShouldBe((null, null));
+
+        // The same second while an agent call holds the lease: a new name; fullPage and the tab are passed through.
+        browser.Calls.Clear();
+        var tab = (await browser.StateAsync(Ct)).Tabs.Single().Id;
+        await using (await app.Services.GetRequiredService<IBrowserLeaseService>().TryAcquireForAgentAsync(agentId, Ct))
+        {
+            saved = await CreatedAsync(await client.PostAsJsonAsync(url, new BrowserSaveScreenshotDto(true, tab), Ct));
+        }
+        saved.Path.ShouldBe($"screenshots/{stem}-2.png");
+        request = (Otomo.Sandbox.Contracts.BrowserScreenshotRequest)browser.Calls.Single(c => c.Op == "screenshot").Request!;
+        (request.FullPage, request.TabId).ShouldBe((true, tab));
+
+        // While the user drives too.
+        await OkAsync<BrowserLeaseDto>(await client.PostAsync($"/api/sandboxes/{sandboxId}/browser/takeover", null, Ct));
+        (await CreatedAsync(await client.PostAsJsonAsync(url, new BrowserSaveScreenshotDto(false, null), Ct))).Path
+            .ShouldBe($"screenshots/{stem}-3.png");
+
+        var listing = await OkAsync<SandboxFileListDto>(await client.GetAsync($"/api/sandboxes/{sandboxId}/files?path=/home/agent/workspace/screenshots", Ct));
+        listing.Entries.Select(e => e.Name).ShouldBe(
+            [$"{stem}-2.png", $"{stem}-3.png", $"{stem}.png"], ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task Saving_a_screenshot_needs_a_running_browser_and_never_starts_one()
+    {
+        await using var app = SandboxTestApp.Create(new ScriptedModels());
+        var (client, _, sandboxId) = await SetUpAsync(app, BrowserMode.Headless);
+        var url = $"/api/sandboxes/{sandboxId}/browser/screenshots";
+
+        // The sandbox does not run: nothing is started.
+        await (await client.PostAsync(url, null, Ct)).ShouldBeProblemAsync(HttpStatusCode.Conflict, "browser_not_running");
+        app.Provider().EnsureCalls.ShouldBe(0);
+
+        await (await client.PostAsync($"/api/sandboxes/{sandboxId}/start", null, Ct)).Content.ReadAsStringAsync(Ct);
+        await WaitUntilAsync(() => Task.FromResult(app.Manager().TryGetLiveSession(sandboxId) is not null), "the sandbox to run");
+        var session = app.Provider().Session(sandboxId);
+        await (await client.PostAsync(url, null, Ct)).ShouldBeProblemAsync(HttpStatusCode.Conflict, "browser_not_running");
+        session.Browser.Mode.ShouldBeNull();
+        await Should.ThrowAsync<OtomoException>(() => session.StatAsync("/home/agent/workspace/screenshots", Ct));
+
+        // Headless works like headful.
+        await session.Browser.StartAsync("headless", Ct);
+        (await CreatedAsync(await client.PostAsync(url, null, Ct))).Path.ShouldStartWith("screenshots/screenshot-");
+
+        await (await client.PostAsync($"/api/sandboxes/{Guid.CreateVersion7()}/browser/screenshots", null, Ct))
+            .ShouldBeProblemAsync(HttpStatusCode.NotFound, "sandbox_not_found");
+    }
+
+    [Fact]
+    public async Task Saving_a_screenshot_is_refused_when_the_browser_is_off_and_in_another_workspace()
+    {
+        await using var app = SandboxTestApp.Create(new ScriptedModels());
+        var (client, _, sandboxId) = await SetUpAsync(app, BrowserMode.Off);
+        await (await client.PostAsync($"/api/sandboxes/{sandboxId}/browser/screenshots", null, Ct))
+            .ShouldBeProblemAsync(HttpStatusCode.Conflict, "browser_disabled");
+        app.Provider().EnsureCalls.ShouldBe(0);
+
+        // A running browser of another workspace's agent: not found, nothing written.
+        var otherAgent = await CreateAgentAsync(client, BrowserConfig(), "Other");
+        Guid otherSandbox;
+        await using (var db = app.CreateDbContext())
+        {
+            otherSandbox = (await db.Agents.FindAsync([otherAgent], Ct))!.SandboxId!.Value;
+        }
+        await (await client.PostAsync($"/api/sandboxes/{otherSandbox}/start", null, Ct)).Content.ReadAsStringAsync(Ct);
+        await WaitUntilAsync(() => Task.FromResult(app.Manager().TryGetLiveSession(otherSandbox) is not null), "the sandbox to run");
+        var session = app.Provider().Session(otherSandbox);
+        await session.Browser.StartAsync("headful", Ct);
+        var other = await RunTraceTests.OtherWorkspaceAsync(app);
+        await using (var db = app.CreateDbContext())
+        {
+            await db.Sandboxes.IgnoreQueryFilters().Where(s => s.Id == otherSandbox).ExecuteUpdateAsync(u => u.SetProperty(s => s.WorkspaceId, other), Ct);
+            await db.Agents.IgnoreQueryFilters().Where(a => a.Id == otherAgent).ExecuteUpdateAsync(u => u.SetProperty(a => a.WorkspaceId, other), Ct);
+        }
+        await (await client.PostAsync($"/api/sandboxes/{otherSandbox}/browser/screenshots", null, Ct))
+            .ShouldBeProblemAsync(HttpStatusCode.NotFound, "sandbox_not_found");
+        await Should.ThrowAsync<OtomoException>(() => session.StatAsync("/home/agent/workspace/screenshots", Ct));
+    }
+
+    private static async Task<BrowserSavedScreenshotDto> CreatedAsync(HttpResponseMessage response)
+    {
+        response.StatusCode.ShouldBe(HttpStatusCode.Created, await response.Content.ReadAsStringAsync(Ct));
+        return (await response.Content.ReadFromJsonAsync<BrowserSavedScreenshotDto>(OtomoJson.Options, Ct))!;
     }
 
     [Fact]
