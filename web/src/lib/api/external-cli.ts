@@ -9,6 +9,7 @@ export type ExternalCliAuth = NonNullable<Schemas['ExternalCliAuth']>;
 export type ExternalPermissionMode = NonNullable<Schemas['ExternalPermissionMode']>;
 export type TerminalLaunch = Schemas['TerminalLaunchDto'];
 export type CliProcessOutput = Schemas['CliProcessOutputDto'];
+export type CliVersionSource = NonNullable<Schemas['CliVersionSource']>;
 
 export const cliKinds: ExternalCliKind[] = ['ClaudeCode', 'Codex'];
 /** A connected CLI account first: the default for new external agents (spec 28 §7). */
@@ -89,4 +90,25 @@ export function externalModelLabel(config: {
 	model?: string | null;
 }): string {
 	return `${config.cli === 'ClaudeCode' ? 'claude-code' : 'codex'}:${config.model ?? 'default'}`;
+}
+
+/**
+ * What the status card says about the agent's CLI version (spec 28 §6.14), most urgent first: the pinned version is not
+ * installed yet, or the running version is outside what otomo's adapter was tested with. Null when there is nothing to say.
+ */
+export function agentVersionNotice(
+	status:
+		| Pick<
+				ExternalCliStatus,
+				'checked' | 'installed' | 'pinnedVersion' | 'pinInstalled' | 'compatibility'
+		  >
+		| undefined
+		| null
+): 'pinNotInstalled' | 'olderThanSupported' | 'newerThanTested' | null {
+	if (!status?.checked) return null;
+	if (status.pinnedVersion && !status.pinInstalled) return 'pinNotInstalled';
+	if (!status.installed) return null;
+	if (status.compatibility === 'OlderThanSupported') return 'olderThanSupported';
+	if (status.compatibility === 'NewerThanTested') return 'newerThanTested';
+	return null;
 }

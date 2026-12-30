@@ -62,6 +62,10 @@ public sealed class WorkspaceSettingsService(OtomoDbContext db, IJobScheduler sc
         {
             throw OtomoException.Validation("invalid_time_zone", $"The time zone '{zone}' is not known. Use an IANA name such as Europe/Berlin.");
         }
+        if (!Otomo.Server.CliAccounts.CliUpdatePlanner.IsValid(s.CliUpdates ?? new CliUpdateWindow()))
+        {
+            throw OtomoException.Validation("invalid_cli_update_window", "The CLI update window needs a start such as 03:00 and 1 to 24 hours.");
+        }
         if (s.RetentionDays is < MinRetentionDays or > MaxRetentionDays)
         {
             throw OtomoException.Validation("invalid_retention", $"Log retention is between {MinRetentionDays} and {MaxRetentionDays} days.");
@@ -73,7 +77,7 @@ public sealed class WorkspaceSettingsService(OtomoDbContext db, IJobScheduler sc
         {
             throw OtomoException.Validation("invalid_default_sandbox_template", "The default sandbox template does not exist.");
         }
-        return s with { TimeZone = zone };
+        return s with { TimeZone = zone, CliUpdates = s.CliUpdates ?? new CliUpdateWindow() };
     }
 
     private async Task RequireModelAsync(ModelRef? model, string errorCode, bool embedding, CancellationToken ct)

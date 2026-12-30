@@ -372,6 +372,14 @@ export async function listThreads(
 	return items;
 }
 
+/** The agent's thread with the newest activity (the one `/agents/{id}` opens), or null when it has none. */
+export async function latestThreadId(agentId: string): Promise<string | null> {
+	const page = await unwrap(
+		api.GET('/api/agents/{agentId}/threads', { params: { path: { agentId }, query: { limit: 1 } } })
+	);
+	return page.items[0]?.id ?? null;
+}
+
 /** Title and pin are last-writer-wins: threads have no ETag (spec 06 §9.1). */
 export function updateThread(
 	id: string,

@@ -65,11 +65,11 @@ public enum JobTriggerKind { Cron, Webhook, Manual }
 
 public enum JobRunStatus { Queued, Running, Succeeded, Failed, Skipped, Cancelled }
 
-public enum NotificationKind { InputRequested, RunFailed, RunCompleted, JobFailed, SandboxFailed, System, GuestReplied, CliLimit }
+public enum NotificationKind { InputRequested, RunFailed, RunCompleted, JobFailed, SandboxFailed, System, GuestReplied, CliLimit, MemoryReflected, CliUpdate }
 
 public enum PushSubscriptionKind { WebPush, Native }
 
-public enum ModelPurpose { Chat, Embedding, GraphExtraction, Compaction, Title, Approval, Transcription }
+public enum ModelPurpose { Chat, Embedding, GraphExtraction, Compaction, Title, Approval, Transcription, Memory }
 
 /// <summary>Where speech is turned into text (spec 29 §4.1, D83).</summary>
 public enum SpeechMode { Off, Local, Hosted }
@@ -111,6 +111,18 @@ public enum CliAccountAuth { Subscription, ApiKey }
 
 public enum CliAccountStatus { NotSignedIn, SignedIn, Expired, Error }
 
+/// <summary>How an account's installed CLI version relates to its adapter's tested range (spec 28 §6.12).</summary>
+public enum CliCompatibility { Unknown, Tested, NewerThanTested, OlderThanSupported }
+
+/// <summary>Whose CLI an external agent runs: its own install in the sandbox or a mounted account's (spec 28 §6.14).</summary>
+public enum CliVersionSource { Agent, Account }
+
+/// <summary>
+/// How a CLI account's CLI is kept current (spec 28 §6.13): up to the adapter's tested version (the default), to the
+/// newest release, only by hand, or held at a pinned version.
+/// </summary>
+public enum CliUpdatePolicy { AutomaticTested, Automatic, Manual, Pinned }
+
 /// <summary>What a sandbox is for: an agent's computer, or the small container of a CLI account (spec 28 §6.6).</summary>
 public enum SandboxPurpose { Agent, CliAccount }
 
@@ -124,3 +136,22 @@ public enum ExternalPermissionMode { AskOtomo, AcceptEdits, BypassAll }
 
 /// <summary>How a guest turn ended (spec 23 §4.3, <c>guest.message</c>).</summary>
 public enum GuestTurnStatus { Completed, Failed, Cancelled }
+
+// Agent memory (spec 31 §3, §4)
+
+public enum MemoryScope { User, Agent }
+
+public enum MemoryType { User, Preference, Project, Fact, Reference, Feedback }
+
+public enum MemoryStatus { Active, Suggested, Stale }
+
+public enum MemorySource { Tool, Capture, Reflect, User }
+
+public enum MemoryTrust { Stated, Inferred }
+
+public enum MemoryReflectionStatus { Running, Completed, Failed, Skipped }
+
+public enum MemoryCaptureMode { Off, Suggest, Auto }
+
+/// <summary>The scope of memory items written without one (spec 31 §4).</summary>
+public enum MemoryScopeDefault { User, Agent }

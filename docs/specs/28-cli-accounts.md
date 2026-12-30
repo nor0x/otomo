@@ -53,6 +53,14 @@ All terms are in the glossary under "CLI accounts (spec 28)".
 | SandboxId | Guid? | the account sandbox, once provisioned |
 | Status | enum `CliAccountStatus` | `NotSignedIn`, `SignedIn`, `Expired`, `Error` |
 | CliVersion | string(50)? | installed version in the account volume |
+| PreviousCliVersion | string(50)? | the version a rollback returns to (§6.12) |
+| CliUpdatedAt | DateTimeOffset? | when the active version last changed through an update or a rollback |
+| UpdatePolicy | enum `CliUpdatePolicy` | `AutomaticTested` (default), `Automatic`, `Manual`, `Pinned` (§6.13) |
+| PinnedCliVersion | string(50)? | the version `Pinned` holds |
+| UpdateTaskId | Guid? | the `otomo.cli.update` task in charge |
+| LastUpdateCheckAt | DateTimeOffset? | when the update task last decided |
+| LastUpdateError | string(500)? | why the last automatic update failed; null after a success |
+| FailedCliVersion | string(50)? | the version that failed; not tried again until a newer one is the target |
 | Plan | string(100)? | plan name as the CLI reports it (`max`, `pro`, `plus`, …), display only |
 | SignedInAt | DateTimeOffset? | |
 | CredentialExpiresAt | DateTimeOffset? | when known (CA-01); the UI reminds 14 days before |
@@ -102,7 +110,11 @@ Migrations for SQLite and PostgreSQL.
 
 ```
 /otomo/accounts/<cli>/            the account volume, <cli> = claude-code | codex
-  cli/                            npm prefix of the account's CLI install (bin/claude, bin/codex)
+  cli/
+    versions/<version>/           one npm prefix per installed version (bin/, lib/), at most the active and the previous (§6.12)
+    current -> versions/<v>       the active version, switched atomically
+    previous -> versions/<v>      the version a rollback returns to
+    bin -> current/bin            what PATH and the adapters use (bin/claude, bin/codex)
   account.json                    non-secret facts written by the helper: { signedInAt, expiresAt?, plan?, cliVersion }
   <credential>                    per CLI, settled by CA-01 (§6.4); never read by the server
 ```
@@ -118,17 +130,20 @@ Migrations for SQLite and PostgreSQL.
 | `GET /api/cli-accounts` | | list of `CliAccountDto` (`id, name, cli, auth, apiKeyHint?, isDefault, shareWithAllSandboxes, warnAtPercent, status, plan, cliVersion, signedInAt, credentialExpiresAt, termsAcknowledgedAt, limits, lastCheckedAt, lastCheckError, agentCount, usage`) |
 | `GET /api/cli-accounts/{id}` | | one DTO with ETag |
 | `POST /api/cli-accounts` | `{ name, cli, auth, apiKey?, acknowledgeTerms }` | `201` DTO; `400 terms_required` unless `acknowledgeTerms`; an API key is stored as a new secret `CLI_<SLUG>_API_KEY` |
-| `PUT /api/cli-accounts/{id}` | `{ name?, isDefault?, shareWithAllSandboxes?, warnAtPercent?, apiKey? }`, If-Match | DTO; setting `isDefault` clears it on the CLI's other accounts; `cli` and `auth` cannot change (`409 cli_account_immutable`) |
+| `PUT /api/cli-accounts/{id}` | `{ name?, isDefault?, shareWithAllSandboxes?, warnAtPercent?, apiKey?, updatePolicy?, pinnedCliVersion? }`, If-Match | DTO; setting `isDefault` clears it on the CLI's other accounts; `cli` and `auth` cannot change (`409 cli_account_immutable`) |
 | `DELETE /api/cli-accounts/{id}` | `?signOut=true` (default) | `204`; `409 in_use` when an agent's current version names it; signs out (§6.3), then removes the account sandbox and the volume |
-| `POST /api/cli-accounts/{id}/install` | `{ version? }` | `202` with the install process (output as in spec 08 EH-02) |
+| `POST /api/cli-accounts/{id}/install` | `{ version? }` | `202` with the install process (output as in spec 08 EH-02); side by side with a smoke test (§6.12); without `version`, the release check's latest version |
+| `POST /api/cli-accounts/{id}/rollback` | | `200` DTO after switching to `previousCliVersion` (§6.12); `409 cli_account_no_previous_version`, `409 cli_account_installing` |
 | `POST /api/cli-accounts/{id}/sign-in` | | `202` terminal launch in the account sandbox (§6.2) |
 | `POST /api/cli-accounts/{id}/sign-out` | | `200` DTO with `NotSignedIn` |
 | `POST /api/cli-accounts/{id}/check` | `{ limits: bool }` | `200` DTO after the status check and, with `limits`, the limit check (§6.7); waits at most 60 s, then `202` and the result follows as an event; `429 limits_check_too_soon` with `retryAfter` within the throttle of §6.7 |
 | `GET /api/usage` | spec 18, new `groupBy=source` | rows keyed `connection:<id>` or `cli-account:<id>` (label: the connection's or account's name) |
 
+`CliAccountDto` also carries `previousCliVersion`, `cliUpdatedAt`, `latestCliVersion` (the release check's answer, null until there is one), `updateAvailable`, `compatibility` (`CliCompatibility`) and `testedCliVersion` (the adapter's tested maximum) (§6.12), and `updatePolicy`, `pinnedCliVersion`, `lastUpdateCheckAt`, `lastUpdateError` (§6.13). A policy on an API-key account is `409 cli_account_immutable`; `Pinned` without a SemVer version is `400 invalid_pinned_version`. `WorkspaceSettings.CliUpdates` (`{ start: "HH:mm", hours: 1–24 }`, default `03:00` for 4 hours) is saved with `PUT /api/workspace`; an invalid window is `400 invalid_cli_update_window`.
+
 `usage` in the DTOs of CLI accounts and provider connections (`ProviderConnectionDto` gains it too): `{ today, last7Days, last30Days }`, each `{ costUsd, valueUsd, inputTokens, outputTokens, calls }`, in the workspace time zone as in spec 18's summary. `costUsd` is spend (API-key connections and `ApiKey` accounts); `valueUsd` is value at API prices (`Subscription` accounts; `0` otherwise).
 
-Error codes: `cli_account_not_found`, `cli_account_immutable`, `cli_account_mismatch`, `cli_account_not_signed_in`, `cli_account_expired`, `terms_required`, `in_use`, `limits_check_too_soon`, `limits_unavailable`.
+Error codes: `cli_account_no_previous_version`, `cli_account_installing`, `cli_account_not_found`, `cli_account_immutable`, `cli_account_mismatch`, `cli_account_not_signed_in`, `cli_account_expired`, `terms_required`, `in_use`, `limits_check_too_soon`, `limits_unavailable`.
 
 Realtime: `cliAccount.updated` (`{ id }`, after every change of status, limits or usage totals; at most once per second per account) and `cliAccount.deleted`.
 
@@ -142,9 +157,10 @@ Realtime: `cliAccount.updated` (`{ id }`, after every change of status, limits o
 
 | Command | Does | Prints |
 |---|---|---|
-| `install <cli> [version]` | `npm install -g` into `/otomo/accounts/<cli>/cli` | npm output (streamed), then `{ cliVersion }` |
+| `install <cli> [version]` | installs side by side into `/otomo/accounts/<cli>/cli/versions/<version>`, smoke tests, switches `cli/current`, prunes (§6.12) | npm output (streamed), then `{ cliVersion, activeVersion, previousVersion }`, or `{ error }` with `install_failed` / `smoke_test_failed` |
+| `activate <cli> <version>` | smoke tests an installed version and switches `cli/current` to it (rollback) | `{ cliVersion, activeVersion, previousVersion }`, or `{ error }` with `version_not_installed` / `smoke_test_failed` |
 | `login <cli>` | runs the CLI's sign-in in the terminal and stores the credential where CA-01 decided (§6.2) | the CLI's own terminal output, then `{ signedIn, expiresAt?, plan? }` |
-| `status <cli>` | checks that the credential exists and, where the CLI has a cheap check, that it is accepted | `{ installed, cliVersion?, signedIn, expired?, expiresAt?, plan? }` |
+| `status <cli>` | checks that the credential exists and, where the CLI has a cheap check, that it is accepted | `{ installed, cliVersion?, activeVersion?, previousVersion?, versions, signedIn, expired?, expiresAt?, plan? }` |
 | `limits <cli>` | reads the limits through the CLI (§6.7) | the CLI's own answer, unparsed: `{ cli, observedAt, usage }` (Claude Code's `/usage` text) or `{ cli, observedAt, plan?, rateLimits }` (Codex app-server), or `{ error: { code, message } }`; the server parses it into windows (CA-07) |
 | `logout <cli>` | the CLI's own sign-out where it has one, then deletes the credential | `{ signedIn: false }` |
 
@@ -244,6 +260,41 @@ For `OpenRouter` connections, the test call and the daily refresh (spec 04 §6.4
 4. Ensure the agent sandbox's mounts (§6.5), create the links of `CliAccountSpec`, and launch with its env files (and the API key for `ApiKey` accounts, as spec 08 §6.1).
 5. A run that ends with an authentication error from the CLI (codes from CA-01) sets the account to `Expired` and emits `cliAccount.updated`.
 
+### 6.12 CLI versions, updates and rollback (D89, issue #75)
+
+1. **Release check.** A minute after start and then every `ReleaseCheckHours` (24), the server asks the npm registry for each adapter package's dist-tags (`GET <RegistryUrl>-/package/<package>/dist-tags`) and keeps the `latest` tag in memory (only a SemVer string is accepted, D16). No sandbox, no credential, no workspace data; the process's proxy settings apply; a failure is logged once and keeps the last answer. `CheckReleases = false` turns it off.
+2. **Tested versions.** Each adapter declares `TestedVersions = { Min, Max }`: the versions its arguments, fixtures and event mapping were checked against (spec 08 §9.1). The account DTO compares the installed version with them: `Tested`, `NewerThanTested` (above `Max`), `OlderThanSupported` (below `Min`) or `Unknown` (not installed or no SemVer), and with the latest release: `updateAvailable`.
+3. **Install side by side.** `install` resolves the version (the server passes the release check's latest when the request names none; otherwise the helper asks `npm view`), installs it into `cli/versions/<version>`, then smoke tests it: `--version` must name the version, and `claude --help` / `codex exec --help` must still list every flag the adapter passes (`--print --output-format --input-format --resume --model --mcp-config --permission-mode --allowedTools` / `--json --skip-git-repo-check --sandbox --model --config`). Only then does it rename a new `cli/current` link over the old one; the version it replaces becomes `cli/previous`. A failed install or smoke test removes the new folder and leaves the active version as it was. Versions other than the active and the previous one are removed. An install from before this layout (a real `cli/bin`) is moved into `cli/versions/<its version>` first and becomes the previous version.
+4. **Running processes** keep the files of their version: nothing that is current or previous is deleted, and the switch is a link rename. New runs start with the new version without a restart.
+5. **Rollback.** `POST /rollback` runs `activate <cli> <previousCliVersion>`: the same smoke test, then the switch; the version it leaves becomes the previous one, so a second rollback goes forward again. Refused while an install runs.
+6. **After an install or rollback** the server records `CliVersion`, `PreviousCliVersion` and `CliUpdatedAt` (from the rollback's answer, or from the next status check after an install, which the UI runs when the install ends) and emits `cliAccount.updated`.
+7. **The CLIs' own updaters are off.** Claude Code processes get `DISABLE_AUTOUPDATER=1` (adapter environment, helper environment, and `otomo-cli-accounts.sh` for shells); Codex runs and resume terminals pass `-c check_for_update_on_startup=false`. otomo is the only thing that changes an installed version.
+
+Manual updates ("Update to …" on the card) run at once, with the same steps.
+
+### 6.13 Automatic updates (D90, issue #75)
+
+1. **Policy per account** (`UpdatePolicy`, subscription accounts only): `AutomaticTested` (default) updates up to the adapter's tested maximum — to the latest release when it is not newer, else to `TestedVersions.Max`; `Automatic` follows the latest release; `Manual` only shows "Update available"; `Pinned` holds `PinnedCliVersion` and puts it back when it changed (in both directions). Automatic policies never install an older version than the active one and never install into an account without a CLI (the sign-in's install comes first).
+2. **Update window** (`WorkspaceSettings.CliUpdates`): daily from `start` (HH:mm, workspace time zone, DST-correct) for `hours` (1–24; 24 means at any time). Each window is used once per account.
+3. **The task** `otomo.cli.update`: one per account whose policy is not `Manual`, named by `UpdateTaskId`. The scheduler starts it when an account is created or its policy or pin changes (cancelling the old one), and on server start and every 6 hours starts tasks that are missing or ended. Phases:
+   - `wait`: sleeps until the window opens, but at most an hour at a time, so changed windows, zones and policies apply without a restart.
+   - `check`: in the window, asks the planner for the target (§6.13.1; a version that failed before is skipped until a newer one is the target, a pin is retried). Nothing to do ends the window. While the account is **busy** — a queued, running or waiting run of an agent whose sandbox mounts the account, a terminal or live view attached to such a sandbox or to the account sandbox, or an install that runs — it looks again every 5 minutes until the window closes.
+   - `install`: the helper's side-by-side install of the target with its smoke test (§6.12), memoized per window and version so a rerun does not install twice. Success records `CliVersion`, `PreviousCliVersion`, `CliUpdatedAt` and clears `LastUpdateError`; failure records `LastUpdateError` — and `FailedCliVersion` when the smoke test failed (an npm or network failure is tried again in the next window) — and sends a `CliUpdate` notification (its own toggle in notification settings; memoized). The active version stays in either case.
+4. `LastUpdateCheckAt` is set at every decision. Events: `cliAccount.updated` as for other account changes.
+
+### 6.14 Agent pins and the agent's CLI version (D91, issue #75)
+
+1. **Side-by-side agent installs.** An external agent's own install (spec 08 §6.1, "Install" on its status card) uses the account helper with `OTOMO_CLI_ACCOUNTS_ROOT=$HOME/.local/lib/otomo-cli`: the same resolve, side-by-side install, smoke test, atomic switch and prune as §6.12, on the agent's volume, then `~/.local/bin/<binary>` links to `…/<slug>/cli/bin/<binary>`. A failed install or smoke test keeps the version that was there. Images without the helper fall back to `npm install -g --prefix ~/.local`.
+2. **Pins are never updated automatically.** The agent's `cliVersion` (spec 08 §4) is its pin; the update policy of §6.13 is for accounts only.
+3. **The status names the version and its source.** The status check prints the path `command -v` resolves next to `--version`; the status DTO adds `versionSource` (`Agent` for the agent's own install, `Account` for a mounted account's `cli/bin`), `pinnedVersion`, `pinInstalled` (the agent's own install runs the exact pin; true without an exact pin), `pinUpdate` (the latest release when it is newer than an exact pin), `latestVersion`, `testedVersion`, `compatibility` and `updateAvailable` (§6.12 rules).
+4. **UI.** The status card shows "Installed (version X) · the agent's own install / the account's CLI", a "Newer than tested" / "Older than supported" notice, and "Pinned version X is not installed yet [Install X]". The harness section shows "Version Y is available. Update pin" under the version field when `pinUpdate` is set; it sets the field to Y, and saving and "Install Y" switch to it. Without a pin it shows the latest and the tested version.
+
+### 6.15 Compatibility workflow (issue #75)
+
+`.github/workflows/cli-compat.yml` runs daily and on demand: `scripts/cli-compat.sh` installs each CLI's npm `latest` with the account helper (so the same smoke test of §6.12 step 3 runs against the real release), and the adapters' golden event-parsing tests run. When a CLI's latest is newer than `TestedVersions.Max`, or it fails the smoke test, the workflow opens one issue per CLI ("CLI compatibility: Claude Code X is not tested yet" / "… fails the smoke test") or updates the open one (title and body). No credentials are used and no model is called; checking a release's events and raising `TestedVersions` stays a manual step.
+
+Automatic rollback after an update is in §11.
+
 ## 7. UI
 
 - **Settings → Model providers** (spec 04 §7) gets two sections:
@@ -286,6 +337,15 @@ For `OpenRouter` connections, the test call and the daily refresh (spec 04 §6.4
 | ✅ CA-10 | Limit notifications, `external_cli_limit_reached` with `resetsAt`, `Expired` on rejected credentials, composer notice data | Tests: one notification per window and period at the threshold and at reached; none with `WarnAtPercent = 0`; the error entry's action and reset time |
 | ✅ CA-11 | UI: Settings → Model providers sections, account cards with limit bars and usage, add-account dialog with terms and sign-in terminal, harness section account picker, composer notice, usage page grouping, onboarding entries | Playwright with the fake CLIs: add a Claude Code account, sign in, see the limit bars from a replayed run, make an agent with the default account and run it without any sign-in in its sandbox; screenshots at 390 px without sideways scrolling; component tests for the limit bar |
 | ✅ CA-12 | Docs: `docs/guides/cli-accounts.md` (connect, share, limits, revoke), spec 08's manual checklist extended with accounts | Guide reviewed against the UI; the checklist names each §6.4 criterion |
+| ✅ CA-13 | Release check and tested versions (§6.12 steps 1–2): `CliReleaseFeed`, `TestedVersions` on both adapters, the DTO's version fields | Tests with a fake registry: latest per CLI, the user agent, a failed check keeps the last answer, `CheckReleases = false` asks nothing, a non-SemVer tag is refused; the compatibility and update-available rules; the test server never reaches npm |
+| ✅ CA-14 | Side-by-side install, smoke test, atomic switch, prune, legacy migration and `activate` in `otomo-cli-account`; `POST /rollback`; `PreviousCliVersion`/`CliUpdatedAt` with migrations for both providers; the fake CLIs learn `--help` and versions | The helper script against a fake npm: a legacy install becomes the previous version, a broken help is refused and leaves the active version, only two versions stay, `activate` swaps, an unknown version is refused; endpoint tests with the fake sandbox: install, update to the latest, refused update, rollback and forward again, `cli_account_no_previous_version`, API-key accounts refused |
+| ✅ CA-15 | Built-in updaters off (§6.12 step 7) and the account card: version link to the release notes, "Update available" / "Newer than tested" / "Older than supported", "Update to …", "Roll back to …", a check after an install | Golden tests of the adapters' arguments and environment; unit tests of the card's version notice |
+| ✅ CA-16 | Update policy and window (§6.13 steps 1–2): `CliUpdatePolicy`, `PinnedCliVersion`, `WorkspaceSettings.CliUpdates`, validation, `CliUpdatePlanner`, migrations for both providers (existing accounts get `AutomaticTested`) | Planner tests: every policy's target, never older, failed versions skipped, pins in both directions and retried, windows across midnight and in a zone; `invalid_pinned_version`, `invalid_cli_update_window`, API-key accounts refused |
+| ✅ CA-17 | `otomo.cli.update` and its scheduler (§6.13 step 3): one task per account, restart on policy change, ensure on start, busy detection, memoized install, result recording, `CliUpdate` notification | Server test with the fake sandbox and fake registry: nothing before the window; a busy account waits; the window installs the latest release; a failing pin keeps the active version, records the error and notifies once; `Manual` ends the task; a missing task is started again |
+| ✅ CA-18 | UI: "Update policy…" dialog on the account card with the pinned version, policy and last-check line, last update error; update window in Settings → General; the `CliUpdate` notification toggle | Type check, lint and unit tests; strings through `t()` |
+| ✅ CA-19 | Agent pins (§6.14 steps 1–2): the agent's install through the helper side by side in `~/.local/lib/otomo-cli` with the npm fallback; `FakeCliEmulator` learns it | Status test of the install command; endpoint test with the fake sandbox and registry: a pinned install, moving the pin to the latest and installing it, a broken pin keeps the installed version |
+| ✅ CA-20 | The agent's CLI version (§6.14 steps 3–4): the binary's path in the status check, the status DTO's version fields, the status card's source and notices, "Install <pin>", "Update pin" in the harness section | Status tests of the path and version parsing; endpoint tests of `versionSource` (agent and account), `pinInstalled`, `pinUpdate` and `compatibility`; unit tests of the card's version notice; strings through `t()` |
+| ✅ CA-21 | Compatibility workflow (§6.15): `scripts/cli-compat.sh` and `.github/workflows/cli-compat.yml` | The script run by hand against npm: both latest releases installed and smoke tested; the workflow opens or updates one issue per CLI |
 
 ### 9.1 Implementation notes
 
@@ -310,6 +370,8 @@ Clarifications made while implementing go here; they do not change the behavior 
 - Live checks with real accounts are manual (CA-01, CA-12).
 
 ## 11. Open questions / later
+
+- **Automatic rollback** (issue #75): whether a run that fails with unknown events or CLI errors right after an automatic update should roll back by itself. A failed smoke test already never activates a version (§6.12).
 
 - Holding job runs and queued messages until a reached window resets, and choosing another account of the same CLI when one is limited.
 - Budgets with warnings and hard stops for API connections (spec 04 §11), and balances for providers with a documented endpoint.

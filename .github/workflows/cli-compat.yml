@@ -1,0 +1,88 @@
+# The external CLIs' newest releases against the versions otomo's adapters were tested with (spec 28 §6.15, CA-21).
+# Daily: installs npm's latest Claude Code and Codex CLI side by side with the CLI account helper (its smoke test checks
+# --version and every flag the adapters pass), runs the adapters' golden event-parsing tests, and opens or updates one
+# issue per CLI when its latest is newer than TestedVersions.Max or fails the smoke test. No credentials, no model calls.
+# Actions are pinned by commit SHA (DP-10).
+name: CLI compatibility
+
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cli-compat
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  NODE_VERSION: '26'
+
+jobs:
+  check:
+    name: Latest CLIs
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Install the latest CLIs and smoke test them
+        id: compat
+        run: |
+          set +e
+          scripts/cli-compat.sh --out "$RUNNER_TEMP/cli-compat" | tee "$RUNNER_TEMP/cli-compat.txt"
+          echo "exit=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP"/cli-compat/*.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Golden event-parsing tests
+        id: golden
+        run: |
+          set +e
+          dotnet test --project tests/Otomo.Runtime.Tests/Otomo.Runtime.Tests.csproj -c Release --filter-class '*ExternalAdapterGoldenTests'
+          echo "exit=$?" >> "$GITHUB_OUTPUT"
+      - name: Open or update the issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GOLDEN: ${{ steps.golden.outputs.exit }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          while read -r slug latest tested newer result; do
+            [ -n "$slug" ] || continue
+            if [ "$newer" != newer ] && [ "$result" = ok ]; then continue; fi
+            case "$slug" in claude-code) title="Claude Code" ;; *) title="Codex CLI" ;; esac
+            body="$RUNNER_TEMP/$slug-issue.md"
+            {
+              cat "$RUNNER_TEMP/cli-compat/$slug.md"
+              echo
+              if [ "$GOLDEN" = 0 ]; then echo "Golden event-parsing tests: passed."; else echo "Golden event-parsing tests: **failed**."; fi
+              echo
+              echo "Checked by the CLI compatibility workflow: $RUN_URL"
+            } > "$body"
+            # One open issue per CLI: found by its title prefix, renamed to the newest version.
+            prefix="CLI compatibility: $title"
+            number="$(gh issue list --state open --search "in:title \"$prefix\"" --json number,title \
+              --jq "map(select(.title | startswith(\"$prefix\"))) | .[0].number // empty" < /dev/null)"
+            if [ "$result" = ok ]; then name="$prefix $latest is not tested yet"; else name="$prefix $latest fails the smoke test"; fi
+            if [ -n "$number" ]; then
+              gh issue edit "$number" --title "$name" --body-file "$body" < /dev/null
+            else
+              gh issue create --title "$name" --body-file "$body" < /dev/null
+            fi
+          done < "$RUNNER_TEMP/cli-compat.txt"
+      - name: Result
+        if: steps.compat.outputs.exit != '0' || steps.golden.outputs.exit != '0'
+        run: |
+          echo "A latest CLI failed its install or smoke test, or the golden tests failed; see the summary."
+          exit 1

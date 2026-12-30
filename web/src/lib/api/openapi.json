@@ -2624,6 +2624,68 @@
         }
       }
     },
+    "/api/cli-accounts/{id}/rollback": {
+      "post": {
+        "tags": [
+          "CliAccounts"
+        ],
+        "description": "Switches the account's CLI back to the version that was active before the last update (spec 28 §6.12).",
+        "operationId": "CliAccounts_Rollback",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CliAccountDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/cli-accounts/{id}/sign-in": {
       "post": {
         "tags": [
@@ -14301,6 +14363,73 @@
         }
       }
     },
+    "/api/sandboxes/{id}/browser/screenshots": {
+      "post": {
+        "tags": [
+          "Browser"
+        ],
+        "operationId": "Browser_SaveScreenshot",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BrowserSaveScreenshotDto"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserSavedScreenshotDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sandboxes/{id}/browser/navigate": {
       "post": {
         "tags": [
@@ -14853,6 +14982,10 @@
           "ui": {
             "description": "Interactive UI in chat (spec 27 §4.1): the \"Interactive UI\" section and the repair loop of §6.5.",
             "$ref": "#/components/schemas/UiSettings"
+          },
+          "memory": {
+            "description": "Agent memory (spec 31 §4, D88); off by default.",
+            "$ref": "#/components/schemas/MemorySettings"
           }
         }
       },
@@ -16122,6 +16255,64 @@
           }
         }
       },
+      "BrowserSavedScreenshotDto": {
+        "required": [
+          "path",
+          "sizeBytes",
+          "url",
+          "title",
+          "takenAt"
+        ],
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "takenAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "description": "A screenshot saved into the sandbox: `Path` is relative to the workspace (`screenshots/screenshot-….png`),\nlike a download's; `Url` and `Title` are the page's when it was taken."
+      },
+      "BrowserSaveScreenshotDto": {
+        "required": [
+          "fullPage",
+          "tabId"
+        ],
+        "type": "object",
+        "properties": {
+          "fullPage": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "tabId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "\"Screenshot\" in the live view (BR-08): the visible area of the active tab, or of `TabId`; `FullPage` takes the whole page."
+      },
       "BrowserSettings": {
         "type": "object",
         "properties": {
@@ -16358,6 +16549,16 @@
           "status",
           "plan",
           "cliVersion",
+          "previousCliVersion",
+          "cliUpdatedAt",
+          "latestCliVersion",
+          "updateAvailable",
+          "compatibility",
+          "testedCliVersion",
+          "updatePolicy",
+          "pinnedCliVersion",
+          "lastUpdateCheckAt",
+          "lastUpdateError",
           "signedInAt",
           "credentialExpiresAt",
           "termsAcknowledgedAt",
@@ -16408,6 +16609,59 @@
             ]
           },
           "cliVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "previousCliVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "cliUpdatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "latestCliVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "updateAvailable": {
+            "type": "boolean"
+          },
+          "compatibility": {
+            "$ref": "#/components/schemas/CliCompatibility"
+          },
+          "testedCliVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "updatePolicy": {
+            "$ref": "#/components/schemas/CliUpdatePolicy"
+          },
+          "pinnedCliVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lastUpdateCheckAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastUpdateError": {
             "type": [
               "null",
               "string"
@@ -16465,7 +16719,7 @@
             "$ref": "#/components/schemas/UsagePeriodsDto"
           }
         },
-        "description": "A CLI account (spec 28 §5.1). `Limits` are as of now: a window whose reset passed shows as reset.\n`AgentCount` counts agents that name the account and, for the default account, agents that use their CLI's default."
+        "description": "A CLI account (spec 28 §5.1). `Limits` are as of now: a window whose reset passed shows as reset.\n`AgentCount` counts agents that name the account and, for the default account, agents that use their CLI's default.\nVersions (spec 28 §6.12): `CliVersion` as the CLI prints it; `PreviousCliVersion` is what a rollback returns\nto; `LatestCliVersion` is the npm registry's `latest` (null until the server could ask);\n`TestedCliVersion` is the newest version otomo's adapter was checked against. `UpdatePolicy`,\n`PinnedCliVersion`, `LastUpdateCheckAt` and `LastUpdateError` describe automatic updates (§6.13)."
       },
       "CliAccountInstallRequest": {
         "type": "object",
@@ -16583,9 +16837,37 @@
                 "$ref": "#/components/schemas/CliAccountAuth"
               }
             ]
+          },
+          "updatePolicy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CliUpdatePolicy"
+              }
+            ]
+          },
+          "pinnedCliVersion": {
+            "maxLength": 50,
+            "minLength": 0,
+            "pattern": "^[0-9A-Za-z.\\-]+$",
+            "type": [
+              "null",
+              "string"
+            ]
           }
         },
         "description": "Changes; null fields keep their value. `cli` and `auth`, when given, must match (`cli_account_immutable`)."
+      },
+      "CliCompatibility": {
+        "enum": [
+          "Unknown",
+          "Tested",
+          "NewerThanTested",
+          "OlderThanSupported"
+        ],
+        "description": "How an account's installed CLI version relates to its adapter's tested range (spec 28 §6.12)."
       },
       "CliLimitSnapshot": {
         "type": "object",
@@ -16659,6 +16941,35 @@
           }
         },
         "description": "The install process that was started (or is already running)."
+      },
+      "CliUpdatePolicy": {
+        "enum": [
+          "AutomaticTested",
+          "Automatic",
+          "Manual",
+          "Pinned"
+        ],
+        "description": "How a CLI account's CLI is kept current (spec 28 §6.13): up to the adapter's tested version (the default), to the\nnewest release, only by hand, or held at a pinned version."
+      },
+      "CliUpdateWindow": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string"
+          },
+          "hours": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "description": "The daily window for automatic CLI updates (spec 28 §6.13): from string CliUpdateWindow.Start (HH:mm in the workspace's time\nzone) for int CliUpdateWindow.Hours hours; 24 hours means at any time."
+      },
+      "CliVersionSource": {
+        "enum": [
+          "Agent",
+          "Account",
+          null
+        ]
       },
       "CloneHomeDesignRequest": {
         "required": [
@@ -17994,6 +18305,14 @@
           "checked",
           "installed",
           "version",
+          "versionSource",
+          "pinnedVersion",
+          "pinInstalled",
+          "pinUpdate",
+          "latestVersion",
+          "testedVersion",
+          "compatibility",
+          "updateAvailable",
           "signedIn",
           "ready",
           "checkedAt",
@@ -18020,6 +18339,46 @@
               "null",
               "string"
             ]
+          },
+          "versionSource": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CliVersionSource"
+              }
+            ]
+          },
+          "pinnedVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pinInstalled": {
+            "type": "boolean"
+          },
+          "pinUpdate": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "latestVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "testedVersion": {
+            "type": "string"
+          },
+          "compatibility": {
+            "$ref": "#/components/schemas/CliCompatibility"
+          },
+          "updateAvailable": {
+            "type": "boolean"
           },
           "signedIn": {
             "type": "boolean"
@@ -18048,7 +18407,7 @@
             "format": "date-time"
           }
         },
-        "description": "An external agent's CLI (spec 08 §6.1). `Checked` is false until a check ran (after a restart, or before the first\none); the other fields then say nothing. Commands are shown to the user for reference."
+        "description": "An external agent's CLI (spec 08 §6.1). `Checked` is false until a check ran (after a restart, or before the first\none); the other fields then say nothing. Commands are shown to the user for reference. Versions (spec 28 §6.14):\n`VersionSource` says whose CLI runs (the agent's own install or a mounted account's); `PinnedVersion` is the\nagent's `cliVersion` (null for latest), `PinInstalled` whether the agent's own install has it (true without\nan exact pin), `PinUpdate` the newer release to move an exact pin to; `LatestVersion` (npm, null when\nunknown), `TestedVersion` and `Compatibility` as for CLI accounts (§6.12)."
       },
       "ExternalPermissionMode": {
         "enum": [
@@ -22358,6 +22717,88 @@
           }
         }
       },
+      "MemoryCaptureMode": {
+        "enum": [
+          "Off",
+          "Suggest",
+          "Auto"
+        ]
+      },
+      "MemoryScopeDefault": {
+        "enum": [
+          "User",
+          "Agent"
+        ],
+        "description": "The scope of memory items written without one (spec 31 §4)."
+      },
+      "MemorySettings": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "With memory off, the items stay but are neither shown to the agent nor written."
+          },
+          "tools": {
+            "type": "boolean",
+            "description": "Offers the four memory tools."
+          },
+          "capture": {
+            "$ref": "#/components/schemas/MemoryCaptureMode"
+          },
+          "reflect": {
+            "type": "boolean"
+          },
+          "reflectAt": {
+            "type": "string",
+            "description": "`HH:mm` in the workspace time zone."
+          },
+          "defaultScope": {
+            "description": "The scope of items written without one.",
+            "$ref": "#/components/schemas/MemoryScopeDefault"
+          },
+          "model": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Capture and reflection; null uses the workspace's small-task model, then its default model.",
+                "$ref": "#/components/schemas/ModelRef"
+              }
+            ]
+          },
+          "contextBudgetTokens": {
+            "type": "integer",
+            "description": "100–4000: the size of the memory block.",
+            "format": "int32"
+          },
+          "autoRecallTopK": {
+            "type": "integer",
+            "description": "0–20; 0 shows pinned items only.",
+            "format": "int32"
+          },
+          "maxItems": {
+            "type": "integer",
+            "description": "50–5000 per agent; reflection consolidates toward it.",
+            "format": "int32"
+          },
+          "forgetWithThread": {
+            "type": "boolean",
+            "description": "Deleting a thread deletes the items that came only from it."
+          },
+          "maxReflectThreads": {
+            "type": "integer",
+            "description": "Threads read per reflection pass.",
+            "format": "int32"
+          },
+          "maxReflectInputTokens": {
+            "type": "integer",
+            "description": "Input tokens per reflection pass, across its model calls.",
+            "format": "int32"
+          }
+        },
+        "description": "Agent memory settings (spec 31 §4)."
+      },
       "MentionRef": {
         "required": [
           "agentId",
@@ -22657,7 +23098,8 @@
           "Compaction",
           "Title",
           "Approval",
-          "Transcription"
+          "Transcription",
+          "Memory"
         ]
       },
       "ModelRef": {
@@ -22932,7 +23374,9 @@
           "SandboxFailed",
           "System",
           "GuestReplied",
-          "CliLimit"
+          "CliLimit",
+          "MemoryReflected",
+          "CliUpdate"
         ]
       },
       "NotificationPageDto": {
@@ -27941,6 +28385,10 @@
           "speech": {
             "description": "Voice input (spec 29 §4.1); changed only through `PUT /api/speech/settings`.",
             "$ref": "#/components/schemas/SpeechSettings"
+          },
+          "cliUpdates": {
+            "description": "When CLI accounts update their CLIs automatically (spec 28 §6.13).",
+            "$ref": "#/components/schemas/CliUpdateWindow"
           }
         }
       },

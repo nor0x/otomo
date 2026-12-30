@@ -33,6 +33,15 @@ public sealed record BrowserNavigateDto(string Url, string? TabId);
 /// <summary>The live view's tab strip: <c>Op</c> is <c>new</c> (with an optional <c>Url</c>), <c>activate</c> or <c>close</c> (with <c>TabId</c>).</summary>
 public sealed record BrowserTabsDto(string Op, string? TabId, string? Url);
 
+/// <summary>"Screenshot" in the live view (BR-08): the visible area of the active tab, or of <c>TabId</c>; <c>FullPage</c> takes the whole page.</summary>
+public sealed record BrowserSaveScreenshotDto(bool? FullPage, string? TabId);
+
+/// <summary>
+/// A screenshot saved into the sandbox: <c>Path</c> is relative to the workspace (<c>screenshots/screenshot-….png</c>),
+/// like a download's; <c>Url</c> and <c>Title</c> are the page's when it was taken.
+/// </summary>
+public sealed record BrowserSavedScreenshotDto(string Path, long SizeBytes, string? Url, string? Title, DateTimeOffset TakenAt);
+
 /// <summary>The browser of a sandbox's agent: state and the driver lease (spec 10 §6.1, BR-04).</summary>
 internal static partial class SandboxEndpoints
 {
@@ -47,6 +56,8 @@ internal static partial class SandboxEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
         browser.MapGet("/screenshot", ScreenshotAsync).WithName("Browser_Screenshot")
             .Produces(StatusCodes.Status200OK, contentType: "image/png")
+            .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
+        browser.MapPost("/screenshots", SaveScreenshotAsync).WithName("Browser_SaveScreenshot")
             .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
         browser.MapPost("/navigate", UserNavigateAsync).WithName("Browser_Navigate")
             .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
@@ -118,6 +129,65 @@ internal static partial class SandboxEndpoints
         var png = await session.Browser.ScreenshotAsync(new BrowserScreenshotRequest(), ct);
         http.Response.Headers.CacheControl = "no-store";
         return TypedResults.File(png, "image/png");
+    }
+
+    /// <summary>Where saved screenshots go, inside the workspace (§7, BR-08).</summary>
+    internal const string ScreenshotsFolder = "screenshots";
+
+    /// <summary>
+    /// "Screenshot" in the live view (§7, BR-08): takes a fresh PNG of the active tab (or <c>tabId</c>) and saves it to
+    /// <c>workspace/screenshots/screenshot-&lt;UTC time&gt;.png</c>, adding <c>-2</c>, <c>-3</c>, … when the name is taken.
+    /// Like the screenshot above it needs no lease (it only looks, so it works while the agent drives) and never starts
+    /// the sandbox or the browser. It is the user's own action: the agent's approval rules do not apply.
+    /// </summary>
+    private static async Task<Created<BrowserSavedScreenshotDto>> SaveScreenshotAsync(Guid id, BrowserSaveScreenshotDto? body, OtomoDbContext db,
+        SandboxManager manager, TimeProvider time, CancellationToken ct)
+    {
+        var row = await FindAsync(db, id, ct);
+        await RequireBrowserAsync(db, row, ct);
+        var session = manager.TryGetLiveSession(id);
+        var state = session is null ? null : await session.Browser.StateAsync(ct);
+        if (session is null || state is not { Running: true })
+        {
+            throw OtomoException.Conflict("browser_not_running", "The browser is not running. It starts with the agent's next browser tool call.");
+        }
+        manager.Touch(id);
+        var tabId = string.IsNullOrEmpty(body?.TabId) ? null : body.TabId;
+        var png = await session.Browser.ScreenshotAsync(new BrowserScreenshotRequest { TabId = tabId, FullPage = body?.FullPage == true ? true : null }, ct);
+        var takenAt = time.GetUtcNow();
+        var tab = state.Tabs.FirstOrDefault(t => tabId is null ? t.Active : t.Id == tabId) ?? (tabId is null ? state.Tabs.FirstOrDefault() : null);
+
+        var stem = "screenshot-" + takenAt.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+        for (var attempt = 1; attempt <= 100; attempt++)
+        {
+            var name = attempt == 1 ? $"{stem}.png" : $"{stem}-{attempt}.png";
+            var relative = $"{ScreenshotsFolder}/{name}";
+            var full = $"{SandboxdApi.WorkspacePath}/{relative}";
+            if (await FileExistsAsync(session, full, ct))
+            {
+                continue;
+            }
+            await using (var content = new MemoryStream(png, writable: false))
+            {
+                await session.WriteFileAsync(full, content, "0644", ct);
+            }
+            var location = $"/api/sandboxes/{id}/files/content?path={Uri.EscapeDataString(full)}";
+            return TypedResults.Created(location, new BrowserSavedScreenshotDto(relative, png.LongLength, tab?.Url, tab?.Title, takenAt));
+        }
+        throw OtomoException.Conflict("screenshot_name_taken", "Too many screenshots in the same second. Try again.");
+    }
+
+    private static async Task<bool> FileExistsAsync(Otomo.Sandbox.ISandboxSession session, string path, CancellationToken ct)
+    {
+        try
+        {
+            await session.StatAsync(path, ct);
+            return true;
+        }
+        catch (OtomoException ex) when (ex.ErrorCode == "file_not_found" || ex.StatusCode == 404)
+        {
+            return false;
+        }
     }
 
     /// <summary>The URL bar (§7): only for the user who drives. It is the user's own action, not the agent's tool call.</summary>
