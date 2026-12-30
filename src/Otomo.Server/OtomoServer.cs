@@ -435,6 +435,7 @@ public static class OtomoServer
         app.MapOpenUiEndpoints();
         app.MapServerUpdateEndpoints();
         app.MapInputRequestEndpoints();
+        app.MapSessionSecretEndpoints();
         app.MapApprovalTestEndpoints();
         app.MapSkillEndpoints();
         app.MapKnowledgeEndpoints();

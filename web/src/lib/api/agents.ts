@@ -55,6 +55,7 @@ export type BuiltinToolName =
 	| 'wait'
 	| 'web_fetch'
 	| 'publish_artifact'
+	| 'request_secret'
 	| 'read_file'
 	| 'write_file'
 	| 'edit_file'
@@ -75,6 +76,7 @@ export const builtinTools: BuiltinTool[] = [
 	{ name: 'wait', group: 'conversation', needsSandbox: false },
 	{ name: 'web_fetch', group: 'web', needsSandbox: false },
 	{ name: 'publish_artifact', group: 'output', needsSandbox: false },
+	{ name: 'request_secret', group: 'conversation', needsSandbox: false },
 	{ name: 'read_file', group: 'files', needsSandbox: true },
 	{ name: 'write_file', group: 'files', needsSandbox: true },
 	{ name: 'edit_file', group: 'files', needsSandbox: true },

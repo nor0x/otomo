@@ -89,6 +89,25 @@ internal sealed class EfRuntimeStore(OtomoDbContext db, TimeProvider time, IMcpC
     public Task<OutputType?> GetOutputTypeAsync(Guid id, CancellationToken ct) =>
         db.OutputTypes.AsNoTracking().FirstOrDefaultAsync(o => o.Id == id, ct);
 
+    public async Task<IReadOnlyCollection<string>> GetSandboxEnvNamesAsync(Guid agentId, Otomo.Core.Agents.AgentConfig config, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        if (!config.Sandbox.Enabled)
+        {
+            return [];
+        }
+        // The template of the existing sandbox, else the configured one, else the workspace default (as the profile shows it).
+        var templateId = await db.Sandboxes.AsNoTracking().Where(s => s.AgentId == agentId).Select(s => (Guid?)s.TemplateId).FirstOrDefaultAsync(ct)
+            ?? config.Sandbox.TemplateId;
+        if (templateId is null)
+        {
+            var workspace = await db.Workspaces.AsNoTracking().FirstOrDefaultAsync(w => w.Id == db.Workspace.WorkspaceId, ct);
+            templateId = workspace?.Settings.DefaultSandboxTemplateId ?? Otomo.Core.WellKnownIds.DefaultSandboxTemplate;
+        }
+        var template = await db.SandboxTemplates.AsNoTracking().FirstOrDefaultAsync(t => t.Id == templateId, ct);
+        return template is null ? [] : [.. template.EnvVars.Keys.Concat(template.SecretEnvVars.Keys).Distinct(StringComparer.Ordinal)];
+    }
+
     public Task<InputRequest?> GetInputRequestAsync(Guid id, CancellationToken ct) =>
         db.InputRequests.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct);
 }

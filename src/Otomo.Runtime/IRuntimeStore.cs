@@ -36,6 +36,13 @@ public interface IRuntimeStore
 
     Task<InputRequest?> GetInputRequestAsync(Guid id, CancellationToken ct);
 
+    /// <summary>
+    /// The environment variable names the agent's sandbox template sets (<c>EnvVars</c> and <c>SecretEnvVars</c>), which a
+    /// session secret must not shadow (spec 30 §6.1); empty without a sandbox.
+    /// </summary>
+    Task<IReadOnlyCollection<string>> GetSandboxEnvNamesAsync(Guid agentId, Otomo.Core.Agents.AgentConfig config, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyCollection<string>>([]);
+
     /// <summary>The agents with these slugs (lower case), archived and disabled ones included (spec 23 §6.4).</summary>
     Task<IReadOnlyList<Agent>> GetAgentsBySlugsAsync(IReadOnlyCollection<string> slugs, CancellationToken ct);
 

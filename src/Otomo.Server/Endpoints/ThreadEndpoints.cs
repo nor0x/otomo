@@ -314,8 +314,14 @@ internal static class ThreadEndpoints
         return TypedResults.Ok(await ReloadAsync(db, id, ct));
     }
 
-    private static Task<NoContent> ArchiveAsync(Guid id, ThreadService threads, DurableHarness harness, TimeProvider time, CancellationToken ct) =>
-        SetArchivedAsync(id, true, threads, harness, time, ct);
+    private static async Task<NoContent> ArchiveAsync(
+        Guid id, ThreadService threads, DurableHarness harness, TimeProvider time, Otomo.Runtime.SessionSecrets.ISessionSecretStore secrets, CancellationToken ct)
+    {
+        var result = await SetArchivedAsync(id, true, threads, harness, time, ct);
+        // Archiving a thread forgets its session secrets (spec 30 §6.8).
+        secrets.RemoveThread(id);
+        return result;
+    }
 
     private static Task<NoContent> UnarchiveAsync(Guid id, ThreadService threads, DurableHarness harness, TimeProvider time, CancellationToken ct) =>
         SetArchivedAsync(id, false, threads, harness, time, ct);
@@ -334,7 +340,8 @@ internal static class ThreadEndpoints
     }
 
     /// <summary>Deletes the thread with its transcript and runs; refused while a run (or another task) of it is active.</summary>
-    private static async Task<NoContent> DeleteAsync(Guid id, OtomoDbContext db, ThreadService threads, DurableHarness harness, CancellationToken ct)
+    private static async Task<NoContent> DeleteAsync(
+        Guid id, OtomoDbContext db, ThreadService threads, DurableHarness harness, Otomo.Runtime.SessionSecrets.ISessionSecretStore secrets, CancellationToken ct)
     {
         await threads.RequireThreadAsync(id, ct);
         if ((await ActiveRunsAsync(db, [id], ct)).ContainsKey(id))
@@ -350,6 +357,7 @@ internal static class ThreadEndpoints
             throw OtomoException.Conflict("thread_busy", "The thread still has work in progress. Try again in a moment.");
         }
         await db.Threads.Where(t => t.Id == id).ExecuteDeleteAsync(ct);
+        secrets.RemoveThread(id);
         return TypedResults.NoContent();
     }
 

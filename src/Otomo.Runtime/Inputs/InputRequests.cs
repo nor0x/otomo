@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using Json.Schema;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Otomo.Core;
 using Otomo.Core.Entities;
 using Otomo.Core.Entries;
@@ -9,6 +10,7 @@ using Otomo.Core.Inputs;
 using Otomo.Durable;
 using Otomo.Runtime.Notifications;
 using Otomo.Runtime.Projections;
+using Otomo.Runtime.SessionSecrets;
 
 namespace Otomo.Runtime.Inputs;
 
@@ -50,8 +52,14 @@ public interface IInputRequestService
     /// <summary>Validates and delivers the user's answer; <c>409 not_pending</c> when it is no longer pending.</summary>
     Task<AnswerResult> AnswerAsync(Guid requestId, JsonElement response, Guid userId, CancellationToken ct);
 
-    /// <summary>Dismisses the request; the asker gets "The user dismissed the request."</summary>
+    /// <summary>Dismisses the request; the asker gets "The user dismissed the request." A secret request is declined.</summary>
     Task<AnswerResult> CancelAsync(Guid requestId, Guid userId, CancellationToken ct);
+
+    /// <summary>
+    /// Answers a secret request (spec 30 §6.2): validates the value, puts it into the session secret store and commits the
+    /// answer <c>{ provided: true, expiresAt }</c>. The value is in nothing that is committed, emitted or returned.
+    /// </summary>
+    Task<AnswerResult> ProvideSecretAsync(Guid requestId, string value, int? ttlMinutes, Guid userId, CancellationToken ct);
 }
 
 /// <summary>Saves an "Always allow" rule as a new agent version (spec 15 §6.3); implemented by the server.</summary>
@@ -217,7 +225,9 @@ public sealed class InputRequestService(
     InputWaiters waiters,
     TimeProvider time,
     ILogger<InputRequestService> log,
-    IApprovalRuleStore? rules = null) : IInputRequestService
+    IApprovalRuleStore? rules = null,
+    ISessionSecretStore? secrets = null,
+    IOptions<SessionSecretOptions>? secretOptions = null) : IInputRequestService
 {
     public const int MaxTextLength = 20_000;
     public const int MaxNoteLength = 2_000;
@@ -277,9 +287,83 @@ public sealed class InputRequestService(
     public async Task<AnswerResult> CancelAsync(Guid requestId, Guid userId, CancellationToken ct)
     {
         var request = await PendingAsync(requestId, ct);
-        var answer = new InputAnswer(JsonSerializer.SerializeToElement(new { dismissed = true }), InputAnsweredBy.Cancelled, userId);
+        var response = request.Kind == InputRequestKind.Secret
+            ? JsonSerializer.SerializeToElement(SecretResponse.Declined, OtomoJson.Options)
+            : JsonSerializer.SerializeToElement(new { dismissed = true });
+        var answer = new InputAnswer(response, InputAnsweredBy.Cancelled, userId);
         await ResolveAsync(request, InputRequestStatus.Cancelled, answer, [], ct);
         return new AnswerResult(await store.GetInputRequestAsync(requestId, ct) ?? request, answer, []);
+    }
+
+    public async Task<AnswerResult> ProvideSecretAsync(Guid requestId, string value, int? ttlMinutes, Guid userId, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        if (secrets is null)
+        {
+            throw OtomoException.Unavailable("session_secrets_unavailable", "Session secrets are not available on this server.");
+        }
+        var limits = secretOptions?.Value ?? new SessionSecretOptions();
+        var request = await PendingAsync(requestId, ct);
+        if (request.Kind != InputRequestKind.Secret)
+        {
+            throw OtomoException.Validation("not_a_secret_request", "Only secret requests take a secret; answer this request with POST /api/input-requests/{id}/answer.");
+        }
+        var payload = request.Payload.Deserialize<SecretPayload>(OtomoJson.Options) ?? new SecretPayload();
+        if (SecretValueProblem(value, limits) is { } problem)
+        {
+            throw OtomoException.Validation("invalid_secret_value", problem);
+        }
+        var minutes = ttlMinutes ?? (payload.TtlMinutes > 0 ? payload.TtlMinutes : limits.DefaultTtlMinutes);
+        if (minutes < MinSecretTtlMinutes || minutes > limits.MaxTtlMinutes)
+        {
+            throw OtomoException.Validation("invalid_ttl", $"Keep a secret between {MinSecretTtlMinutes} minutes and {limits.MaxTtlMinutes / 60} hours.");
+        }
+        var now = time.GetUtcNow();
+        var info = new SessionSecretInfo(payload.Name, request.ThreadId, request.AgentId, userId, now, now.AddMinutes(minutes), payload.AllowedHosts);
+        var bytes = System.Text.Encoding.UTF8.GetBytes(value);
+        try
+        {
+            secrets.Set(info, bytes);
+        }
+        finally
+        {
+            System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes);
+        }
+        var answer = new InputAnswer(JsonSerializer.SerializeToElement(new SecretResponse(true, info.ExpiresAt), OtomoJson.Options), InputAnsweredBy.User, userId);
+        try
+        {
+            await ResolveAsync(request, InputRequestStatus.Answered, answer, [], ct);
+        }
+        catch
+        {
+            // A stored value without an answered request would be invisible to the user (spec 30 §6.2).
+            secrets.Remove(info.ThreadId, info.AgentId, info.Name);
+            throw;
+        }
+        return new AnswerResult(await store.GetInputRequestAsync(requestId, ct) ?? request, answer, []);
+    }
+
+    /// <summary>The shortest lifetime of a session secret (spec 30 §5.1).</summary>
+    public const int MinSecretTtlMinutes = 5;
+
+    /// <summary>Null when the value can be a session secret: not empty, within the size limit, no control characters but tab and line breaks.</summary>
+    public static string? SecretValueProblem(string value, SessionSecretOptions limits)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        ArgumentNullException.ThrowIfNull(limits);
+        if (value.Length == 0)
+        {
+            return "The secret is empty.";
+        }
+        if (System.Text.Encoding.UTF8.GetByteCount(value) > limits.MaxValueBytes)
+        {
+            return $"A secret can have at most {limits.MaxValueBytes:N0} bytes.";
+        }
+        if (value.Any(c => char.IsControl(c) && c is not ('\n' or '\r' or '\t')))
+        {
+            return "The secret contains control characters.";
+        }
+        return null;
     }
 
     private async Task<InputRequest> PendingAsync(Guid requestId, CancellationToken ct)

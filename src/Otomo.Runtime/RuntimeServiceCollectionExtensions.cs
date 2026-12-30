@@ -52,6 +52,7 @@ public static class RuntimeServiceCollectionExtensions
         services.TryAddSingleton<UpdatePlanTool>();
         services.TryAddSingleton<WaitTool>();
         services.TryAddSingleton<AskUserTool>();
+        services.TryAddSingleton<RequestSecretTool>();
         services.TryAddSingleton<LoadSkillTool>();
         services.TryAddSingleton<WebFetchTool>();
         services.AddSingleton<IToolProvider, BuiltinToolProvider>();

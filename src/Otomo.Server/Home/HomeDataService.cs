@@ -220,7 +220,7 @@ public sealed class HomeDataService(OtomoDbContext db, PreferenceService prefere
             r.Id, r.Kind == InputRequestKind.Approval ? "approval" : "question", r.AgentId, Summary(r), r.CreatedAt))]);
     }
 
-    /// <summary>What the room shows for a request: an approval's summary or "Wants to run …", a question's prompt.</summary>
+    /// <summary>What the room shows for a request: an approval's summary or "Wants to run …", a question's prompt, a secret's name.</summary>
     private static string Summary(InputRequest request)
     {
         try
@@ -229,6 +229,11 @@ public sealed class HomeDataService(OtomoDbContext db, PreferenceService prefere
             {
                 var approval = request.Payload.Deserialize<ApprovalPayload>(OtomoJson.Options);
                 return Shorten(approval?.Summary is { Length: > 0 } summary ? summary : $"Wants to run {approval?.ToolName}");
+            }
+            if (request.Kind == InputRequestKind.Secret)
+            {
+                // The name only: the agent's reason is untrusted text (spec 30 §6.9).
+                return $"Needs a secret: {request.Payload.Deserialize<SecretPayload>(OtomoJson.Options)?.Name}";
             }
             return Shorten(request.Payload.Deserialize<QuestionPayload>(OtomoJson.Options)?.Prompt ?? "");
         }

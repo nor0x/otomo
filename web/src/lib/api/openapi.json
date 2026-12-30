@@ -8115,6 +8115,195 @@
         }
       }
     },
+    "/api/input-requests/{id}/secret": {
+      "post": {
+        "tags": [
+          "InputRequests"
+        ],
+        "operationId": "InputRequests_ProvideSecret",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProvideSecretRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/threads/{threadId}/session-secrets": {
+      "get": {
+        "tags": [
+          "SessionSecrets"
+        ],
+        "operationId": "SessionSecrets_List",
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SessionSecretDto"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/threads/{threadId}/session-secrets/{agentId}/{name}": {
+      "delete": {
+        "tags": [
+          "SessionSecrets"
+        ],
+        "operationId": "SessionSecrets_Forget",
+        "parameters": [
+          {
+            "name": "threadId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "agentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/skills": {
       "get": {
         "tags": [
@@ -24454,6 +24643,25 @@
           }
         }
       },
+      "ProvideSecretRequest": {
+        "required": [
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "ttlMinutes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        },
+        "description": "The value of a session secret (spec 30 §5.2) and, optionally, how long to keep it (else the agent's choice). The value is\nnever stored, logged or returned."
+      },
       "PushSubscriptionDto": {
         "required": [
           "id",
@@ -25786,6 +25994,50 @@
           }
         },
         "description": "What the owner sees about newer otomo releases (spec 25 §5.2). `Status`: `disabled`, `managedByApp`,\n`notChecked`, `upToDate`, `available` or `failed`; `Deployment`: `container`,\n`binary` or `embedded`. `ReleaseNotes`: the changes of `LatestVersion` as Markdown (D84), from\nits GitHub release; null when the release has none. Untrusted text: the SPA renders it sanitized."
+      },
+      "SessionSecretDto": {
+        "required": [
+          "name",
+          "threadId",
+          "agentId",
+          "providedByUserId",
+          "providedAt",
+          "expiresAt",
+          "allowedHosts"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "threadId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "agentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "providedByUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "providedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "allowedHosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "description": "A session secret of a conversation without its value (spec 30 §4)."
       },
       "SetAgentEnabledRequest": {
         "required": [
@@ -28272,6 +28524,9 @@
     },
     {
       "name": "Server updates"
+    },
+    {
+      "name": "SessionSecrets"
     },
     {
       "name": "Skills"

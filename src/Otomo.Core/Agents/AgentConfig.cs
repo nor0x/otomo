@@ -216,7 +216,9 @@ public static class BuiltinToolNames
 {
     public const string AskUser = "ask_user";
 
-    public static string[] DefaultSet => [AskUser, "update_plan", "wait", "web_fetch", "publish_artifact"];
+    public const string RequestSecret = "request_secret";
+
+    public static string[] DefaultSet => [AskUser, "update_plan", "wait", "web_fetch", "publish_artifact", RequestSecret];
 
     public static string[] SandboxSet => ["shell", "read_file", "write_file", "edit_file", "list_files", "search_files"];
 
