@@ -29,6 +29,8 @@ public sealed partial class CliAccountService(
     CliAccountHelper helper,
     SandboxManager sandboxes,
     TerminalLaunches launches,
+    CliReleaseFeed releases,
+    CliUpdateScheduler updates,
     IOptions<CliAccountOptions> options,
     TimeProvider time,
     ILogger<CliAccountService> log)
@@ -93,6 +95,7 @@ public sealed partial class CliAccountService(
         db.CliAccounts.Add(account);
         await db.SaveChangesAsync(ct);
         await CliAccountHelper.EnsureSandboxAsync(db, account, ct);
+        await updates.SyncAsync(account.Id, ct);
         await PublishAsync(account.Id, ct);
         RefreshMountsSoon();
         return account;
@@ -118,6 +121,7 @@ public sealed partial class CliAccountService(
             await RequireFreeNameAsync(db, name, id, ct);
             account.Name = name;
         }
+        var policyChanged = ApplyUpdatePolicy(account, request);
         account.ShareWithAllSandboxes = request.ShareWithAllSandboxes ?? account.ShareWithAllSandboxes;
         account.WarnAtPercent = request.WarnAtPercent ?? account.WarnAtPercent;
         if (request.ApiKey is { Length: > 0 } apiKey)
@@ -143,9 +147,45 @@ public sealed partial class CliAccountService(
         db.Entry(account).State = EntityState.Modified;
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+        if (policyChanged)
+        {
+            await updates.SyncAsync(account.Id, ct);
+        }
         await PublishAsync(account.Id, ct);
         RefreshMountsSoon();
         return account;
+    }
+
+    /// <summary>
+    /// The update policy and pin of a <c>PUT</c> (spec 28 §6.13). <c>Pinned</c> needs a SemVer version; another policy clears
+    /// the pin. A changed policy or pin forgets the last failed version, so the new target is tried. True when it changed.
+    /// </summary>
+    private static bool ApplyUpdatePolicy(CliAccount account, CliAccountUpdateRequest request)
+    {
+        if (request.UpdatePolicy is null && request.PinnedCliVersion is null)
+        {
+            return false;
+        }
+        if (account.Auth != CliAccountAuth.Subscription)
+        {
+            throw OtomoException.Conflict("cli_account_immutable", "An API-key account has no CLI install of its own to update.");
+        }
+        var policy = request.UpdatePolicy ?? account.UpdatePolicy;
+        string? pinned = null;
+        if (policy == CliUpdatePolicy.Pinned)
+        {
+            pinned = Otomo.Server.Updates.SemanticVersion.TryParse(request.PinnedCliVersion ?? account.PinnedCliVersion)?.ToString()
+                ?? throw OtomoException.Validation("invalid_pinned_version", "A pinned CLI version needs a version such as 2.1.346.");
+        }
+        if (policy == account.UpdatePolicy && pinned == account.PinnedCliVersion)
+        {
+            return false;
+        }
+        account.UpdatePolicy = policy;
+        account.PinnedCliVersion = pinned;
+        account.FailedCliVersion = null;
+        account.LastUpdateError = null;
+        return true;
     }
 
     /// <summary>Signs out first (unless <paramref name="signOut"/> is false), then removes the account sandbox, its volume and the row.</summary>
@@ -178,6 +218,7 @@ public sealed partial class CliAccountService(
             await sandboxes.DeleteDataAsync(sandboxId, ct);
             await db.Sandboxes.Where(s => s.Id == sandboxId).ExecuteDeleteAsync(ct);
         }
+        await updates.StopAsync(account.UpdateTaskId, ct);
         var secretId = account.ApiKeySecretId;
         db.CliAccounts.Remove(account);
         await db.SaveChangesAsync(ct);
@@ -229,10 +270,15 @@ public sealed partial class CliAccountService(
         return (account, sandbox.Id);
     }
 
-    /// <summary>Starts installing the account's CLI into its volume (or returns the install that runs).</summary>
+    /// <summary>
+    /// Starts installing the account's CLI into its volume (or returns the install that runs). Without a version it installs
+    /// the newest one the release check knows, so "Update now" installs what the card showed; the helper asks npm when the
+    /// check has no answer yet. The helper installs side by side and switches only after the smoke test (spec 28 §6.12).
+    /// </summary>
     public async Task<ProcessInfo> InstallAsync(Guid id, string? version, CancellationToken ct)
     {
         var (account, sandboxId) = await SubscriptionAccountAsync(id, ct);
+        version ??= releases.Latest(account.Cli)?.Version;
         var session = await helper.SessionAsync(sandboxId, ct);
         var running = (await session.ListProcessesAsync(ct)).FirstOrDefault(p => p.Name == InstallProcessName && p.Status == ProcessStatuses.Running);
         if (running is not null)
@@ -285,6 +331,164 @@ public sealed partial class CliAccountService(
         await helper.SessionAsync(sandboxId, ct);
         var command = $"{CliAccountPaths.Helper} login {CliAccountPaths.Slug(account.Cli)}";
         return launches.Register(sandboxId, SignInSession, command, TerminalPurpose.SignIn, agentId: null, cliAccountId: id);
+    }
+
+    /// <summary>
+    /// Switches the account's CLI back to the version that was active before the last update or rollback (spec 28 §6.12).
+    /// The helper smoke tests it again and switches <c>cli/current</c> atomically; running CLI processes keep their files.
+    /// </summary>
+    public async Task RollbackAsync(Guid id, CancellationToken ct)
+    {
+        var (account, sandboxId) = await SubscriptionAccountAsync(id, ct);
+        if (CliVersions.Parse(account.PreviousCliVersion) is not { } previous)
+        {
+            throw OtomoException.Conflict("cli_account_no_previous_version", "There is no earlier CLI version to roll back to.");
+        }
+        var session = await helper.SessionAsync(sandboxId, ct);
+        if ((await session.ListProcessesAsync(ct)).Any(p => p.Name == InstallProcessName && p.Status == ProcessStatuses.Running))
+        {
+            throw OtomoException.Conflict("cli_account_installing", "The CLI is being installed. Try again when the install has finished.");
+        }
+        var answer = await helper.RunAsync(sandboxId, account.Cli, "activate", previous.ToString(), HelperTimeout, ct);
+        await UpdateAccountAsync(id, a => ApplyVersions(a, answer, changed: true), ct);
+    }
+
+    // ---- automatic updates (spec 28 §6.13) ---------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Whether the account is in use: a queued, running or waiting run of an agent whose sandbox mounts it, a terminal or
+    /// live view attached to such a sandbox or to the account sandbox, or an install that runs.
+    /// </summary>
+    public async Task<bool> IsBusyAsync(Guid id, CancellationToken ct)
+    {
+        CliAccount account;
+        List<(Guid AgentId, Guid? SandboxId, Otomo.Core.Agents.AgentConfig? Config, bool Running)> agents;
+        await using (var scope = scopes.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<OtomoDbContext>();
+            account = await FindAsync(db, id, tracking: false, ct);
+            var running = (await db.Runs.AsNoTracking()
+                .Where(r => r.Status == RunStatus.Queued || r.Status == RunStatus.Running || r.Status == RunStatus.WaitingForInput)
+                .Select(r => r.AgentId).Distinct().ToListAsync(ct)).ToHashSet();
+            var sandboxRows = await db.Sandboxes.AsNoTracking().Where(s => s.Purpose == SandboxPurpose.Agent && s.AgentId != null)
+                .Select(s => new { s.Id, AgentId = s.AgentId!.Value }).ToListAsync(ct);
+            var attached = sandboxRows.Where(s => sandboxes.IsAttached(s.Id)).ToDictionary(s => s.AgentId, s => (Guid?)s.Id);
+            var candidates = running.Concat(attached.Keys).Distinct().ToList();
+            agents = [];
+            foreach (var agentId in candidates)
+            {
+                var config = await (from agent in db.Agents.AsNoTracking()
+                                    where agent.Id == agentId
+                                    join version in db.AgentVersions.AsNoTracking() on agent.CurrentVersionId equals version.Id
+                                    select version.Config).FirstOrDefaultAsync(ct);
+                agents.Add((agentId, attached.GetValueOrDefault(agentId), config, running.Contains(agentId)));
+            }
+            foreach (var agent in agents)
+            {
+                var mounts = await CliAccountMounts.ForAgentAsync(db, agent.Config, without: null, ct);
+                if (mounts.Any(m => m.VolumeName == account.VolumeName))
+                {
+                    return true;
+                }
+            }
+        }
+        if (account.SandboxId is not { } own)
+        {
+            return false;
+        }
+        if (sandboxes.IsAttached(own))
+        {
+            return true;
+        }
+        if (!sandboxes.IsLive(own))
+        {
+            return false;
+        }
+        var session = await helper.SessionAsync(own, ct);
+        return (await session.ListProcessesAsync(ct)).Any(p => p.Name == InstallProcessName && p.Status == ProcessStatuses.Running);
+    }
+
+    /// <summary>
+    /// The update task's install: the helper's side-by-side install of <paramref name="version"/> with its smoke test
+    /// (§6.12), waited for. A helper error is a result, not an exception, so the task can record and report it.
+    /// </summary>
+    public async Task<CliUpdateResult> AutoInstallAsync(Guid id, string version, TimeSpan timeout, CancellationToken ct)
+    {
+        try
+        {
+            var (account, sandboxId) = await SubscriptionAccountAsync(id, ct);
+            var answer = await helper.RunAsync(sandboxId, account.Cli, "install", version, timeout, ct);
+            return new CliUpdateResult(true, CliAccountHelper.Bounded(answer, "cliVersion", 50), CliAccountHelper.Bounded(answer, "previousVersion", 50), null, null);
+        }
+        catch (OtomoException ex) when (ex.StatusCode is >= 400 and < 600 && ex.ErrorCode != "cli_account_not_found")
+        {
+            return new CliUpdateResult(false, null, null, ex.ErrorCode, Bounded(ex.Message));
+        }
+    }
+
+    /// <summary>Records an automatic update's result on the account. Idempotent.</summary>
+    public async Task RecordAutoUpdateAsync(Guid id, string target, CliUpdateResult result, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        try
+        {
+            await UpdateAccountAsync(id, a =>
+            {
+                if (result.Ok)
+                {
+                    var before = CliVersions.Parse(a.CliVersion);
+                    a.CliVersion = result.CliVersion ?? a.CliVersion;
+                    a.PreviousCliVersion = Otomo.Server.Updates.SemanticVersion.TryParse(result.PreviousVersion)?.ToString();
+                    if (CliVersions.Parse(a.CliVersion) != before)
+                    {
+                        a.CliUpdatedAt = time.GetUtcNow();
+                    }
+                    a.LastUpdateError = null;
+                    a.FailedCliVersion = null;
+                }
+                else
+                {
+                    a.LastUpdateError = Bounded($"Updating to {target} failed: {result.Error}");
+                    // A release that fails its smoke test stays broken; an npm or network failure is tried again next window.
+                    a.FailedCliVersion = result.ErrorCode == "smoke_test_failed" ? target : a.FailedCliVersion;
+                }
+            }, ct);
+        }
+        catch (OtomoException ex) when (ex.ErrorCode == "cli_account_not_found")
+        {
+            // Deleted while the update ran.
+        }
+    }
+
+    /// <summary>A notification of <paramref name="kind"/> for every member, leading to the CLI accounts.</summary>
+    public async Task NotifyAsync(NotificationKind kind, string title, string body, CancellationToken ct)
+    {
+        var now = time.GetUtcNow();
+        await using (var scope = scopes.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<OtomoDbContext>();
+            var owners = await db.WorkspaceMembers.AsNoTracking().Where(m => m.WorkspaceId == db.CurrentWorkspaceId).Select(m => m.UserId).ToListAsync(ct);
+            var created = owners.Select(owner => new Notification
+            {
+                UserId = owner,
+                Kind = kind,
+                Title = title.Length > 200 ? title[..200] : title,
+                Body = body.Length > 1000 ? body[..1000] : body,
+                Route = LimitsRoute,
+                CreatedAt = now,
+            }).ToList();
+            if (created.Count == 0)
+            {
+                return;
+            }
+            db.Notifications.AddRange(created);
+            await db.SaveChangesAsync(ct);
+            var first = created[0];
+            await scope.ServiceProvider.GetRequiredService<IEventPublisher>().PublishAsync(Topics.Workspace, Otomo.Runtime.RuntimeEvents.NotificationCreated,
+                new Otomo.Runtime.Tasks.NotificationEventData(first.Id, first.Kind, first.Title, first.Body, first.Route, now, null), ct);
+        }
+        using var wake = scopes.CreateScope();
+        wake.ServiceProvider.GetService<Notifications.NotificationDispatcher>()?.Wake();
     }
 
     public async Task SignOutAsync(Guid id, CancellationToken ct)
@@ -412,7 +616,11 @@ public sealed partial class CliAccountService(
         var now = time.GetUtcNow();
         account.LastCheckedAt = now;
         account.LastCheckError = null;
-        account.CliVersion = CliAccountHelper.Bounded(status, "cliVersion", 50) ?? (Bool(status, "installed") ? account.CliVersion : null);
+        ApplyVersions(account, status, changed: false);
+        if (!Bool(status, "installed"))
+        {
+            account.CliVersion = null;
+        }
         account.Plan = CliAccountHelper.Bounded(status, "plan", 100) ?? account.Plan;
         if (!Bool(status, "signedIn"))
         {
@@ -424,6 +632,29 @@ public sealed partial class CliAccountService(
         account.SignedInAt = Date(status, "signedInAt") ?? account.SignedInAt ?? now;
         account.CredentialExpiresAt = Date(status, "expiresAt");
         account.Status = Bool(status, "expired") || account.CredentialExpiresAt <= now ? CliAccountStatus.Expired : CliAccountStatus.SignedIn;
+    }
+
+    /// <summary>
+    /// The version fields of a helper answer (<c>status</c>, <c>install</c>, <c>activate</c>): the active and the previous
+    /// version. <paramref name="changed"/> stamps <c>CliUpdatedAt</c>; otherwise it is stamped when the active version differs.
+    /// </summary>
+    internal void ApplyVersions(CliAccount account, JsonElement answer, bool changed)
+    {
+        var version = CliAccountHelper.Bounded(answer, "cliVersion", 50);
+        if (version is not null && account.CliVersion is not null && CliVersions.Parse(version) != CliVersions.Parse(account.CliVersion))
+        {
+            changed = true;
+        }
+        account.CliVersion = version ?? account.CliVersion;
+        if (answer.TryGetProperty("previousVersion", out var previous))
+        {
+            // Only a SemVer string: a folder name of the account volume, untrusted (D16).
+            account.PreviousCliVersion = previous.ValueKind == JsonValueKind.String ? Otomo.Server.Updates.SemanticVersion.TryParse(previous.GetString())?.ToString() : null;
+        }
+        if (changed)
+        {
+            account.CliUpdatedAt = time.GetUtcNow();
+        }
     }
 
     private static bool Bool(JsonElement element, string name) =>
@@ -455,6 +686,11 @@ public sealed partial class CliAccountService(
             await db.CliAccounts.Where(x => x.Id == id).ExecuteUpdateAsync(u => u
                 .SetProperty(x => x.Status, a.Status)
                 .SetProperty(x => x.CliVersion, a.CliVersion)
+                .SetProperty(x => x.PreviousCliVersion, a.PreviousCliVersion)
+                .SetProperty(x => x.CliUpdatedAt, a.CliUpdatedAt)
+                .SetProperty(x => x.LastUpdateCheckAt, a.LastUpdateCheckAt)
+                .SetProperty(x => x.LastUpdateError, a.LastUpdateError)
+                .SetProperty(x => x.FailedCliVersion, a.FailedCliVersion)
                 .SetProperty(x => x.Plan, a.Plan)
                 .SetProperty(x => x.SignedInAt, a.SignedInAt)
                 .SetProperty(x => x.CredentialExpiresAt, a.CredentialExpiresAt)

@@ -54,6 +54,15 @@ live view says so.
 
 On a phone or tablet, tap to click and drag to drag. The keyboard button opens the phone's keyboard.
 
+## Saving a screenshot for the agent
+
+The camera button in the live view (next to full screen; for headless agents next to "Show last screenshot") saves a
+screenshot of the active tab into the agent's sandbox, in `workspace/screenshots/screenshot-<UTC time>.png`. The
+arrow next to it chooses between the visible area and the full page. You do not need to take control: it works while
+the agent drives. The notice that follows offers **Open in Files**, **Copy path** and **Add to message**, which puts
+the path into your message box (it is not sent), for example "look at `/home/agent/workspace/screenshots/…png`, the
+button is misaligned". The agent learns about a screenshot only when you send it. otomo never deletes these files.
+
 ## Logging in for an agent
 
 Agents should never get your passwords. When a site needs a login, a CAPTCHA or a second factor, let the agent ask

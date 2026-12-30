@@ -23,6 +23,10 @@ public sealed class CliAccountConfiguration() : WorkspaceEntityConfiguration<Cli
         builder.Property(e => e.Name).HasMaxLength(100);
         builder.Property(e => e.VolumeName).HasMaxLength(128);
         builder.Property(e => e.CliVersion).HasMaxLength(50);
+        builder.Property(e => e.PreviousCliVersion).HasMaxLength(50);
+        builder.Property(e => e.PinnedCliVersion).HasMaxLength(50);
+        builder.Property(e => e.FailedCliVersion).HasMaxLength(50);
+        builder.Property(e => e.LastUpdateError).HasMaxLength(500);
         builder.Property(e => e.Plan).HasMaxLength(100);
         builder.Property(e => e.LastCheckError).HasMaxLength(500);
         builder.Property(e => e.Limits).HasJsonConversion();
