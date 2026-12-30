@@ -2,6 +2,7 @@
 	import { ArrowUp, Download, File as FileIcon, Folder, RefreshCw, Upload } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
+	import { untrack } from 'svelte';
 	import {
 		baseName,
 		downloadFile,
@@ -25,10 +26,21 @@
 	// The sandbox's files (spec 09 §7): browse from the workspace, preview text and images, download, and upload by
 	// drag and drop. File contents are untrusted: text is shown as text, images as blob URLs, nothing is rendered.
 
-	let { sandboxId, class: className }: { sandboxId: string; class?: string } = $props();
+	let {
+		sandboxId,
+		reveal = null,
+		class: className
+	}: {
+		sandboxId: string;
+		/** A file to show: its folder opens with it selected (`?path=` of the Files tab, e.g. a saved screenshot). */
+		reveal?: string | null;
+		class?: string;
+	} = $props();
 
 	const queryClient = useQueryClient();
 	let path = $state(workspacePath);
+	/** The file of `reveal` to select once its folder is listed. */
+	let pending = $state<string | null>(null);
 	let selected = $state.raw<SandboxFile | null>(null);
 	let preview = $state<{ kind: 'text'; text: string } | { kind: 'image'; url: string } | null>(
 		null
@@ -48,6 +60,26 @@
 		)
 	);
 	const parent = $derived(parentPath(files.data?.path ?? path));
+
+	$effect.pre(() => {
+		const target = reveal;
+		if (!target) return;
+		untrack(() => {
+			path = parentPath(target) ?? workspacePath;
+			pending = target;
+		});
+	});
+
+	$effect(() => {
+		const target = pending;
+		const listing = files.data;
+		if (!target || !listing || files.isFetching || listing.path !== path) return;
+		untrack(() => {
+			pending = null;
+			const entry = listing.entries.find((e) => e.path === target);
+			if (entry && entry.type !== 'dir') void select(entry);
+		});
+	});
 
 	function open(entry: SandboxFile) {
 		if (entry.type === 'dir') {

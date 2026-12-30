@@ -154,6 +154,16 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **Limit snapshot** | `CliLimitSnapshot` | A CLI account's last known limit windows, observed in a run or by a check, merged window by window (D81). |
 | **Value at API prices** | `UsageRecord.ValueMicroUsd` | What a subscription account's usage would have cost on the vendor's API; shown as a value, never counted as spend. |
 | **Provider balance** | `ProviderConnection.Balance` | The credit a provider reports for an API key (OpenRouter in v1). |
+| **Tested versions** | `IExternalCliAdapter.TestedVersions` (`CliVersionRange`) | The oldest and newest CLI version an adapter's arguments and event mapping were checked against; bumped when the fixtures are checked against a new release (spec 28 §6.12). |
+| **CLI compatibility** | `CliCompatibility` | Where an account's installed CLI version stands against its adapter's tested versions: `Tested`, `NewerThanTested`, `OlderThanSupported` or `Unknown`. |
+| **Release check** | `CliReleaseFeed` | The server's daily question to the npm registry for each CLI's `latest` dist-tag; it never installs anything (spec 28 §6.12, D89). |
+| **Side-by-side install** | `cli/versions/<version>` | An account's CLI versions each in their own npm prefix on the account volume; `cli/current` points at the active one and `cli/bin` points through it, so an update or rollback is one atomic link switch (D89). |
+| **Update policy** | `CliUpdatePolicy` | How an account's CLI is kept current: `AutomaticTested` (default; up to the tested versions), `Automatic` (latest), `Manual`, `Pinned` (spec 28 §6.13, D90). |
+| **Update window** | `WorkspaceSettings.CliUpdates` | The daily time span (start and hours, workspace time zone) in which automatic CLI updates run. |
+| **Update task** | `otomo.cli.update` | The durable task per CLI account that waits for the update window and an idle account, then installs the policy's target version. |
+| **Agent pin** | `ExternalCliConfig.CliVersion` | The CLI version an external agent installs in its own sandbox; installed side by side like an account's, never updated automatically; "Update pin" moves it to the latest release (spec 28 §6.14, D91). |
+| **CLI version source** | `CliVersionSource` | Whose CLI an external agent runs: `Agent` (its own install in `~/.local`) or `Account` (a mounted account's `cli/bin`). |
+| **Rollback** | `POST /api/cli-accounts/{id}/rollback` | Switching an account's CLI back to the version that was active before the last update (`PreviousCliVersion`). |
 
 ## Speech (spec 29)
 
@@ -176,6 +186,17 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **Session secret placeholder** | | `{{secret:NAME}}` in a `web_fetch` header; the server fills in the session secret after the approval gate, only for the secret's allowed hosts (spec 30 §6.5). Not the same as a workspace package's secret placeholder. |
 | **Agent secret variable** | `SandboxSettings.SecretEnv` | An environment variable name in an agent's config mapped to a workspace `Secret`; the value is decrypted for each of the agent's `shell` commands and CLI launches, never set in the container (spec 32, D92). |
 | **Output redaction** | `ISecretRedactor` | Replacing session secret values (and their common encodings) in tool output, CLI events, logs and errors with `[secret:NAME]` before anything stores or shows them (spec 30 §6.6). |
+
+## Memory (spec 31)
+
+| Term | Type | Meaning |
+|---|---|---|
+| **Memory** | | All memory items of one agent: what it learned in earlier conversations. Context, not permission (D16, D88). Not the same as knowledge (spec 11), which holds documents the user adds. |
+| **Memory item** | `MemoryItem` | One short statement (≤ 300 characters) with a type (`User`, `Preference`, `Project`, `Fact`, `Reference`, `Feedback`), scope, status (`Active`, `Suggested`, `Stale`), source (`Tool`, `Capture`, `Reflect`, `User`), trust (`Stated`, `Inferred`), pinned flag and provenance: the thread, entry and run it came from (spec 31 §4). |
+| **Memory scope** | `MemoryScope`, `MemoryScopeKey` | Who an item is about: `User` items are only in that user's runs, `Agent` items in everyone's. Runs without a user see `Agent` items only (spec 31 §6.1). |
+| **Memory capture** | `otomo.memory.capture` | The task that starts after a completed user run and asks the memory model for the few things worth keeping, with a user message as evidence; it saves them (`Auto`) or puts them up for review (`Suggest`) (spec 31 §6.5). |
+| **Reflection** | `otomo.memory.reflect`, `MemoryReflection` | The nightly pass (or "Reflect now") over an agent's conversations since its watermark: extract, consolidate with the existing items, apply, report. Runs only while the agent is idle (spec 31 §6.6). |
+| **Memory block** | | The `<memory>` context message before the latest user message: pinned items, then items recalled for that message, within the agent's token budget, marked as context, not instructions (spec 31 §6.4). |
 
 ## Durable execution (spec 07)
 

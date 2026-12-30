@@ -46,6 +46,8 @@ export OTOMO__TESTING__HOMEFETCHDIR="$ROOT/tests/fixtures/home-gallery"
 export OTOMO__HOME__GALLERYINDEXES__0="https://gallery.test/index.json"
 # The server update notice (spec 25 SU-05) reads the mock's releases list, never GitHub.
 export OTOMO__UPDATES__RELEASESURL="http://127.0.0.1:$MOCK_PORT/github/releases"
+# The CLI release check asks the mock's npm dist-tags (spec 28 §6.12), never npm itself.
+export OTOMO__CLIACCOUNTS__REGISTRYURL="http://127.0.0.1:$MOCK_PORT/npm/"
 dotnet run --project src/Otomo.Server.Host --no-build --no-launch-profile &
 PIDS+=($!)
 wait "${PIDS[-1]}"

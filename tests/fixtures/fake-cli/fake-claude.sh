@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # A stand-in for Claude Code in tests (spec 08 EH-04/EH-08/EH-10). It never contacts Anthropic and needs no account.
 # Installed as `claude` on the sandbox's PATH, it answers what otomo runs:
-#   claude --version             prints a version
+#   claude --version             prints a version (${FAKE_CLI_VERSION:-2.1.346})
+#   claude --help                lists the flags otomo's adapter passes (only --version with FAKE_CLI_HELP=broken)
 #   claude auth login            "signs in": writes a placeholder credential file (no real credentials)
 #   claude setup-token           prints a placeholder long-lived token (spec 28: the account helper captures it)
 #   claude -p /usage ...         prints the plan usage as a result; an error without CLAUDE_CODE_OAUTH_TOKEN
@@ -16,10 +17,17 @@
 set -euo pipefail
 
 dir="${FAKE_CLI_DIR:-$HOME/.fake-cli}"
-version="2.1.346 (Claude Code)"
+version="${FAKE_CLI_VERSION:-2.1.346} (Claude Code)"
 
 case "${1:-}" in
   --version|-v) echo "$version"; exit 0 ;;
+  --help|-h)
+    echo "Usage: claude [options] [command] [prompt]"
+    if [[ "${FAKE_CLI_HELP:-}" == "broken" ]]; then echo "  -v, --version"; exit 0; fi
+    printf '  %s\n' "-p, --print" "--output-format <format>" "--input-format <format>" "-r, --resume [value]" \
+      "--model <model>" "--mcp-config <configs...>" "--permission-mode <mode>" "--allowedTools, --allowed-tools <tools...>" \
+      "-v, --version"
+    exit 0 ;;
   auth)
     if [[ "${2:-}" == "login" ]]; then
       echo "Fake Claude Code sign-in: no account is used."

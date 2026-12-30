@@ -43,6 +43,8 @@ Trace, usage record, log event (glossary). Every run has a root activity `otomo.
 | `GET /api/usage/summary` | today, last 7 days, last 30 days, top agents |
 | `GET /api/diagnostics` | versions, data dir, DB provider and size, blob store size, sandbox engine, scheduler stats (running/sleeping tasks), uptime |
 
+The `purpose` groups are the `ModelPurpose` values; spec 31 adds `Memory` for memory capture and reflection (their embeddings count as `Embedding`).
+
 ## 6. Behavior
 
 - **Retention**: a daily job deletes `log_events` older than `Workspace.Settings.RetentionDays` (default 30) and `usage_records` older than 400 days (aggregates are recomputed on the fly; no rollup tables in v1).

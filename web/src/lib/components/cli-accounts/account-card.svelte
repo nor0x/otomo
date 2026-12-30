@@ -10,7 +10,9 @@
 		SquareTerminal,
 		Star,
 		Trash2,
-		Download
+		Download,
+		Undo2,
+		CalendarClock
 	} from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import { useQueryClient } from '@tanstack/svelte-query';
@@ -18,16 +20,21 @@
 		accountInstallOutput,
 		accountState,
 		changeAccount,
+		changelogUrl,
 		checkAccount,
 		deleteAccount,
 		installAccountCli,
 		needsSignIn,
 		queryKeys,
+		rollbackAccountCli,
 		signInAccount,
 		signOutAccount,
+		versionNotice,
 		windowsOf,
+		updatePolicies,
 		type CliAccount,
-		type CliAccountUpdate
+		type CliAccountUpdate,
+		type CliUpdatePolicy
 	} from '#lib/api/cli-accounts.ts';
 	import { ApiError } from '#lib/api/errors.ts';
 	import type { TerminalLaunch } from '#lib/api/external-cli.ts';
@@ -51,7 +58,9 @@
 	let busy = $state(false);
 	let launch = $state<TerminalLaunch | null>(null);
 	let terminalOpen = $state(false);
-	let editing = $state<'name' | 'warn' | 'share' | 'delete' | 'signOut' | null>(null);
+	let editing = $state<'name' | 'warn' | 'share' | 'delete' | 'signOut' | 'policy' | null>(null);
+	let policyValue = $state<CliUpdatePolicy>('AutomaticTested');
+	let pinnedValue = $state('');
 	let editOpen = $state(false);
 	let nameValue = $state('');
 	let warnValue = $state('90');
@@ -59,6 +68,7 @@
 	const shown = $derived(accountState(account));
 	const windows = $derived(windowsOf(account));
 	const subscription = $derived(account.auth === 'Subscription');
+	const notice = $derived(versionNotice(account));
 	const vendorPage = $derived(
 		account.cli === 'Codex' ? 'https://chatgpt.com/settings' : 'https://claude.ai/settings'
 	);
@@ -114,13 +124,26 @@
 				}
 				await new Promise((resolve) => setTimeout(resolve, 1000));
 			}
+			// The installed version and the one a rollback returns to (spec 28 §6.12).
+			await checkAccount(account.id, false);
 		}, t('cliAccounts.updated'));
+	}
+
+	function rollback() {
+		const version = account.previousCliVersion;
+		void run(
+			() => rollbackAccountCli(account.id),
+			t('cliAccounts.rolledBack', { version: version ?? '' })
+		);
 	}
 
 	function open(kind: NonNullable<typeof editing>) {
 		editing = kind;
 		nameValue = account.name;
 		warnValue = String(account.warnAtPercent);
+		policyValue = account.updatePolicy;
+		pinnedValue =
+			account.pinnedCliVersion ?? account.cliVersion?.match(/\d+\.\d+\.\d+\S*/)?.[0] ?? '';
 		editOpen = true;
 	}
 
@@ -144,7 +167,32 @@
 		...(subscription
 			? [{ label: t('cliAccounts.warnAt'), icon: Percent, onselect: () => open('warn') }]
 			: []),
-		{ label: t('cliAccounts.updateCli'), icon: Download, onselect: updateCli },
+		...(subscription
+			? [
+					{
+						label:
+							account.updateAvailable && account.latestCliVersion
+								? t('cliAccounts.updateTo', { version: account.latestCliVersion })
+								: t('cliAccounts.updateCli'),
+						icon: Download,
+						onselect: updateCli
+					},
+					{
+						label: t('cliAccounts.updatePolicy.menu'),
+						icon: CalendarClock,
+						onselect: () => open('policy')
+					},
+					...(account.previousCliVersion
+						? [
+								{
+									label: t('cliAccounts.rollBackTo', { version: account.previousCliVersion }),
+									icon: Undo2,
+									onselect: rollback
+								}
+							]
+						: [])
+				]
+			: []),
 		...(subscription && account.status === 'SignedIn'
 			? [{ label: t('cliAccounts.signOut'), icon: LogOut, onselect: () => open('signOut') }]
 			: []),
@@ -190,8 +238,40 @@
 				{t(`agents.harness.cli.${account.cli}`)}
 				· {t(`cliAccounts.auth.${account.auth}`)}
 				{#if account.plan}· {account.plan}{/if}
-				{#if account.cliVersion}· v{account.cliVersion}{/if}
+				{#if account.cliVersion}
+					·
+					<a
+						href={changelogUrl(account.cli)}
+						target="_blank"
+						rel="noreferrer"
+						class="hover:underline"
+						title={account.cliUpdatedAt
+							? t('cliAccounts.version.updatedAt', { when: ago(account.cliUpdatedAt) })
+							: t('cliAccounts.version.changelog')}
+						data-testid="cli-account-version"
+					>
+						v{account.cliVersion}
+					</a>
+				{/if}
 			</span>
+			{#if notice}
+				<span
+					class={cn(
+						'w-fit rounded-full border px-2 py-0.5 text-[11px]',
+						notice === 'updateAvailable' ? 'text-muted-foreground' : 'text-status-waiting'
+					)}
+					title={notice === 'updateAvailable'
+						? undefined
+						: t('cliAccounts.version.testedHint', { version: account.testedCliVersion ?? '?' })}
+					data-testid="cli-account-version-notice"
+					data-notice={notice}
+				>
+					{t(`cliAccounts.version.${notice}`, {
+						version: account.latestCliVersion ?? '',
+						tested: account.testedCliVersion ?? '?'
+					})}
+				</span>
+			{/if}
 			<span
 				class={cn(
 					'text-xs',
@@ -237,6 +317,24 @@
 		{/if}
 	{:else if subscription && account.status === 'SignedIn'}
 		<p class="text-xs text-muted-foreground">{t('cliAccounts.limit.none')}</p>
+	{/if}
+
+	{#if subscription}
+		<p class="text-xs text-muted-foreground" data-testid="cli-account-update-policy">
+			{account.updatePolicy === 'Pinned'
+				? t('cliAccounts.updatePolicy.status.Pinned', { version: account.pinnedCliVersion ?? '?' })
+				: t(`cliAccounts.updatePolicy.status.${account.updatePolicy}`)}
+			{#if account.lastUpdateCheckAt}
+				· <span title={formatDateTime(account.lastUpdateCheckAt)}>
+					{t('cliAccounts.updatePolicy.checked', { when: ago(account.lastUpdateCheckAt) })}
+				</span>
+			{/if}
+		</p>
+		{#if account.lastUpdateError}
+			<p class="text-xs break-words text-destructive" data-testid="cli-account-update-error">
+				{account.lastUpdateError}
+			</p>
+		{/if}
 	{/if}
 
 	{#if account.lastCheckError}
@@ -311,6 +409,55 @@
 					onclick={() =>
 						update({
 							warnAtPercent: Math.min(100, Math.max(0, Math.round(Number(warnValue) || 0)))
+						})}
+				>
+					{t('common.save')}
+				</Button>
+			</div>
+		{:else if editing === 'policy'}
+			<fieldset class="flex flex-col gap-2">
+				<legend class="mb-1 text-sm font-medium">{t('cliAccounts.updatePolicy.title')}</legend>
+				{#each updatePolicies as policy (policy)}
+					<label class="flex items-start gap-2 text-sm">
+						<input
+							type="radio"
+							name="cli-update-policy"
+							value={policy}
+							bind:group={policyValue}
+							class="mt-1"
+						/>
+						<span class="flex flex-col">
+							<span>{t(`cliAccounts.updatePolicy.option.${policy}`)}</span>
+							<span class="text-xs text-muted-foreground">
+								{t(`cliAccounts.updatePolicy.help.${policy}`, {
+									tested: account.testedCliVersion ?? '?'
+								})}
+							</span>
+						</span>
+					</label>
+				{/each}
+			</fieldset>
+			{#if policyValue === 'Pinned'}
+				<div class="flex flex-col gap-1.5">
+					<Label for="cli-account-pin">{t('cliAccounts.updatePolicy.pinnedVersion')}</Label>
+					<Input
+						id="cli-account-pin"
+						bind:value={pinnedValue}
+						maxlength={50}
+						placeholder="2.1.346"
+					/>
+				</div>
+			{/if}
+			<p class="text-xs text-muted-foreground">{t('cliAccounts.updatePolicy.windowHint')}</p>
+			<div class="flex justify-end gap-2">
+				<Button variant="ghost" onclick={() => (editOpen = false)}>{t('common.cancel')}</Button>
+				<Button
+					disabled={policyValue === 'Pinned' && !pinnedValue.trim()}
+					data-testid="cli-account-policy-save"
+					onclick={() =>
+						update({
+							updatePolicy: policyValue,
+							pinnedCliVersion: policyValue === 'Pinned' ? pinnedValue.trim() : null
 						})}
 				>
 					{t('common.save')}
