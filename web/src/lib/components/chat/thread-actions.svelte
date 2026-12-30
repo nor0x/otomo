@@ -31,6 +31,7 @@
 		sessionSecretEvents,
 		sessionSecretQueryKeys
 	} from '#lib/api/session-secrets.ts';
+	import { getAgent, queryKeys as agentQueryKeys } from '#lib/api/agents.ts';
 	import CliTerminalDialog from '#lib/components/agents/cli-terminal-dialog.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Dialog from '#lib/components/ui/dialog.svelte';
@@ -81,6 +82,16 @@
 		enabled: !!thread
 	}));
 	const secrets = $derived(sessionSecrets.data ?? []);
+	// The agent's own secret variables (spec 32 §7), listed below the session secrets; the agent query is cached.
+	const agentQuery = createQuery(() => ({
+		queryKey: agentQueryKeys.agent(agentId),
+		queryFn: () => getAgent(agentId),
+		enabled: !!agentId
+	}));
+	const agentSecrets = $derived.by(() => {
+		const sandbox = agentQuery.data?.agent.currentVersion.config.sandbox;
+		return sandbox?.enabled ? Object.keys(sandbox.secretEnv ?? {}).sort() : [];
+	});
 	$effect(() => {
 		const id = thread?.id;
 		if (!id) return;
@@ -357,7 +368,13 @@
 </Dialog>
 
 {#if thread}
-	<SessionSecretsDialog bind:open={secretsOpen} threadId={thread.id} {secrets} />
+	<SessionSecretsDialog
+		bind:open={secretsOpen}
+		threadId={thread.id}
+		{secrets}
+		{agentId}
+		{agentSecrets}
+	/>
 {/if}
 
 <CliTerminalDialog

@@ -13,15 +13,23 @@
 	import { formatDateTime } from '#lib/i18n/format.ts';
 	import { t } from '#lib/i18n/t.ts';
 
-	/** The thread's session secrets with their expiry and hosts, and "Forget" (spec 30 §7). Never a value. */
+	/**
+	 * The thread's session secrets with their expiry and hosts, and "Forget" (spec 30 §7); below them the agent's own
+	 * secret variables, which only its settings change (spec 32 §7). Never a value.
+	 */
 	let {
 		open = $bindable(false),
 		threadId,
-		secrets
+		secrets,
+		agentId = null,
+		agentSecrets = []
 	}: {
 		open?: boolean;
 		threadId: string;
 		secrets: SessionSecret[];
+		agentId?: string | null;
+		/** The names of the agent's secret variables. */
+		agentSecrets?: string[];
 	} = $props();
 
 	const queryClient = useQueryClient();
@@ -79,6 +87,33 @@
 			<p class="text-sm text-muted-foreground">{t('chat.secrets.empty')}</p>
 		{/if}
 		<p class="text-xs text-muted-foreground">{t('chat.secrets.note')}</p>
+		{#if agentId && agentSecrets.length}
+			<section class="flex flex-col gap-2 border-t pt-4" data-testid="agent-secrets">
+				<div class="flex items-center justify-between gap-2">
+					<h3 class="text-sm font-medium">{t('chat.secrets.fromAgent')}</h3>
+					<a
+						href="/agents/{agentId}/settings/sandbox"
+						class="text-xs underline"
+						data-testid="agent-secrets-settings"
+					>
+						{t('chat.secrets.agentSettings')}
+					</a>
+				</div>
+				<ul class="flex flex-wrap gap-1.5">
+					{#each agentSecrets as name (name)}
+						<li>
+							<code
+								class="rounded border px-1.5 py-0.5 font-mono text-xs"
+								data-testid="agent-secret"
+							>
+								{name}
+							</code>
+						</li>
+					{/each}
+				</ul>
+				<p class="text-xs text-muted-foreground">{t('chat.secrets.fromAgentHelp')}</p>
+			</section>
+		{/if}
 		<div class="flex justify-end">
 			<Button variant="ghost" onclick={() => (open = false)}>{t('common.close')}</Button>
 		</div>

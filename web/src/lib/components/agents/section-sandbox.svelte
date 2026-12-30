@@ -3,6 +3,7 @@
 	import { createQuery } from '@tanstack/svelte-query';
 	import IssueList from './issue-list.svelte';
 	import NumberField from './number-field.svelte';
+	import SecretEnvEditor from './secret-env-editor.svelte';
 	import {
 		issuesFor,
 		withSandboxTools,
@@ -45,6 +46,11 @@
 		enabled: savedEnabled
 	}));
 
+	const templateSecretNames = $derived(
+		(templates.data ?? [])
+			.find((x) => x.id === config.sandbox.templateId)
+			?.secretEnvVars.map((v) => v.name) ?? []
+	);
 	const messages = (field: string) => issuesFor(errors, field).map((i) => i.message);
 	const browserModes = ['Off', 'Headless', 'Headful'] as const;
 	const browserMode = $derived(config.browser?.mode ?? 'Off');
@@ -97,6 +103,12 @@
 			</p>
 			<IssueList issues={issuesFor(errors, 'sandbox.templateId')} />
 		</div>
+
+		<SecretEnvEditor
+			bind:secretEnv={() => config.sandbox.secretEnv ?? {}, (v) => (config.sandbox.secretEnv = v)}
+			templateNames={templateSecretNames}
+			{errors}
+		/>
 
 		<fieldset class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
 			<legend class="mb-3 text-sm font-medium">{t('agents.sandbox.resources')}</legend>
@@ -166,6 +178,10 @@
 				</div>
 			{/if}
 		</fieldset>
+	{:else}
+		<p class="text-xs text-muted-foreground" data-testid="secret-env-off">
+			{t('agents.secretEnv.sandboxOff')}
+		</p>
 	{/if}
 	<IssueList issues={issuesFor(warnings, 'sandbox')} warning />
 

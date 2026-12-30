@@ -94,7 +94,8 @@ export function usageHref(usage: SecretUsage): string {
 		case 'notificationChannel':
 			return '/settings/notifications';
 		case 'agent':
-			return `/agents/${usage.id}/settings`;
+			// The section with the reference: a secret variable (spec 32 §7) or the external CLI's API key.
+			return `/agents/${usage.id}/settings${usage.section ? `/${usage.section}` : ''}`;
 		default:
 			return '/settings';
 	}
