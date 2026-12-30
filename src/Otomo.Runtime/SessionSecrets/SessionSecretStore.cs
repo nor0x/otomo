@@ -9,12 +9,13 @@ namespace Otomo.Runtime.SessionSecrets;
 /// <summary>
 /// The in-memory <see cref="ISessionSecretStore"/> (spec 30 §5, §6.8). One timer fires at the next expiry, removes and
 /// zeroes what expired and emits <see cref="SessionSecretEvents.Expired"/>; reads ignore expired secrets in between.
+/// It also is the <see cref="ISecretRedactor"/>. It takes no logger: logging redacts through it, and a logger here would
+/// make the logger factory depend on itself.
 /// </summary>
 public sealed partial class SessionSecretStore(
     TimeProvider time,
     IOptions<SessionSecretOptions> options,
-    IServiceScopeFactory scopes,
-    ILogger<SessionSecretStore> log) : ISessionSecretStore, IDisposable
+    IServiceScopeFactory scopes) : ISessionSecretStore, ISecretRedactor, IDisposable
 {
     private readonly Lock _lock = new();
     private readonly Dictionary<Key, Entry> _entries = [];
@@ -48,7 +49,9 @@ public sealed partial class SessionSecretStore(
             {
                 throw OtomoException.Conflict("too_many_secrets", $"A conversation can have at most {limits.MaxPerThread} session secrets.");
             }
-            _entries[key] = new Entry(stored, new SessionSecretValue(info.Name, value));
+            var secret = new SessionSecretValue(info.Name, value);
+            var patterns = SecretRedaction.PatternsOf(secret.Reveal(), limits.MinRedactableLength).Select(p => new SecretPattern(p, info.Name)).ToArray();
+            _entries[key] = new Entry(stored, secret, patterns);
             ScheduleLocked();
         }
         Publish(SessionSecretEvents.Provided, stored);
@@ -128,6 +131,32 @@ public sealed partial class SessionSecretStore(
         }
     }
 
+    public string Redact(Guid threadId, string text) => SecretRedaction.Apply(text, PatternsFor(threadId));
+
+    public System.Text.Json.JsonElement Redact(Guid threadId, System.Text.Json.JsonElement json) => SecretRedaction.Apply(json, PatternsFor(threadId));
+
+    public string RedactAll(string text) => SecretRedaction.Apply(text, PatternsFor(null));
+
+    /// <summary>
+    /// The patterns of a thread's secrets (or all), longest first across secrets. Expired secrets are included until the
+    /// timer removes them: a value leaked just before its expiry is still hidden.
+    /// </summary>
+    private SecretPattern[] PatternsFor(Guid? threadId)
+    {
+        lock (_lock)
+        {
+            if (_entries.Count == 0)
+            {
+                return [];
+            }
+            return [.. _entries.Values
+                .Where(e => threadId is null || e.Info.ThreadId == threadId)
+                .SelectMany(e => e.Patterns)
+                .OrderByDescending(p => p.Text.Length)
+                .ThenBy(p => p.Text, StringComparer.Ordinal)];
+        }
+    }
+
     /// <summary>Removes and zeroes what expired; runs on the timer.</summary>
     private void Sweep()
     {
@@ -199,7 +228,18 @@ public sealed partial class SessionSecretStore(
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             // Events only refresh open chats; the store has changed already.
-            LogPublishFailed(ex, type, info.ThreadId);
+            try
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                if (scope.ServiceProvider.GetService<ILogger<SessionSecretStore>>() is { } log)
+                {
+                    LogPublishFailed(log, ex, type, info.ThreadId);
+                }
+            }
+            catch (Exception logEx) when (logEx is not OutOfMemoryException)
+            {
+                // Nothing more to do.
+            }
         }
     }
 
@@ -223,9 +263,9 @@ public sealed partial class SessionSecretStore(
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Publishing {EventType} for thread {ThreadId} failed")]
-    private partial void LogPublishFailed(Exception ex, string eventType, Guid threadId);
+    private static partial void LogPublishFailed(ILogger logger, Exception ex, string eventType, Guid threadId);
 
     private readonly record struct Key(Guid ThreadId, Guid AgentId, string Name);
 
-    private sealed record Entry(SessionSecretInfo Info, SessionSecretValue Value);
+    private sealed record Entry(SessionSecretInfo Info, SessionSecretValue Value, SecretPattern[] Patterns);
 }

@@ -330,6 +330,11 @@ public sealed class ToolTaskDefinition(IOptions<RuntimeOptions> options, ILogger
 
     private static PhaseOutcome<ToolTaskState> Finish(TaskContext<ToolTaskState> ctx, ToolResult result)
     {
+        // Session secret values never reach the entry, the preview, the span or the model (spec 30 §6.6).
+        if (ctx.Services.GetService<SessionSecrets.ISecretRedactor>() is { } redactor)
+        {
+            result = SessionSecrets.SecretRedactorExtensions.Redact(redactor, ctx.State.ThreadId, result);
+        }
         AppendResult(ctx, result);
         var s = ctx.State;
         return PhaseOutcome<ToolTaskState>.Complete(s, JsonSerializer.SerializeToNode(new ToolTaskResult(result.Status, s.ActiveMs), ctx.Json));
@@ -461,6 +466,10 @@ public sealed class ToolTaskDefinition(IOptions<RuntimeOptions> options, ILogger
                 return;
             }
             var s = ctx.State;
+            if (ctx.Services.GetService<SessionSecrets.ISecretRedactor>() is { } redactor)
+            {
+                message = redactor.Redact(s.ThreadId, message);
+            }
             var data = new ToolCallProgressEventData(s.ToolCallId, s.RunId, message);
             _ = PublishAsync(publisher, RuntimeTopics.Thread(s.ThreadId), data);
         }

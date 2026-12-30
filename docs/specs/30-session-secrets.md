@@ -273,7 +273,7 @@ The preamble says:
 | SS-01 | This spec, D87, glossary entries, README row, cross-references in specs 06, 08, 09, 15 and `docs/security.md` | Docs merged |
 | SS-02 ✅ | `InputRequestKind.Secret`, `SecretPayload` / `SecretResponse`, `ISessionSecretStore` (memory, expiry timer with `TimeProvider`, zeroing, `MaxPerThread`), `sessionSecret.*` events | Unit tests: set/get/replace/forget/expire with a fake time provider; values zeroed after removal; `ToString` and JSON serialization never contain the value |
 | SS-03 ✅ | `request_secret` tool (validation, reserved names, `available` short cut, sleeping on `input.answer`), `POST …/secret`, `use_secret_endpoint` on `/answer`, cancel = decline, thread secret list and forget endpoints | Integration tests with `FakeChatClient`: request → provide → tool returns `provided` without the value; decline; `409 not_pending`; invalid names/values; the `input_requests` row, thread entries, harness tables and the event stream contain no value (search the SQLite file for the value bytes) |
-| SS-04 | `ISecretRedactor` (raw, base64, base64url, URL, hex, per line) wired into every tool result, MCP result, external CLI mapping, sandbox logs and error paths before memoization; redaction of tool arguments | Unit tests per encoding; integration test: `shell` `echo $TOKEN` / `echo $TOKEN \| base64` → `[secret:TOKEN]` in the result, thread and context |
+| SS-04 ✅ | `ISecretRedactor` (raw, base64, base64url, URL, hex, per line) wired into every tool result, MCP result, external CLI mapping, sandbox logs and error paths before memoization; redaction of tool arguments | Unit tests per encoding; integration test: `shell` `echo $TOKEN` / `echo $TOKEN \| base64` → `[secret:TOKEN]` in the result, thread and context |
 | SS-05 | `shell` env injection from the store; approval card chip for referenced names; `ContextBuilder` `<session_secrets>` block and preamble lines | Tests with `FakeSandboxProvider`: `ExecRequest.Env` has the value only for that agent's thread, not another thread's or a guest's; context golden test |
 | SS-06 | `web_fetch` `headers` with `{{secret:NAME}}` substitution after the gate, `allowedHosts`, redirects drop the header, `secret_host_not_allowed` | Tests against a local HTTP server: header arrives for an allowed host, is refused for others, is dropped on a cross-host redirect; the card shows the placeholder |
 | SS-07 | External CLIs: `request_secret` on otomo's MCP server (held call), tmpfs `/run/otomo/secrets` in the sandbox launch, file writes and deletes, `EnvFiles` at CLI launch, rewrite after resume, cleanup on server start | Tests with the fake sandbox and golden CLI arguments: file written `0600` on provide, removed on forget; the next launch has `EnvFiles` for it; the Docker test checks that the tmpfs is not on the volume |
@@ -305,6 +305,30 @@ The preamble says:
   - Archiving and deleting a thread through the API call `RemoveThread`.
   - The home inbox shows "Needs a secret: NAME", not the reason.
   - D16: agent identities reach otomo only through the sandbox bridge (`/mcp`), never `/api`. A bearer token that isn't a user's device or embedded token doesn't authenticate, so the fallback policy answers `401`. A principal without a user ID gets `403 user_required`.
+- **SS-04:**
+  - `SessionSecretStore` is also the `ISecretRedactor`. It computes a secret's patterns once in `Set` (`SecretRedaction.PatternsOf`), longest first, and replaces them in this order:
+    - The raw value, from `SecretRedaction.MinRawLength` (4) characters. Shorter values aren't replaced, because they would garble ordinary output.
+    - From `MinRedactableLength` characters, also:
+      - the JSON-escaped forms (default and relaxed encoder)
+      - base64 with and without padding, and base64url
+      - the part of the base64 text that doesn't depend on its neighbours, for the three alignments, so `echo $TOKEN | base64` and `user:token` basic auth are found too
+      - `Uri.EscapeDataString` and form URL encoding
+      - upper- and lowercase hex
+      - each line of a multi-line value
+  - `Redact(threadId, …)` uses the secrets of the thread's agents. `RedactAll` uses every secret of the process; it is for logs. An expired secret is still replaced until the timer removes it.
+  - JSON is walked string by string, property names included, because the serializer escapes characters such as `+` differently than the patterns do.
+  - Where it's applied:
+    - Every tool result goes through `ToolTaskDefinition.Finish` before it is committed. That covers shell, file, `web_fetch`, MCP and error results, and the exception message in `tool_failed`. Progress notes are redacted too.
+    - Tool call arguments are redacted when the step commits them, so the entry, the model's context and the tool all see `[secret:NAME]`.
+    - Results of the otomo MCP server (`McpRuntimeTools`).
+    - External CLI events and their stderr tail.
+    - Logs:
+      - `SessionSecretEnricher` redacts every string property, also inside objects.
+      - `SessionSecretSink` wraps the console, file and database sinks and redacts the message template and the exception text. A `LogEvent` keeps those read-only, so the sink passes on a copy, with a `RedactedException` that shows only the redacted text.
+      - Logs forwarded to OpenTelemetry providers get the enricher only.
+  - `IToolHost.MemoAsync` isn't wrapped. Shell, file, `web_fetch` and MCP results aren't memoized. The memos that do exist (`publish_artifact`, knowledge, screenshots, delegation) hold files and IDs that redaction would corrupt.
+  - The store takes no `ILogger`, because the logger factory needs the redactor. It resolves a logger from a scope only when publishing an event fails.
+  - The `shell` `echo $TOKEN` test comes with SS-05, which injects the env. The SS-04 integration test uses a test tool that prints the value plainly, as `echo … | base64` output and inside JSON.
 
 ## 10. Tests
 

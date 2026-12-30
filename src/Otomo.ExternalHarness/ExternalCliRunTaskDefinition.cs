@@ -490,8 +490,20 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
             key = null; // too short to tell apart from ordinary output
         }
         var needle = key is null ? null : Encoding.UTF8.GetBytes(key);
+        var secrets = ctx.Services.GetService<Otomo.Runtime.SessionSecrets.ISecretRedactor>();
+        var threadId = ctx.State.ThreadId;
         return line =>
         {
+            // Session secrets (spec 30 §6.6): the CLI's assistant text, tool calls and tool results are stored and shown.
+            if (secrets is not null)
+            {
+                var text = Encoding.UTF8.GetString(line);
+                var redacted = secrets.Redact(threadId, text);
+                if (!ReferenceEquals(redacted, text))
+                {
+                    line = Encoding.UTF8.GetBytes(redacted);
+                }
+            }
             if (needle is not null && line.AsSpan().IndexOf(needle) >= 0)
             {
                 line = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(line).Replace(key!, "[redacted]", StringComparison.Ordinal));
@@ -622,6 +634,10 @@ public sealed partial class ExternalCliRunTaskDefinition(TitleTaskDefinition tit
         var text = Encoding.UTF8.GetString([.. bytes.Skip(start)]).Trim();
         var (cli, _) = await ConfigAsync(ctx, ct);
         text = RedactTokens(text);
+        if (ctx.Services.GetService<Otomo.Runtime.SessionSecrets.ISecretRedactor>() is { } secrets)
+        {
+            text = secrets.Redact(ctx.State.ThreadId, text);
+        }
         if (cli is { Auth: ExternalCliAuth.ApiKey or ExternalCliAuth.Account } && text.Length > 0)
         {
             try

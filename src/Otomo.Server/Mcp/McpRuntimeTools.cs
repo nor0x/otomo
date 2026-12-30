@@ -66,6 +66,11 @@ internal static class McpRuntimeTools
         }
         var invocation = await InvocationAsync(call, ct);
         var result = tool is DelegateToAgentTool ? await DelegateAsync(invocation, ct) : await ExecuteAsync(tool, invocation, ct);
+        // The CLI's model never sees a session secret value either (spec 30 §6.6).
+        if (call.Services.GetService<Otomo.Runtime.SessionSecrets.ISecretRedactor>() is { } redactor)
+        {
+            result = Otomo.Runtime.SessionSecrets.SecretRedactorExtensions.Redact(redactor, invocation.ThreadId, result);
+        }
         return await McpBrowserTools.ToCallResultAsync(call.Services, result, ct);
     }
 
