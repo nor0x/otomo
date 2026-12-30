@@ -86,6 +86,11 @@ export function accountInstallOutput(id: string, processId: string, offset: numb
 	);
 }
 
+/** Switches the account's CLI back to the version before the last update (spec 28 §6.12). */
+export function rollbackAccountCli(id: string): Promise<CliAccount> {
+	return unwrap(api.POST('/api/cli-accounts/{id}/rollback', { params: { path: { id } } }));
+}
+
 export function signInAccount(id: string): Promise<Schemas['TerminalLaunchDto']> {
 	return unwrap(api.POST('/api/cli-accounts/{id}/sign-in', { params: { path: { id } } }));
 }
@@ -129,6 +134,38 @@ export function needsSignIn(account: CliAccount): boolean {
 
 export function cliSlug(cli: CliAccount['cli']): 'claude-code' | 'codex' {
 	return cli === 'Codex' ? 'codex' : 'claude-code';
+}
+
+export type CliCompatibility = Schemas['CliCompatibility'];
+export type CliUpdatePolicy = Schemas['CliUpdatePolicy'];
+
+/** The update policies in the order the dialog offers them (spec 28 §6.13). */
+export const updatePolicies: CliUpdatePolicy[] = [
+	'AutomaticTested',
+	'Automatic',
+	'Manual',
+	'Pinned'
+];
+
+/** The vendor's release notes, linked from the card's version line. */
+export function changelogUrl(cli: CliAccount['cli']): string {
+	return cli === 'Codex'
+		? 'https://github.com/openai/codex/releases'
+		: 'https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md';
+}
+
+/**
+ * What the card says about the installed CLI version (spec 28 §6.12): a newer release, and whether otomo's adapter was
+ * checked against the installed version. Null when there is nothing to say.
+ */
+export function versionNotice(
+	account: Pick<CliAccount, 'auth' | 'updateAvailable' | 'compatibility'>
+): 'updateAvailable' | 'newerThanTested' | 'olderThanSupported' | null {
+	if (account.auth !== 'Subscription') return null;
+	if (account.compatibility === 'OlderThanSupported') return 'olderThanSupported';
+	if (account.updateAvailable) return 'updateAvailable';
+	if (account.compatibility === 'NewerThanTested') return 'newerThanTested';
+	return null;
 }
 
 /** The limit windows to show, the session window first, then weekly ones. */

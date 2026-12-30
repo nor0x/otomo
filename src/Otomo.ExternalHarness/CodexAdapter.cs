@@ -29,6 +29,12 @@ public sealed class CodexAdapter : ExternalCliAdapterBase
         ["codex", "login", "--device-auth"],
         "~/.agents/skills");
 
+    /// <summary>The fixtures and the <c>exec --json</c> mapping follow Codex CLI 0.177.4 (spec 08 §9.1).</summary>
+    public override CliVersionRange TestedVersions { get; } = new("0.177.4", "0.177.4");
+
+    /// <summary>Turns off Codex's own update check and notice: otomo is the only thing that changes the installed version (spec 28 §6.12).</summary>
+    public const string DisableUpdateCheck = "check_for_update_on_startup=false";
+
     public override IReadOnlyList<CliFile> BuildFiles(ExternalRunContext ctx)
     {
         ArgumentNullException.ThrowIfNull(ctx);
@@ -44,6 +50,7 @@ public sealed class CodexAdapter : ExternalCliAdapterBase
             Install.Binary, "exec", "--json", "--skip-git-repo-check",
             "--sandbox", "danger-full-access",
             "-c", "approval_policy=\"never\"",
+            "-c", DisableUpdateCheck,
             "-c", $"mcp_servers.otomo.url=\"{ctx.McpUrl}\"",
             "-c", $"mcp_servers.otomo.http_headers={{ \"X-Otomo-Run\" = \"{ctx.RunId}\" }}",
             "-c", string.Create(CultureInfo.InvariantCulture, $"mcp_servers.otomo.tool_timeout_sec={OtomoToolTimeout.TotalSeconds:0}"),
@@ -71,7 +78,7 @@ public sealed class CodexAdapter : ExternalCliAdapterBase
     }
 
     public override IReadOnlyList<string> ResumeCommand(string? sessionId) =>
-        string.IsNullOrEmpty(sessionId) ? [Install.Binary] : [Install.Binary, "resume", sessionId];
+        string.IsNullOrEmpty(sessionId) ? [Install.Binary, "-c", DisableUpdateCheck] : [Install.Binary, "-c", DisableUpdateCheck, "resume", sessionId];
 
     /// <summary>
     /// A subscription account's <c>auth.json</c> is linked into the agent's <c>~/.codex</c>; Codex writes refreshed tokens

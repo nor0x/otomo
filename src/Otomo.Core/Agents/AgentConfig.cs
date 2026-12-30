@@ -27,6 +27,57 @@ public sealed record AgentConfig
 
     /// <summary>Interactive UI in chat (spec 27 §4.1): the "Interactive UI" section and the repair loop of §6.5.</summary>
     public UiSettings Ui { get; init; } = new();
+
+    /// <summary>Agent memory (spec 31 §4, D88); off by default.</summary>
+    public MemorySettings Memory { get; init; } = new();
+}
+
+/// <summary>Agent memory settings (spec 31 §4).</summary>
+public sealed record MemorySettings
+{
+    public const int MinContextBudgetTokens = 100;
+    public const int MaxContextBudgetTokens = 4000;
+    public const int MaxAutoRecallTopK = 20;
+    public const int MinItems = 50;
+    public const int MaxItemsLimit = 5000;
+    public const int MaxReflectThreadsLimit = 200;
+    public const int MinReflectInputTokens = 4000;
+    public const int MaxReflectInputTokensLimit = 500_000;
+
+    /// <summary>With memory off, the items stay but are neither shown to the agent nor written.</summary>
+    public bool Enabled { get; init; }
+
+    /// <summary>Offers the four memory tools.</summary>
+    public bool Tools { get; init; } = true;
+    public MemoryCaptureMode Capture { get; init; } = MemoryCaptureMode.Suggest;
+    public bool Reflect { get; init; } = true;
+
+    /// <summary><c>HH:mm</c> in the workspace time zone.</summary>
+    public string ReflectAt { get; init; } = "03:00";
+
+    /// <summary>The scope of items written without one.</summary>
+    public MemoryScopeDefault DefaultScope { get; init; } = MemoryScopeDefault.User;
+
+    /// <summary>Capture and reflection; null uses the workspace's small-task model, then its default model.</summary>
+    public ModelRef? Model { get; init; }
+
+    /// <summary>100–4000: the size of the memory block.</summary>
+    public int ContextBudgetTokens { get; init; } = 800;
+
+    /// <summary>0–20; 0 shows pinned items only.</summary>
+    public int AutoRecallTopK { get; init; } = 5;
+
+    /// <summary>50–5000 per agent; reflection consolidates toward it.</summary>
+    public int MaxItems { get; init; } = 500;
+
+    /// <summary>Deleting a thread deletes the items that came only from it.</summary>
+    public bool ForgetWithThread { get; init; } = true;
+
+    /// <summary>Threads read per reflection pass.</summary>
+    public int MaxReflectThreads { get; init; } = 30;
+
+    /// <summary>Input tokens per reflection pass, across its model calls.</summary>
+    public int MaxReflectInputTokens { get; init; } = 60_000;
 }
 
 /// <summary>Generative UI settings (spec 27 §4.1).</summary>

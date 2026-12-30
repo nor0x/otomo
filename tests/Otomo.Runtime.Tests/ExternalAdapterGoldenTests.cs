@@ -165,8 +165,10 @@ public sealed class ExternalAdapterGoldenTests
         input.GetProperty("type").GetString().ShouldBe("user");
         input.GetProperty("message").GetProperty("content")[0].GetProperty("text").GetString().ShouldBe("Summarize 'notes.md'");
         spec.Stdin!.ShouldEndWith("\n");
-        spec.Env!.Keys.ShouldBe(["OTOMO_RUN_ID", "MCP_TOOL_TIMEOUT"]);
+        spec.Env!.Keys.ShouldBe(["OTOMO_RUN_ID", "MCP_TOOL_TIMEOUT", "DISABLE_AUTOUPDATER"]);
         spec.Env["MCP_TOOL_TIMEOUT"].ShouldBe("86400000");
+        // otomo is the only thing that changes the installed version (spec 28 §6.12).
+        spec.Env["DISABLE_AUTOUPDATER"].ShouldBe("1");
 
         adapter.BuildStart(Context(config with { PermissionMode = ExternalPermissionMode.BypassAll })).Command.ShouldContain("--permission-mode bypassPermissions");
         adapter.BuildStart(Context(config with { PermissionMode = ExternalPermissionMode.BypassAll })).Command.ShouldNotContain("--allowedTools");
@@ -191,11 +193,12 @@ public sealed class ExternalAdapterGoldenTests
         var config = new ExternalCliConfig { Cli = ExternalCliKind.Codex, Model = "gpt-5-codex" };
         var spec = adapter.BuildStart(Context(config, session: "0199a213"));
         spec.Command.ShouldBe("export PATH=\"$PATH:/otomo/accounts/codex/cli/bin\"; exec codex exec --json --skip-git-repo-check --sandbox danger-full-access -c 'approval_policy=\"never\"' "
-            + "-c 'mcp_servers.otomo.url=\"http://127.0.0.1:7001/mcp\"' "
+            + "-c check_for_update_on_startup=false -c 'mcp_servers.otomo.url=\"http://127.0.0.1:7001/mcp\"' "
             + $"-c 'mcp_servers.otomo.http_headers={{ \"X-Otomo-Run\" = \"{RunId}\" }}' -c mcp_servers.otomo.tool_timeout_sec=86400 -m gpt-5-codex resume 0199a213 -");
         spec.Stdin.ShouldBe("Summarize 'notes.md'");
         adapter.BuildFiles(Context(config)).ShouldHaveSingleItem().Path.ShouldBe("/home/agent/.codex/AGENTS.md");
-        adapter.ResumeCommand("0199a213").ShouldBe(["codex", "resume", "0199a213"]);
+        adapter.ResumeCommand("0199a213").ShouldBe(["codex", "-c", "check_for_update_on_startup=false", "resume", "0199a213"]);
+        adapter.ResumeCommand(null).ShouldBe(["codex", "-c", "check_for_update_on_startup=false"]);
     }
 
     [Theory]
@@ -215,7 +218,7 @@ public sealed class ExternalAdapterGoldenTests
         adapter.BuildFiles(ctx).ShouldAllBe(f => !f.Content.Contains("sk-test-secret-value"));
         ctx.ToString().ShouldNotContain("sk-test-secret-value");
         // A subscription agent never gets the key, even when one is passed by mistake.
-        adapter.BuildStart(ctx with { Config = ctx.Config with { Auth = ExternalCliAuth.Subscription } }).Env!.Keys.Where(k => k != "MCP_TOOL_TIMEOUT").ShouldBe(["OTOMO_RUN_ID"]);
+        adapter.BuildStart(ctx with { Config = ctx.Config with { Auth = ExternalCliAuth.Subscription } }).Env!.Keys.Where(k => k is not ("MCP_TOOL_TIMEOUT" or "DISABLE_AUTOUPDATER")).ShouldBe(["OTOMO_RUN_ID"]);
     }
 
     [Theory]

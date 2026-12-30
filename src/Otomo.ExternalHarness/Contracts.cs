@@ -20,6 +20,12 @@ public interface IExternalCliAdapter
     /// <summary>npm package, binary, credential paths, sign-in command.</summary>
     CliInstallSpec Install { get; }
 
+    /// <summary>
+    /// The CLI versions this adapter's arguments and event mapping were checked against (spec 28 §6.12). Bumped when the
+    /// fixtures are checked against a new release.
+    /// </summary>
+    CliVersionRange TestedVersions { get; }
+
     /// <summary>Installed? Which version? Signed in? The credential file is only checked for existence (stat), never read.</summary>
     Task<CliStatus> GetStatusAsync(ISandboxSession sandbox, CancellationToken ct);
 
@@ -47,6 +53,9 @@ public interface IExternalCliAdapter
     /// <summary>Maps one event to entries, usage, the session ID and the turn's end. Unknown events become <c>external.event</c> entries.</summary>
     void Map(CliEvent evt, ExternalMappingContext map);
 }
+
+/// <summary>The oldest and newest CLI version an adapter is known to work with (spec 28 §6.12); SemVer strings.</summary>
+public sealed record CliVersionRange(string Min, string Max);
 
 /// <summary>
 /// How a CLI is installed and signed in. <paramref name="CredentialPaths"/> are checked for existence only.
@@ -106,7 +115,11 @@ public interface ICliAccountRuntime
 }
 
 /// <summary>What a status check found. <paramref name="SignedIn"/>: a credential file exists.</summary>
-public sealed record CliStatus(bool Installed, string? Version, bool SignedIn);
+/// <summary>
+/// What a status check found; <see cref="Path"/> is the binary <c>PATH</c> resolves (the agent's own install or a mounted
+/// account's, spec 28 §6.5), when known.
+/// </summary>
+public sealed record CliStatus(bool Installed, string? Version, bool SignedIn, string? Path = null);
 
 /// <summary>A file to write into the sandbox before the CLI starts.</summary>
 public sealed record CliFile(string Path, string Content, string Mode = "0644");

@@ -57,6 +57,12 @@ public sealed class MockOpenAIServer : IAsyncDisposable
               { "tag_name": "v0.0.1", "draft": false, "prerelease": false, "published_at": "2026-01-01T00:00:00Z" }
             ]
             """, "application/json"));
+        // npm's dist-tags for the CLI release check (spec 28 §6.12): the versions of the fake CLIs, so no account shows an
+        // update in e2e tests.
+        app.MapGet("/npm/-/package/{**package}", (string package) =>
+            package.Contains("codex", StringComparison.Ordinal) ? Results.Content("""{"latest":"0.177.4"}""", "application/json")
+            : package.Contains("claude-code", StringComparison.Ordinal) ? Results.Content("""{"latest":"2.1.346"}""", "application/json")
+            : Results.NotFound());
         var v1 = app.MapGroup("/v1");
         v1.AddEndpointFilter(async (context, next) =>
         {

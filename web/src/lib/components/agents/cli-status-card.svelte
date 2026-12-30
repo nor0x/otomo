@@ -13,6 +13,7 @@
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { ApiError } from '#lib/api/errors.ts';
 	import {
+		agentVersionNotice,
 		checkCli,
 		cliState,
 		getCliStatus,
@@ -51,6 +52,7 @@
 	onDestroy(() => (stopped = true));
 
 	const current = $derived(cliState(status.data));
+	const versionNotice = $derived(agentVersionNotice(status.data));
 
 	function set(value: ExternalCliStatus) {
 		queryClient.setQueryData(queryKeys.status(agentId), value);
@@ -126,7 +128,24 @@
 				<li class="flex flex-wrap items-center gap-2">
 					{#if data.installed}
 						<CheckCircle2 class="size-4 shrink-0 text-status-running" />
-						<span>{t('agents.harness.installed', { version: data.version ?? '?' })}</span>
+						<span data-testid="cli-version" data-source={data.versionSource ?? ''}>
+							{t('agents.harness.installed', { version: data.version ?? '?' })}
+							{#if data.versionSource}
+								<span class="text-muted-foreground">
+									· {t(`agents.harness.source.${data.versionSource}`)}
+								</span>
+							{/if}
+						</span>
+						{#if versionNotice && versionNotice !== 'pinNotInstalled'}
+							<span
+								class="w-fit rounded-full border px-2 py-0.5 text-[11px] text-status-waiting"
+								title={t('cliAccounts.version.testedHint', { version: data.testedVersion })}
+								data-testid="cli-version-notice"
+								data-notice={versionNotice}
+							>
+								{t(`agents.harness.versionNotice.${versionNotice}`, { tested: data.testedVersion })}
+							</span>
+						{/if}
 					{:else}
 						<CircleAlert class="size-4 shrink-0 text-status-waiting" />
 						<span class="flex-1">{t('agents.harness.notInstalled')}</span>
@@ -135,6 +154,23 @@
 						</Button>
 					{/if}
 				</li>
+				{#if versionNotice === 'pinNotInstalled' && data.installed}
+					<li
+						class="flex flex-wrap items-center gap-2"
+						data-testid="cli-version-notice"
+						data-notice={versionNotice}
+					>
+						<CircleAlert class="size-4 shrink-0 text-status-waiting" />
+						<span class="flex-1">
+							{t('agents.harness.versionNotice.pinNotInstalled', {
+								pinned: data.pinnedVersion ?? ''
+							})}
+						</span>
+						<Button size="sm" disabled={busy} onclick={install} data-testid="cli-install-pinned">
+							<Download />{t('agents.harness.installPinned', { version: data.pinnedVersion ?? '' })}
+						</Button>
+					</li>
+				{/if}
 				{#if data.installed}
 					<li class="flex flex-wrap items-center gap-2">
 						{#if data.auth === 'ApiKey'}
