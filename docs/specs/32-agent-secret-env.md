@@ -189,7 +189,7 @@ public interface IAgentSecretEnv                        // Otomo.Runtime, single
 | AE-04 ✅ | Redaction registrations (§6.5) | Tests: `shell` output that echoes the value or its base64 is stored as `[secret:NAME]`; registrations end when the secret changes; the no-leak search of spec 30 §10 extended to an agent secret |
 | AE-05 ✅ | Editor section, Settings → Secrets usage link, the Conversation → Secrets "From the agent's settings" list | Vitest for the section (add, pick, create inline, override note, missing note, sandbox off); Playwright: set a variable, the next `shell` call sees it, the chat never shows the value |
 | AE-06 ✅ | **Keep for this agent** (§6.7): checkbox, `keepForAgent`, secret creation, config version, rollback, answered line | Integration tests: kept → secret and version exist and the next run's command has it; config conflict → secret deleted, `409 agent_config_changed`, the session secret still works; Vitest for the checkbox |
-| AE-07 | Docs: a section in `docs/guides/session-secrets.md` (keep a secret for an agent), `docs/guides/sandbox-templates.md` (template vs agent variables), `docs/security.md` T7 | Guide merged |
+| AE-07 ✅ | Docs: a section in `docs/guides/session-secrets.md` (keep a secret for an agent), `docs/guides/sandbox-templates.md` (template vs agent variables), `docs/security.md` T7 | Guide merged |
 
 ### 9.1 Implementation notes
 
@@ -228,6 +228,7 @@ public interface IAgentSecretEnv                        // Otomo.Runtime, single
   - If the agent lost its sandbox since the request, that counts as a failed save.
   - The secret's description is "Kept for <agent> from a conversation". Names past 100 characters are cut with "…" before the number.
   - Agent config versions now record `CreatedByUserId` on every save (`db.Workspace.UserId`). Before, the save interceptor only stamped workspace entities, so versions never had a user. This is how "attributed to the user" is met.
+- **AE-07:** the user guide is a section of `docs/guides/session-secrets.md` ("Keep a secret for an agent", with "Agent secret variables" under it), next to the session secrets the feature builds on. `docs/guides/sandbox-templates.md` compares template and agent variables in a table. `docs/security.md` T7 and its session secrets list name the keep path. The readme's feature row and guide index mention both.
 
 ## 10. Tests
 

@@ -22,7 +22,7 @@
 | **Interactive UI** | Optionally answers with cards, tables, charts, forms and buttons that otomo draws in the chat, in questions and as artifacts, written in [OpenUI Lang](https://github.com/thesysdev/openui) ([guide](docs/guides/generative-ui.md)). |
 | **Browser** | Headless or headful Chromium in its sandbox, with a live view where you can watch and take over. |
 | **Human in the loop** | It can ask you questions, offer options or forms, and request approval before risky actions. Runs can wait for days. |
-| **Session secrets** | It can ask you for a token or password in a password card, then use it in its commands or `web_fetch` headers without ever seeing it ([guide](docs/guides/session-secrets.md)). |
+| **Session secrets** | It can ask you for a token or password in a password card, then use it in its commands or `web_fetch` headers without ever seeing it. Keep one for the agent, or give it permanent secret variables in its settings ([guide](docs/guides/session-secrets.md)). |
 | **Jobs** | Cron schedules, webhooks and manual runs with parameters. |
 | **Threads** | Many conversations per agent, with full history. |
 | **Durable execution** | Every run, tool call and wait survives crashes and restarts, without repeating side effects. |
@@ -171,7 +171,7 @@ Before you change code, read [`AGENTS.md`](AGENTS.md): how specs are implemented
 | [`docs/guides/backup-restore.md`](docs/guides/backup-restore.md) · [`backup-format.md`](docs/guides/backup-format.md) | Backups and restore for every install; the backup format |
 | [`docs/guides/installing-apps.md`](docs/guides/installing-apps.md) | Installing the desktop and mobile app packages, and what unsigned packages show |
 | [`docs/guides/sandbox-templates.md`](docs/guides/sandbox-templates.md) | Sandbox templates and the sandbox security model |
-| [`docs/guides/session-secrets.md`](docs/guides/session-secrets.md) | Session secrets: giving an agent a token it can use but not see, and the sandbox caveat |
+| [`docs/guides/session-secrets.md`](docs/guides/session-secrets.md) | Session secrets and agent secret variables: giving an agent a token it can use but not see, keeping it for the agent, and the sandbox caveat |
 | [`docs/guides/browser.md`](docs/guides/browser.md) | The agent's browser, the live view and logging in for an agent |
 | [`docs/guides/home-designs.md`](docs/guides/home-designs.md) | Home designs: themes, templates, script blocks, packs and galleries |
 | [`docs/guides/voice-input.md`](docs/guides/voice-input.md) | Voice input: local or hosted transcription, models, HTTPS for the microphone, privacy |

@@ -37,6 +37,24 @@ A template has these parts:
 | Secret environment variables | Set on the container | – | Kept in otomo's secret store and never returned by the API. Read the warning below. |
 | Repositories | Cloned on first setup, before the setup script | `agent` | Into `/home/agent/workspace/<folder>`. A repository that is already cloned is skipped. |
 
+### Template variables or agent variables?
+
+There are two places to give a sandbox a secret that lasts:
+
+| | Template secret environment variables | Agent secret variables |
+|---|---|---|
+| Where | **Settings → Sandbox templates** | **Agent settings → Sandbox & browser** |
+| Who gets them | Every agent using the template | That agent only |
+| When they are set | On the container, when it is created | For each `shell` command and CLI launch, never on the container |
+| Visible to | Everything in the container, all the time (`env`, `/proc`, `docker inspect`) | Only the command that runs, while it runs |
+| A change applies | After a rebuild | To the next command |
+| Output scrubbing | Setup output and logs | All tool output, CLI events and logs of the agent's conversations |
+
+Use the template for things every agent of a kind needs, such as a package registry token. Use agent variables for
+an agent's own credentials, such as its GitHub token. An agent variable with the same name as a template variable
+wins for that agent's commands (the editor notes it). You can also keep a secret an agent asked for as one of its
+variables, right from the chat ([session secrets](session-secrets.md#keep-a-secret-for-an-agent)).
+
 ### Where to install what
 
 - **Tools and languages go in the Dockerfile fragment**, and outside `/home/agent`. The volume is mounted over
@@ -115,6 +133,8 @@ programs it installs, is treated as untrusted (decisions D5 and D16).
   them too. The template editor shows this warning next to the secret fields. Only add secrets the agent is allowed
   to use, with the narrowest scope and an expiry date. An egress proxy that keeps secrets out of the container is
   planned (spec 09 §11).
+  An agent's own secret variables (above) are set only while its commands run, which narrows this but doesn't remove
+  it.
 - **Outbound network access is open.** A sandbox can reach the internet and anything the host's network can reach,
   other than other sandboxes. If your server sits in a private network, keep that in mind or restrict egress with
   the engine's or the host's firewall.
