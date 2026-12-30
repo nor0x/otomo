@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	agentVersionNotice,
 	cliState,
 	externalModelLabel,
 	needsSignIn,
@@ -12,6 +13,14 @@ const base: ExternalCliStatus = {
 	checked: true,
 	installed: true,
 	version: '2.1.346',
+	versionSource: 'Agent',
+	pinnedVersion: null,
+	pinInstalled: true,
+	pinUpdate: null,
+	latestVersion: '2.1.360',
+	testedVersion: '2.1.346',
+	compatibility: 'Tested',
+	updateAvailable: true,
 	signedIn: true,
 	ready: true,
 	checkedAt: '2026-12-14T10:00:00Z',
@@ -47,5 +56,36 @@ describe('externalModelLabel', () => {
 	it('names the CLI and its model like usage does', () => {
 		expect(externalModelLabel({ cli: 'ClaudeCode', model: 'sonnet' })).toBe('claude-code:sonnet');
 		expect(externalModelLabel({ cli: 'Codex', model: null })).toBe('codex:default');
+	});
+});
+
+describe('agentVersionNotice', () => {
+	it('says nothing before a check or for a tested version', () => {
+		expect(agentVersionNotice(undefined)).toBeNull();
+		expect(
+			agentVersionNotice({ ...base, checked: false, pinnedVersion: '2.1.300', pinInstalled: false })
+		).toBeNull();
+		expect(agentVersionNotice(base)).toBeNull();
+	});
+
+	it('names a pinned version that is not installed first', () => {
+		expect(
+			agentVersionNotice({
+				...base,
+				pinnedVersion: '2.1.360',
+				pinInstalled: false,
+				compatibility: 'NewerThanTested'
+			})
+		).toBe('pinNotInstalled');
+	});
+
+	it('flags versions outside the tested range', () => {
+		expect(agentVersionNotice({ ...base, compatibility: 'NewerThanTested' })).toBe(
+			'newerThanTested'
+		);
+		expect(agentVersionNotice({ ...base, compatibility: 'OlderThanSupported' })).toBe(
+			'olderThanSupported'
+		);
+		expect(agentVersionNotice({ ...base, installed: false, compatibility: 'Unknown' })).toBeNull();
 	});
 });

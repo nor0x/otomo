@@ -3,6 +3,8 @@
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import {
 		browserQueryKeys,
 		browserScreenshotUrl,
@@ -14,15 +16,18 @@
 		type BrowserLeaseEvent
 	} from '#lib/api/browser.ts';
 	import { ApiError } from '#lib/api/errors.ts';
+	import { latestThreadId } from '#lib/api/threads.ts';
 	import EmptyState from '#lib/components/common/empty-state.svelte';
 	import Button from '#lib/components/ui/button.svelte';
 	import Input from '#lib/components/ui/input.svelte';
 	import TabStrip from '#lib/components/ui/tab-strip.svelte';
 	import { useHub } from '#lib/realtime/hub.svelte.ts';
+	import { messageDraft } from '#lib/state/message-drafts.svelte.ts';
 	import { session } from '#lib/state/session.svelte.ts';
 	import { t } from '#lib/i18n/t.ts';
 	import { cn } from '#lib/utils.ts';
 	import BrowserScreen from './browser-screen.svelte';
+	import ScreenshotButton from './screenshot-button.svelte';
 
 	// An agent's browser (spec 10 §7): the live view of a headful browser with the driver lease (D17), its tabs and
 	// URL bar; a headless browser shows a fresh screenshot on request instead.
@@ -110,6 +115,40 @@
 		void act(() => navigateBrowser(sandboxId, url));
 	}
 
+	/** A saved screenshot is a new file: an open file list shows it. */
+	function refreshFiles() {
+		void queryClient.invalidateQueries({ queryKey: ['sandbox', sandboxId, 'files'] });
+	}
+
+	/** "Open in Files" of a saved screenshot: the computer's Files tab with the file selected. */
+	function openInFiles(path: string) {
+		fullScreen = false;
+		void goto(`/agents/${agentId}/computer/files?${new URLSearchParams({ path })}`);
+	}
+
+	/**
+	 * "Add to message": the path goes into the message box of the agent's current conversation — the chat beside this
+	 * panel, else the agent's latest thread (a new chat when it has none). It is not sent.
+	 */
+	async function addToMessage(path: string) {
+		const text = `\`${path}\``;
+		const params = page.params as { id?: string; threadId?: string };
+		const onChat = params.id === agentId && page.route.id?.includes('/agents/[id]/threads/');
+		if (onChat) {
+			messageDraft(agentId, params.threadId ?? null).compose(text);
+			return;
+		}
+		let threadId: string | null = null;
+		try {
+			threadId = await latestThreadId(agentId);
+		} catch {
+			// No thread list: a new chat gets it.
+		}
+		messageDraft(agentId, threadId).compose(text);
+		fullScreen = false;
+		await goto(`/agents/${agentId}/threads/${threadId ?? 'new'}`);
+	}
+
 	async function showScreenshot() {
 		busy = true;
 		try {
@@ -190,6 +229,13 @@
 				</Button>
 			{/if}
 			{#if browser.mode === 'Headful'}
+				<ScreenshotButton
+					{sandboxId}
+					disabled={!browser.running}
+					onopen={openInFiles}
+					oncompose={(path: string) => void addToMessage(path)}
+					onsaved={refreshFiles}
+				/>
 				<Button
 					size="icon"
 					variant="ghost"
@@ -287,6 +333,13 @@
 				>
 					<Camera />{t('browser.showScreenshot')}
 				</Button>
+				<ScreenshotButton
+					{sandboxId}
+					disabled={!browser.running}
+					onopen={openInFiles}
+					oncompose={(path: string) => void addToMessage(path)}
+					onsaved={refreshFiles}
+				/>
 				{#if !browser.running}
 					<p class="text-xs text-muted-foreground">{t('browser.notRunning')}</p>
 				{/if}

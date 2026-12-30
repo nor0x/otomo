@@ -7,13 +7,20 @@ using Otomo.Core;
 using Otomo.Core.Agents;
 using Otomo.ExternalHarness;
 using Otomo.Persistence;
+using Otomo.Core.CliAccounts;
+using Otomo.Server.CliAccounts;
 using Otomo.Server.Sandboxes;
+using Otomo.Server.Updates;
 
 namespace Otomo.Server.Endpoints;
 
 /// <summary>
 /// An external agent's CLI (spec 08 §6.1). <c>Checked</c> is false until a check ran (after a restart, or before the first
-/// one); the other fields then say nothing. Commands are shown to the user for reference.
+/// one); the other fields then say nothing. Commands are shown to the user for reference. Versions (spec 28 §6.14):
+/// <c>VersionSource</c> says whose CLI runs (the agent's own install or a mounted account's); <c>PinnedVersion</c> is the
+/// agent's <c>cliVersion</c> (null for latest), <c>PinInstalled</c> whether the agent's own install has it (true without
+/// an exact pin), <c>PinUpdate</c> the newer release to move an exact pin to; <c>LatestVersion</c> (npm, null when
+/// unknown), <c>TestedVersion</c> and <c>Compatibility</c> as for CLI accounts (§6.12).
 /// </summary>
 public sealed record ExternalCliStatusDto(
     ExternalCliKind Cli,
@@ -21,6 +28,14 @@ public sealed record ExternalCliStatusDto(
     bool Checked,
     bool Installed,
     string? Version,
+    CliVersionSource? VersionSource,
+    string? PinnedVersion,
+    bool PinInstalled,
+    string? PinUpdate,
+    string? LatestVersion,
+    string TestedVersion,
+    CliCompatibility Compatibility,
+    bool UpdateAvailable,
     bool SignedIn,
     bool Ready,
     DateTimeOffset? CheckedAt,
@@ -66,22 +81,22 @@ internal static class ExternalCliEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound).ProducesProblem(StatusCodes.Status409Conflict);
     }
 
-    private static async Task<Ok<ExternalCliStatusDto>> GetAsync(Guid id, ExternalCliStatusService service, ExternalCliAdapters adapters, OtomoDbContext db, CancellationToken ct)
+    private static async Task<Ok<ExternalCliStatusDto>> GetAsync(Guid id, ExternalCliStatusService service, ExternalCliAdapters adapters, CliReleaseFeed releases, OtomoDbContext db, CancellationToken ct)
     {
         var config = await service.ConfigAsync(id, ct);
-        return TypedResults.Ok(ToDto(config, service.Last(id), adapters, await TermsAsync(db, id, ct)));
+        return TypedResults.Ok(ToDto(config, service.Last(id), adapters, releases, await TermsAsync(db, id, ct)));
     }
 
-    private static async Task<Ok<ExternalCliStatusDto>> CheckAsync(Guid id, ExternalCliStatusService service, ExternalCliAdapters adapters, OtomoDbContext db, CancellationToken ct)
+    private static async Task<Ok<ExternalCliStatusDto>> CheckAsync(Guid id, ExternalCliStatusService service, ExternalCliAdapters adapters, CliReleaseFeed releases, OtomoDbContext db, CancellationToken ct)
     {
         var config = await service.ConfigAsync(id, ct);
         var status = await service.CheckAsync(id, ct);
-        return TypedResults.Ok(ToDto(config, status, adapters, await TermsAsync(db, id, ct)));
+        return TypedResults.Ok(ToDto(config, status, adapters, releases, await TermsAsync(db, id, ct)));
     }
 
     /// <summary>Once per agent; acknowledging again keeps the first time.</summary>
     private static async Task<Ok<ExternalCliStatusDto>> AcknowledgeTermsAsync(
-        Guid id, ExternalCliStatusService service, ExternalCliAdapters adapters, OtomoDbContext db, TimeProvider time, CancellationToken ct)
+        Guid id, ExternalCliStatusService service, ExternalCliAdapters adapters, CliReleaseFeed releases, OtomoDbContext db, TimeProvider time, CancellationToken ct)
     {
         var config = await service.ConfigAsync(id, ct);
         var agent = await db.Agents.FirstOrDefaultAsync(a => a.Id == id, ct) ?? throw OtomoException.NotFound("agent_not_found", "The agent does not exist.");
@@ -90,7 +105,7 @@ internal static class ExternalCliEndpoints
             agent.ExternalCliTermsAcknowledgedAt = time.GetUtcNow();
             await db.SaveChangesAsync(ct);
         }
-        return TypedResults.Ok(ToDto(config, service.Last(id), adapters, agent.ExternalCliTermsAcknowledgedAt));
+        return TypedResults.Ok(ToDto(config, service.Last(id), adapters, releases, agent.ExternalCliTermsAcknowledgedAt));
     }
 
     /// <summary>
@@ -150,17 +165,30 @@ internal static class ExternalCliEndpoints
         await db.Agents.AsNoTracking().Where(a => a.Id == agentId).Select(a => a.SandboxId).FirstOrDefaultAsync(ct)
         ?? throw OtomoException.Conflict("sandbox_disabled", "This agent has no sandbox. Turn it on in the agent's settings.");
 
-    private static ExternalCliStatusDto ToDto(ExternalCliConfig config, ExternalCliStatus? status, ExternalCliAdapters adapters, DateTimeOffset? terms)
+    private static ExternalCliStatusDto ToDto(
+        ExternalCliConfig config, ExternalCliStatus? status, ExternalCliAdapters adapters, CliReleaseFeed releases, DateTimeOffset? terms)
     {
         var adapter = (ExternalCliAdapterBase)adapters.Get(config.Cli);
         var install = adapter.InstallCommand(config.CliVersion);
         var login = ExternalCliAdapterBase.ShellLine(adapter.Install.LoginCommand);
+        var latest = releases.Latest(config.Cli)?.Version;
+        var tested = adapter.TestedVersions;
+        var pin = string.IsNullOrWhiteSpace(config.CliVersion) || config.CliVersion == "latest" ? null : config.CliVersion;
+        var exactPin = pin is null ? null : SemanticVersion.TryParse(pin);
+        var pinUpdate = exactPin is not null && SemanticVersion.TryParse(latest) is { } newest && newest > exactPin ? latest : null;
         // A check of another CLI (the agent changed CLI since) says nothing about this one.
         if (status is null || status.Cli != config.Cli)
         {
-            return new ExternalCliStatusDto(config.Cli, config.Auth, false, false, null, false, false, null, install, login, terms);
+            return new ExternalCliStatusDto(config.Cli, config.Auth, false, false, null, null, pin, exactPin is null, pinUpdate, latest, tested.Max,
+                CliCompatibility.Unknown, false, false, false, null, install, login, terms);
         }
         var current = status with { Auth = config.Auth };
-        return new ExternalCliStatusDto(config.Cli, config.Auth, true, current.Installed, current.Version, current.SignedIn, current.Ready, current.CheckedAt, install, login, terms);
+        CliVersionSource? source = !current.Installed || current.Path is null ? null
+            : current.Path.StartsWith(CliAccountPaths.Root + "/", StringComparison.Ordinal) ? CliVersionSource.Account : CliVersionSource.Agent;
+        var pinInstalled = exactPin is null
+            || (current.Installed && source != CliVersionSource.Account && CliVersions.Parse(current.Version) is { } found && found == exactPin);
+        return new ExternalCliStatusDto(config.Cli, config.Auth, true, current.Installed, current.Version, source, pin, pinInstalled, pinUpdate, latest,
+            tested.Max, current.Installed ? CliVersions.Compatibility(current.Version, tested) : CliCompatibility.Unknown,
+            current.Installed && CliVersions.UpdateAvailable(current.Version, latest), current.SignedIn, current.Ready, current.CheckedAt, install, login, terms);
     }
 }

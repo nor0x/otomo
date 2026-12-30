@@ -24,6 +24,7 @@
 	import SectionHistory from '#lib/components/agents/section-history.svelte';
 	import SectionJobs from '#lib/components/agents/section-jobs.svelte';
 	import { refreshAgentsOnEvents } from '#lib/components/agents/agent-events.ts';
+	import { queryKeys as cliKeys } from '#lib/api/external-cli.ts';
 	import {
 		cloneConfig,
 		fullAppearance,
@@ -186,6 +187,8 @@
 			if (savedConfig) result = await saveConfig(agent.id, result.etag, draft.config, changeNote);
 			apply(result);
 			await queryClient.invalidateQueries({ queryKey: ['agents'] });
+			// The CLI status names the pinned version (spec 28 §6.14); a new config may pin another one.
+			if (savedConfig) await queryClient.invalidateQueries({ queryKey: cliKeys.status(agent.id) });
 			toast.success(
 				savedConfig
 					? t('agents.editor.saved', { number: result.agent.currentVersion.number })

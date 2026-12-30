@@ -254,6 +254,7 @@ export const notificationKinds: NotificationKind[] = [
 	'JobFailed',
 	'SandboxFailed',
 	'CliLimit',
+	'CliUpdate',
 	'System'
 ];
 

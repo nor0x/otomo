@@ -97,8 +97,13 @@ public sealed class ExternalCliStatusTests
         spec.Name.ShouldBe(ExternalCliAdapterBase.InstallProcessName);
         spec.Shell.ShouldBeTrue();
         // ~/.npm is given back to the agent user first: older images left it root-owned (npm then fails with EACCES).
+        // With the CLI account helper the version is installed side by side and ~/.local/bin points at it (spec 28
+        // §6.14); older images without the helper install with npm into ~/.local.
         spec.Command.ShouldBe("{ " + ExternalCliAdapterBase.RepairNpmCacheCommand
-            + "; npm install -g --no-audit --no-fund --prefix \"$HOME/.local\" @anthropic-ai/claude-code@2.1.346; } 2>&1");
+            + "; if command -v otomo-cli-account >/dev/null 2>&1; then "
+            + "OTOMO_CLI_ACCOUNTS_ROOT=\"$HOME/.local/lib/otomo-cli\" otomo-cli-account install claude-code 2.1.346 && mkdir -p \"$HOME/.local/bin\" "
+            + "&& ln -sfn \"$HOME/.local/lib/otomo-cli/claude-code/cli/bin/claude\" \"$HOME/.local/bin/claude\"; "
+            + "else npm install -g --no-audit --no-fund --prefix \"$HOME/.local\" @anthropic-ai/claude-code@2.1.346; fi; } 2>&1");
         ExternalCliAdapterBase.RepairNpmCacheCommand.ShouldContain("sudo -n chown -R");
         // A second click while it runs returns the same process.
         (await service.InstallAsync(agent.Id, ct)).ProcessId.ShouldBe(process.ProcessId);
@@ -115,6 +120,24 @@ public sealed class ExternalCliStatusTests
 
         var other = await session.StartProcessAsync(new ProcessStartSpec { Command = "cat secrets", Name = "something-else" }, ct);
         (await Should.ThrowAsync<OtomoException>(() => service.ReadInstallOutputAsync(agent.Id, other.ProcessId, 0, ct))).ErrorCode.ShouldBe("process_not_found");
+    }
+
+    [Theory]
+    [InlineData("otomo-cli-path:/home/agent/.local/bin/claude\n2.1.346 (Claude Code)\n", "/home/agent/.local/bin/claude", "2.1.346")]
+    [InlineData("otomo-cli-path:/otomo/accounts/claude-code/cli/bin/claude\n2.1.360 (Claude Code)\n", "/otomo/accounts/claude-code/cli/bin/claude", "2.1.360")]
+    [InlineData("2.1.346 (Claude Code)\n", null, "2.1.346")]
+    public async Task The_check_reports_which_binary_runs_and_its_version(string output, string? path, string version)
+    {
+        var (service, sandboxes, agent) = Setup(new ExternalCliConfig { Cli = ExternalCliKind.ClaudeCode });
+        var session = sandboxes.For(agent.Id);
+        session.OnExec("command -v claude", output);
+
+        var status = await service.CheckAsync(agent.Id, TestContext.Current.CancellationToken);
+
+        status.Installed.ShouldBeTrue();
+        status.Version.ShouldBe(version);
+        status.Path.ShouldBe(path);
+        session.ExecCalls.ShouldContain(e => e.Command.Contains("otomo-cli-path:", StringComparison.Ordinal));
     }
 
     [Fact]

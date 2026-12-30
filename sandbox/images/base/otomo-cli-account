@@ -5,8 +5,13 @@ Runs as `agent` inside an account sandbox, where the account volume is mounted a
 the CLI into the volume, signs in with the vendor's own CLI, checks the sign-in, reads plan limits through the CLI and
 signs out. Every command ends with one JSON line on stdout. That line never holds a credential: the server reads only it.
 
+Installs are side by side (spec 28 §6.12): each version gets its own npm prefix under cli/versions/<version>, is smoke
+tested, and then cli/current is switched to it atomically. cli/bin points through cli/current, so PATH never changes and
+running CLI processes keep the files of their version. The previous version stays for a rollback.
+
 Usage:
   otomo-cli-account install <cli> [version]
+  otomo-cli-account activate <cli> <version>
   otomo-cli-account login <cli>
   otomo-cli-account status <cli>
   otomo-cli-account limits <cli>
@@ -35,6 +40,16 @@ TOKEN_PATTERN = re.compile(r"sk-ant-oat\d{2}-[A-Za-z0-9_\-]{40,}")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\x1b[()][A-Za-z0-9]")
 TOKEN_DAYS = 365
 TIMEOUT = 60
+INSTALL_TIMEOUT = 900
+VERSION_NAME = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.\-]+)?$")
+VERSION_IN_TEXT = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.\-]+)?")
+INSTALLED_MARK = ".otomo-installed"
+# What the adapters pass to the CLI (spec 08 §5): a new version must still list these in its help (spec 28 §6.12).
+SMOKE = {
+    "claude-code": (["--help"], ["--print", "--output-format", "--input-format", "--resume", "--model", "--mcp-config",
+                                 "--permission-mode", "--allowedTools"]),
+    "codex": (["exec", "--help"], ["--json", "--skip-git-repo-check", "--sandbox", "--model", "--config"]),
+}
 
 
 def out(obj):
@@ -62,6 +77,9 @@ class Account:
         self.cli = cli
         self.dir = os.path.join(ROOT, cli)
         self.prefix = os.path.join(self.dir, "cli")
+        self.versions = os.path.join(self.prefix, "versions")
+        self.current = os.path.join(self.prefix, "current")
+        self.previous = os.path.join(self.prefix, "previous")
         self.binary = os.path.join(self.prefix, "bin", CLIS[cli]["binary"])
         self.facts_path = os.path.join(self.dir, "account.json")
         self.token_path = os.path.join(self.dir, "oauth-token")
@@ -73,6 +91,8 @@ class Account:
         env["PATH"] = os.path.join(self.prefix, "bin") + os.pathsep + env.get("PATH", "")
         env["TZ"] = "UTC"
         env.pop("ANTHROPIC_API_KEY", None)
+        # otomo is the only thing that changes the installed version (spec 28 §6.12).
+        env["DISABLE_AUTOUPDATER"] = "1"
         if self.cli == "codex":
             os.makedirs(self.codex_home, mode=0o700, exist_ok=True)
             env["CODEX_HOME"] = self.codex_home
@@ -110,11 +130,12 @@ class Account:
         with open(self.facts_path, "w", encoding="utf-8") as f:
             json.dump(facts, f)
 
-    def version(self):
-        if not os.path.exists(self.binary):
+    def version(self, binary=None):
+        binary = binary or self.binary
+        if not os.path.exists(binary):
             return None
         try:
-            result = subprocess.run([self.binary, "--version"], env=self.env(), capture_output=True, text=True, timeout=TIMEOUT)
+            result = subprocess.run([binary, "--version"], env=self.env(), capture_output=True, text=True, timeout=TIMEOUT)
         except (OSError, subprocess.TimeoutExpired):
             return None
         line = (result.stdout or result.stderr).strip().splitlines()
@@ -134,15 +155,165 @@ class Account:
 
 # -- commands ----------------------------------------------------------------------------------------------------
 
+def link(path, target):
+    """Points the symlink at path to target in one step (rename over the old link)."""
+    tmp = "%s.tmp-%d" % (path, os.getpid())
+    if os.path.lexists(tmp):
+        os.remove(tmp)
+    os.symlink(target, tmp)
+    os.replace(tmp, path)
+
+
+def link_target(path):
+    try:
+        return os.path.basename(os.readlink(path))
+    except OSError:
+        return None
+
+
+def version_dir(account, version):
+    return os.path.join(account.versions, version)
+
+
+def installed_versions(account):
+    try:
+        names = os.listdir(account.versions)
+    except OSError:
+        return []
+    return sorted(n for n in names if VERSION_NAME.match(n) and os.path.exists(os.path.join(account.versions, n, INSTALLED_MARK)))
+
+
+def migrate_legacy(account):
+    """An install from before side-by-side versions (cli/bin a real folder) becomes cli/versions/<its version>."""
+    bin_dir = os.path.join(account.prefix, "bin")
+    if not os.path.isdir(bin_dir) or os.path.islink(bin_dir):
+        return
+    found = VERSION_IN_TEXT.search(account.version() or "")
+    name = found.group(0) if found else "0.0.0-legacy"
+    target = version_dir(account, name)
+    if os.path.lexists(target):
+        target = version_dir(account, name + "-legacy") if found else target
+    os.makedirs(target, exist_ok=True)
+    for entry in os.listdir(account.prefix):
+        if entry in ("versions", "current", "previous") or entry.startswith("current.tmp") or entry.startswith("previous.tmp"):
+            continue
+        os.rename(os.path.join(account.prefix, entry), os.path.join(target, entry))
+    open(os.path.join(target, INSTALLED_MARK), "w").close()
+    link(account.current, os.path.join("versions", os.path.basename(target)))
+    link(bin_dir, os.path.join("current", "bin"))
+
+
+def resolve_version(account, version):
+    """The exact version npm installs for the requested one (latest when none)."""
+    if version and VERSION_NAME.match(version):
+        return version
+    spec = CLIS[account.cli]["package"] + "@" + (version or "latest")
+    try:
+        result = subprocess.run(["npm", "view", spec, "version", "--json"], env=account.env(), capture_output=True, text=True, timeout=TIMEOUT)
+    except (OSError, subprocess.TimeoutExpired):
+        fail("install_failed", "npm could not look up %s." % spec)
+    try:
+        answer = json.loads(result.stdout or "null")
+    except ValueError:
+        answer = None
+    if isinstance(answer, list):
+        answer = answer[-1] if answer else None
+    if result.returncode != 0 or not isinstance(answer, str) or not VERSION_NAME.match(answer):
+        fail("install_failed", "npm could not find %s." % spec)
+    return answer
+
+
+def smoke_test(account, folder, version):
+    """--version names the version, and the help still lists every flag the adapter passes."""
+    binary = os.path.join(folder, "bin", CLIS[account.cli]["binary"])
+    reported = account.version(binary)
+    if not reported or version not in reported:
+        return "%s --version did not report %s." % (CLIS[account.cli]["binary"], version)
+    args, flags = SMOKE[account.cli]
+    try:
+        result = subprocess.run([binary] + args, env=account.env(), capture_output=True, text=True, timeout=TIMEOUT)
+    except (OSError, subprocess.TimeoutExpired):
+        return "%s %s did not answer." % (CLIS[account.cli]["binary"], " ".join(args))
+    text = (result.stdout or "") + (result.stderr or "")
+    missing = [f for f in flags if not re.search(re.escape(f) + r"(?![\w-])", text)]
+    if missing:
+        return "%s %s no longer lists %s." % (CLIS[account.cli]["binary"], " ".join(args), ", ".join(missing))
+    return None
+
+
+def activate_folder(account, name):
+    """Switches cli/current to versions/<name> and remembers the version it replaces as cli/previous."""
+    old = link_target(account.current)
+    if old and old != name and os.path.isdir(version_dir(account, old)):
+        link(account.previous, os.path.join("versions", old))
+    link(account.current, os.path.join("versions", name))
+    bin_dir = os.path.join(account.prefix, "bin")
+    if not os.path.islink(bin_dir):
+        link(bin_dir, os.path.join("current", "bin"))
+    if link_target(account.previous) == name:
+        os.remove(account.previous)
+
+
+def prune(account):
+    """Removes versions other than current and previous, and unfinished installs."""
+    import shutil
+
+    keep = {link_target(account.current), link_target(account.previous)}
+    try:
+        names = os.listdir(account.versions)
+    except OSError:
+        return
+    for name in names:
+        if name not in keep:
+            shutil.rmtree(os.path.join(account.versions, name), ignore_errors=True)
+
+
 def install(account, version):
-    package = CLIS[account.cli]["package"] + ("@" + version if version else "")
-    os.makedirs(account.prefix, exist_ok=True)
-    result = subprocess.run(["npm", "install", "-g", "--prefix", account.prefix, package], env=account.env())
-    if result.returncode != 0:
-        fail("install_failed", "npm install failed with exit code %d." % result.returncode)
+    os.makedirs(account.versions, exist_ok=True)
+    migrate_legacy(account)
+    version = resolve_version(account, version)
+    folder = version_dir(account, version)
+    if not os.path.exists(os.path.join(folder, INSTALLED_MARK)):
+        import shutil
+
+        if link_target(account.current) == version or link_target(account.previous) == version:
+            fail("install_failed", "Version %s is in use but incomplete; install another version first." % version)
+        shutil.rmtree(folder, ignore_errors=True)
+        print("Installing %s@%s side by side." % (CLIS[account.cli]["package"], version), flush=True)
+        try:
+            result = subprocess.run(["npm", "install", "-g", "--prefix", folder, CLIS[account.cli]["package"] + "@" + version],
+                                    env=account.env(), timeout=INSTALL_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            shutil.rmtree(folder, ignore_errors=True)
+            fail("install_failed", "npm install did not finish in time.")
+        if result.returncode != 0:
+            shutil.rmtree(folder, ignore_errors=True)
+            fail("install_failed", "npm install failed with exit code %d." % result.returncode)
+        problem = smoke_test(account, folder, version)
+        if problem:
+            shutil.rmtree(folder, ignore_errors=True)
+            fail("smoke_test_failed", problem + " The current version stays active.")
+        open(os.path.join(folder, INSTALLED_MARK), "w").close()
+    activate_folder(account, version)
+    prune(account)
     cli_version = account.version()
-    account.save_facts(cliVersion=cli_version)
-    out({"cliVersion": cli_version})
+    previous = link_target(account.previous)
+    account.save_facts(cliVersion=cli_version, previousVersion=previous, updatedAt=iso(now()))
+    out({"cliVersion": cli_version, "activeVersion": version, "previousVersion": previous})
+
+
+def activate(account, version):
+    """Rollback (or forward again) to an installed version; it is smoke tested once more first."""
+    if not version or not VERSION_NAME.match(version) or version not in installed_versions(account):
+        fail("version_not_installed", "Version %s is not installed in this account." % (version or "?"))
+    problem = smoke_test(account, version_dir(account, version), version)
+    if problem:
+        fail("smoke_test_failed", problem)
+    activate_folder(account, version)
+    cli_version = account.version()
+    previous = link_target(account.previous)
+    account.save_facts(cliVersion=cli_version, previousVersion=previous, updatedAt=iso(now()))
+    out({"cliVersion": cli_version, "activeVersion": version, "previousVersion": previous})
 
 
 def capture_token(argv, env):
@@ -210,9 +381,13 @@ def status(account):
         except ValueError:
             expires = None
     version = account.version()
+    previous = link_target(account.previous)
     out({
         "installed": version is not None,
         "cliVersion": version,
+        "activeVersion": link_target(account.current),
+        "previousVersion": previous if previous in installed_versions(account) else None,
+        "versions": installed_versions(account),
         "signedIn": signed_in,
         "expired": expired,
         "signedInAt": facts.get("signedInAt") if signed_in else None,
@@ -317,13 +492,15 @@ def logout(account):
 
 
 def main(argv):
-    if len(argv) < 3 or argv[1] not in ("install", "login", "status", "limits", "logout"):
+    if len(argv) < 3 or argv[1] not in ("install", "activate", "login", "status", "limits", "logout"):
         sys.stderr.write(__doc__)
         return 2
     account = Account(argv[2])
     command = argv[1]
     if command == "install":
         install(account, argv[3] if len(argv) > 3 else None)
+    elif command == "activate":
+        activate(account, argv[3] if len(argv) > 3 else None)
     elif command == "login":
         login(account)
     elif command == "status":

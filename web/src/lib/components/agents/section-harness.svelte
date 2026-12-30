@@ -1,7 +1,13 @@
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
 	import { issuesFor, type AgentConfig, type ConfigIssue } from '#lib/api/agents.ts';
-	import { authModes, cliKinds, permissionModes } from '#lib/api/external-cli.ts';
+	import {
+		authModes,
+		cliKinds,
+		getCliStatus,
+		permissionModes,
+		queryKeys as cliKeys
+	} from '#lib/api/external-cli.ts';
 	import { listSecrets } from '#lib/api/secrets.ts';
 	import { accountFor, listAccounts, queryKeys as accountKeys } from '#lib/api/cli-accounts.ts';
 	import AccountSummary from '#lib/components/cli-accounts/account-summary.svelte';
@@ -49,6 +55,19 @@
 		cli?.auth === 'Account' ? accountFor(accounts.data, cli.cli, cli.accountId) : null
 	);
 	const defaultAccount = $derived(cliAccounts.find((a) => a.isDefault) ?? null);
+
+	// The saved agent's CLI status (shared with the status card): the newest release for "Update pin" (spec 28 §6.14).
+	const cliStatus = createQuery(() => ({
+		queryKey: cliKeys.status(agentId),
+		queryFn: () => getCliStatus(agentId),
+		enabled: external && savedExternal
+	}));
+	const release = $derived(cliStatus.data?.cli === cli?.cli ? cliStatus.data : null);
+	const pinUpdate = $derived(
+		release?.pinUpdate && release.pinnedVersion === (cli?.cliVersion ?? null)
+			? release.pinUpdate
+			: null
+	);
 
 	function setKind(kind: 'Native' | 'ExternalCli') {
 		config.harness = {
@@ -155,6 +174,29 @@
 					maxlength={50}
 					oninput={(e: Event) => update({ cliVersion: inputValue(e) })}
 				/>
+				{#if pinUpdate}
+					<p
+						class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
+						data-testid="harness-pin-update"
+					>
+						{t('agents.harness.pinUpdate', { version: pinUpdate })}
+						<button
+							type="button"
+							class="underline"
+							onclick={() => update({ cliVersion: pinUpdate })}
+							data-testid="harness-pin-update-action"
+						>
+							{t('agents.harness.pinUpdateAction')}
+						</button>
+					</p>
+				{:else if release?.latestVersion && !cli.cliVersion}
+					<p class="text-xs text-muted-foreground">
+						{t('agents.harness.versionLatestKnown', {
+							latest: release.latestVersion,
+							tested: release.testedVersion
+						})}
+					</p>
+				{/if}
 				<IssueList issues={issuesFor(errors, 'harness.externalCli.cliVersion')} />
 			</div>
 		</div>
