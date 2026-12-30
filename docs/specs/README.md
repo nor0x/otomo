@@ -42,7 +42,7 @@ Read first, in this order:
 | 27 | [Generative UI with OpenUI](27-generative-ui.md) | M12 | 05, 06, 08, 14, 15, 19, 20, 26 | `OU` | Done |
 | 28 | [CLI accounts, plan limits and costs](28-cli-accounts.md) | M13 | 02–05, 08, 09, 15, 18–20 | `CA` | Done |
 | 29 | [Speech to text (voice input)](29-speech-to-text.md) | M14 | 02, 03, 04, 19, 20, 21, 22 | `SP` | In progress |
-| 30 | [Session secrets](30-session-secrets.md) | M15 | 02, 06–09, 13, 15, 18, 19 | `SS` | Not started |
+| 30 | [Session secrets](30-session-secrets.md) | M15 | 02, 06–09, 13, 15, 18, 19 | `SS` | Done |
 | 31 | [Agent memory](31-memory.md) | M16 | 02, 04–08, 11, 13, 15, 18–20, 23 | `MM` | Not started |
 
 Status values: `Not started` → `In progress` → `Done`. Update the row as work lands, and mark finished tasks in the spec's task table by prefixing their ID with ✅.
