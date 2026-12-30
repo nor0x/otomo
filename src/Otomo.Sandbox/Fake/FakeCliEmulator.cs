@@ -100,28 +100,28 @@ public static class FakeCliEmulator
         switch (verb)
         {
             case "install":
-            {
-                // A version that names "broken" fails the smoke test and leaves the active version as it is.
-                if (arg?.Contains("broken", StringComparison.Ordinal) == true)
                 {
-                    return Answer(JsonSerializer.Serialize(new { error = new { code = "smoke_test_failed", message = cli.Binary + " --help no longer lists --json. The current version stays active." } }), 1);
+                    // A version that names "broken" fails the smoke test and leaves the active version as it is.
+                    if (arg?.Contains("broken", StringComparison.Ordinal) == true)
+                    {
+                        return Answer(JsonSerializer.Serialize(new { error = new { code = "smoke_test_failed", message = cli.Binary + " --help no longer lists --json. The current version stays active." } }), 1);
+                    }
+                    var first = !installed;
+                    session.AddFile(AccountMarker(slug, cli.Binary), "#!/bin/sh\n# fake\n", "0755");
+                    var (active, previous) = first ? Activate(session, slug, arg ?? cli.Version, arg ?? cli.Version) : Activate(session, slug, cli.Version, arg ?? cli.Version);
+                    return Answer(JsonSerializer.Serialize(new { cliVersion = string.Format(System.Globalization.CultureInfo.InvariantCulture, cli.Format, active), activeVersion = active, previousVersion = previous }));
                 }
-                var first = !installed;
-                session.AddFile(AccountMarker(slug, cli.Binary), "#!/bin/sh\n# fake\n", "0755");
-                var (active, previous) = first ? Activate(session, slug, arg ?? cli.Version, arg ?? cli.Version) : Activate(session, slug, cli.Version, arg ?? cli.Version);
-                return Answer(JsonSerializer.Serialize(new { cliVersion = string.Format(System.Globalization.CultureInfo.InvariantCulture, cli.Format, active), activeVersion = active, previousVersion = previous }));
-            }
             case "activate":
-            {
-                var previous = ReadVersion(session, PreviousFile(slug));
-                var current = ReadVersion(session, ActiveFile(slug)) ?? cli.Version;
-                if (!installed || arg is null || (arg != previous && arg != current))
                 {
-                    return Answer(JsonSerializer.Serialize(new { error = new { code = "version_not_installed", message = $"Version {arg} is not installed in this account." } }), 1);
+                    var previous = ReadVersion(session, PreviousFile(slug));
+                    var current = ReadVersion(session, ActiveFile(slug)) ?? cli.Version;
+                    if (!installed || arg is null || (arg != previous && arg != current))
+                    {
+                        return Answer(JsonSerializer.Serialize(new { error = new { code = "version_not_installed", message = $"Version {arg} is not installed in this account." } }), 1);
+                    }
+                    var (active, now) = Activate(session, slug, cli.Version, arg);
+                    return Answer(JsonSerializer.Serialize(new { cliVersion = string.Format(System.Globalization.CultureInfo.InvariantCulture, cli.Format, active), activeVersion = active, previousVersion = now }));
                 }
-                var (active, now) = Activate(session, slug, cli.Version, arg);
-                return Answer(JsonSerializer.Serialize(new { cliVersion = string.Format(System.Globalization.CultureInfo.InvariantCulture, cli.Format, active), activeVersion = active, previousVersion = now }));
-            }
             case "status":
                 var version = ReadVersion(session, ActiveFile(slug)) ?? cli.Version;
                 return Answer(JsonSerializer.Serialize(new
