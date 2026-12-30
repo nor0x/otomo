@@ -188,3 +188,4 @@ Clarifications made while implementing; they do not change the behavior above.
 - Gemini CLI and other agents that speak the Agent Client Protocol (ACP) — an ACP adapter would cover several CLIs at once.
 - Mirroring interactive terminal sessions back into the thread by reading the CLI's local session logs.
 - Signing in once for many agents, plan limits and costs: spec 28 (CLI accounts, D80, D81).
+- Mistral's Vibe CLI as a third CLI (`ExternalCliKind.Vibe`), key only, `AskOtomo` as for Codex: spec 33 §6.5–6.11 (D93).

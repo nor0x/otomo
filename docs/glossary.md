@@ -51,7 +51,7 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 |---|---|---|
 | **Agent** | `Agent` | A configured AI worker with its own instructions, model, tools, skills, MCPs, knowledge, sandbox, output type and policies. |
 | **Agent version** | `AgentVersion` | An immutable snapshot of an agent's configuration (`AgentConfig`). Editing an agent creates a new version. Runs record which version they used. |
-| **Harness kind** | `HarnessKind` | How an agent thinks: `Native` (otomo's own loop on `IChatClient`, spec 06) or `ExternalCli` (an official vendor CLI such as Claude Code or Codex running in the sandbox, spec 08). |
+| **Harness kind** | `HarnessKind` | How an agent thinks: `Native` (otomo's own loop on `IChatClient`, spec 06) or `ExternalCli` (an official vendor CLI such as Claude Code, Codex or Vibe running in the sandbox, spec 08). |
 | **Thread** | `Thread` | One conversation with one agent. An agent has many threads. Backed 1:1 by a durable **Conversation**. (In C#, `AgentThread` avoids a clash with `System.Threading.Thread`.) |
 | **Entry** | `Entry` | One immutable item in a thread's transcript: user message, assistant message, tool call, tool result, input request, notice, error, and so on. Entries are append-only. |
 | **Message image** | `MessageImage` | otomo's copy of a workspace image that an assistant or guest message shows with markdown, made when the message is sealed (spec 06 §9.1). |
@@ -80,7 +80,7 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 | **Workspace control** | `WorkspaceControl`, `ToolSource.Workspace` | Tools that change otomo's configuration (agents, jobs, skills, knowledge bases, messages to agents); every call by an agent asks the user (spec 17 §5.3). |
 | **Always-ask tool** | `ToolDescriptor.AlwaysAsk` | A tool whose agent calls ask in every approval mode, over allow lists and overrides, like workspace-control tools; block lists still deny first (D32). |
 | **Approval summary** | `ApprovalPayload.Summary`, `IApprovalSummary` | One sentence from the tool on the approval card saying what the call does, e.g. which agents it involves. |
-| **External CLI agent** | `ExternalCliConfig`, `HarnessKind.ExternalCli` | An agent that thinks with an official vendor CLI (Claude Code, Codex CLI) running in its sandbox, signed in with the user's subscription or an API key (spec 08). |
+| **External CLI agent** | `ExternalCliConfig`, `HarnessKind.ExternalCli` | An agent that thinks with an official vendor CLI (Claude Code, Codex CLI, Mistral's Vibe CLI) running in its sandbox, signed in with the user's subscription or an API key (spec 08). |
 | **External run task** | `ExternalCliRunTaskDefinition` | The durable task behind an external CLI agent's run (`otomo.external-run`: start, launch, stream, finish); it starts the CLI as a sandbox process once and maps its output to entries from a stored byte offset (spec 08 §6.2). |
 | **CLI adapter** | `IExternalCliAdapter` | What otomo knows about one vendor CLI: install, status check, start command, and how its output events map to entries (spec 08 §5). |
 | **Vendor session** | `AgentThread.ExternalSessionId` | The CLI's own conversation ID; each thread resumes its vendor session on the next message (spec 08 §3). |
@@ -144,7 +144,9 @@ C# type names are given in `code`. Entity fields are defined in [02-domain-model
 
 | Term | Type | Meaning |
 |---|---|---|
-| **CLI account** | `CliAccount` | One sign-in of a vendor CLI (Claude Code, Codex) made once for the workspace in Settings → Model providers, by subscription or API key, and used by the external CLI agents that choose it (or by all, when it is their CLI's **default account**) (D80). |
+| **CLI account** | `CliAccount` | One sign-in of a vendor CLI (Claude Code, Codex, Vibe by key only) made once for the workspace in Settings → Model providers, by subscription or API key, and used by the external CLI agents that choose it (or by all, when it is their CLI's **default account**) (D80). |
+| **Vibe CLI** | `ExternalCliKind.Vibe` | Mistral's coding agent CLI (`vibe`, PyPI `mistral-vibe`), the third external CLI; installed with uv, signed in only by a key from its Vibe CLI page (spec 33, D93). |
+| **Mistral allowance** | | One of the two monthly budgets of a Mistral plan: the Vibe allowance (Vibe CLI, Vibe Code) and the API allowance (API keys used by apps such as a `Mistral` provider connection); used up → `QuotaExceeded` (spec 33 §3). |
 | **Account volume** | `CliAccount.VolumeName` | The Docker volume `otomo-cliacct-<id>` with the account's credential, its CLI install and `account.json`; mounted at `/otomo/accounts/<cli>`. The server never reads the credential on it. |
 | **Account sandbox** | `Sandbox.Purpose = CliAccount` | A small container of a CLI account with only its account volume, where sign-in, sign-out, status and limit checks run through `otomo-cli-account`; stopped after 5 idle minutes (spec 28 §6.6). |
 | **Account helper** | `otomo-cli-account` | The script in otomo's sandbox base image that is the only code handling an account's credential: install, login, status, limits, logout; it prints JSON without secrets (spec 28 §5.3). |
