@@ -449,6 +449,10 @@ public static class OtomoMcpServer
         {
             throw OtomoException.Validation(code, plan.Error!);
         }
+        if (plan.AgentSecret is { } agentSecret)
+        {
+            return Otomo.Runtime.Tools.Builtin.SecretRequestPlan.AgentSecretResult(agentSecret);
+        }
         var secrets = call.Services.GetRequiredService<ISessionSecretStore>();
         var name = plan.Available?.Name ?? plan.Payload!.Name;
         if (plan.Payload is { } payload)

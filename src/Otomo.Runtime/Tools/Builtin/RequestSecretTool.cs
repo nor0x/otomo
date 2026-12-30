@@ -14,6 +14,19 @@ namespace Otomo.Runtime.Tools.Builtin;
 /// <summary>What a request for a secret leads to: an error, a secret that is available, or the payload to ask with.</summary>
 public sealed record SecretRequestPlan(SecretPayload? Payload, SessionSecretInfo? Available, string? ErrorCode = null, string? Error = null)
 {
+    /// <summary>Set when the name is one of the agent's own secret variables and nothing needs asking (spec 32 §6.4).</summary>
+    public string? AgentSecret { get; init; }
+
+    /// <summary>The result for an agent secret variable that is already set.</summary>
+    public static System.Text.Json.Nodes.JsonObject AgentSecretResult(string name) => new()
+    {
+        ["status"] = "available",
+        ["name"] = name,
+        ["source"] = "agent",
+        ["use"] = $"${name} is set in your shell commands from your settings. You can't see the value; never print it, write it to files or send it anywhere else. " +
+            "If it doesn't work, ask again with replace: true to get a value for this conversation.",
+    };
+
     public static SecretRequestPlan Fail(string code, string message) => new(null, null, code, message);
 }
 
@@ -64,6 +77,10 @@ public sealed class RequestSecretTool : ISleepingTool
         if (plan.ErrorCode is { } code)
         {
             return ToolSleep.Finished(ToolResult.Error(code, plan.Error!));
+        }
+        if (plan.AgentSecret is { } agentSecret)
+        {
+            return ToolSleep.Finished(ToolResult.Json(SecretRequestPlan.AgentSecretResult(agentSecret)));
         }
         if (plan.Available is { } existing)
         {
@@ -120,6 +137,15 @@ public sealed class RequestSecretTool : ISleepingTool
         {
             return new SecretRequestPlan(null, existing);
         }
+        // Spec 32 §6.4: the agent's own variable of that name is already set; only an explicit replace asks, and the
+        // session secret then overrides it in this conversation.
+        var agentVariable = services.GetService<IAgentSecretEnv>() is { } agentSecrets
+            ? (await agentSecrets.ListAsync(agentId, ct)).FirstOrDefault(v => v.Name == args.Name)
+            : null;
+        if (agentVariable is { Available: true } && existing is null && !args.Replace)
+        {
+            return new SecretRequestPlan(null, null) { AgentSecret = args.Name };
+        }
         return new SecretRequestPlan(new SecretPayload
         {
             Name = args.Name,
@@ -127,6 +153,7 @@ public sealed class RequestSecretTool : ISleepingTool
             AllowedHosts = hosts,
             TtlMinutes = args.TtlMinutes,
             Replaces = existing is not null,
+            OverridesAgentSecret = agentVariable is not null,
             Source = source,
         }, null);
     }

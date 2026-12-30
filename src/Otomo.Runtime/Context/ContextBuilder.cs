@@ -59,6 +59,9 @@ public sealed record RunContext
     /// <summary>The thread's session secrets for this agent (spec 30 §6.7): names, expiry and hosts only.</summary>
     public IReadOnlyList<SessionSecrets.SessionSecretInfo> SessionSecrets { get; init; } = [];
 
+    /// <summary>The agent's secret variables (spec 32 §6.3): names only, and whether each is set.</summary>
+    public IReadOnlyList<SessionSecrets.AgentSecretVariable> AgentSecrets { get; init; } = [];
+
     /// <summary>
     /// Entries without a run of their own (user messages for guests, guest answers) after this seq are left out: they
     /// arrived after the run started (spec 23 §6.6).
@@ -124,7 +127,7 @@ public sealed partial class ContextBuilder(TimeProvider time, IFileService? file
         Section(sb, "otomo", PromptTexts.Preamble);
         Section(sb, "Environment", Environment(run, now));
         Section(sb, "Instructions", RenderVariables(run.Config.Instructions, Variables(run, now)));
-        if (run.SessionSecrets.Count > 0)
+        if (run.SessionSecrets.Count > 0 || (run.AgentSecrets.Count > 0 && run.SandboxAvailable))
         {
             Section(sb, "Session secrets", SessionSecretsBlock(run, now));
         }
@@ -174,6 +177,15 @@ public sealed partial class ContextBuilder(TimeProvider time, IFileService? file
                     .Append(" via {{secret:").Append(secret.Name).Append("}}");
             }
             sb.Append('\n');
+        }
+        // Spec 32 §6.3: the agent's own variables; a session secret with the same name overrides one in this conversation.
+        if (run.SandboxAvailable)
+        {
+            foreach (var variable in run.AgentSecrets.Where(v => run.SessionSecrets.All(s => s.Name != v.Name)))
+            {
+                sb.Append(variable.Name).Append(" — agent setting; ")
+                    .Append(variable.Available ? $"${variable.Name} in shell commands" : "not set (missing secret)").Append('\n');
+            }
         }
         return sb.Append("</session_secrets>").ToString();
     }

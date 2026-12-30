@@ -82,6 +82,16 @@ describe('secret card', () => {
 		);
 	});
 
+	it("says when the value overrides the agent's own variable (spec 32)", async () => {
+		const screen = await render(SecretRequestCard, {
+			id,
+			payload: secret({ overridesAgentSecret: true })
+		});
+		await expect
+			.poll(() => screen.getByTestId('secret-overrides-agent').element().textContent)
+			.toContain("Overrides GITHUB_TOKEN from the agent's settings");
+	});
+
 	it('hides the value until shown and warns about short values', async () => {
 		const screen = await render(SecretRequestCard, { id, payload: secret() });
 		const field = screen.getByTestId('secret-value');

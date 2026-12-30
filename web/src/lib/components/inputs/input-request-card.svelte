@@ -310,6 +310,17 @@
 						{/each}
 					</div>
 				{/if}
+				{#if approval.agentSecrets?.length}
+					<div class="flex flex-wrap gap-1" data-testid="approval-agent-secrets">
+						{#each approval.agentSecrets as name (name)}
+							<span
+								class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs text-muted-foreground"
+							>
+								<KeyRound class="size-3" />{t('input.approval.usesAgentSecret', { name })}
+							</span>
+						{/each}
+					</div>
+				{/if}
 			{:else if diff}
 				<div
 					class="overflow-hidden rounded-md border font-mono text-xs"

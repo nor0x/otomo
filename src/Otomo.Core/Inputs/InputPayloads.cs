@@ -95,6 +95,12 @@ public sealed record ApprovalPayload
     /// the card shows a chip "uses session secret NAME" for each (spec 30 §6.3). Names only, never values.
     /// </summary>
     public string[] SessionSecrets { get; init; } = [];
+
+    /// <summary>
+    /// The agent's secret variables (spec 32 §6.3) a <c>shell</c> command references, not overridden by a session secret
+    /// of the same name: the card shows a chip "uses agent secret NAME" for each. Names only, never values.
+    /// </summary>
+    public string[] AgentSecrets { get; init; } = [];
 }
 
 /// <summary>A before/after view of the document a call changes (D34). <c>Kind</c> names the document, e.g. <c>layout</c>.</summary>
@@ -157,6 +163,12 @@ public sealed record SecretPayload
 
     /// <summary>A secret with this name exists and the agent asked to replace it.</summary>
     public bool Replaces { get; init; }
+
+    /// <summary>
+    /// The agent has a secret variable with this name in its settings, which the provided value overrides in this
+    /// conversation (spec 32 §6.4).
+    /// </summary>
+    public bool OverridesAgentSecret { get; init; }
 
     /// <summary>One of <see cref="SecretSources"/>.</summary>
     public string Source { get; init; } = SecretSources.RequestSecret;
