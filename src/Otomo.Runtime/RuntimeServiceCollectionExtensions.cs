@@ -24,6 +24,9 @@ public static class RuntimeServiceCollectionExtensions
     /// the tool registry with the built-in tools, and the context builder. The host registers <see cref="IRuntimeStore"/>,
     /// the projection handler and, when it has one, its <see cref="IRuntimeEnvironment"/>.
     /// </summary>
+    private static readonly Func<IServiceProvider, object> SessionSecretListener =
+        sp => sp.GetRequiredService<SessionSecrets.SessionSecretStore>();
+
     public static IServiceCollection AddOtomoRuntime(this IServiceCollection services, Action<RuntimeOptions>? configure = null)
     {
         var options = services.AddOptions<RuntimeOptions>();
@@ -43,6 +46,12 @@ public static class RuntimeServiceCollectionExtensions
         services.TryAddSingleton<SessionSecrets.SessionSecretStore>();
         services.TryAddSingleton<SessionSecrets.ISessionSecretStore>(sp => sp.GetRequiredService<SessionSecrets.SessionSecretStore>());
         services.TryAddSingleton<SessionSecrets.ISecretRedactor>(sp => sp.GetRequiredService<SessionSecrets.SessionSecretStore>());
+        services.TryAddSingleton<SessionSecrets.IAgentSecretRedaction>(sp => sp.GetRequiredService<SessionSecrets.SessionSecretStore>());
+        // A factory (the one store instance), which TryAddEnumerable can't tell apart: added once by hand.
+        if (!services.Any(d => d.ServiceType == typeof(Otomo.Core.Abstractions.ISecretChangeListener) && d.ImplementationFactory == SessionSecretListener))
+        {
+            services.AddSingleton(typeof(Otomo.Core.Abstractions.ISecretChangeListener), SessionSecretListener);
+        }
         services.TryAddSingleton<IHostResolver, DnsHostResolver>();
         services.TryAddSingleton<PublicHttpFetcher>();
         services.TryAddSingleton<KnowledgeGraphLocks>();

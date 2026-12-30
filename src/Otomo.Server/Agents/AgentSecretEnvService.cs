@@ -10,9 +10,10 @@ namespace Otomo.Server.Agents;
 
 /// <summary>
 /// Agent secret variables (spec 32 §6.1): reads the agent's current config and decrypts its secrets through the secret
-/// store, which logs the purpose (never the value) and keeps <c>LastUsedAt</c> (debounced).
+/// store, which logs the purpose (never the value) and keeps <c>LastUsedAt</c> (debounced). Every resolved value is
+/// registered for redaction in the thread (§6.5).
 /// </summary>
-public sealed partial class AgentSecretEnvService(OtomoDbContext db, ISecretStore secrets, ILogger<AgentSecretEnvService> log) : IAgentSecretEnv
+public sealed partial class AgentSecretEnvService(OtomoDbContext db, ISecretStore secrets, ILogger<AgentSecretEnvService> log, IAgentSecretRedaction? redaction = null) : IAgentSecretEnv
 {
     public async Task<IReadOnlyList<AgentSecretVariable>> ListAsync(Guid agentId, CancellationToken ct)
     {
@@ -30,10 +31,12 @@ public sealed partial class AgentSecretEnvService(OtomoDbContext db, ISecretStor
         var map = await CurrentAsync(agentId, ct);
         if (map.Count == 0)
         {
+            redaction?.Register(threadId, agentId, []);
             return AgentSecretValues.None;
         }
         var usable = await UsableAsync(map, ct);
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        var registrations = new List<AgentSecretRegistration>();
         var missing = new List<string>();
         foreach (var (name, secretId) in map.OrderBy(e => e.Key, StringComparer.Ordinal))
         {
@@ -45,6 +48,7 @@ public sealed partial class AgentSecretEnvService(OtomoDbContext db, ISecretStor
             try
             {
                 values[name] = await secrets.RevealAsync(secretId, $"agent {agentId}: env {name}", ct);
+                registrations.Add(new AgentSecretRegistration(name, secretId, values[name]));
             }
             catch (Exception ex) when (ex is OtomoException or System.Security.Cryptography.CryptographicException)
             {
@@ -52,6 +56,8 @@ public sealed partial class AgentSecretEnvService(OtomoDbContext db, ISecretStor
                 missing.Add(name);
             }
         }
+        // Registered before the values are handed out, so the first output that echoes one is already redacted (§6.5).
+        redaction?.Register(threadId, agentId, registrations);
         return new AgentSecretValues(values, missing);
     }
 

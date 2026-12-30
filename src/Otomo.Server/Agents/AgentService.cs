@@ -30,7 +30,8 @@ public sealed record AgentDraft(
 /// Creates agents and saves their configuration as new versions (spec 05 §6.2, §6.3, §6.5). Every write validates the
 /// config first and emits <c>agent.updated</c> after the commit.
 /// </summary>
-public sealed partial class AgentService(OtomoDbContext db, IOptions<OtomoServerOptions> options, IEventPublisher events, TimeProvider time, SandboxEngine engine)
+public sealed partial class AgentService(OtomoDbContext db, IOptions<OtomoServerOptions> options, IEventPublisher events, TimeProvider time, SandboxEngine engine,
+    Otomo.Runtime.SessionSecrets.IAgentSecretRedaction? secretRedaction = null)
 {
     public const int MaxSlugLength = 64;
 
@@ -131,6 +132,7 @@ public sealed partial class AgentService(OtomoDbContext db, IOptions<OtomoServer
         config = config.Normalize();
         (await ValidateAsync(config, ct)).ThrowIfInvalid();
         var last = await db.AgentVersions.Where(v => v.AgentId == agent.Id).MaxAsync(v => (int?)v.Number, ct) ?? 0;
+        var previous = await db.AgentVersions.AsNoTracking().Where(v => v.Id == agent.CurrentVersionId).Select(v => v.Config).FirstOrDefaultAsync(ct);
         var version = new AgentVersion { AgentId = agent.Id, Number = last + 1, Config = config, ChangeNote = Trim(changeNote) };
         db.AgentVersions.Add(version);
         agent.CurrentVersionId = version.Id;
@@ -138,9 +140,19 @@ public sealed partial class AgentService(OtomoDbContext db, IOptions<OtomoServer
         var sandbox = agent.SandboxId is { } sandboxId ? await db.Sandboxes.FirstOrDefaultAsync(x => x.Id == sandboxId, ct) : null;
         EnsureSandbox(agent, config, sandbox);
         await db.SaveChangesAsync(ct);
+        if (previous is null || !SameSecretEnv(previous.Normalize().Sandbox.SecretEnv, config.Sandbox.SecretEnv))
+        {
+            ForgetSecretEnv(agent.Id);
+        }
         await PublishUpdatedAsync(agent, ct);
         return version;
     }
+
+    /// <summary>Ends the redaction registrations of the agent's secret variables (spec 32 §6.5): saved or deleted.</summary>
+    public void ForgetSecretEnv(Guid agentId) => secretRedaction?.ForgetAgent(agentId);
+
+    private static bool SameSecretEnv(Dictionary<string, Guid> a, Dictionary<string, Guid> b) =>
+        a.Count == b.Count && a.All(e => b.TryGetValue(e.Key, out var id) && id == e.Value);
 
     public async Task PublishUpdatedAsync(Agent agent, CancellationToken ct)
     {

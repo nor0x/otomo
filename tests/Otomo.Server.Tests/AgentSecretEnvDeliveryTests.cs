@@ -8,6 +8,7 @@ using Otomo.Core.CliAccounts;
 using Otomo.Core.Entities;
 using Otomo.Runtime.SessionSecrets;
 using Otomo.Sandbox;
+using Otomo.Sandbox.Contracts;
 using Otomo.Server.Api;
 using Otomo.Server.Endpoints;
 using Otomo.Server.Sandboxes;
@@ -262,5 +263,89 @@ public sealed class AgentSecretEnvDeliveryTests
         spec.Env.Keys.ShouldNotContain("NPM_TOKEN");
         spec.EnvFiles!["NPM_TOKEN"].ShouldBe(SessionSecretFiles.PathOf(thread.Id, "NPM_TOKEN"));
         spec.Command.ShouldNotContain(Value);
+    }
+
+    /// <summary>Answers like bash: <c>echo $GITHUB_TOKEN</c>, and with <c>| base64</c> its base64 (with the newline).</summary>
+    private static ExecResult? Echo(ExecRequest request)
+    {
+        var value = request.Env?.GetValueOrDefault("GITHUB_TOKEN") ?? "";
+        var stdout = request.Command.Contains("| base64", StringComparison.Ordinal)
+            ? Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(value + "\n")) + "\n"
+            : value + "\n";
+        return new ExecResult(0, stdout, "", 5, false, false);
+    }
+
+    [Fact]
+    public async Task Output_that_echoes_an_agent_secret_is_stored_with_the_marker_until_the_secret_changes()
+    {
+        const string marker = "[secret:GITHUB_TOKEN]";
+        var models = new ScriptedModels();
+        models.Script(
+            Turns.Tool("shell", new { command = "echo $GITHUB_TOKEN" }),
+            Turns.Tool("shell", new { command = "echo $GITHUB_TOKEN | base64" }),
+            Turns.Text("Done."));
+        await using var app = SandboxTestApp.Create(models);
+        await AddConnectionAsync(app);
+        var client = await app.AuthenticatedClientAsync();
+        var token = await CreateSecretAsync(client, "GitHub token", Value);
+        var agentId = await CreateAgentAsync(client, WithEnv(SandboxTestApp.SandboxConfig(), new() { ["GITHUB_TOKEN"] = token }), "Pusher");
+        var session = app.Provider().Session(await SandboxOfAsync(app, agentId));
+        session.OnExec(Echo);
+        var thread = await CreateThreadAsync(client, agentId);
+        var other = await CreateThreadAsync(client, agentId);
+        var redactor = app.Services.GetRequiredService<ISecretRedactor>();
+
+        var run = (await SubmitAsync(client, thread.Id, "Check the token")).RunId;
+        await WaitForRunAsync(client, run, RunStatus.Completed);
+
+        // What the model saw and what the thread stores: the marker, not the value or its base64.
+        var requests = models.For(ModelId).Requests;
+        string Output(int i) => requests[i].Messages.Last(m => m.Role == Microsoft.Extensions.AI.ChatRole.Tool).Contents
+            .OfType<Microsoft.Extensions.AI.FunctionResultContent>().Single().Result!.ToString()!;
+        Output(1).ShouldContain(marker);
+        Output(2).ShouldContain(marker);
+        var base64 = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(Value + "\n")).TrimEnd('=');
+        Output(2).ShouldNotContain(base64);
+        requests.ShouldAllBe(r => !r.Messages.Any(m => m.Text.Contains(Value, StringComparison.Ordinal)));
+        var entries = JsonSerializer.Serialize(await EntriesAsync(client, thread.Id), OtomoJson.Options);
+        entries.ShouldNotContain(Value);
+        entries.ShouldNotContain(base64);
+        entries.ShouldContain(marker);
+        // The no-leak search of spec 30 §10: no file of the data directory (database, logs, harness storage) has it.
+        SessionSecretServerTests.FilesContaining(app.DataDir, Value).ShouldBeEmpty();
+
+        // Registered for the thread the value was used in only.
+        redactor.Redact(thread.Id, Value).ShouldBe(marker);
+        redactor.Redact(other.Id, Value).ShouldBe(Value);
+
+        // Rotating the secret ends the registration of the old value.
+        var get = await client.GetAsync($"/api/secrets/{token}", Ct);
+        using var put = new HttpRequestMessage(HttpMethod.Put, $"/api/secrets/{token}") { Content = JsonContent.Create(new { value = Rotated }, options: OtomoJson.Options) };
+        put.Headers.IfMatch.Add(get.Headers.ETag!);
+        (await client.SendAsync(put, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        redactor.Redact(thread.Id, Value).ShouldBe(Value);
+    }
+
+    [Fact]
+    public async Task Saving_other_variables_ends_the_registrations_and_saving_the_same_ones_keeps_them()
+    {
+        var models = new ScriptedModels();
+        models.Script(Turns.Tool("shell", new { command = "echo $GITHUB_TOKEN" }), Turns.Text("Done."));
+        await using var app = SandboxTestApp.Create(models);
+        await AddConnectionAsync(app);
+        var client = await app.AuthenticatedClientAsync();
+        var token = await CreateSecretAsync(client, "GitHub token", Value);
+        var agentId = await CreateAgentAsync(client, WithEnv(SandboxTestApp.SandboxConfig(), new() { ["GITHUB_TOKEN"] = token }), "Pusher");
+        app.Provider().Session(await SandboxOfAsync(app, agentId)).OnExec(Echo);
+        var thread = await CreateThreadAsync(client, agentId);
+        var redactor = app.Services.GetRequiredService<ISecretRedactor>();
+        await WaitForRunAsync(client, (await SubmitAsync(client, thread.Id, "Check")).RunId, RunStatus.Completed);
+        redactor.Redact(thread.Id, Value).ShouldBe("[secret:GITHUB_TOKEN]");
+
+        await SaveEnvAsync(client, agentId, new() { ["GITHUB_TOKEN"] = token });
+        redactor.Redact(thread.Id, Value).ShouldBe("[secret:GITHUB_TOKEN]");
+
+        await SaveEnvAsync(client, agentId, new() { ["GH_TOKEN"] = token });
+        redactor.Redact(thread.Id, Value).ShouldBe(Value);
     }
 }
