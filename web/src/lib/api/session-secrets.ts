@@ -35,12 +35,20 @@ export async function forgetSessionSecret(
 	);
 }
 
-/** Answers a secret request. The value goes only into this request's body; nothing keeps it. */
-export async function provideSecret(id: string, value: string, ttlMinutes?: number): Promise<void> {
+/**
+ * Answers a secret request. The value goes only into this request's body; nothing keeps it, unless `keepForAgent`
+ * stores it as a secret variable of the agent (spec 32 §6.7).
+ */
+export async function provideSecret(
+	id: string,
+	value: string,
+	ttlMinutes?: number,
+	keepForAgent = false
+): Promise<void> {
 	await unwrap(
 		api.POST('/api/input-requests/{id}/secret', {
 			params: { path: { id } },
-			body: { value, ttlMinutes: ttlMinutes ?? null }
+			body: { value, ttlMinutes: ttlMinutes ?? null, keepForAgent }
 		})
 	);
 }

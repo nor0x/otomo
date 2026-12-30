@@ -111,7 +111,7 @@ public sealed partial class AgentService(OtomoDbContext db, IOptions<OtomoServer
             HarnessKind = config.Harness.Kind,
             SourceTemplateKey = draft.SourceTemplateKey,
         };
-        var version = new AgentVersion { AgentId = agent.Id, Number = 1, Config = config, ChangeNote = Trim(draft.ChangeNote) };
+        var version = new AgentVersion { AgentId = agent.Id, Number = 1, Config = config, ChangeNote = Trim(draft.ChangeNote), CreatedByUserId = db.Workspace.UserId };
         agent.CurrentVersionId = version.Id;
         db.Agents.Add(agent);
         db.AgentVersions.Add(version);
@@ -133,7 +133,7 @@ public sealed partial class AgentService(OtomoDbContext db, IOptions<OtomoServer
         (await ValidateAsync(config, ct)).ThrowIfInvalid();
         var last = await db.AgentVersions.Where(v => v.AgentId == agent.Id).MaxAsync(v => (int?)v.Number, ct) ?? 0;
         var previous = await db.AgentVersions.AsNoTracking().Where(v => v.Id == agent.CurrentVersionId).Select(v => v.Config).FirstOrDefaultAsync(ct);
-        var version = new AgentVersion { AgentId = agent.Id, Number = last + 1, Config = config, ChangeNote = Trim(changeNote) };
+        var version = new AgentVersion { AgentId = agent.Id, Number = last + 1, Config = config, ChangeNote = Trim(changeNote), CreatedByUserId = db.Workspace.UserId };
         db.AgentVersions.Add(version);
         agent.CurrentVersionId = version.Id;
         agent.HarnessKind = config.Harness.Kind;

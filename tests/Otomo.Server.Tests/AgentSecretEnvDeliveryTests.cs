@@ -348,4 +348,121 @@ public sealed class AgentSecretEnvDeliveryTests
         await SaveEnvAsync(client, agentId, new() { ["GH_TOKEN"] = token });
         redactor.Redact(thread.Id, Value).ShouldBe(Value);
     }
+
+    private static Task<HttpResponseMessage> ProvideAsync(HttpClient client, Guid id, string value, bool keep) =>
+        client.PostAsJsonAsync($"/api/input-requests/{id}/secret", new { value, keepForAgent = keep }, OtomoJson.Options, Ct);
+
+    [Fact]
+    public async Task Keep_for_this_agent_stores_a_secret_and_a_version_and_the_next_run_gets_the_variable()
+    {
+        var models = new ScriptedModels();
+        models.Script(
+            Turns.Tool("request_secret", new { name = "GITHUB_TOKEN", reason = "To push." }),
+            Turns.Tool("shell", new { command = "git push" }), Turns.Text("Pushed."),
+            Turns.Tool("shell", new { command = "git push" }), Turns.Text("Pushed again."));
+        await using var app = SandboxTestApp.Create(models);
+        await AddConnectionAsync(app);
+        var client = await app.AuthenticatedClientAsync();
+        var config = SandboxTestApp.SandboxConfig();
+        config = config with { Tools = config.Tools with { EnabledBuiltins = [.. config.Tools.EnabledBuiltins.Append("request_secret").Distinct()] } };
+        var agentId = await CreateAgentAsync(client, config, "Coder");
+        var session = app.Provider().Session(await SandboxOfAsync(app, agentId));
+        var thread = await CreateThreadAsync(client, agentId);
+
+        var run = (await SubmitAsync(client, thread.Id, "push")).RunId;
+        var pending = await PendingAsync(client, thread.Id, InputRequestKind.Secret);
+        pending.Payload.GetProperty("canKeepForAgent").GetBoolean().ShouldBeTrue();
+        (await ProvideAsync(client, pending.Id, Value, keep: true)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await WaitForRunAsync(client, run, RunStatus.Completed);
+
+        // The answer says it was kept; a Token secret named after the variable and the agent; a version by the user.
+        var answered = (await client.GetFromJsonAsync<InputRequestDto>($"/api/input-requests/{pending.Id}", OtomoJson.Options, Ct))!;
+        answered.Response!.Value.GetProperty("keptForAgent").GetString().ShouldBe("Coder");
+        answered.Response!.Value.GetRawText().ShouldNotContain(Value);
+        var secrets = (await client.GetFromJsonAsync<List<SecretDto>>("/api/secrets", OtomoJson.Options, Ct))!;
+        var kept = secrets.Single(s => s.Name == "GITHUB_TOKEN (Coder)");
+        kept.Kind.ShouldBe(SecretKind.Token);
+        kept.UsedBy.ShouldBe([new SecretUsageDto("agent", agentId, "Coder", "sandbox")]);
+        await using (var db = app.CreateDbContext())
+        {
+            var version = await db.AgentVersions.AsNoTracking().Where(v => v.AgentId == agentId).OrderByDescending(v => v.Number).FirstAsync(Ct);
+            version.Number.ShouldBe(2);
+            version.ChangeNote.ShouldBe("Kept GITHUB_TOKEN from a conversation");
+            version.CreatedByUserId.ShouldNotBeNull();
+            version.Config.Sandbox.SecretEnv.ShouldBe(new Dictionary<string, Guid> { ["GITHUB_TOKEN"] = kept.Id });
+        }
+
+        // The session secret is gone, the agent variable stays: a new conversation's command has it.
+        app.Services.GetRequiredService<ISessionSecretStore>().RemoveThread(thread.Id);
+        var other = await CreateThreadAsync(client, agentId);
+        run = (await SubmitAsync(client, other.Id, "push again")).RunId;
+        await WaitForRunAsync(client, run, RunStatus.Completed);
+        session.ExecCalls.Where(c => c.Command == "git push").Last().Env.ShouldBe(new Dictionary<string, string> { ["GITHUB_TOKEN"] = Value });
+
+        // Keeping again finds the next free name.
+        await using (var scope = app.Services.CreateAsyncScope())
+        {
+            var keeper = scope.ServiceProvider.GetRequiredService<IAgentSecretKeeper>();
+            (await keeper.KeepAsync(agentId, "GITHUB_TOKEN", Rotated, Ct)).ShouldBe("Coder");
+        }
+        (await client.GetFromJsonAsync<List<SecretDto>>("/api/secrets", OtomoJson.Options, Ct))!
+            .Select(s => s.Name).ShouldContain("GITHUB_TOKEN (Coder) 2");
+    }
+
+    [Fact]
+    public async Task A_config_that_cant_be_saved_deletes_the_new_secret_and_keeps_the_session_secret()
+    {
+        var models = new ScriptedModels();
+        models.Script(
+            Turns.Tool("request_secret", new { name = "GITHUB_TOKEN", reason = "To push." }),
+            Turns.Tool("shell", new { command = "git push" }), Turns.Text("Pushed."));
+        await using var app = SandboxTestApp.Create(models);
+        await AddConnectionAsync(app);
+        var client = await app.AuthenticatedClientAsync();
+        // Already at the limit of secret variables: one more can't be saved.
+        var filler = await CreateSecretAsync(client, "Filler", Rotated);
+        var env = Enumerable.Range(0, AgentConfigValidator.MaxSecretEnv).ToDictionary(i => $"VAR_{i}", _ => filler);
+        var config = WithEnv(SandboxTestApp.SandboxConfig(), env);
+        config = config with { Tools = config.Tools with { EnabledBuiltins = [.. config.Tools.EnabledBuiltins.Append("request_secret").Distinct()] } };
+        var agentId = await CreateAgentAsync(client, config, "Coder");
+        var session = app.Provider().Session(await SandboxOfAsync(app, agentId));
+        var thread = await CreateThreadAsync(client, agentId);
+
+        var run = (await SubmitAsync(client, thread.Id, "push")).RunId;
+        var pending = await PendingAsync(client, thread.Id, InputRequestKind.Secret);
+        var response = await ProvideAsync(client, pending.Id, Value, keep: true);
+
+        await response.ShouldBeProblemAsync(HttpStatusCode.Conflict, "agent_config_changed");
+        await WaitForRunAsync(client, run, RunStatus.Completed);
+        (await client.GetFromJsonAsync<List<SecretDto>>("/api/secrets", OtomoJson.Options, Ct))!
+            .Select(s => s.Name).ShouldBe(["Filler"]);
+        await using (var db = app.CreateDbContext())
+        {
+            (await db.AgentVersions.CountAsync(v => v.AgentId == agentId, Ct)).ShouldBe(1);
+        }
+        var answered = (await client.GetFromJsonAsync<InputRequestDto>($"/api/input-requests/{pending.Id}", OtomoJson.Options, Ct))!;
+        answered.Response!.Value.GetProperty("notKept").GetBoolean().ShouldBeTrue();
+        // The session secret still works in this conversation.
+        session.ExecCalls.Single(c => c.Command == "git push").Env!["GITHUB_TOKEN"].ShouldBe(Value);
+    }
+
+    [Fact]
+    public async Task Keeping_is_refused_for_an_agent_without_a_sandbox()
+    {
+        var models = new ScriptedModels();
+        models.Script(Turns.Tool("request_secret", new { name = "API_KEY", reason = "For the API.", allowedHosts = new[] { "api.example.com" } }), Turns.Text("Ok."));
+        await using var app = SandboxTestApp.Create(models);
+        await AddConnectionAsync(app);
+        var client = await app.AuthenticatedClientAsync();
+        var config = new AgentConfig { Tools = new ToolSettings { EnabledBuiltins = [.. BuiltinToolNames.DefaultSet.Append("request_secret").Distinct()] } };
+        var agentId = await CreateAgentAsync(client, config, "Fetcher");
+        var thread = await CreateThreadAsync(client, agentId);
+
+        await SubmitAsync(client, thread.Id, "call the API");
+        var pending = await PendingAsync(client, thread.Id, InputRequestKind.Secret);
+        pending.Payload.GetProperty("canKeepForAgent").GetBoolean().ShouldBeFalse();
+
+        await (await ProvideAsync(client, pending.Id, Value, keep: true)).ShouldBeProblemAsync(HttpStatusCode.BadRequest, "keep_not_allowed");
+        (await client.GetFromJsonAsync<List<SecretDto>>("/api/secrets", OtomoJson.Options, Ct))!.ShouldBeEmpty();
+    }
 }

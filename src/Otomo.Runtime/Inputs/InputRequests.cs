@@ -59,7 +59,7 @@ public interface IInputRequestService
     /// Answers a secret request (spec 30 §6.2): validates the value, puts it into the session secret store and commits the
     /// answer <c>{ provided: true, expiresAt }</c>. The value is in nothing that is committed, emitted or returned.
     /// </summary>
-    Task<AnswerResult> ProvideSecretAsync(Guid requestId, string value, int? ttlMinutes, Guid userId, CancellationToken ct);
+    Task<AnswerResult> ProvideSecretAsync(Guid requestId, string value, int? ttlMinutes, bool keepForAgent, Guid userId, CancellationToken ct);
 }
 
 /// <summary>Saves an "Always allow" rule as a new agent version (spec 15 §6.3); implemented by the server.</summary>
@@ -229,7 +229,8 @@ public sealed class InputRequestService(
     ILogger<InputRequestService> log,
     IApprovalRuleStore? rules = null,
     ISessionSecretStore? secrets = null,
-    IOptions<SessionSecretOptions>? secretOptions = null) : IInputRequestService
+    IOptions<SessionSecretOptions>? secretOptions = null,
+    IAgentSecretKeeper? keeper = null) : IInputRequestService
 {
     public const int MaxTextLength = 20_000;
     public const int MaxNoteLength = 2_000;
@@ -297,7 +298,7 @@ public sealed class InputRequestService(
         return new AnswerResult(await store.GetInputRequestAsync(requestId, ct) ?? request, answer, []);
     }
 
-    public async Task<AnswerResult> ProvideSecretAsync(Guid requestId, string value, int? ttlMinutes, Guid userId, CancellationToken ct)
+    public async Task<AnswerResult> ProvideSecretAsync(Guid requestId, string value, int? ttlMinutes, bool keepForAgent, Guid userId, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(value);
         if (secrets is null)
@@ -315,6 +316,10 @@ public sealed class InputRequestService(
         {
             throw OtomoException.Validation("invalid_secret_value", problem);
         }
+        if (keepForAgent && (!payload.CanKeepForAgent || keeper is null))
+        {
+            throw OtomoException.Validation("keep_not_allowed", "This secret can't be kept for the agent: it has no sandbox.");
+        }
         var minutes = ttlMinutes ?? (payload.TtlMinutes > 0 ? payload.TtlMinutes : limits.DefaultTtlMinutes);
         if (minutes < MinSecretTtlMinutes || minutes > limits.MaxTtlMinutes)
         {
@@ -331,7 +336,23 @@ public sealed class InputRequestService(
         {
             System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes);
         }
-        var answer = new InputAnswer(JsonSerializer.SerializeToElement(new SecretResponse(true, info.ExpiresAt), OtomoJson.Options), InputAnsweredBy.User, userId);
+        // Spec 32 §6.7: kept as a workspace secret and an agent variable too. A failure leaves the session secret, and the
+        // answer says it was not kept.
+        string? keptFor = null;
+        OtomoException? keepFailure = null;
+        if (keepForAgent)
+        {
+            try
+            {
+                keptFor = await keeper!.KeepAsync(request.AgentId, payload.Name, value, ct);
+            }
+            catch (OtomoException ex) when (ex.ErrorCode == "agent_config_changed")
+            {
+                keepFailure = ex;
+            }
+        }
+        var response = new SecretResponse(true, info.ExpiresAt) { KeptForAgent = keptFor, NotKept = keepFailure is not null };
+        var answer = new InputAnswer(JsonSerializer.SerializeToElement(response, OtomoJson.Options), InputAnsweredBy.User, userId);
         try
         {
             await ResolveAsync(request, InputRequestStatus.Answered, answer, [], ct);
@@ -341,6 +362,10 @@ public sealed class InputRequestService(
             // A stored value without an answered request would be invisible to the user (spec 30 §6.2).
             secrets.Remove(info.ThreadId, info.AgentId, info.Name);
             throw;
+        }
+        if (keepFailure is not null)
+        {
+            throw keepFailure;
         }
         return new AnswerResult(await store.GetInputRequestAsync(requestId, ct) ?? request, answer, []);
     }

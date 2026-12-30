@@ -170,6 +170,12 @@ public sealed record SecretPayload
     /// </summary>
     public bool OverridesAgentSecret { get; init; }
 
+    /// <summary>
+    /// The card may offer "Keep for this agent" (spec 32 §6.7): the asking agent has a sandbox and the server can store the
+    /// value as one of its secret variables.
+    /// </summary>
+    public bool CanKeepForAgent { get; init; }
+
     /// <summary>One of <see cref="SecretSources"/>.</summary>
     public string Source { get; init; } = SecretSources.RequestSecret;
 }
@@ -182,5 +188,13 @@ public sealed record SecretResponse(
     bool Provided,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? ExpiresAt = null)
 {
+    /// <summary>The agent the value was also kept for, as a secret variable (spec 32 §6.7).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? KeptForAgent { get; init; }
+
+    /// <summary>True when the user asked to keep the value and that failed: it was provided for this conversation only.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NotKept { get; init; }
+
     public static SecretResponse Declined { get; } = new(false);
 }

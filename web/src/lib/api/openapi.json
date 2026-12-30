@@ -24658,9 +24658,13 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "keepForAgent": {
+            "type": "boolean",
+            "default": false
           }
         },
-        "description": "The value of a session secret (spec 30 §5.2) and, optionally, how long to keep it (else the agent's choice). The value is\nnever stored, logged or returned."
+        "description": "The value of a session secret (spec 30 §5.2) and, optionally, how long to keep it (else the agent's choice). The value is\nnever stored, logged or returned, unless `KeepForAgent` asks to keep it as a secret variable of the agent\n(spec 32 §6.7): then it is stored encrypted as a workspace secret."
       },
       "PushSubscriptionDto": {
         "required": [

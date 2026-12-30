@@ -44,12 +44,13 @@ public sealed record InputRequestCountDto(int Pending);
 
 /// <summary>
 /// The value of a session secret (spec 30 §5.2) and, optionally, how long to keep it (else the agent's choice). The value is
-/// never stored, logged or returned.
+/// never stored, logged or returned, unless <c>KeepForAgent</c> asks to keep it as a secret variable of the agent
+/// (spec 32 §6.7): then it is stored encrypted as a workspace secret.
 /// </summary>
-public sealed record ProvideSecretRequest(string Value, int? TtlMinutes = null)
+public sealed record ProvideSecretRequest(string Value, int? TtlMinutes = null, bool KeepForAgent = false)
 {
     /// <summary>Never prints the value.</summary>
-    public override string ToString() => $"ProvideSecretRequest {{ TtlMinutes = {TtlMinutes} }}";
+    public override string ToString() => $"ProvideSecretRequest {{ TtlMinutes = {TtlMinutes}, KeepForAgent = {KeepForAgent} }}";
 }
 
 /// <summary>Input requests: the inbox, answering and dismissing (spec 15 §5.2, HL-06).</summary>
@@ -133,7 +134,7 @@ internal static class InputRequestEndpoints
         {
             throw OtomoException.Validation("invalid_secret_value", "The secret is empty.");
         }
-        await inputs.ProvideSecretAsync(id, request.Value, request.TtlMinutes, userId, ct);
+        await inputs.ProvideSecretAsync(id, request.Value, request.TtlMinutes, request.KeepForAgent, userId, ct);
         return TypedResults.NoContent();
     }
 
