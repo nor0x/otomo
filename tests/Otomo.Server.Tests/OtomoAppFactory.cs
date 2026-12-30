@@ -59,6 +59,8 @@ public sealed class OtomoAppFactory : WebApplicationFactory<Program>
             services.AddSingleton<IStartupFilter, RemoteAddressStartupFilter>();
             // The release check never reaches GitHub from a test (spec 25 §6.1); a test may set its own handler.
             services.AddHttpClient(ServerUpdateChecker.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new NoReleases());
+            // Nor does the CLI release check reach npm (spec 28 §6.12): it fails quietly unless a test sets a handler.
+            services.AddHttpClient(Otomo.Server.CliAccounts.CliReleaseFeed.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new NoCliReleases());
             ExtraServices?.Invoke(services);
         });
     }
@@ -89,6 +91,13 @@ public sealed class OtomoAppFactory : WebApplicationFactory<Program>
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("[]", System.Text.Encoding.UTF8, "application/json") });
+    }
+
+    /// <summary>The npm registry of the test server: nothing there, so accounts show no newest version.</summary>
+    private sealed class NoCliReleases : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
     }
 
     /// <summary>A client that sends the CSRF header, like the SPA and the native apps.</summary>

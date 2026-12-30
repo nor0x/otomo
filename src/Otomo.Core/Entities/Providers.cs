@@ -44,6 +44,30 @@ public class CliAccount : WorkspaceEntity, IConcurrencyStamped
     public Guid? SandboxId { get; set; }
     public CliAccountStatus Status { get; set; } = CliAccountStatus.NotSignedIn;
     public string? CliVersion { get; set; }
+
+    /// <summary>The version a rollback returns to: the one active before the last update or rollback (spec 28 §6.12).</summary>
+    public string? PreviousCliVersion { get; set; }
+
+    /// <summary>When the account's CLI version last changed through an update or a rollback.</summary>
+    public DateTimeOffset? CliUpdatedAt { get; set; }
+
+    /// <summary>How the CLI is kept current (spec 28 §6.13).</summary>
+    public CliUpdatePolicy UpdatePolicy { get; set; } = CliUpdatePolicy.AutomaticTested;
+
+    /// <summary>The version <see cref="CliUpdatePolicy.Pinned"/> holds the CLI at.</summary>
+    public string? PinnedCliVersion { get; set; }
+
+    /// <summary>The <c>otomo.cli.update</c> task in charge of the account; an older task that sees another ID ends.</summary>
+    public Guid? UpdateTaskId { get; set; }
+
+    /// <summary>When the update task last decided whether to update.</summary>
+    public DateTimeOffset? LastUpdateCheckAt { get; set; }
+
+    /// <summary>Why the last automatic update failed; null after a success.</summary>
+    public string? LastUpdateError { get; set; }
+
+    /// <summary>The version the last automatic update failed with; it is not tried again until a newer one is the target.</summary>
+    public string? FailedCliVersion { get; set; }
     public string? Plan { get; set; }
     public DateTimeOffset? SignedInAt { get; set; }
     public DateTimeOffset? CredentialExpiresAt { get; set; }
