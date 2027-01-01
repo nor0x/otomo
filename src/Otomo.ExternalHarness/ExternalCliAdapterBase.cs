@@ -96,18 +96,27 @@ public abstract partial class ExternalCliAdapterBase : IExternalCliAdapter
     /// The install command, pinned to <paramref name="version"/> when given. With the CLI account helper in the image
     /// (spec 28 §5.3) the version is installed next to the current one, smoke tested and switched to in one step, and
     /// <c>~/.local/bin/&lt;binary&gt;</c> points at the active version (spec 28 §6.14); a failed install or smoke test keeps
-    /// the version that was there. Without the helper (older images) npm installs into <see cref="InstallPrefix"/>.
+    /// the version that was there. Without the helper (older images) npm installs into <see cref="InstallPrefix"/>, or
+    /// <c>uv tool install</c> puts the binary into <c>~/.local/bin</c> for CLIs installed by uv (spec 33 §6.5).
     /// </summary>
     public string InstallCommand(string? version)
     {
         var spec = string.IsNullOrWhiteSpace(version) ? "latest" : version;
         var slug = CliAccountPaths.Slug(Kind);
-        var npm = $"npm install -g --no-audit --no-fund --prefix \"{InstallPrefix}\" {Quote(Install.NpmPackage + "@" + spec)}";
+        var fallback = Install.Manager switch
+        {
+            CliInstallManager.Uv => $"UV_TOOL_BIN_DIR=\"{InstallPrefix}/bin\" uv tool install --force --python {UvPython} "
+                + Quote(spec == "latest" ? Install.Package : Install.Package + "==" + spec),
+            _ => $"npm install -g --no-audit --no-fund --prefix \"{InstallPrefix}\" {Quote(Install.Package + "@" + spec)}",
+        };
         return $"if command -v {CliAccountPaths.Helper} >/dev/null 2>&1; then "
             + $"OTOMO_CLI_ACCOUNTS_ROOT=\"{AgentCliRoot}\" {CliAccountPaths.Helper} install {slug} {Quote(spec)} && mkdir -p \"{InstallPrefix}/bin\" "
             + $"&& ln -sfn \"{AgentCliRoot}/{slug}/cli/bin/{Install.Binary}\" \"{InstallPrefix}/bin/{Install.Binary}\"; "
-            + $"else {npm}; fi";
+            + $"else {fallback}; fi";
     }
+
+    /// <summary>The Python version uv installs a CLI with (spec 33 §6.5); the account helper uses the same.</summary>
+    public const string UvPython = "3.12";
 
     /// <summary>
     /// Gives <c>~/.npm</c> back to the agent user when anything in it belongs to someone else. Older full images left a

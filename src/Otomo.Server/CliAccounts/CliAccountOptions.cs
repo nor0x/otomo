@@ -17,6 +17,9 @@ public sealed class CliAccountOptions
     /// <summary>The npm registry the release check asks; npm's public one by default.</summary>
     public string RegistryUrl { get; set; } = "https://registry.npmjs.org/";
 
+    /// <summary>The PyPI JSON API the release check asks for CLIs published on PyPI (spec 33 §6.5); PyPI's own by default.</summary>
+    public string PyPIUrl { get; set; } = "https://pypi.org/pypi/";
+
     /// <summary>Hours between release checks.</summary>
     public int ReleaseCheckHours { get; set; } = 24;
 }

@@ -35,8 +35,9 @@ RUN case "$TARGETARCH" in amd64) rid=linux-x64; objcopy=x86_64-linux-gnu-objcopy
 FROM scratch AS sandboxd
 COPY --from=sandboxd-build /out/otomo-sandboxd /otomo-sandboxd
 
-# uv (Python package manager) from its official image.
-FROM ghcr.io/astral-sh/uv:latest AS uv
+# uv (Python package manager) from its official image, pinned by version and digest (spec 33 §6.5, D93): the CLI account
+# helper installs CLIs published on PyPI (Mistral's Vibe CLI) with it. Update both together.
+FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 
 # --- the base image --------------------------------------------------------------------------------------------------
 FROM ${DEBIAN_IMAGE} AS base
@@ -58,7 +59,7 @@ COPY --from=uv /uv /uvx /usr/local/bin/
 # The agent user (uid 1000) with passwordless sudo; its home becomes the sandbox volume.
 RUN useradd --create-home --uid 1000 --shell /bin/bash agent \
  && echo 'agent ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/agent && chmod 0440 /etc/sudoers.d/agent \
- && mkdir -p /home/agent/workspace /home/agent/.otomo /run/otomo /opt/otomo /otomo/accounts/claude-code /otomo/accounts/codex \
+ && mkdir -p /home/agent/workspace /home/agent/.otomo /run/otomo /opt/otomo /otomo/accounts/claude-code /otomo/accounts/codex /otomo/accounts/vibe \
  && chown -R agent:agent /home/agent /run/otomo /otomo/accounts \
  && printf '%s\n' '# Login shells (sandboxd runs bash -lc): keep sbin and ~/.local/bin (uv, pip --user) on PATH.' \
       'export PATH="$HOME/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"' > /etc/profile.d/otomo-path.sh

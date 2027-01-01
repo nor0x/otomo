@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using NSubstitute;
 using Otomo.Core;
 using Otomo.Durable;
 using Otomo.ExternalHarness;
@@ -93,9 +94,73 @@ public sealed class CliAccountUpdateTests
         disabled.Latest(ExternalCliKind.ClaudeCode).ShouldBeNull();
     }
 
-    private static CliReleaseFeed Feed(FakeRegistry registry, CliAccountOptions options) =>
-        new(new SingleClientFactory(registry), [new ClaudeCodeAdapter(), new CodexAdapter()], Options.Create(options), TimeProvider.System,
+    // ---- PyPI (spec 33 §6.5) --------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void The_pypi_answer_gives_the_newest_final_release_that_is_not_yanked()
+    {
+        CliReleaseFeed.PyPIUrl("https://pypi.org/pypi/", "mistral-vibe").ToString().ShouldBe("https://pypi.org/pypi/mistral-vibe/json");
+        CliReleaseFeed.PyPIUrl("http://127.0.0.1:5291/pypi", "mistral-vibe").ToString().ShouldBe("http://127.0.0.1:5291/pypi/mistral-vibe/json");
+
+        // 1.10.0 is yanked, 1.11.0 has no files, the rest are pre-releases or not plain versions: 1.9.0 beats 1.2.0.
+        CliReleaseFeed.ParsePyPILatest("""
+            {"info":{"version":"1.10.0"},"releases":{
+              "1.2.0":[{"filename":"a.whl","yanked":false}],
+              "1.9.0":[{"filename":"b.whl","yanked":true},{"filename":"b.tar.gz","yanked":false}],
+              "1.10.0":[{"filename":"c.whl","yanked":true}],
+              "1.11.0":[],
+              "2.0.0rc1":[{"filename":"d.whl"}],
+              "2.0.0a3":[{"filename":"e.whl"}],
+              "2.0.0.dev4":[{"filename":"f.whl"}],
+              "2.0.0.post1":[{"filename":"g.whl"}],
+              "3.0.0; rm -rf /":[{"filename":"h.whl"}]}}
+            """u8).ShouldBe("1.9.0");
+        Should.Throw<JsonException>(() => CliReleaseFeed.ParsePyPILatest("""{"releases":{"1.0.0":[{"yanked":true}]}}"""u8));
+        Should.Throw<JsonException>(() => CliReleaseFeed.ParsePyPILatest("""{"info":{"version":"1.0.0"}}"""u8));
+        Should.Throw<JsonException>(() => CliReleaseFeed.ParsePyPILatest("""["1.0.0"]"""u8));
+    }
+
+    [Fact]
+    public async Task The_release_check_asks_pypi_for_clis_published_there()
+    {
+        var requests = new List<Uri>();
+        var handler = new RoutingHandler(request =>
+        {
+            requests.Add(request.RequestUri!);
+            return request.RequestUri!.Host == "pypi.test"
+                ? """{"releases":{"2.1.0":[{"yanked":false}],"2.2.0":[{"yanked":true}]}}"""
+                : """{"latest":"2.1.360"}""";
+        });
+        var vibe = Substitute.For<IExternalCliAdapter>();
+        vibe.Kind.Returns(PyPICli);
+        vibe.Install.Returns(new CliInstallSpec("mistral-vibe", "vibe", [], ["MISTRAL_API_KEY"], [], "~/.vibe/skills")
+        {
+            Manager = CliInstallManager.Uv,
+            PackageIndex = CliPackageIndex.PyPI,
+        });
+        var options = new CliAccountOptions { RegistryUrl = "https://npm.test/", PyPIUrl = "https://pypi.test/pypi/" };
+        var feed = new CliReleaseFeed(new SingleClientFactory(handler), [new ClaudeCodeAdapter(), vibe], Options.Create(options), TimeProvider.System,
             NullLogger<CliReleaseFeed>.Instance);
+
+        await feed.CheckAsync(Ct);
+
+        feed.Latest(PyPICli)!.Version.ShouldBe("2.1.0");
+        feed.Latest(ExternalCliKind.ClaudeCode)!.Version.ShouldBe("2.1.360");
+        requests.Select(u => u.ToString()).ShouldBe(["https://npm.test/-/package/@anthropic-ai%2Fclaude-code/dist-tags", "https://pypi.test/pypi/mistral-vibe/json"]);
+
+        // Without a PyPI URL only npm is asked.
+        requests.Clear();
+        options.PyPIUrl = "";
+        await feed.CheckAsync(Ct);
+        requests.ShouldHaveSingleItem().Host.ShouldBe("npm.test");
+    }
+
+    /// <summary>A CLI kind the enum does not have yet; the feed only needs the adapter's install spec.</summary>
+    private const ExternalCliKind PyPICli = (ExternalCliKind)99;
+
+    private static CliReleaseFeed Feed(FakeRegistry registry, CliAccountOptions options) =>
+    new(new SingleClientFactory(registry), [new ClaudeCodeAdapter(), new CodexAdapter()], Options.Create(options), TimeProvider.System,
+        NullLogger<CliReleaseFeed>.Instance);
 
     // ---- endpoints with the fake sandbox --------------------------------------------------------------------------------
 
@@ -553,6 +618,126 @@ public sealed class CliAccountUpdateTests
         }
     }
 
+    [Fact]
+    public async Task The_helper_installs_vibe_with_uv_from_pypi_side_by_side_and_keeps_the_active_version_on_failure()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux() || OperatingSystem.IsMacOS(), "The helper script runs in Linux sandboxes.");
+        Assert.SkipUnless(OnPath("python3") && OnPath("bash"), "The helper script test needs python3 and bash.");
+        var work = Directory.CreateTempSubdirectory("otomo-cli-helper-uv-");
+        try
+        {
+            var bin = Directory.CreateDirectory(Path.Combine(work.FullName, "bin")).FullName;
+            var uv = Path.Combine(bin, "uv");
+            await File.WriteAllTextAsync(uv, FakeUv, Ct);
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(uv, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+            // PyPI: 2.1.0 is the newest final release with a file that is not yanked.
+            var pypi = Directory.CreateDirectory(Path.Combine(work.FullName, "pypi", "mistral-vibe")).FullName;
+            await File.WriteAllTextAsync(Path.Combine(pypi, "json"), """
+                {"releases":{"2.0.9":[{"yanked":false}],"2.1.0":[{"yanked":false}],"2.2.0":[{"yanked":true}],"2.3.0rc1":[{"yanked":false}]}}
+                """, Ct);
+            var root = Path.Combine(work.FullName, "accounts");
+            var cli = Path.Combine(root, "vibe", "cli");
+
+            var (exit, answer) = await RunUv(work.FullName, root, ["install", "vibe"]);
+            exit.ShouldBe(0, answer.ToString());
+            answer.GetProperty("cliVersion").GetString().ShouldBe("vibe 2.1.0");
+            answer.GetProperty("activeVersion").GetString().ShouldBe("2.1.0");
+            new FileInfo(Path.Combine(cli, "current")).LinkTarget.ShouldBe("versions/2.1.0");
+            new FileInfo(Path.Combine(cli, "bin")).LinkTarget.ShouldBe("current/bin");
+            // uv put the tool, its Python and its binary into the version's folder, and its cache into the account.
+            Directory.Exists(Path.Combine(cli, "versions", "2.1.0", "python", "cpython-3.12")).ShouldBeTrue();
+            File.Exists(Path.Combine(cli, "versions", "2.1.0", "bin", "vibe")).ShouldBeTrue();
+            Directory.Exists(Path.Combine(root, "vibe", ".uv-cache")).ShouldBeTrue();
+
+            (exit, answer) = await RunUv(work.FullName, root, ["install", "vibe", "2.1.1-broken"]);
+            exit.ShouldBe(1);
+            answer.GetProperty("error").GetProperty("code").GetString().ShouldBe("smoke_test_failed");
+            answer.GetProperty("error").GetProperty("message").GetString()!.ShouldContain("--output");
+            new FileInfo(Path.Combine(cli, "current")).LinkTarget.ShouldBe("versions/2.1.0");
+            Directory.Exists(Path.Combine(cli, "versions", "2.1.1-broken")).ShouldBeFalse();
+
+            (exit, answer) = await RunUv(work.FullName, root, ["install", "vibe", "2.1.2-fail"]);
+            exit.ShouldBe(1);
+            answer.GetProperty("error").GetProperty("code").GetString().ShouldBe("install_failed");
+            new FileInfo(Path.Combine(cli, "current")).LinkTarget.ShouldBe("versions/2.1.0");
+
+            (exit, answer) = await RunUv(work.FullName, root, ["install", "vibe", "nightly"]);
+            exit.ShouldBe(1);
+            answer.GetProperty("error").GetProperty("code").GetString().ShouldBe("install_failed");
+
+            (exit, answer) = await RunUv(work.FullName, root, ["install", "vibe", "2.2.1"]);
+            exit.ShouldBe(0, answer.ToString());
+            answer.GetProperty("previousVersion").GetString().ShouldBe("2.1.0");
+
+            (exit, answer) = await RunUv(work.FullName, root, ["activate", "vibe", "2.1.0"]);
+            exit.ShouldBe(0, answer.ToString());
+            answer.GetProperty("cliVersion").GetString().ShouldBe("vibe 2.1.0");
+            answer.GetProperty("previousVersion").GetString().ShouldBe("2.2.1");
+
+            (exit, answer) = await RunUv(work.FullName, root, ["status", "vibe"]);
+            answer.GetProperty("signedIn").GetBoolean().ShouldBeFalse(); // a key account: the volume holds no credential
+            answer.GetProperty("versions").EnumerateArray().Select(v => v.GetString()).ShouldBe(["2.1.0", "2.2.1"]);
+
+            (exit, answer) = await RunUv(work.FullName, root, ["login", "vibe"]);
+            exit.ShouldBe(1);
+            answer.GetProperty("error").GetProperty("code").GetString().ShouldBe("subscription_not_supported");
+            (exit, answer) = await RunUv(work.FullName, root, ["limits", "vibe"]);
+            exit.ShouldBe(1);
+            answer.GetProperty("error").GetProperty("code").GetString().ShouldBe("limits_unavailable");
+        }
+        finally
+        {
+            work.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// uv for the helper test: <c>tool install --python 3.12 &lt;package&gt;==&lt;version&gt;</c> lays out a fake vibe in
+    /// <c>UV_TOOL_DIR</c>, links it from <c>UV_TOOL_BIN_DIR</c> and puts a Python into <c>UV_PYTHON_INSTALL_DIR</c>. A version
+    /// naming "broken" has a help without <c>--output</c>; one naming "fail" does not resolve. It refuses to run with
+    /// <c>MISTRAL_API_KEY</c> set: the helper must not pass a key to the installer.
+    /// </summary>
+    private const string FakeUv = """
+        #!/usr/bin/env bash
+        set -euo pipefail
+        [[ -z "${MISTRAL_API_KEY:-}" ]] || { echo "MISTRAL_API_KEY reached uv" >&2; exit 3; }
+        [[ "$1 $2 $3 $4" == "tool install --python 3.12" ]] || { echo "unexpected: $*" >&2; exit 2; }
+        spec="$5"; pkg="${spec%%==*}"; ver="${spec##*==}"
+        [[ "$ver" == *fail* ]] && { echo "No solution found for $spec" >&2; exit 1; }
+        : "${UV_TOOL_DIR:?}" "${UV_TOOL_BIN_DIR:?}" "${UV_PYTHON_INSTALL_DIR:?}" "${UV_CACHE_DIR:?}"
+        mkdir -p "$UV_TOOL_DIR/$pkg/bin" "$UV_TOOL_BIN_DIR" "$UV_PYTHON_INSTALL_DIR/cpython-3.12" "$UV_CACHE_DIR"
+        help='--prompt TEXT --output [text|json|streaming]'; [[ "$ver" == *broken* ]] && help='--prompt TEXT'
+        printf '#!/bin/sh\ncase "$1" in --version) echo "vibe %s";; --help) echo "%s";; esac\n' "$ver" "$help" > "$UV_TOOL_DIR/$pkg/bin/vibe"
+        chmod +x "$UV_TOOL_DIR/$pkg/bin/vibe"
+        ln -sfn "$UV_TOOL_DIR/$pkg/bin/vibe" "$UV_TOOL_BIN_DIR/vibe"
+        echo "Installed 1 executable: vibe"
+        """;
+
+    private static async Task<(int Exit, JsonElement Answer)> RunUv(string work, string root, string[] args)
+    {
+        var start = new ProcessStartInfo("python3") { ArgumentList = { "-I", Path.Combine(RepoPaths.Root, "sandbox", "images", "base", "otomo-cli-account") } };
+        foreach (var arg in args)
+        {
+            start.ArgumentList.Add(arg);
+        }
+        start.RedirectStandardOutput = true;
+        start.RedirectStandardError = true;
+        start.Environment["PATH"] = Path.Combine(work, "bin") + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH");
+        start.Environment["OTOMO_CLI_ACCOUNTS_ROOT"] = root;
+        start.Environment["OTOMO_PYPI_URL"] = new Uri(Path.Combine(work, "pypi") + "/").AbsoluteUri;
+        start.Environment["MISTRAL_API_KEY"] = "must-not-reach-the-installer";
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync(Ct);
+        var errors = process.StandardError.ReadToEndAsync(Ct);
+        await process.WaitForExitAsync(Ct);
+        var stdout = await output;
+        await errors;
+        return (process.ExitCode, CliAccountHelper.LastJson(stdout) ?? throw new InvalidOperationException("No answer: " + stdout));
+    }
+
     /// <summary>
     /// npm for the helper test: <c>view</c> answers the latest version from <c>FAKE_NPM_LATEST</c>; <c>install -g --prefix</c>
     /// lays out a package whose bin runs the fake CLI script at that version (a version naming "broken" has a broken help).
@@ -613,6 +798,13 @@ public sealed class CliAccountUpdateTests
         (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator).Any(dir => File.Exists(Path.Combine(dir, name)));
 
     // ---- fakes ----------------------------------------------------------------------------------------------------------
+
+    /// <summary>Answers every request with the JSON the function returns for it.</summary>
+    private sealed class RoutingHandler(Func<HttpRequestMessage, string> answer) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answer(request), Encoding.UTF8, "application/json") });
+    }
 
     /// <summary>npm's dist-tags endpoint: the <c>latest</c> tag per package, or offline.</summary>
     private sealed class FakeRegistry : HttpMessageHandler

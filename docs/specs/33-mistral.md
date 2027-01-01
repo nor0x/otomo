@@ -325,8 +325,8 @@ The agent's otomo tools still go through otomo's approval gate, because they are
 | MI-02 ✅ | `ProviderKind.Mistral`, `MistralAdapter` (regions, request policy §6.1, embeddings, discovery §6.3), registration, base-URL rules, `ModelCallErrorKind.QuotaExceeded` and the error table (§6.4) | Adapter contract tests with recorded fixtures under `tests/fixtures/providers/mistral/`: chat, streaming with usage, tool calls round trip, object arguments, embeddings, discovery mapping, every row of §6.4; the request body never contains a field of §6.1's left column |
 | MI-03 ✅ | Reasoning (§6.2) and catalog prices (§6.3, 1.1× regions) | Fixtures with thinking chunks (whole and streamed) give `TextReasoningContent` and clean text; effort mapping incl. nearest level; catalog match tests; regional price test |
 | MI-04 ✅ | Provider dialog and onboarding (§7), i18n, OpenAPI client | Vitest for the dialog (region choices, custom URL, allowance note); Playwright: add a Mistral connection against the mock provider at a custom URL, models listed |
-| MI-05 | Install manager `Uv` and PyPI release checks (§6.5, D93): `CliInstallSpec.Manager`/`PackageIndex`, the account helper, `uv` in the base image, `cli-compat.sh`, the daily workflow | Helper tests with the fake sandbox (install, smoke test, switch, keep previous, failed smoke test keeps the active version); PyPI feed parsing tests (yanked, prereleases); image smoke test runs `uv --version` |
-| MI-06 | `VibeAdapter`: start/resume (§6.6), config and MCP (§6.7), approvals (§6.9), mapping and usage (§6.8), errors and limits (§6.6, §6.10), the fake CLI, golden fixtures | Golden tests from a recorded and scrubbed Vibe session (text, reasoning, effects incl. a denied tool, an otomo MCP call, an error notice, export.json usage); exit-code table; key scrubbing; `LimitReached` from `2304`; validator warns on `AskOtomo` |
+| MI-05 ✅ | Install manager `Uv` and PyPI release checks (§6.5, D93): `CliInstallSpec.Manager`/`PackageIndex`, the account helper, `uv` in the base image, `cli-compat.sh`, the daily workflow | Helper tests with the fake sandbox (install, smoke test, switch, keep previous, failed smoke test keeps the active version); PyPI feed parsing tests (yanked, prereleases); image smoke test runs `uv --version` |
+| MI-06 | `VibeAdapter`: start/resume (§6.6), config and MCP (§6.7), approvals (§6.9), mapping and usage (§6.8), errors and limits (§6.6, §6.10), the fake CLI, golden fixtures, the `vibe` line of `cli-compat.sh` | Golden tests from a recorded and scrubbed Vibe session (text, reasoning, effects incl. a denied tool, an otomo MCP call, an error notice, export.json usage); exit-code table; key scrubbing; `LimitReached` from `2304`; validator warns on `AskOtomo` |
 | MI-07 | CLI accounts and harness UI, the `vibe` template, onboarding (§6.10, §6.11, §7) | Vitest for the account dialog and harness section; Playwright with the fake Vibe CLI: connect an account, create an agent from the template, a run shows text and a tool call and its usage |
 | MI-08 | Docs: `docs/guides/cli-accounts.md` (Vibe), a "Mistral" section in the providers docs, specs 04/08/28 cross-references, `docs/security.md` | Guide merged |
 
@@ -379,6 +379,25 @@ The agent's otomo tools still go through otomo's approval gate, because they are
   - **Onboarding** uses the same dialog, so Mistral is offered there too. Its intro text now names Mistral.
   - No endpoint changed, so the OpenAPI client needed no regeneration.
   - The Playwright test adds the connection at a custom URL against the e2e mock server. That server's `/v1/models` has Mistral-style `capabilities` since MI-02.
+- **MI-05.**
+  - **Spec.** `CliInstallSpec.NpmPackage` is now `Package`. `Manager` and `PackageIndex` are init properties that default to `Npm`, so the Claude Code and Codex adapters are unchanged.
+  - **Fallback install.** Without the helper (older images), a uv CLI is installed with `UV_TOOL_BIN_DIR="$HOME/.local/bin" uv tool install --force --python 3.12 <package>[==<version>]`.
+  - **Helper.** Each CLI now has a `manager`. A `vibe` entry installs `mistral-vibe` with `uv tool install --python 3.12 mistral-vibe==<version>`.
+    - `UV_TOOL_DIR`, `UV_TOOL_BIN_DIR` and `UV_PYTHON_INSTALL_DIR` point into `cli/versions/<version>`, with `UV_PYTHON_PREFERENCE=only-managed`.
+    - The uv cache is `<account>/.uv-cache`, and `UV_NO_CONFIG` is set.
+    - Without a version, it asks PyPI (`OTOMO_PYPI_URL`, default `https://pypi.org/pypi/`) for the newest `x.y.z` release with a file that is not yanked, the same rule as the server.
+    - The venv's scripts hold absolute paths. They work because account volumes mount at the same `/otomo/accounts/<cli>` in account and agent sandboxes, and agent installs stay in `~/.local/lib/otomo-cli`.
+    - `MISTRAL_API_KEY` is removed from the installer's environment, like `ANTHROPIC_API_KEY`.
+    - `login` refuses Vibe with `subscription_not_supported`, `limits` answers `limits_unavailable`, and `status` reports `signedIn: false`, since the key lives on the server.
+  - **Release check.** `CliReleaseFeed` asks `Otomo:CliAccounts:PyPIUrl` (default `https://pypi.org/pypi/`) at `<root>/<package>/json` for `PackageIndex = PyPI`. An empty URL skips those CLIs.
+    - `ParsePyPILatest` takes the highest SemVer final release in `releases` with at least one non-yanked file. It skips PEP 440 pre-, dev- and post-releases and anything that is not plain `x.y.z`.
+    - PyPI's answer lists every file, so its size limit is 8 MB; npm's stays at 64 KB.
+    - The upload time from §6.5 isn't used: `CliRelease` keeps only the version and when it was checked.
+  - **Image.** The base image already had `uv` from `ghcr.io/astral-sh/uv:latest`. It is now pinned to `0.14.0` by tag and manifest digest, and `/otomo/accounts/vibe` exists like the other mount points. The image test checks `uv --version` and the folder.
+  - **Compatibility script.** `cli-compat.sh` takes an index (`npm` or `pypi`) per CLI and reads PyPI's newest release with the same rule.
+    - The daily workflow sets up uv 0.14.0 (`astral-sh/setup-uv`, pinned by SHA) and knows the `vibe` issue title.
+    - The `vibe` line itself comes with `VibeAdapter` in MI-06, because the script reads `TestedVersions` from the adapter's file.
+  - `ExternalCliKind.Vibe` also comes in MI-06, with its adapter. MI-05's .NET tests use a substitute adapter with a PyPI install spec.
 
 ## 10. Tests
 
