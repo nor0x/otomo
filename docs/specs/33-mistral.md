@@ -324,7 +324,7 @@ The agent's otomo tools still go through otomo's approval gate, because they are
 | MI-01 ✅ | This spec, D93, glossary entries, README row and milestone, issue #36 linked | Docs merged |
 | MI-02 ✅ | `ProviderKind.Mistral`, `MistralAdapter` (regions, request policy §6.1, embeddings, discovery §6.3), registration, base-URL rules, `ModelCallErrorKind.QuotaExceeded` and the error table (§6.4) | Adapter contract tests with recorded fixtures under `tests/fixtures/providers/mistral/`: chat, streaming with usage, tool calls round trip, object arguments, embeddings, discovery mapping, every row of §6.4; the request body never contains a field of §6.1's left column |
 | MI-03 ✅ | Reasoning (§6.2) and catalog prices (§6.3, 1.1× regions) | Fixtures with thinking chunks (whole and streamed) give `TextReasoningContent` and clean text; effort mapping incl. nearest level; catalog match tests; regional price test |
-| MI-04 | Provider dialog and onboarding (§7), i18n, OpenAPI client | Vitest for the dialog (region choices, custom URL, allowance note); Playwright: add a Mistral connection against the mock provider at a custom URL, models listed |
+| MI-04 ✅ | Provider dialog and onboarding (§7), i18n, OpenAPI client | Vitest for the dialog (region choices, custom URL, allowance note); Playwright: add a Mistral connection against the mock provider at a custom URL, models listed |
 | MI-05 | Install manager `Uv` and PyPI release checks (§6.5, D93): `CliInstallSpec.Manager`/`PackageIndex`, the account helper, `uv` in the base image, `cli-compat.sh`, the daily workflow | Helper tests with the fake sandbox (install, smoke test, switch, keep previous, failed smoke test keeps the active version); PyPI feed parsing tests (yanked, prereleases); image smoke test runs `uv --version` |
 | MI-06 | `VibeAdapter`: start/resume (§6.6), config and MCP (§6.7), approvals (§6.9), mapping and usage (§6.8), errors and limits (§6.6, §6.10), the fake CLI, golden fixtures | Golden tests from a recorded and scrubbed Vibe session (text, reasoning, effects incl. a denied tool, an otomo MCP call, an error notice, export.json usage); exit-code table; key scrubbing; `LimitReached` from `2304`; validator warns on `AskOtomo` |
 | MI-07 | CLI accounts and harness UI, the `vibe` template, onboarding (§6.10, §6.11, §7) | Vitest for the account dialog and harness section; Playwright with the fake Vibe CLI: connect an account, create an agent from the template, a run shows text and a tool call and its usage |
@@ -368,6 +368,17 @@ The agent's otomo tools still go through otomo's approval gate, because they are
   - Magistral and Ministral 3 have prices but no published API names, so they have no entries. Codestral, Devstral and Medium 3.5 are deprecated with no price listed.
   - The document has a single `pricesAsOf`; it was left at the OpenAI and Anthropic check date.
   - **Regional prices.** Discovery on `api.eu.mistral.ai` and `api.us.mistral.ai` fills each model's prices from the catalog × 1.1. Discovered prices win over the catalog, so the stored rows get the regional price. A custom URL counts as global.
+- **MI-04.**
+  - **Dialog.** `Mistral` sits between OpenRouter and OpenAI-compatible in the kind list.
+    - For Mistral the base URL field gives way to a **Region** choice. `mistralRegionOf` and `mistralBaseUrl` in `providers.ts` map between region and stored base URL.
+    - Global sends no base URL; EU and US send their endpoints.
+    - Custom URL shows the base URL field, required.
+    - Editing a connection shows its region again; a stored URL that is none of the three counts as custom.
+  - **Hints.** EU and US show "Costs 10% more; only models hosted there."; Custom URL suggests a proxy such as LiteLLM.
+  - The API key's hint is the allowance note until a key is stored. After that it shows the usual "Stored key …" hint.
+  - **Onboarding** uses the same dialog, so Mistral is offered there too. Its intro text now names Mistral.
+  - No endpoint changed, so the OpenAPI client needed no regeneration.
+  - The Playwright test adds the connection at a custom URL against the e2e mock server. That server's `/v1/models` has Mistral-style `capabilities` since MI-02.
 
 ## 10. Tests
 

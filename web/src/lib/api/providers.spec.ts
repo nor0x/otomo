@@ -7,6 +7,9 @@ import {
 	formatTokens,
 	groupModels,
 	hasCapability,
+	mistralBaseUrl,
+	mistralRegionOf,
+	providerKinds,
 	requiresBaseUrl,
 	sameModel,
 	type ModelInfo,
@@ -78,6 +81,32 @@ describe('provider kinds', () => {
 		expect(apiKeyOptional('Ollama')).toBe(true);
 		expect(apiKeyOptional('OpenAICompatible')).toBe(true);
 		expect(apiKeyOptional('OpenRouter')).toBe(false);
+	});
+});
+
+describe('Mistral regions', () => {
+	it('reads the region from a stored base URL', () => {
+		expect(mistralRegionOf(null)).toBe('global');
+		expect(mistralRegionOf('')).toBe('global');
+		expect(mistralRegionOf('https://api.mistral.ai/v1/')).toBe('global');
+		expect(mistralRegionOf('https://api.eu.mistral.ai/v1')).toBe('eu');
+		expect(mistralRegionOf('https://api.us.mistral.ai/v1/')).toBe('us');
+		expect(mistralRegionOf('https://llm-proxy.example.com/v1')).toBe('custom');
+	});
+
+	it('turns a region into the base URL to send', () => {
+		expect(mistralBaseUrl('global', 'https://ignored.example.com')).toBe('');
+		expect(mistralBaseUrl('eu', '')).toBe('https://api.eu.mistral.ai/v1');
+		expect(mistralBaseUrl('us', '')).toBe('https://api.us.mistral.ai/v1');
+		expect(mistralBaseUrl('custom', ' https://llm-proxy.example.com/v1 ')).toBe(
+			'https://llm-proxy.example.com/v1'
+		);
+	});
+
+	it('needs no base URL and offers Mistral as a kind', () => {
+		expect(requiresBaseUrl('Mistral')).toBe(false);
+		expect(apiKeyOptional('Mistral')).toBe(false);
+		expect(providerKinds).toContain('Mistral');
 	});
 });
 

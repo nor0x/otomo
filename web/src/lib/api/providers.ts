@@ -20,6 +20,7 @@ export const providerKinds: ProviderKind[] = [
 	'OpenAI',
 	'Anthropic',
 	'OpenRouter',
+	'Mistral',
 	'OpenAICompatible',
 	'Ollama'
 ];
@@ -49,6 +50,31 @@ export function defaultBaseUrl(kind: ProviderKind): string {
 		default:
 			return '';
 	}
+}
+
+/** Where a Mistral connection sends its calls (spec 33 §7); `global` is an empty base URL. */
+export type MistralRegion = 'global' | 'eu' | 'us' | 'custom';
+
+export const mistralRegions: MistralRegion[] = ['global', 'eu', 'us', 'custom'];
+
+const mistralRegionUrls: Record<'eu' | 'us', string> = {
+	eu: 'https://api.eu.mistral.ai/v1',
+	us: 'https://api.us.mistral.ai/v1'
+};
+
+/** The region a stored base URL stands for. */
+export function mistralRegionOf(baseUrl: string | null | undefined): MistralRegion {
+	const url = (baseUrl ?? '').trim().replace(/\/+$/, '');
+	if (!url || url === 'https://api.mistral.ai/v1') return 'global';
+	if (url === mistralRegionUrls.eu) return 'eu';
+	if (url === mistralRegionUrls.us) return 'us';
+	return 'custom';
+}
+
+/** The base URL to send for a region; `custom` uses the URL the user typed. */
+export function mistralBaseUrl(region: MistralRegion, customUrl: string): string {
+	if (region === 'eu' || region === 'us') return mistralRegionUrls[region];
+	return region === 'custom' ? customUrl.trim() : '';
 }
 
 export type ConnectionStatus = 'ok' | 'error' | 'untested';

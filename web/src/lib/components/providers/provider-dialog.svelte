@@ -14,11 +14,15 @@
 		createProvider,
 		defaultBaseUrl,
 		getProvider,
+		mistralBaseUrl,
+		mistralRegionOf,
+		mistralRegions,
 		providerKinds,
 		queryKeys,
 		requiresBaseUrl,
 		testProvider,
 		updateProvider,
+		type MistralRegion,
 		type ProviderConnection,
 		type ProviderKind,
 		type ProviderRequest,
@@ -47,6 +51,8 @@
 	let kind = $state<ProviderKind>('OpenAI');
 	let name = $state('');
 	let baseUrl = $state('');
+	// Mistral picks a region instead of typing a URL; `baseUrl` is then only the custom URL (spec 33 §7).
+	let region = $state<MistralRegion>('global');
 	let apiKey = $state('');
 	let removeKey = $state(false);
 	let enabled = $state(true);
@@ -70,6 +76,8 @@
 		kind = connection?.kind ?? 'OpenAI';
 		name = connection?.name ?? t(kindLabel(kind));
 		baseUrl = connection?.baseUrl ?? defaultBaseUrl(kind);
+		region = mistralRegionOf(connection?.baseUrl);
+		if (kind === 'Mistral' && region !== 'custom') baseUrl = '';
 		apiKey = '';
 		removeKey = false;
 		enabled = connection?.enabled ?? true;
@@ -96,6 +104,7 @@
 		// Keep a name or URL the user typed; replace the defaults of the previous kind.
 		if (!name.trim() || name === t(kindLabel(kind))) name = t(kindLabel(next));
 		if (!baseUrl.trim() || baseUrl === defaultBaseUrl(kind)) baseUrl = defaultBaseUrl(next);
+		if (next === 'Mistral') region = 'global';
 		kind = next;
 	}
 
@@ -104,7 +113,7 @@
 		return {
 			name: name.trim(),
 			kind,
-			baseUrl: baseUrl.trim() || null,
+			baseUrl: (kind === 'Mistral' ? mistralBaseUrl(region, baseUrl) : baseUrl.trim()) || null,
 			apiKey: removeKey ? '' : apiKey.trim() || null,
 			extraHeaders: sendHeaders
 				? Object.fromEntries(
@@ -193,8 +202,18 @@
 	const keyHint = $derived(
 		current?.hasApiKey
 			? t('providers.field.apiKey.keep', { hint: current.apiKeyHint ?? '' })
-			: apiKeyOptional(kind)
-				? t('providers.field.apiKey.optional')
+			: kind === 'Mistral'
+				? t('providers.mistral.apiKeyHint')
+				: apiKeyOptional(kind)
+					? t('providers.field.apiKey.optional')
+					: undefined
+	);
+
+	const regionHint = $derived(
+		region === 'eu' || region === 'us'
+			? t('providers.mistral.region.regionalHint')
+			: region === 'custom'
+				? t('providers.mistral.region.customHint')
 				: undefined
 	);
 </script>
@@ -244,16 +263,55 @@
 			errors={fieldErrors.name}
 		/>
 
-		<FormField
-			id="provider-base-url"
-			label={t('providers.field.baseUrl')}
-			type="url"
-			bind:value={baseUrl}
-			required={requiresBaseUrl(kind)}
-			placeholder={defaultBaseUrl(kind) || 'https://'}
-			hint={requiresBaseUrl(kind) ? undefined : t('providers.field.baseUrl.optional')}
-			errors={fieldErrors.baseUrl}
-		/>
+		{#if kind === 'Mistral'}
+			<fieldset class="flex flex-col gap-2" data-testid="mistral-region">
+				<legend class="mb-2 text-sm font-medium">{t('providers.field.region')}</legend>
+				<div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+					{#each mistralRegions as option (option)}
+						<label
+							class={cn(
+								'flex cursor-pointer items-center justify-center rounded-md border px-3 py-2 text-sm transition-colors has-focus-visible:ring-2 has-focus-visible:ring-ring',
+								region === option
+									? 'border-primary bg-accent text-accent-foreground'
+									: 'hover:bg-muted'
+							)}
+						>
+							<input
+								type="radio"
+								name="mistral-region"
+								class="sr-only"
+								value={option}
+								checked={region === option}
+								onchange={() => (region = option)}
+							/>
+							{t(`providers.mistral.region.${option}`)}
+						</label>
+					{/each}
+				</div>
+				{#if regionHint}
+					<p class="text-xs text-muted-foreground" data-testid="mistral-region-hint">
+						{regionHint}
+					</p>
+				{/if}
+			</fieldset>
+		{/if}
+
+		{#if kind !== 'Mistral' || region === 'custom'}
+			<FormField
+				id="provider-base-url"
+				label={t('providers.field.baseUrl')}
+				type="url"
+				bind:value={baseUrl}
+				required={requiresBaseUrl(kind) || kind === 'Mistral'}
+				placeholder={defaultBaseUrl(kind) || 'https://'}
+				hint={requiresBaseUrl(kind) || kind === 'Mistral'
+					? undefined
+					: t('providers.field.baseUrl.optional')}
+				errors={fieldErrors.baseUrl}
+			/>
+		{:else if fieldErrors.baseUrl}
+			<p class="text-xs text-destructive">{fieldErrors.baseUrl.join(' ')}</p>
+		{/if}
 
 		<div class="flex flex-col gap-2">
 			<FormField
