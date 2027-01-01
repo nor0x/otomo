@@ -58,17 +58,31 @@ public interface IExternalCliAdapter
 public sealed record CliVersionRange(string Min, string Max);
 
 /// <summary>
-/// How a CLI is installed and signed in. <paramref name="CredentialPaths"/> are checked for existence only.
-/// <paramref name="SkillsRoot"/> is where the CLI looks for personal skills; <paramref name="ApiKeyEnv"/> are the variables
-/// that carry the API key into the CLI process.
+/// How a CLI is installed and signed in. <paramref name="Package"/> is the package's name in its
+/// <see cref="PackageIndex"/>, installed by <see cref="Manager"/> (spec 33 §4, D93). <paramref name="CredentialPaths"/> are
+/// checked for existence only. <paramref name="SkillsRoot"/> is where the CLI looks for personal skills;
+/// <paramref name="ApiKeyEnv"/> are the variables that carry the API key into the CLI process.
 /// </summary>
 public sealed record CliInstallSpec(
-    string NpmPackage,
+    string Package,
     string Binary,
     IReadOnlyList<string> CredentialPaths,
     IReadOnlyList<string> ApiKeyEnv,
     IReadOnlyList<string> LoginCommand,
-    string SkillsRoot);
+    string SkillsRoot)
+{
+    /// <summary>The tool that installs <see cref="Package"/>: <c>npm install -g</c> or <c>uv tool install</c>.</summary>
+    public CliInstallManager Manager { get; init; } = CliInstallManager.Npm;
+
+    /// <summary>Where release checks look for the newest version (spec 28 §6.12).</summary>
+    public CliPackageIndex PackageIndex { get; init; } = CliPackageIndex.Npm;
+}
+
+/// <summary>How a CLI is installed (spec 33 §4, D93).</summary>
+public enum CliInstallManager { Npm, Uv }
+
+/// <summary>Where a CLI's releases are published (spec 33 §4, D93).</summary>
+public enum CliPackageIndex { Npm, PyPI }
 
 /// <summary>
 /// How a run uses a CLI account (spec 28 §6.4, D82): symbolic links in the agent's sandbox (path → target on the mounted

@@ -1,5 +1,6 @@
 # The external CLIs' newest releases against the versions otomo's adapters were tested with (spec 28 §6.15, CA-21).
-# Daily: installs npm's latest Claude Code and Codex CLI side by side with the CLI account helper (its smoke test checks
+# Daily: installs the latest release of each CLI (npm's latest Claude Code and Codex CLI; PyPI's newest release for CLIs
+# installed by uv, spec 33 §6.5) side by side with the CLI account helper (its smoke test checks
 # --version and every flag the adapters pass), runs the adapters' golden event-parsing tests, and opens or updates one
 # issue per CLI when its latest is newer than TestedVersions.Max or fails the smoke test. No credentials, no model calls.
 # Actions are pinned by commit SHA (DP-10).
@@ -39,6 +40,10 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
+      # The CLI account helper installs CLIs published on PyPI with uv (spec 33 §6.5); the sandbox image pins 0.14.0.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.14.0'
       - name: Install the latest CLIs and smoke test them
         id: compat
         run: |
@@ -61,7 +66,7 @@ jobs:
           while read -r slug latest tested newer result; do
             [ -n "$slug" ] || continue
             if [ "$newer" != newer ] && [ "$result" = ok ]; then continue; fi
-            case "$slug" in claude-code) title="Claude Code" ;; *) title="Codex CLI" ;; esac
+            case "$slug" in claude-code) title="Claude Code" ;; vibe) title="Vibe CLI" ;; *) title="Codex CLI" ;; esac
             body="$RUNNER_TEMP/$slug-issue.md"
             {
               cat "$RUNNER_TEMP/cli-compat/$slug.md"

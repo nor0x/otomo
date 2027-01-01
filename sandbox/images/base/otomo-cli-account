@@ -5,8 +5,9 @@ Runs as `agent` inside an account sandbox, where the account volume is mounted a
 the CLI into the volume, signs in with the vendor's own CLI, checks the sign-in, reads plan limits through the CLI and
 signs out. Every command ends with one JSON line on stdout. That line never holds a credential: the server reads only it.
 
-Installs are side by side (spec 28 §6.12): each version gets its own npm prefix under cli/versions/<version>, is smoke
-tested, and then cli/current is switched to it atomically. cli/bin points through cli/current, so PATH never changes and
+Installs are side by side (spec 28 §6.12): each version gets its own folder under cli/versions/<version> (an npm prefix,
+or for CLIs published on PyPI a uv tool folder with its own Python, spec 33 §6.5), is smoke tested, and then cli/current
+is switched to it atomically. cli/bin points through cli/current, so PATH never changes and
 running CLI processes keep the files of their version. The previous version stays for a rollback.
 
 Usage:
@@ -16,7 +17,7 @@ Usage:
   otomo-cli-account status <cli>
   otomo-cli-account limits <cli>
   otomo-cli-account logout <cli>
-<cli> is claude-code or codex.
+<cli> is claude-code, codex or vibe. Vibe accounts are keys (spec 33 §6.10): login and limits are not offered.
 """
 
 import datetime
@@ -30,12 +31,18 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.request
 
 ROOT = os.environ.get("OTOMO_CLI_ACCOUNTS_ROOT", "/otomo/accounts")
 CLIS = {
-    "claude-code": {"package": "@anthropic-ai/claude-code", "binary": "claude"},
-    "codex": {"package": "@openai/codex", "binary": "codex"},
+    "claude-code": {"manager": "npm", "package": "@anthropic-ai/claude-code", "binary": "claude"},
+    "codex": {"manager": "npm", "package": "@openai/codex", "binary": "codex"},
+    "vibe": {"manager": "uv", "package": "mistral-vibe", "binary": "vibe"},
 }
+# PyPI's JSON API for CLIs installed by uv (spec 33 §6.5); a mirror or a test can point it elsewhere.
+PYPI_URL = os.environ.get("OTOMO_PYPI_URL", "https://pypi.org/pypi/")
+# The Python uv installs a CLI with (ExternalCliAdapterBase.UvPython); uv downloads it into the version's folder.
+UV_PYTHON = "3.12"
 TOKEN_PATTERN = re.compile(r"sk-ant-oat\d{2}-[A-Za-z0-9_\-]{40,}")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\x1b[()][A-Za-z0-9]")
 TOKEN_DAYS = 365
@@ -49,6 +56,7 @@ SMOKE = {
     "claude-code": (["--help"], ["--print", "--output-format", "--input-format", "--resume", "--model", "--mcp-config",
                                  "--permission-mode", "--allowedTools"]),
     "codex": (["exec", "--help"], ["--json", "--skip-git-repo-check", "--sandbox", "--model", "--config"]),
+    "vibe": (["--help"], ["--prompt", "--output"]),
 }
 
 
@@ -91,6 +99,7 @@ class Account:
         env["PATH"] = os.path.join(self.prefix, "bin") + os.pathsep + env.get("PATH", "")
         env["TZ"] = "UTC"
         env.pop("ANTHROPIC_API_KEY", None)
+        env.pop("MISTRAL_API_KEY", None)
         # otomo is the only thing that changes the installed version (spec 28 §6.12).
         env["DISABLE_AUTOUPDATER"] = "1"
         if self.cli == "codex":
@@ -144,6 +153,8 @@ class Account:
     def signed_in(self):
         if self.cli == "claude-code":
             return bool(self.token())
+        if self.cli == "vibe":
+            return False  # a key account: the server keeps the key, the volume holds none
         if not os.path.exists(os.path.join(self.codex_home, "auth.json")) or not os.path.exists(self.binary):
             return False
         try:
@@ -203,10 +214,36 @@ def migrate_legacy(account):
     link(bin_dir, os.path.join("current", "bin"))
 
 
+def pypi_latest(package):
+    """The newest final release on PyPI with a file that is not yanked (the same rule as the server's release check)."""
+    url = PYPI_URL.rstrip("/") + "/" + package + "/json"
+    try:
+        with urllib.request.urlopen(url, timeout=TIMEOUT) as response:
+            answer = json.loads(response.read(8 * 1024 * 1024 + 1))
+    except (OSError, ValueError):
+        fail("install_failed", "PyPI could not be asked for %s." % package)
+    best = None
+    for name, files in (answer.get("releases") or {}).items() if isinstance(answer, dict) else []:
+        if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", name) or not isinstance(files, list):
+            continue
+        if not any(isinstance(f, dict) and not f.get("yanked") for f in files):
+            continue
+        key = tuple(int(p) for p in name.split("."))
+        if best is None or key > best[0]:
+            best = (key, name)
+    if best is None:
+        fail("install_failed", "PyPI lists no final release of %s." % package)
+    return best[1]
+
+
 def resolve_version(account, version):
-    """The exact version npm installs for the requested one (latest when none)."""
+    """The exact version npm or uv installs for the requested one (latest when none)."""
     if version and VERSION_NAME.match(version):
         return version
+    if CLIS[account.cli]["manager"] == "uv":
+        if version and version != "latest":
+            fail("install_failed", "%s is not a version of %s." % (version, CLIS[account.cli]["package"]))
+        return pypi_latest(CLIS[account.cli]["package"])
     spec = CLIS[account.cli]["package"] + "@" + (version or "latest")
     try:
         result = subprocess.run(["npm", "view", spec, "version", "--json"], env=account.env(), capture_output=True, text=True, timeout=TIMEOUT)
@@ -279,16 +316,20 @@ def install(account, version):
         if link_target(account.current) == version or link_target(account.previous) == version:
             fail("install_failed", "Version %s is in use but incomplete; install another version first." % version)
         shutil.rmtree(folder, ignore_errors=True)
-        print("Installing %s@%s side by side." % (CLIS[account.cli]["package"], version), flush=True)
+        manager = CLIS[account.cli]["manager"]
+        print("Installing %s %s side by side." % (CLIS[account.cli]["package"], version), flush=True)
+        command, env = install_command(account, folder, version)
         try:
-            result = subprocess.run(["npm", "install", "-g", "--prefix", folder, CLIS[account.cli]["package"] + "@" + version],
-                                    env=account.env(), timeout=INSTALL_TIMEOUT)
+            result = subprocess.run(command, env=env, timeout=INSTALL_TIMEOUT)
         except subprocess.TimeoutExpired:
             shutil.rmtree(folder, ignore_errors=True)
-            fail("install_failed", "npm install did not finish in time.")
+            fail("install_failed", "%s did not finish in time." % " ".join(command[:3]))
+        except OSError:
+            shutil.rmtree(folder, ignore_errors=True)
+            fail("install_failed", "%s is not available in this sandbox." % manager)
         if result.returncode != 0:
             shutil.rmtree(folder, ignore_errors=True)
-            fail("install_failed", "npm install failed with exit code %d." % result.returncode)
+            fail("install_failed", "%s failed with exit code %d." % (" ".join(command[:3]), result.returncode))
         problem = smoke_test(account, folder, version)
         if problem:
             shutil.rmtree(folder, ignore_errors=True)
@@ -300,6 +341,23 @@ def install(account, version):
     previous = link_target(account.previous)
     account.save_facts(cliVersion=cli_version, previousVersion=previous, updatedAt=iso(now()))
     out({"cliVersion": cli_version, "activeVersion": version, "previousVersion": previous})
+
+
+def install_command(account, folder, version):
+    """npm into its own prefix, or uv with the tool, its Python and its bin folder inside the version's folder."""
+    package = CLIS[account.cli]["package"]
+    env = account.env()
+    if CLIS[account.cli]["manager"] != "uv":
+        return ["npm", "install", "-g", "--prefix", folder, package + "@" + version], env
+    env.update({
+        "UV_TOOL_DIR": os.path.join(folder, "tools"),
+        "UV_TOOL_BIN_DIR": os.path.join(folder, "bin"),
+        "UV_PYTHON_INSTALL_DIR": os.path.join(folder, "python"),
+        "UV_PYTHON_PREFERENCE": "only-managed",
+        "UV_CACHE_DIR": os.path.join(account.dir, ".uv-cache"),
+        "UV_NO_CONFIG": "1",
+    })
+    return ["uv", "tool", "install", "--python", UV_PYTHON, package + "==" + version], env
 
 
 def activate(account, version):
@@ -339,6 +397,8 @@ def capture_token(argv, env):
 
 
 def login(account):
+    if account.cli == "vibe":
+        fail("subscription_not_supported", "Vibe accounts use the key from chat.mistral.ai (Code > Extensions > Vibe CLI).")
     if not os.path.exists(account.binary):
         print("Installing %s into this account first." % CLIS[account.cli]["package"], flush=True)
         install(account, None)
@@ -471,6 +531,8 @@ def codex_limits(account):
 def limits(account):
     if not os.path.exists(account.binary):
         fail("not_installed", "The CLI is not installed in this account yet.")
+    if account.cli == "vibe":
+        fail("limits_unavailable", "Mistral offers no usage limits to read for Vibe.")
     (claude_limits if account.cli == "claude-code" else codex_limits)(account)
 
 

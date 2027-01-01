@@ -9,12 +9,13 @@ using Otomo.Server.Updates;
 
 namespace Otomo.Server.CliAccounts;
 
-/// <summary>The newest release of a CLI as the npm registry's <c>latest</c> tag names it, and when it was asked.</summary>
+/// <summary>The newest release of a CLI (npm's <c>latest</c> tag, or PyPI's newest final release), and when it was asked.</summary>
 public sealed record CliRelease(string Version, DateTimeOffset CheckedAt);
 
 /// <summary>
 /// The CLIs' newest versions (spec 28 §6.12): a minute after start and then once a day, the server asks the npm registry
-/// for the <c>latest</c> dist-tag of each adapter's package. No sandbox and no credential are involved; the request names
+/// for the <c>latest</c> dist-tag of each adapter's package, or PyPI's JSON API for CLIs published there (spec 33 §6.5,
+/// D93). No sandbox and no credential are involved; the request names
 /// only the package. It respects the proxy settings of the process (<c>HTTPS_PROXY</c>), fails quietly when offline and
 /// keeps the last answer in memory. It never installs anything.
 /// </summary>
@@ -23,6 +24,9 @@ public sealed partial class CliReleaseFeed : BackgroundService
     public const string HttpClientName = "otomo-cli-releases";
     public static readonly TimeSpan FirstCheckDelay = TimeSpan.FromMinutes(1);
     public const int MaxResponseBytes = 64 * 1024;
+
+    /// <summary>PyPI's answer lists every release with its files, so it may be much larger than npm's dist-tags.</summary>
+    public const int MaxPyPIResponseBytes = 8 * 1024 * 1024;
 
     private readonly IHttpClientFactory _http;
     private readonly IReadOnlyList<IExternalCliAdapter> _adapters;
@@ -46,6 +50,8 @@ public sealed partial class CliReleaseFeed : BackgroundService
 
     public bool Enabled => _options.CheckReleases && Uri.TryCreate(_options.RegistryUrl, UriKind.Absolute, out _);
 
+    private bool PyPIEnabled => Uri.TryCreate(_options.PyPIUrl, UriKind.Absolute, out _);
+
     /// <summary>The newest known release of <paramref name="cli"/>; null before the first successful check.</summary>
     public CliRelease? Latest(ExternalCliKind cli)
     {
@@ -68,9 +74,15 @@ public sealed partial class CliReleaseFeed : BackgroundService
         var failed = false;
         foreach (var adapter in _adapters)
         {
+            if (adapter.Install.PackageIndex == CliPackageIndex.PyPI && !PyPIEnabled)
+            {
+                continue;
+            }
             try
             {
-                var version = await FetchLatestAsync(adapter.Install.NpmPackage, ct).ConfigureAwait(false);
+                var version = adapter.Install.PackageIndex == CliPackageIndex.PyPI
+                    ? ParsePyPILatest(await FetchAsync(PyPIUrl(_options.PyPIUrl, adapter.Install.Package), MaxPyPIResponseBytes, ct).ConfigureAwait(false))
+                    : ParseLatest(await FetchAsync(DistTagsUrl(_options.RegistryUrl, adapter.Install.Package), MaxResponseBytes, ct).ConfigureAwait(false));
                 lock (_lock)
                 {
                     _latest[adapter.Kind] = new CliRelease(version, _time.GetUtcNow());
@@ -82,7 +94,7 @@ public sealed partial class CliReleaseFeed : BackgroundService
                 failed = true;
                 if (!_failing)
                 {
-                    LogFailed(_logger, adapter.Install.NpmPackage, e is HttpRequestException { StatusCode: { } code } ? $"HTTP {(int)code}" : e.GetType().Name);
+                    LogFailed(_logger, adapter.Install.Package, e is HttpRequestException { StatusCode: { } code } ? $"HTTP {(int)code}" : e.GetType().Name);
                 }
             }
         }
@@ -125,31 +137,39 @@ public sealed partial class CliReleaseFeed : BackgroundService
         return new Uri(root + "-/package/" + package.Replace("/", "%2F", StringComparison.Ordinal) + "/dist-tags");
     }
 
-    private async Task<string> FetchLatestAsync(string package, CancellationToken ct)
+    /// <summary>PyPI's JSON API URL of a package: <c>&lt;root&gt;/&lt;package&gt;/json</c>.</summary>
+    public static Uri PyPIUrl(string root, string package)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        ArgumentNullException.ThrowIfNull(package);
+        return new Uri((root.EndsWith('/') ? root : root + "/") + Uri.EscapeDataString(package) + "/json");
+    }
+
+    private async Task<byte[]> FetchAsync(Uri url, int maxBytes, CancellationToken ct)
     {
         var client = _http.CreateClient(HttpClientName);
-        using var request = new HttpRequestMessage(HttpMethod.Get, DistTagsUrl(_options.RegistryUrl, package));
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.UserAgent.Add(new ProductInfoHeaderValue("otomo-server", ServerUpdateChecker.CurrentVersion.ToString()));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
-        if (response.Content.Headers.ContentLength > MaxResponseBytes)
+        if (response.Content.Headers.ContentLength > maxBytes)
         {
-            throw new InvalidDataException("The dist-tags answer is too large.");
+            throw new InvalidDataException("The release answer is too large.");
         }
         await using var body = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-        var buffer = new byte[MaxResponseBytes + 1];
-        var length = 0;
+        using var buffer = new MemoryStream();
+        var chunk = new byte[81920];
         int read;
-        while ((read = await body.ReadAsync(buffer.AsMemory(length), ct).ConfigureAwait(false)) > 0)
+        while ((read = await body.ReadAsync(chunk, ct).ConfigureAwait(false)) > 0)
         {
-            length += read;
-            if (length > MaxResponseBytes)
+            buffer.Write(chunk, 0, read);
+            if (buffer.Length > maxBytes)
             {
-                throw new InvalidDataException("The dist-tags answer is too large.");
+                throw new InvalidDataException("The release answer is too large.");
             }
         }
-        return ParseLatest(buffer.AsSpan(0, length));
+        return buffer.ToArray();
     }
 
     /// <summary>The <c>latest</c> tag of a dist-tags answer; untrusted (D16), so only a SemVer string is accepted.</summary>
@@ -164,6 +184,36 @@ public sealed partial class CliReleaseFeed : BackgroundService
             return version.ToString();
         }
         throw new JsonException("The dist-tags answer has no SemVer latest tag.");
+    }
+
+    /// <summary>
+    /// The newest final release in a PyPI JSON answer (spec 33 §6.5): the highest version in <c>releases</c> with at least
+    /// one file that is not yanked. Pre-releases (<c>a</c>, <c>b</c>, <c>rc</c>, <c>dev</c>) and versions that are not
+    /// plain <c>major.minor.patch</c> are skipped. Untrusted (D16): only a SemVer string is returned.
+    /// </summary>
+    public static string ParsePyPILatest(ReadOnlySpan<byte> json)
+    {
+        var reader = new Utf8JsonReader(json);
+        using var document = JsonDocument.ParseValue(ref reader);
+        SemanticVersion? best = null;
+        if (document.RootElement.ValueKind == JsonValueKind.Object
+            && document.RootElement.TryGetProperty("releases", out var releases) && releases.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var release in releases.EnumerateObject())
+            {
+                if (SemanticVersion.TryParse(release.Name) is not { IsPrerelease: false } version || (best is not null && version <= best))
+                {
+                    continue;
+                }
+                if (release.Value.ValueKind == JsonValueKind.Array
+                    && release.Value.EnumerateArray().Any(file => file.ValueKind == JsonValueKind.Object
+                        && !(file.TryGetProperty("yanked", out var yanked) && yanked.ValueKind == JsonValueKind.True)))
+                {
+                    best = version;
+                }
+            }
+        }
+        return best?.ToString() ?? throw new JsonException("The PyPI answer has no final release that is not yanked.");
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "The CLI release check for {Package} failed ({Reason}); it tries again later")]

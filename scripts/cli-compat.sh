@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The external CLIs' newest releases against the versions otomo's adapters were tested with (spec 28 §6.15, CA-21).
 #
-# For each CLI: the npm registry's `latest`, installed side by side with the CLI account helper (the same smoke test as
+# For each CLI: the npm registry's `latest` (or PyPI's newest final release that is not yanked, for CLIs installed by uv,
+# spec 33 §6.5), installed side by side with the CLI account helper (the same smoke test as
 # an update: --version names the version, the help lists every flag the adapter passes), compared with the adapter's
 # TestedVersions.Max. Writes a Markdown report per CLI to $OUT (default: a temp folder) and prints one line each:
 #   <slug> <latest> <tested> <newer|same> <ok|smoke_failed|install_failed>
@@ -28,6 +29,17 @@ tested_max() {
   sed -n 's/.*TestedVersions { get; } = new("[^"]*", *"\([^"]*\)").*/\1/p' "$ROOT/src/Otomo.ExternalHarness/$1"
 }
 
+# PyPI's newest final release of $1 with a file that is not yanked (the rule of the server's release check).
+pypi_latest() {
+  curl -fsSL "${OTOMO_PYPI_URL:-https://pypi.org/pypi/}${1}/json" | python3 -I -c '
+import json, re, sys
+releases = json.load(sys.stdin).get("releases") or {}
+final = [v for v, files in releases.items()
+         if re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", v) and any(not f.get("yanked") for f in files)]
+print(max(final, key=lambda v: tuple(int(p) for p in v.split("."))) if final else "")
+'
+}
+
 # Whether $2 is newer than $1 (version sort; npm's latest has no pre-release part).
 newer() {
   [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n 1)" = "$2" ]
@@ -35,10 +47,14 @@ newer() {
 
 failed=0
 check() {
-  local slug="$1" title="$2" package="$3" adapter="$4" changelog="$5"
+  local slug="$1" title="$2" package="$3" adapter="$4" changelog="$5" index="${6:-npm}"
   local tested latest result answer newer_than
   tested="$(tested_max "$adapter")"
-  latest="$(npm view "$package@latest" version 2>/dev/null || true)"
+  if [ "$index" = pypi ]; then
+    latest="$(pypi_latest "$package" 2>/dev/null || true)"
+  else
+    latest="$(npm view "$package@latest" version 2>/dev/null || true)"
+  fi
   if [ -z "$tested" ] || [ -z "$latest" ]; then
     echo "could not read the tested ($tested) or latest ($latest) version of $package" >&2
     exit 2
@@ -61,7 +77,7 @@ check() {
     echo
     echo "| | |"
     echo "|---|---|"
-    echo "| npm \`latest\` | $latest |"
+    if [ "$index" = pypi ]; then echo "| PyPI newest release | $latest |"; else echo "| npm \`latest\` | $latest |"; fi
     echo "| Tested by otomo (\`TestedVersions.Max\`) | $tested |"
     echo "| Side-by-side install and smoke test | $result |"
     echo

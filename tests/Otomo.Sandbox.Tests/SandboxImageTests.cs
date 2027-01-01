@@ -79,11 +79,13 @@ public sealed class SandboxImageTests
         var result = await container.Client.ExecAsync(new ExecRequest
         {
             Command = "whoami; pwd; for t in git rg fd jq tmux vim python3 uv node npm tini otomo; do command -v $t >/dev/null || echo missing:$t; done; " +
-                      "python3 -c 'import docx, openpyxl, pptx, reportlab, matplotlib, pandas'; sudo -n true && echo sudo-ok; echo $OTOMO_BRIDGE_URL",
+                      "python3 -c 'import docx, openpyxl, pptx, reportlab, matplotlib, pandas'; sudo -n true && echo sudo-ok; echo $OTOMO_BRIDGE_URL; " +
+                      // uv installs CLIs published on PyPI (spec 33 §6.5): the pinned version, and the Vibe account mount point.
+                      "uv --version | cut -d' ' -f1-2; test -d /otomo/accounts/vibe -a -O /otomo/accounts/vibe && echo vibe-mount",
             TimeoutSeconds = 60,
         }, Ct);
         result.Stderr.ShouldBeEmpty();
-        result.Stdout.ShouldBe("agent\n/home/agent/workspace\nsudo-ok\nhttp://127.0.0.1:7001\n");
+        result.Stdout.ShouldBe("agent\n/home/agent/workspace\nsudo-ok\nhttp://127.0.0.1:7001\nuv 0.14.0\nvibe-mount\n");
     }
 
     [Fact]
