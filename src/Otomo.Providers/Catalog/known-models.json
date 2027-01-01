@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "pricesAsOf": "2026-12-01",
   "models": [
     { "providerKind": "Anthropic", "modelIdPattern": "claude-*", "contextWindow": 200000, "maxOutputTokens": 64000,
@@ -61,6 +61,18 @@
       "inputPricePerMTokUsd": 0.02, "outputPricePerMTokUsd": 0.0 },
     { "providerKind": "OpenAI", "modelIdPattern": "text-embedding-3-large", "isEmbedding": true, "embeddingDimensions": 3072, "contextWindow": 8191,
       "inputPricePerMTokUsd": 0.13, "outputPricePerMTokUsd": 0.0 },
+
+    { "providerKind": "Mistral", "modelIdPattern": "mistral-large-4-0", "inputPricePerMTokUsd": 0.7, "outputPricePerMTokUsd": 2.1, "cachedInputPricePerMTokUsd": 0.07 },
+    { "providerKind": "Mistral", "modelIdPattern": "mistral-large", "inputPricePerMTokUsd": 0.7, "outputPricePerMTokUsd": 2.1, "cachedInputPricePerMTokUsd": 0.07 },
+    { "providerKind": "Mistral", "modelIdPattern": "mistral-small-4-0-26-03", "inputPricePerMTokUsd": 0.15, "outputPricePerMTokUsd": 0.6 },
+    { "providerKind": "Mistral", "modelIdPattern": "mistral-small-2603", "inputPricePerMTokUsd": 0.15, "outputPricePerMTokUsd": 0.6 },
+    { "providerKind": "Mistral", "modelIdPattern": "mistral-small-latest", "inputPricePerMTokUsd": 0.15, "outputPricePerMTokUsd": 0.6 },
+    { "providerKind": "Mistral", "modelIdPattern": "mistral-5-flash", "inputPricePerMTokUsd": 0.21, "outputPricePerMTokUsd": 0.6, "cachedInputPricePerMTokUsd": 0.025 },
+    { "providerKind": "Mistral", "modelIdPattern": "mistral-5-0-flash", "inputPricePerMTokUsd": 0.21, "outputPricePerMTokUsd": 0.6, "cachedInputPricePerMTokUsd": 0.025 },
+    { "providerKind": "Mistral", "modelIdPattern": "mistral-5-nano", "inputPricePerMTokUsd": 0.105, "outputPricePerMTokUsd": 0.3, "cachedInputPricePerMTokUsd": 0.0125 },
+    { "providerKind": "Mistral", "modelIdPattern": "mistral-5-0-nano", "inputPricePerMTokUsd": 0.105, "outputPricePerMTokUsd": 0.3, "cachedInputPricePerMTokUsd": 0.0125 },
+    { "providerKind": "Mistral", "modelIdPattern": "mistral-embed*", "isEmbedding": true, "inputPricePerMTokUsd": 0.1, "outputPricePerMTokUsd": 0.0 },
+    { "providerKind": "Mistral", "modelIdPattern": "codestral-embed*", "isEmbedding": true, "inputPricePerMTokUsd": 0.15, "outputPricePerMTokUsd": 0.0 },
 
     { "providerKind": "Ollama", "modelIdPattern": "*", "inputPricePerMTokUsd": 0.0, "outputPricePerMTokUsd": 0.0, "cachedInputPricePerMTokUsd": 0.0 },
     { "providerKind": "Ollama", "modelIdPattern": "*embed*", "isEmbedding": true }

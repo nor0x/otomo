@@ -1,0 +1,59 @@
+{
+  "description": "A reasoning model's answer: content is an array with a thinking chunk and a text chunk.",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1/chat/completions"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "cmpl-r1",
+          "object": "chat.completion",
+          "created": 1767000000,
+          "model": "mistral-small-2603",
+          "choices": [
+            {
+              "index": 0,
+              "finish_reason": "stop",
+              "message": {
+                "role": "assistant",
+                "tool_calls": null,
+                "content": [
+                  {
+                    "type": "thinking",
+                    "thinking": [
+                      {
+                        "type": "text",
+                        "text": "The user wants a greeting. "
+                      }
+                    ]
+                  },
+                  {
+                    "type": "thinking",
+                    "thinking": [
+                      {
+                        "type": "text",
+                        "text": "Keep it short."
+                      }
+                    ]
+                  },
+                  {
+                    "type": "text",
+                    "text": "Hello from Mistral."
+                  }
+                ]
+              }
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 20,
+            "completion_tokens": 30,
+            "total_tokens": 50
+          }
+        }
+      }
+    }
+  ]
+}
