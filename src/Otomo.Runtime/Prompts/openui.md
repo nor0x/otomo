@@ -83,12 +83,16 @@ CheckBox(name: string, label: string, value?: $binding<boolean>) — A checkbox
 Switch(name: string, label: string, value?: $binding<boolean>) — An on/off switch
 Slider(name: string, min: number, max: number, step?: number, value?: $binding<number>) — A number in a range
 DatePicker(name: string, rules?: Rules, value?: $binding<string>) — A date (YYYY-MM-DD)
+
 Rules is an object of validation rules: {required, email, url, numeric, minLength, maxLength, min, max, pattern}.
 
 ### Actions
 Button(label: string, action?: ActionExpression, variant?: "primary" | "secondary" | "ghost" | "danger", disabled?: boolean) — A button; without an action it sends its label to you
 Buttons(children: Button[]) — A row of buttons
 FollowUps(prompts: string[]) — Suggested next prompts; a click sends that prompt to you
+
+### Types
+Rules = {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, minLength?: number, maxLength?: number, min?: number, max?: number, pattern?: string}
 
 ## Built-in Functions
 
