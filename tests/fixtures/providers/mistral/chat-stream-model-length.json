@@ -1,0 +1,22 @@
+{
+  "description": "A streamed answer cut by model_length.",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1/chat/completions"
+      },
+      "response": {
+        "status": 200,
+        "bodyLines": [
+          "data: {\"id\":\"cmpl-0b8f8b5b3c8a4d7f9b8e\",\"object\":\"chat.completion.chunk\",\"created\":1767000001,\"model\":\"mistral-small-latest\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Hello fr\"},\"finish_reason\":null}]}",
+          "",
+          "data: {\"id\":\"cmpl-0b8f8b5b3c8a4d7f9b8e\",\"object\":\"chat.completion.chunk\",\"created\":1767000001,\"model\":\"mistral-small-latest\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\"},\"finish_reason\":\"model_length\"}],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":3,\"total_tokens\":13}}",
+          "",
+          "data: [DONE]",
+          ""
+        ]
+      }
+    }
+  ]
+}

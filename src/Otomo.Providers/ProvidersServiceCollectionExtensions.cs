@@ -42,6 +42,7 @@ public static class ProvidersServiceCollectionExtensions
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IProviderAdapter, OpenRouterAdapter>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IProviderAdapter, OpenAICompatibleAdapter>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IProviderAdapter, OllamaAdapter>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IProviderAdapter, MistralAdapter>());
         if (configuration.GetValue("Otomo:Testing:EnableFakeProvider", false))
         {
             services.TryAddEnumerable(ServiceDescriptor.Singleton<IProviderAdapter, FakeProviderAdapter>());

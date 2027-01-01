@@ -224,6 +224,25 @@ public sealed class ProviderEndpointTests
     }
 
     [Fact]
+    public async Task Mistral_needs_no_base_url_and_works_through_a_custom_one()
+    {
+        await using var mock = await MockOpenAIServer.StartAsync(ct: Ct);
+        mock.State.RequiredApiKey = Key;
+        await using var app = new OtomoAppFactory();
+        using var client = await app.AuthenticatedClientAsync();
+
+        // A custom URL (a proxy in front of Mistral); without one the connection uses https://api.mistral.ai/v1.
+        var response = await client.PostAsJsonAsync("/api/providers", new { name = "Mistral", kind = "Mistral", baseUrl = mock.BaseUrl.ToString(), apiKey = Key }, Ct);
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var dto = (await response.Content.ReadFromJsonAsync<ProviderDto>(Ct))!;
+        var models = (await client.GetFromJsonAsync<List<ModelDto>>($"/api/models?connectionId={dto.Id}", Ct))!;
+        models.Select(m => m.ModelId).ShouldBe(["mock-chat", "mock-embed"], ignoreOrder: true);
+
+        var result = (await (await client.PostAsJsonAsync($"/api/providers/{dto.Id}/test", new { modelId = "mock-chat" }, Ct)).Content.ReadFromJsonAsync<TestResult>(Ct))!;
+        result.Ok.ShouldBeTrue(result.Error);
+    }
+
+    [Fact]
     public async Task Fake_kind_works_when_enabled()
     {
         await using var app = new OtomoAppFactory(new() { ["Otomo:Testing:EnableFakeProvider"] = "true" });

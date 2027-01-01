@@ -1,0 +1,48 @@
+{
+  "description": "A tool call whose arguments Mistral sent as a JSON object, with Mistral's 9-character call ID.",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1/chat/completions"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "cmpl-e5cc70bb28c444948073e77776eb30ef",
+          "object": "chat.completion",
+          "created": 1767000000,
+          "model": "mistral-small-latest",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [
+                  {
+                    "id": "D681PevKs",
+                    "type": "function",
+                    "index": 0,
+                    "function": {
+                      "name": "web_fetch",
+                      "arguments": {
+                        "url": "https://example.com"
+                      }
+                    }
+                  }
+                ]
+              },
+              "finish_reason": "tool_calls"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 80,
+            "completion_tokens": 20,
+            "total_tokens": 100
+          }
+        }
+      }
+    }
+  ]
+}

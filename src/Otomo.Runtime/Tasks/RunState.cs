@@ -99,6 +99,7 @@ public static class RunErrors
     public const string ContextTooLong = "context_too_long";
     public const string ProviderUnavailable = "provider_unavailable";
     public const string ProviderAuthFailed = "provider_auth_failed";
+    public const string ProviderQuotaExceeded = "provider_quota_exceeded";
     public const string ModelError = "model_error";
     public const string StepLimit = "step_limit";
     public const string DurationLimit = "duration_limit";

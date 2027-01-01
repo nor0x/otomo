@@ -51,8 +51,12 @@ public abstract class OpenAISdkAdapter(ProviderHttpClients http) : IProviderAdap
             RetryPolicy = new ClientRetryPolicy(0),
             NetworkTimeout = Http.Timeout,
         };
+        ConfigureClientOptions(options);
         return new OpenAIClient(new ApiKeyCredential(string.IsNullOrEmpty(apiKey) ? NoKey : apiKey), options);
     }
+
+    /// <summary>Lets an adapter add SDK pipeline policies, such as Mistral's request policy (spec 33 §6.1).</summary>
+    protected virtual void ConfigureClientOptions(OpenAIClientOptions options) { }
 
     /// <summary>GET with the bearer key, for discovery.</summary>
     protected async Task<JsonDocument> GetJsonAsync(ProviderConnection connection, string apiKey, Uri uri, CancellationToken ct)
@@ -327,6 +331,7 @@ public static class ProviderNames
         ProviderKind.OpenRouter => "OpenRouter",
         ProviderKind.OpenAICompatible => "The OpenAI-compatible server",
         ProviderKind.Ollama => "Ollama",
+        ProviderKind.Mistral => "Mistral",
         _ => kind.ToString(),
     };
 }

@@ -322,7 +322,7 @@ The agent's otomo tools still go through otomo's approval gate, because they are
 | ID | Task | Acceptance |
 |---|---|---|
 | MI-01 ✅ | This spec, D93, glossary entries, README row and milestone, issue #36 linked | Docs merged |
-| MI-02 | `ProviderKind.Mistral`, `MistralAdapter` (regions, request policy §6.1, embeddings, discovery §6.3), registration, base-URL rules, `ModelCallErrorKind.QuotaExceeded` and the error table (§6.4) | Adapter contract tests with recorded fixtures under `tests/fixtures/providers/mistral/`: chat, streaming with usage, tool calls round trip, object arguments, embeddings, discovery mapping, every row of §6.4; the request body never contains a field of §6.1's left column |
+| MI-02 ✅ | `ProviderKind.Mistral`, `MistralAdapter` (regions, request policy §6.1, embeddings, discovery §6.3), registration, base-URL rules, `ModelCallErrorKind.QuotaExceeded` and the error table (§6.4) | Adapter contract tests with recorded fixtures under `tests/fixtures/providers/mistral/`: chat, streaming with usage, tool calls round trip, object arguments, embeddings, discovery mapping, every row of §6.4; the request body never contains a field of §6.1's left column |
 | MI-03 | Reasoning (§6.2) and catalog prices (§6.3, 1.1× regions) | Fixtures with thinking chunks (whole and streamed) give `TextReasoningContent` and clean text; effort mapping incl. nearest level; catalog match tests; regional price test |
 | MI-04 | Provider dialog and onboarding (§7), i18n, OpenAPI client | Vitest for the dialog (region choices, custom URL, allowance note); Playwright: add a Mistral connection against the mock provider at a custom URL, models listed |
 | MI-05 | Install manager `Uv` and PyPI release checks (§6.5, D93): `CliInstallSpec.Manager`/`PackageIndex`, the account helper, `uv` in the base image, `cli-compat.sh`, the daily workflow | Helper tests with the fake sandbox (install, smoke test, switch, keep previous, failed smoke test keeps the active version); PyPI feed parsing tests (yanked, prereleases); image smoke test runs `uv --version` |
@@ -332,7 +332,24 @@ The agent's otomo tools still go through otomo's approval gate, because they are
 
 ### 9.1 Implementation notes
 
-_None yet._
+- **MI-02.**
+  - The adapter keeps Mistral's native `/v1` API. `/openai/v1` was still a public preview on 2027-01-01, with parameters and error responses that may change.
+  - `MistralRequestPolicy` is a per-call policy on the OpenAI SDK pipeline, added through a new `OpenAISdkAdapter.ConfigureClientOptions` hook. It rewrites the request body of `/chat/completions` and `/embeddings` calls.
+    - On the way back it rewrites the response: the buffered JSON, or each `data:` line of the event stream.
+    - Chunks that need no change are passed through untouched.
+    - Besides §6.1's table it also maps the `developer` role to `system`.
+    - For embeddings it drops `encoding_format` and `user`, and renames `dimensions` to `output_dimension`.
+  - `finish_reason: "error"` throws `ModelCallException(Unavailable)` from the response rewrite, so the usual retries apply.
+  - `ProviderKind.Mistral` is added after `Fake`, so the existing members keep their numbers. Enums are stored as strings, so no migration was needed.
+  - Discovery also counts a model as an embedding model when its ID contains `embed`, for older entries without `capabilities.embedding`.
+  - Discovery fills `SupportsReasoning` (§6.2) in this task. MI-03 adds the reasoning requests and responses.
+  - The classifier reads Mistral's four-digit `code`:
+    - `3059` → `ContextTooLong`.
+    - Any `402` → `QuotaExceeded`, with a message per code (`2303`, `2304`, `2308`, `2314`) and a generic one for other providers.
+  - The agent loop falls back on `QuotaExceeded` like on rate limits and fails with the new `provider_quota_exceeded` (not retryable). Spec 06 §5 says so now.
+  - The fixtures in `tests/fixtures/providers/mistral/` are written by hand from Mistral's API reference and error docs, not recorded: no key was available. §10 still asks for recordings, and they should replace these the first time someone has a key at hand.
+  - The mock OpenAI server's `/v1/models` now includes Mistral-style `capabilities`, so server and e2e tests can point a `Mistral` connection at it.
+  - The web gets the `Mistral` kind label and icon (`Wind`). The kind is not in the add dialog's list until MI-04.
 
 ## 10. Tests
 

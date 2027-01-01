@@ -348,6 +348,7 @@
 	"providers.kind.OpenRouter": "OpenRouter",
 	"providers.kind.OpenAICompatible": "OpenAI-compatible",
 	"providers.kind.Ollama": "Ollama",
+	"providers.kind.Mistral": "Mistral",
 	"providers.kind.Fake": "Fake (testing)",
 	"providers.test": "Test connection",
 	"providers.testing": "Testing…",

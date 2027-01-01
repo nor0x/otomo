@@ -359,17 +359,19 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
             case ModelCallErrorKind.ContextTooLong:
                 return FailRun(ctx, started, RunErrors.ContextTooLong,
                     "The conversation is too long for the model's context window, even after summarizing older messages.");
-            case ModelCallErrorKind.RateLimited or ModelCallErrorKind.Unavailable when s.ModelAttempt + 1 < models.Count:
+            case ModelCallErrorKind.RateLimited or ModelCallErrorKind.Unavailable or ModelCallErrorKind.QuotaExceeded when s.ModelAttempt + 1 < models.Count:
                 var from = models[s.ModelAttempt];
                 var to = models[s.ModelAttempt + 1];
                 s.ModelAttempt++;
                 ThreadEvents.AppendEntry(ctx.Tx, s.ThreadId, EntryTypes.Notice, new NoticePayload(NoticeLevel.Warning, "model_fallback",
-                    $"{from.ModelId} is {(ex.Kind == ModelCallErrorKind.RateLimited ? "rate limited" : "unavailable")}; continuing with {to.ModelId}."),
+                    $"{from.ModelId} {FallbackReason(ex.Kind)}; continuing with {to.ModelId}."),
                     s.RunId, now);
                 Track(ctx, started);
                 return PhaseOutcome<RunState>.Next("generate", s);
             case ModelCallErrorKind.RateLimited or ModelCallErrorKind.Unavailable:
                 return FailRun(ctx, started, RunErrors.ProviderUnavailable, $"The model provider is unavailable: {ex.Message}", retryable: true);
+            case ModelCallErrorKind.QuotaExceeded:
+                return FailRun(ctx, started, RunErrors.ProviderQuotaExceeded, $"The model provider's budget or credits are used up: {ex.Message}");
             case ModelCallErrorKind.AuthFailed:
                 return FailRun(ctx, started, RunErrors.ProviderAuthFailed,
                     "The model provider rejected the API key. Check the provider connection in Settings → Providers.");
@@ -377,6 +379,13 @@ public sealed class RunTaskDefinition(ToolTaskDefinition toolTask, TitleTaskDefi
                 return FailRun(ctx, started, RunErrors.ModelError, $"The model call failed: {ex.Message}");
         }
     }
+
+    private static string FallbackReason(ModelCallErrorKind kind) => kind switch
+    {
+        ModelCallErrorKind.RateLimited => "is rate limited",
+        ModelCallErrorKind.QuotaExceeded => "has no budget or credits left",
+        _ => "is unavailable",
+    };
 
     // ---------- tools ----------
 

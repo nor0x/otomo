@@ -35,7 +35,7 @@ public enum SandboxProviderKind { Docker }
 
 public enum SandboxStatus { None, Provisioning, Running, Suspended, Stopped, Failed, Deleting }
 
-public enum ProviderKind { OpenAI, Anthropic, OpenRouter, OpenAICompatible, Ollama, Fake }
+public enum ProviderKind { OpenAI, Anthropic, OpenRouter, OpenAICompatible, Ollama, Fake, Mistral }
 
 public enum ModelInfoSource { Discovered, Manual }
 

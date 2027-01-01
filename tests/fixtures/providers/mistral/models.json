@@ -1,0 +1,311 @@
+{
+  "description": "GET /v1/models with capabilities (chat, reasoning, embeddings, and models otomo leaves out).",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/models"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "object": "list",
+          "data": [
+            {
+              "id": "mistral-large-2512",
+              "object": "model",
+              "created": 1767000000,
+              "owned_by": "mistralai",
+              "capabilities": {
+                "completion_chat": true,
+                "completion_fim": false,
+                "function_calling": true,
+                "fine_tuning": false,
+                "vision": true,
+                "classification": false
+              },
+              "name": "mistral-large-2512",
+              "description": "",
+              "max_context_length": 256000,
+              "aliases": [
+                "mistral-large-latest"
+              ],
+              "deprecation": null,
+              "default_model_temperature": 0.3,
+              "type": "base"
+            },
+            {
+              "id": "mistral-large-latest",
+              "object": "model",
+              "created": 1767000000,
+              "owned_by": "mistralai",
+              "capabilities": {
+                "completion_chat": true,
+                "completion_fim": false,
+                "function_calling": true,
+                "fine_tuning": false,
+                "vision": true,
+                "classification": false
+              },
+              "name": "mistral-large-latest",
+              "description": "",
+              "max_context_length": 256000,
+              "aliases": [
+                "mistral-large-2512"
+              ],
+              "deprecation": null,
+              "default_model_temperature": 0.3,
+              "type": "base"
+            },
+            {
+              "id": "mistral-small-2603",
+              "object": "model",
+              "created": 1767000000,
+              "owned_by": "mistralai",
+              "capabilities": {
+                "completion_chat": true,
+                "completion_fim": false,
+                "function_calling": true,
+                "fine_tuning": false,
+                "vision": true,
+                "classification": false,
+                "reasoning": true
+              },
+              "name": "mistral-small-2603",
+              "description": "",
+              "max_context_length": 256000,
+              "aliases": [],
+              "deprecation": null,
+              "default_model_temperature": 0.3,
+              "type": "base",
+              "reasoning_efforts": [
+                "none",
+                "high"
+              ]
+            },
+            {
+              "id": "magistral-medium-2509",
+              "object": "model",
+              "created": 1767000000,
+              "owned_by": "mistralai",
+              "capabilities": {
+                "completion_chat": true,
+                "completion_fim": false,
+                "function_calling": true,
+                "fine_tuning": false,
+                "vision": true,
+                "classification": false
+              },
+              "name": "magistral-medium-2509",
+              "description": "",
+              "max_context_length": 128000,
+              "aliases": [],
+              "deprecation": null,
+              "default_model_temperature": 0.3,
+              "type": "base",
+              "reasoning_efforts": [
+                "low",
+                "medium",
+                "high"
+              ]
+            },
+            {
+              "id": "codestral-2508",
+              "object": "model",
+              "created": 1767000000,
+              "owned_by": "mistralai",
+              "capabilities": {
+                "completion_chat": true,
+                "completion_fim": true,
+                "function_calling": true,
+                "fine_tuning": false,
+                "vision": false,
+                "classification": false
+              },
+              "name": "codestral-2508",
+              "description": "",
+              "max_context_length": 256000,
+              "aliases": [],
+              "deprecation": null,
+              "default_model_temperature": 0.3,
+              "type": "base"
+            },
+            {
+              "id": "mistral-embed",
+              "object": "model",
+              "created": 1767000000,
+              "owned_by": "mistralai",
+              "capabilities": {
+                "completion_chat": false,
+                "completion_fim": false,
+                "function_calling": false,
+                "fine_tuning": false,
+                "vision": false,
+                "classification": false,
+                "embedding": true
+              },
+              "name": "Mistral Embed",
+              "description": "",
+              "max_context_length": 8192,
+              "aliases": [],
+              "deprecation": null,
+              "default_model_temperature": 0.3,
+              "type": "base"
+            },
+            {
+              "id": "codestral-embed-2505",
+              "object": "model",
+              "created": 1767000000,
+              "owned_by": "mistralai",
+              "capabilities": {
+                "completion_chat": false,
+                "completion_fim": false,
+                "function_calling": false,
+                "fine_tuning": false,
+                "vision": false,
+                "classification": false,
+                "embedding": true
+              },
+              "name": "codestral-embed-2505",
+              "description": "",
+              "max_context_length": 8192,
+              "aliases": [],
+              "deprecation": null,
+              "default_model_temperature": 0.3,
+              "type": "base"
+            },
+            {
+              "id": "mistral-ocr-2512",
+              "object": "model",
+              "created": 1767000000,
+              "owned_by": "mistralai",
+              "capabilities": {
+                "completion_chat": false,
+                "completion_fim": false,
+                "function_calling": false,
+                "fine_tuning": false,
+                "vision": false,
+                "classification": false,
+                "ocr": true
+              },
+              "name": "mistral-ocr-2512",
+              "description": "",
+              "max_context_length": 16384,
+              "aliases": [],
+              "deprecation": null,
+              "default_model_temperature": 0.3,
+              "type": "base"
+            },
+            {
+              "id": "mistral-moderation-2411",
+              "object": "model",
+              "created": 1767000000,
+              "owned_by": "mistralai",
+              "capabilities": {
+                "completion_chat": false,
+                "completion_fim": false,
+                "function_calling": false,
+                "fine_tuning": false,
+                "vision": false,
+                "classification": true,
+                "moderation": true
+              },
+              "name": "mistral-moderation-2411",
+              "description": "",
+              "max_context_length": 8192,
+              "aliases": [],
+              "deprecation": null,
+              "default_model_temperature": 0.3,
+              "type": "base"
+            },
+            {
+              "id": "voxtral-mini-transcribe-2507",
+              "object": "model",
+              "created": 1767000000,
+              "owned_by": "mistralai",
+              "capabilities": {
+                "completion_chat": false,
+                "completion_fim": false,
+                "function_calling": false,
+                "fine_tuning": false,
+                "vision": false,
+                "classification": false,
+                "audio_transcription": true
+              },
+              "name": "voxtral-mini-transcribe-2507",
+              "description": "",
+              "max_context_length": 16384,
+              "aliases": [],
+              "deprecation": null,
+              "default_model_temperature": 0.3,
+              "type": "base"
+            },
+            {
+              "id": "codestral-mamba-2407",
+              "object": "model",
+              "created": 1767000000,
+              "owned_by": "mistralai",
+              "capabilities": {
+                "completion_chat": false,
+                "completion_fim": true,
+                "function_calling": false,
+                "fine_tuning": false,
+                "vision": false,
+                "classification": false
+              },
+              "name": "codestral-mamba-2407",
+              "description": "",
+              "max_context_length": 256000,
+              "aliases": [],
+              "deprecation": null,
+              "default_model_temperature": 0.3,
+              "type": "base"
+            },
+            {
+              "id": "open-mistral-7b",
+              "object": "model",
+              "created": 1767000000,
+              "owned_by": "mistralai",
+              "capabilities": {
+                "completion_chat": true,
+                "completion_fim": false,
+                "function_calling": true,
+                "fine_tuning": false,
+                "vision": false,
+                "classification": false
+              },
+              "name": "open-mistral-7b",
+              "description": "",
+              "max_context_length": 32000,
+              "aliases": [],
+              "deprecation": "2025-03-30T12:00:00Z",
+              "default_model_temperature": 0.3,
+              "type": "base"
+            },
+            {
+              "id": "mistral-medium-2505",
+              "object": "model",
+              "created": 1767000000,
+              "owned_by": "mistralai",
+              "capabilities": {
+                "completion_chat": true,
+                "completion_fim": false,
+                "function_calling": true,
+                "fine_tuning": false,
+                "vision": false,
+                "classification": false
+              },
+              "name": "mistral-medium-2505",
+              "description": "",
+              "max_context_length": 128000,
+              "aliases": [],
+              "deprecation": "2027-06-30T12:00:00Z",
+              "default_model_temperature": 0.3,
+              "type": "base"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

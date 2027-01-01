@@ -230,6 +230,7 @@ Phases:
 8. On `ModelCallException`:
    - `ContextTooLong` → `compact` (once per step; second time → fail `context_too_long`).
    - `RateLimited` / `Unavailable` after retries → next model in `[Primary, ...Fallbacks]` (`ModelAttempt + 1`), append `notice(model_fallback)`, rerun `generate`; none left → fail `provider_unavailable`.
+   - `QuotaExceeded` (the budget or credits behind the key are used up, spec 33 §6.4) → like `RateLimited` after retries, with its own notice text; none left → fail `provider_quota_exceeded` (not retryable).
    - `AuthFailed` → fail `provider_auth_failed`.
    - other → fail `model_error`.
 

@@ -1,0 +1,35 @@
+{
+  "description": "mistral-embed (float arrays).",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1/embeddings"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "emb-1",
+          "object": "list",
+          "model": "mistral-embed",
+          "data": [
+            {
+              "object": "embedding",
+              "index": 0,
+              "embedding": [
+                0.125,
+                -0.5,
+                0.75
+              ]
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 3,
+            "total_tokens": 3,
+            "completion_tokens": 0
+          }
+        }
+      }
+    }
+  ]
+}

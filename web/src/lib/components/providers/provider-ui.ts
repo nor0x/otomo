@@ -1,5 +1,5 @@
 import type { Component } from 'svelte';
-import { Bot, FlaskConical, Plug, Route, Server, Sparkle } from '@lucide/svelte';
+import { Bot, FlaskConical, Plug, Route, Server, Sparkle, Wind } from '@lucide/svelte';
 import type { ConnectionStatus, ModelCapability, ProviderKind } from '#lib/api/providers.ts';
 import type { MessageKey } from '#lib/i18n/t.ts';
 
@@ -10,7 +10,8 @@ export const kindIcons: Record<ProviderKind, Component> = {
 	OpenRouter: Route,
 	OpenAICompatible: Plug,
 	Ollama: Server,
-	Fake: FlaskConical
+	Fake: FlaskConical,
+	Mistral: Wind
 };
 
 export function kindLabel(kind: ProviderKind): MessageKey {

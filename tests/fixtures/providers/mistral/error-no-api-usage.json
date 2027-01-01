@@ -1,0 +1,22 @@
+{
+  "description": "402 code 2314: the plan includes no API usage.",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1/chat/completions"
+      },
+      "response": {
+        "status": 402,
+        "body": {
+          "object": "error",
+          "message": "API usage is not included in your plan",
+          "type": "payment_required",
+          "param": null,
+          "code": "2314",
+          "raw_status_code": 402
+        }
+      }
+    }
+  ]
+}
