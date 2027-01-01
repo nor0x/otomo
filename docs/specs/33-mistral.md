@@ -323,7 +323,7 @@ The agent's otomo tools still go through otomo's approval gate, because they are
 |---|---|---|
 | MI-01 ✅ | This spec, D93, glossary entries, README row and milestone, issue #36 linked | Docs merged |
 | MI-02 ✅ | `ProviderKind.Mistral`, `MistralAdapter` (regions, request policy §6.1, embeddings, discovery §6.3), registration, base-URL rules, `ModelCallErrorKind.QuotaExceeded` and the error table (§6.4) | Adapter contract tests with recorded fixtures under `tests/fixtures/providers/mistral/`: chat, streaming with usage, tool calls round trip, object arguments, embeddings, discovery mapping, every row of §6.4; the request body never contains a field of §6.1's left column |
-| MI-03 | Reasoning (§6.2) and catalog prices (§6.3, 1.1× regions) | Fixtures with thinking chunks (whole and streamed) give `TextReasoningContent` and clean text; effort mapping incl. nearest level; catalog match tests; regional price test |
+| MI-03 ✅ | Reasoning (§6.2) and catalog prices (§6.3, 1.1× regions) | Fixtures with thinking chunks (whole and streamed) give `TextReasoningContent` and clean text; effort mapping incl. nearest level; catalog match tests; regional price test |
 | MI-04 | Provider dialog and onboarding (§7), i18n, OpenAPI client | Vitest for the dialog (region choices, custom URL, allowance note); Playwright: add a Mistral connection against the mock provider at a custom URL, models listed |
 | MI-05 | Install manager `Uv` and PyPI release checks (§6.5, D93): `CliInstallSpec.Manager`/`PackageIndex`, the account helper, `uv` in the base image, `cli-compat.sh`, the daily workflow | Helper tests with the fake sandbox (install, smoke test, switch, keep previous, failed smoke test keeps the active version); PyPI feed parsing tests (yanked, prereleases); image smoke test runs `uv --version` |
 | MI-06 | `VibeAdapter`: start/resume (§6.6), config and MCP (§6.7), approvals (§6.9), mapping and usage (§6.8), errors and limits (§6.6, §6.10), the fake CLI, golden fixtures | Golden tests from a recorded and scrubbed Vibe session (text, reasoning, effects incl. a denied tool, an otomo MCP call, an error notice, export.json usage); exit-code table; key scrubbing; `LimitReached` from `2304`; validator warns on `AskOtomo` |
@@ -350,6 +350,24 @@ The agent's otomo tools still go through otomo's approval gate, because they are
   - The fixtures in `tests/fixtures/providers/mistral/` are written by hand from Mistral's API reference and error docs, not recorded: no key was available. §10 still asks for recordings, and they should replace these the first time someone has a key at hand.
   - The mock OpenAI server's `/v1/models` now includes Mistral-style `capabilities`, so server and e2e tests can point a `Mistral` connection at it.
   - The web gets the `Mistral` kind label and icon (`Wind`). The kind is not in the add dialog's list until MI-04.
+- **MI-03.**
+  - **Thinking text.** The response rewrite of `MistralRequestPolicy` turns an array `content` into its text chunks.
+    - It moves the thinking text into a root field `otomo_reasoning` of that response or chunk.
+    - The OpenAI SDK keeps unknown fields in the model's JSON patch (`ChatCompletion.Patch`, `StreamingChatCompletionUpdate.Patch`, marked experimental as `SCME0001`).
+    - `MistralChatClient` reads the field from there and puts a `TextReasoningContent` first in the same message or update, so streamed thinking always comes before the text that followed it.
+    - MEAI's Chat Completions client ignores `TextReasoningContent` in the history, so thinking is not sent back.
+  - **Efforts.** `MistralChatClient` asks `GET /models/{id}` for the model's `reasoning_efforts` on the first request with an effort.
+    - The list is cached per API root and model for 12 hours. A failed lookup is cached for 10 minutes and sends the requested level as it is.
+    - The level is sent as `reasoning_effort` through the SDK's JSON patch, as OpenRouter's client does.
+    - Nearest level: on a tie the lower one wins (`low` with `none`/`high` listed → `none`).
+  - **Catalog** (version 2). Entries only for models whose API name is on Mistral's model pages and whose price is on the pricing page, checked 2027-01-01:
+    - `mistral-large-4-0` and `mistral-large`;
+    - `mistral-small-4-0-26-03`, `mistral-small-2603` and `mistral-small-latest`;
+    - `mistral-5-flash` and `mistral-5-nano`, with their `-5-0-` names;
+    - `mistral-embed*` and `codestral-embed*`.
+  - Magistral and Ministral 3 have prices but no published API names, so they have no entries. Codestral, Devstral and Medium 3.5 are deprecated with no price listed.
+  - The document has a single `pricesAsOf`; it was left at the OpenAI and Anthropic check date.
+  - **Regional prices.** Discovery on `api.eu.mistral.ai` and `api.us.mistral.ai` fills each model's prices from the catalog × 1.1. Discovered prices win over the catalog, so the stored rows get the regional price. A custom URL counts as global.
 
 ## 10. Tests
 

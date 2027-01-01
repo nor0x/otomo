@@ -1,0 +1,27 @@
+{
+  "description": "GET /v1/models/{id} of a model that lists only high (no none).",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/models/mistral-large-4-0"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "mistral-large-4-0",
+          "object": "model",
+          "capabilities": {
+            "completion_chat": true,
+            "function_calling": true,
+            "reasoning": true
+          },
+          "max_context_length": 1000000,
+          "reasoning_efforts": [
+            "high"
+          ]
+        }
+      }
+    }
+  ]
+}

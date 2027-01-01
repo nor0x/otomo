@@ -1,5 +1,6 @@
 using System.ClientModel;
 using System.ClientModel.Primitives;
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -7,6 +8,7 @@ using Microsoft.Extensions.AI;
 using OpenAI;
 using Otomo.Core;
 using Otomo.Core.Entities;
+using Otomo.Providers.Catalog;
 using Otomo.Providers.Http;
 
 namespace Otomo.Providers.Adapters;
@@ -14,10 +16,20 @@ namespace Otomo.Providers.Adapters;
 /// <summary>
 /// <see cref="ProviderKind.Mistral"/> (spec 33 §5.1, §6.1, §6.3): Mistral's native Chat Completions and embeddings API
 /// through the OpenAI SDK, with <see cref="MistralRequestPolicy"/> fixing the fields Mistral names differently or
-/// rejects, and discovery from <c>/v1/models</c> capabilities. An empty base URL means the global endpoint.
+/// rejects, <see cref="MistralChatClient"/> for reasoning (§6.2), and discovery from <c>/v1/models</c> capabilities.
+/// An empty base URL means the global endpoint.
 /// </summary>
-public sealed class MistralAdapter(ProviderHttpClients http, TimeProvider time) : OpenAISdkAdapter(http)
+public sealed class MistralAdapter(ProviderHttpClients http, TimeProvider time, KnownModels catalog) : OpenAISdkAdapter(http)
 {
+    /// <summary>Regional endpoints cost 10% more than the catalog's global prices (spec 33 §6.3).</summary>
+    public const decimal RegionalPriceFactor = 1.1m;
+
+    private static readonly TimeSpan EffortsTtl = TimeSpan.FromHours(12);
+    private static readonly TimeSpan EffortsFailureTtl = TimeSpan.FromMinutes(10);
+
+    /// <summary>A model's <c>reasoning_efforts</c> per API root and model, from <c>GET /models/{id}</c>.</summary>
+    private readonly ConcurrentDictionary<(string Base, string Model), (IReadOnlyList<string> Efforts, DateTimeOffset Until)> _efforts = new();
+
     public const string GlobalBaseUrl = "https://api.mistral.ai/v1";
     public const string EuBaseUrl = "https://api.eu.mistral.ai/v1";
     public const string UsBaseUrl = "https://api.us.mistral.ai/v1";
@@ -33,12 +45,69 @@ public sealed class MistralAdapter(ProviderHttpClients http, TimeProvider time) 
         options.AddPolicy(new MistralRequestPolicy(), PipelinePosition.PerCall);
 
     public override IChatClient CreateChatClient(ProviderConnection connection, string apiKey, string modelId) =>
-        CreateOpenAIClient(connection, apiKey).GetChatClient(modelId).AsIChatClient();
+        new MistralChatClient(CreateOpenAIClient(connection, apiKey).GetChatClient(modelId).AsIChatClient(),
+            ct => ReasoningEffortsAsync(connection, apiKey, modelId, ct));
 
     public override async Task<IReadOnlyList<DiscoveredModel>> DiscoverModelsAsync(ProviderConnection connection, string apiKey, CancellationToken ct)
     {
         using var document = await GetJsonAsync(connection, apiKey, Combine(ApiBase(connection), "models"), ct);
-        return ParseModels(document.RootElement, time.GetUtcNow());
+        var models = ParseModels(document.RootElement, time.GetUtcNow());
+        return IsRegional(ApiBase(connection)) ? models.Select(WithRegionalPrices).ToList() : models;
+    }
+
+    /// <summary>The EU and US endpoints (spec 33 §6.3).</summary>
+    public static bool IsRegional(Uri apiBase)
+    {
+        ArgumentNullException.ThrowIfNull(apiBase);
+        return apiBase.Host is "api.eu.mistral.ai" or "api.us.mistral.ai";
+    }
+
+    /// <summary>Discovered prices win over the catalog, so a regional connection gets the catalog's prices × 1.1 here.</summary>
+    private DiscoveredModel WithRegionalPrices(DiscoveredModel model)
+    {
+        if (catalog.Match(ProviderKind.Mistral, model.ModelId) is not { } known)
+        {
+            return model;
+        }
+        static decimal? Regional(decimal? usd) => usd is { } value ? Math.Round(value * RegionalPriceFactor, 6) : null;
+        return model with
+        {
+            InputPricePerMTokUsd = Regional(known.InputPricePerMTokUsd),
+            OutputPricePerMTokUsd = Regional(known.OutputPricePerMTokUsd),
+            CachedInputPricePerMTokUsd = Regional(known.CachedInputPricePerMTokUsd),
+        };
+    }
+
+    /// <summary>
+    /// The model's <c>reasoning_efforts</c>, cached for 12 hours (10 minutes after a failed lookup, which yields an
+    /// empty list: the requested level is then sent as it is).
+    /// </summary>
+    private async Task<IReadOnlyList<string>> ReasoningEffortsAsync(ProviderConnection connection, string apiKey, string modelId, CancellationToken ct)
+    {
+        var apiBase = ApiBase(connection);
+        var key = (apiBase.ToString(), modelId);
+        var now = time.GetUtcNow();
+        if (_efforts.TryGetValue(key, out var cached) && cached.Until > now)
+        {
+            return cached.Efforts;
+        }
+        IReadOnlyList<string> efforts;
+        TimeSpan ttl;
+        try
+        {
+            using var document = await GetJsonAsync(connection, apiKey, Combine(apiBase, "models/" + Uri.EscapeDataString(modelId)), ct);
+            efforts = document.RootElement.TryGetProperty("reasoning_efforts", out var list) && list.ValueKind == JsonValueKind.Array
+                ? list.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!).ToList()
+                : [];
+            ttl = EffortsTtl;
+        }
+        catch (Exception e) when (e is HttpRequestException or JsonException || (e is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            efforts = [];
+            ttl = EffortsFailureTtl;
+        }
+        _efforts[key] = (efforts, now + ttl);
+        return efforts;
     }
 
     /// <summary>Chat models (<c>completion_chat</c>) and embedding models; OCR, moderation, transcription and FIM-only models are left out.</summary>
@@ -202,15 +271,20 @@ public sealed class MistralRequestPolicy : PipelinePolicy
         }
     }
 
+    /// <summary>The root property that carries a response's or chunk's thinking text to <see cref="MistralChatClient"/>.</summary>
+    public const string ReasoningProperty = "otomo_reasoning";
+
     /// <summary>
     /// One chat completion or stream chunk: <c>finish_reason</c> <c>model_length</c> → <c>length</c>, <c>error</c> →
-    /// <see cref="ModelCallException"/>; tool call <c>arguments</c> given as a JSON object → a string.
-    /// Returns the same instance when nothing changed.
+    /// <see cref="ModelCallException"/>; tool call <c>arguments</c> given as a JSON object → a string; <c>content</c>
+    /// given as an array of chunks → its text, with the <c>thinking</c> chunks' text in <see cref="ReasoningProperty"/>
+    /// (spec 33 §6.2). Returns the same instance when nothing changed.
     /// </summary>
     public static string RewriteChatJson(string json)
     {
         ArgumentNullException.ThrowIfNull(json);
-        if (!json.Contains("\"finish_reason\"", StringComparison.Ordinal) && !json.Contains("\"arguments\"", StringComparison.Ordinal))
+        if (!json.Contains("\"finish_reason\"", StringComparison.Ordinal) && !json.Contains("\"arguments\"", StringComparison.Ordinal)
+            && !json.Contains("\"content\":[", StringComparison.Ordinal) && !json.Contains("\"content\": [", StringComparison.Ordinal))
         {
             return json;
         }
@@ -228,6 +302,7 @@ public sealed class MistralRequestPolicy : PipelinePolicy
             return json;
         }
         var changed = false;
+        var reasoning = new StringBuilder();
         foreach (var choice in choices.OfType<JsonObject>())
         {
             switch (choice["finish_reason"] is JsonValue reason && reason.TryGetValue<string>(out var value) ? value : null)
@@ -240,6 +315,11 @@ public sealed class MistralRequestPolicy : PipelinePolicy
                     throw new ModelCallException(ModelCallErrorKind.Unavailable, "Mistral ended the answer with an error.");
             }
             var message = choice["message"] as JsonObject ?? choice["delta"] as JsonObject;
+            if (message?["content"] is JsonArray parts)
+            {
+                message["content"] = SplitContent(parts, reasoning);
+                changed = true;
+            }
             if (message?["tool_calls"] is JsonArray calls)
             {
                 foreach (var function in calls.OfType<JsonObject>().Select(c => c["function"]).OfType<JsonObject>())
@@ -252,8 +332,42 @@ public sealed class MistralRequestPolicy : PipelinePolicy
                 }
             }
         }
+        if (reasoning.Length > 0)
+        {
+            root[ReasoningProperty] = reasoning.ToString();
+        }
         return changed ? root.ToJsonString() : json;
     }
+
+    /// <summary>
+    /// <c>[{"type":"thinking","thinking":[{"type":"text","text":…}]},{"type":"text","text":…}]</c> → the text chunks
+    /// joined; the thinking text goes to <paramref name="reasoning"/>. Other chunk types carry no text.
+    /// </summary>
+    private static string SplitContent(JsonArray parts, StringBuilder reasoning)
+    {
+        var text = new StringBuilder();
+        foreach (var part in parts.OfType<JsonObject>())
+        {
+            switch (part["type"] is JsonValue type && type.TryGetValue<string>(out var value) ? value : null)
+            {
+                case "text":
+                    text.Append(TextOf(part));
+                    break;
+                case "thinking" when part["thinking"] is JsonArray thinking:
+                    foreach (var item in thinking.OfType<JsonObject>())
+                    {
+                        reasoning.Append(TextOf(item));
+                    }
+                    break;
+                case "thinking":
+                    reasoning.Append(part["thinking"] is JsonValue plain && plain.TryGetValue<string>(out var t) ? t : "");
+                    break;
+            }
+        }
+        return text.ToString();
+    }
+
+    private static string TextOf(JsonObject part) => part["text"] is JsonValue v && v.TryGetValue<string>(out var text) ? text : "";
 
     /// <summary>Applies <see cref="RewriteChatJson"/> to every <c>data:</c> line of a server-sent event stream.</summary>
     private sealed class SseRewriteStream(Stream inner) : Stream
@@ -338,3 +452,90 @@ public sealed class MistralRequestPolicy : PipelinePolicy
         }
     }
 }
+
+/// <summary>
+/// Reasoning for Mistral (spec 33 §6.2): maps the requested effort to one the model lists in <c>reasoning_efforts</c>
+/// and turns the thinking text that <see cref="MistralRequestPolicy"/> lifted out of the answer into
+/// <see cref="TextReasoningContent"/>.
+/// </summary>
+#pragma warning disable SCME0001 // JSON patch is marked experimental; it is how the SDK keeps and sends fields it has no property for.
+public sealed class MistralChatClient(IChatClient inner, Func<CancellationToken, Task<IReadOnlyList<string>>> reasoningEfforts) : DelegatingChatClient(inner)
+{
+    /// <summary>Mistral's effort levels from least to most.</summary>
+    private static readonly string[] Levels = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+    public override async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        var response = await base.GetResponseAsync(messages, await MapAsync(options, cancellationToken), cancellationToken);
+        if (response.RawRepresentation is OpenAI.Chat.ChatCompletion completion && ReasoningOf(ref completion.Patch) is { } reasoning
+            && response.Messages.LastOrDefault(m => m.Role == ChatRole.Assistant) is { } message)
+        {
+            message.Contents.Insert(0, new TextReasoningContent(reasoning));
+        }
+        return response;
+    }
+
+    public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        var mapped = await MapAsync(options, cancellationToken);
+        await foreach (var update in base.GetStreamingResponseAsync(messages, mapped, cancellationToken))
+        {
+            if (update.RawRepresentation is OpenAI.Chat.StreamingChatCompletionUpdate chunk && ReasoningOf(ref chunk.Patch) is { } reasoning)
+            {
+                update.Contents.Insert(0, new TextReasoningContent(reasoning));
+            }
+            yield return update;
+        }
+    }
+
+    private static string? ReasoningOf(ref JsonPatch patch)
+    {
+        var path = "$."u8.ToArray().Concat(Encoding.UTF8.GetBytes(MistralRequestPolicy.ReasoningProperty)).ToArray();
+        return patch.Contains(path) && patch.GetString(path) is { Length: > 0 } text ? text : null;
+    }
+
+    private async Task<ChatOptions?> MapAsync(ChatOptions? options, CancellationToken ct)
+    {
+        if (options?.Reasoning?.Effort is not { } effort)
+        {
+            return options;
+        }
+        var requested = effort switch
+        {
+            Microsoft.Extensions.AI.ReasoningEffort.None => "none",
+            Microsoft.Extensions.AI.ReasoningEffort.Low => "low",
+            Microsoft.Extensions.AI.ReasoningEffort.Medium => "medium",
+            Microsoft.Extensions.AI.ReasoningEffort.High => "high",
+            _ => "xhigh",
+        };
+        var value = Nearest(requested, await reasoningEfforts(ct));
+        var mapped = options.Clone();
+        mapped.Reasoning = null;
+        var previous = options.RawRepresentationFactory;
+        mapped.RawRepresentationFactory = client =>
+        {
+            var completion = previous?.Invoke(client) as OpenAI.Chat.ChatCompletionOptions ?? new OpenAI.Chat.ChatCompletionOptions();
+            completion.Patch.Set("$.reasoning_effort"u8, value);
+            return completion;
+        };
+        return mapped;
+    }
+
+    /// <summary>
+    /// The listed level closest to <paramref name="requested"/>, the lower one on a tie; <paramref name="requested"/>
+    /// itself when it is listed or when the list is empty or unknown.
+    /// </summary>
+    public static string Nearest(string requested, IReadOnlyList<string> listed)
+    {
+        ArgumentNullException.ThrowIfNull(listed);
+        var known = listed.Select(l => (Level: l, Index: Array.IndexOf(Levels, l))).Where(l => l.Index >= 0).ToList();
+        var index = Array.IndexOf(Levels, requested);
+        if (known.Count == 0 || index < 0 || known.Any(l => l.Index == index))
+        {
+            return requested;
+        }
+        return known.OrderBy(l => Math.Abs(l.Index - index)).ThenBy(l => l.Index).First().Level;
+    }
+}
+#pragma warning restore SCME0001

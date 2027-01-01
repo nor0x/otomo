@@ -1,0 +1,30 @@
+{
+  "description": "Streamed reasoning: thinking chunk lists, a closing thinking chunk with the first text, then plain strings.",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1/chat/completions"
+      },
+      "response": {
+        "status": 200,
+        "bodyLines": [
+          "data: {\"id\":\"cmpl-r2\",\"object\":\"chat.completion.chunk\",\"created\":1767000001,\"model\":\"mistral-small-2603\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\"},\"finish_reason\":null}]}",
+          "",
+          "data: {\"id\":\"cmpl-r2\",\"object\":\"chat.completion.chunk\",\"created\":1767000001,\"model\":\"mistral-small-2603\",\"choices\":[{\"index\":0,\"delta\":{\"content\":[{\"type\":\"thinking\",\"thinking\":[{\"type\":\"text\",\"text\":\"The user wants \"}]}]},\"finish_reason\":null}]}",
+          "",
+          "data: {\"id\":\"cmpl-r2\",\"object\":\"chat.completion.chunk\",\"created\":1767000001,\"model\":\"mistral-small-2603\",\"choices\":[{\"index\":0,\"delta\":{\"content\":[{\"type\":\"thinking\",\"thinking\":[{\"type\":\"text\",\"text\":\"a greeting.\"}]}]},\"finish_reason\":null}]}",
+          "",
+          "data: {\"id\":\"cmpl-r2\",\"object\":\"chat.completion.chunk\",\"created\":1767000001,\"model\":\"mistral-small-2603\",\"choices\":[{\"index\":0,\"delta\":{\"content\":[{\"type\":\"thinking\",\"thinking\":[],\"closed\":true},{\"type\":\"text\",\"text\":\"Hello \"}]},\"finish_reason\":null}]}",
+          "",
+          "data: {\"id\":\"cmpl-r2\",\"object\":\"chat.completion.chunk\",\"created\":1767000001,\"model\":\"mistral-small-2603\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"from Mistral.\"},\"finish_reason\":null}]}",
+          "",
+          "data: {\"id\":\"cmpl-r2\",\"object\":\"chat.completion.chunk\",\"created\":1767000001,\"model\":\"mistral-small-2603\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"\"},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":20,\"completion_tokens\":30,\"total_tokens\":50}}",
+          "",
+          "data: [DONE]",
+          ""
+        ]
+      }
+    }
+  ]
+}
