@@ -47,8 +47,8 @@
     <PackageVersion Include="Docker.DotNet" Version="3.125.15" />
   </ItemGroup>
   <ItemGroup Label="Home designs">
-    <PackageVersion Include="AngleSharp" Version="1.11.3" />
-    <PackageVersion Include="Fluid.Core" Version="3.0.1" />
+    <PackageVersion Include="AngleSharp" Version="1.11.4" />
+    <PackageVersion Include="Fluid.Core" Version="3.0.2" />
   </ItemGroup>
   <ItemGroup Label="Jobs">
     <PackageVersion Include="Cronos" Version="0.13.0" />
