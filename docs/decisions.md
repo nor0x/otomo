@@ -1262,3 +1262,17 @@ The host computes the policy each time it serves `index.html`, so a profile swit
 
 **Consequences.** Changes take effect at the next command without a rebuild, and processes outside the agent's commands (terminals, MCP servers, setup scripts) don't see the values. Code running in a command can still read them, as with every sandbox secret, until the egress proxy (spec 09 §11).
 
+
+## D93 — Mistral: a native provider for API keys, Vibe CLI accounts by key, CLIs installed by uv or npm
+*Status: proposed, 2026-12-30 (spec 33; extends D4, D5, D89–D91).*
+
+**Context.** Issue #36 asks for Mistral models in both of otomo's ways: an API key for native agents, and the subscription through Mistral's own CLI (Vibe). Mistral's paid plans have two separate allowances, one for Vibe and one for the API. Vibe is a Python package installed with uv, not npm. Its headless mode reads only `MISTRAL_API_KEY`, even after a browser sign-in, and it can't ask a host for approval.
+
+**Decision.**
+- `ProviderKind.Mistral` talks to Mistral's native Chat Completions API through the OpenAI SDK, with a request policy that removes or renames the fields Mistral rejects, and handles Mistral's thinking chunks itself. Regional endpoints are base URLs.
+- "Budget or credits used up" answers (HTTP `402`) become a new `ModelCallErrorKind.QuotaExceeded`: not retried, and the agent loop tries the fallback models like after rate limits.
+- A Vibe CLI account is always a key (`Auth = ApiKey`); the key from the Vibe CLI page uses the plan's Vibe allowance, which is how D4's "subscription only through the vendor's CLI" applies to Mistral. The key goes only into the CLI process's environment (spec 08's exception to D5).
+- The CLI install helper of D89 gets a second manager: `uv tool install` at an exact version, release checks from PyPI. Updates, pins, the smoke test and the daily compatibility check work as for npm CLIs.
+- Vibe doesn't support `AskOtomo`; it runs as `AcceptEdits` with the same warning as Codex.
+
+**Consequences.** Mistral works without OpenRouter, with reasoning, capabilities and its error codes. The sandbox base image gains `uv`; each Vibe version brings its own Python on first install. Vibe accounts show no plan-limit bars, because Mistral offers no endpoint for them; otomo learns about an exhausted allowance only when a run fails.

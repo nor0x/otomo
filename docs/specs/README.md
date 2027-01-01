@@ -45,6 +45,7 @@ Read first, in this order:
 | 30 | [Session secrets](30-session-secrets.md) | M15 | 02, 06–09, 13, 15, 18, 19 | `SS` | Done |
 | 31 | [Agent memory](31-memory.md) | M16 | 02, 04–08, 11, 13, 15, 18–20, 23 | `MM` | Not started |
 | 32 | [Agent secret environment variables](32-agent-secret-env.md) | M17 | 05, 06, 08, 09, 15, 20, 30 | `AE` | Done |
+| 33 | [Mistral models (API key provider and Vibe CLI)](33-mistral.md) | M18 | 04, 05, 06, 08, 09, 18, 19, 28 | `MI` | In progress |
 
 Status values: `Not started` → `In progress` → `Done`. Update the row as work lands, and mark finished tasks in the spec's task table by prefixing their ID with ✅.
 
@@ -72,6 +73,7 @@ Each milestone ends with something usable.
 | **M15 Session secrets** ✅ | 30 (`SS-01`–`SS-09`) | An agent asks for a token or password in the chat; the user types it into a password card; the agent uses it in its sandbox commands or `web_fetch` headers without ever seeing it |
 | **M16 Agent memory** | 31 (`MM-01`–`MM-10`) | Agents remember what they learn: memory tools, capture after runs and a nightly reflection while idle, a memory block in every conversation, and a Memory tab to review, edit and forget |
 | **M17 Agent secrets** ✅ | 32 (`AE-01`–`AE-07`) | Permanent secret variables in an agent's settings: references to workspace secrets, set only for the agent's commands and CLI runs, scrubbed from output; "Keep for this agent" on a session secret card |
+| **M18 Mistral** | 33 (`MI-01`–`MI-08`) | Mistral models for native agents with an API key (regions, reasoning, capabilities, prices, budget errors), and Mistral's Vibe CLI as a third external CLI with a workspace account, side-by-side updates by uv and golden-tested output mapping |
 
 Within a milestone, implement specs in the order listed, and tasks within a spec in ID order unless a task says otherwise.
 

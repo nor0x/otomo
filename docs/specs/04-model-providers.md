@@ -182,6 +182,7 @@ API keys never leave the server process (D5) and are never logged. `OpenAICompat
 ### 10.1 Later additions
 
 - Speech to text (spec 29 §5.3): `IProviderAdapter.CreateSpeechToTextClient`, `IModelClientFactory.GetSpeechToTextClientAsync` and `ModelPurpose.Transcription`; `DELETE /api/providers/{id}` also checks the workspace's speech settings.
+- Mistral (spec 33 §5.1, §6.1–6.4, D93): `ProviderKind.Mistral` with regional base URLs, a request policy for Mistral's native Chat Completions API, thinking chunks as reasoning, discovery from `capabilities`, and `ModelCallErrorKind.QuotaExceeded` for `402` answers of any provider.
 
 ## 11. Open questions / later
 

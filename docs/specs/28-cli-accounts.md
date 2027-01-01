@@ -378,3 +378,4 @@ Clarifications made while implementing go here; they do not change the behavior 
 - Rate-limit headers of API-key providers (requests and tokens per minute).
 - Moving an agent's existing in-sandbox sign-in into an account without signing in again.
 - Account sandboxes on remote sandbox engines with several hosts.
+- Vibe accounts (key only, no limit endpoint) and the `uv` install manager with PyPI release checks: spec 33 §6.5, §6.10 (D93).
