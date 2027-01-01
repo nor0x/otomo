@@ -2784,7 +2784,7 @@
 		{
 			"ecosystem": "nuget",
 			"name": "AngleSharp",
-			"version": "1.11.3",
+			"version": "1.11.4",
 			"license": "MIT",
 			"url": "https://anglesharp.github.io/",
 			"licenseUrl": "https://licenses.nuget.org/MIT",
@@ -2854,7 +2854,7 @@
 		{
 			"ecosystem": "nuget",
 			"name": "Fluid.Core",
-			"version": "3.0.1",
+			"version": "3.0.2",
 			"license": "MIT",
 			"url": "https://sebastienros.github.io/fluid/",
 			"licenseUrl": "https://licenses.nuget.org/MIT",
