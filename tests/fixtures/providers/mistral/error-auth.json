@@ -1,0 +1,17 @@
+{
+  "description": "401 with Mistral's detail body.",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1/chat/completions"
+      },
+      "response": {
+        "status": 401,
+        "body": {
+          "detail": "Invalid API Key"
+        }
+      }
+    }
+  ]
+}

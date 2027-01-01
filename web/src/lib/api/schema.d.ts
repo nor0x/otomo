@@ -6376,7 +6376,7 @@ export interface components {
             enabled?: null | boolean;
         };
         /** @enum {unknown} */
-        ProviderKind: "OpenAI" | "Anthropic" | "OpenRouter" | "OpenAICompatible" | "Ollama" | "Fake";
+        ProviderKind: "OpenAI" | "Anthropic" | "OpenRouter" | "OpenAICompatible" | "Ollama" | "Fake" | "Mistral";
         ProviderTestRequest: {
             modelId?: null | string;
         };

@@ -1,0 +1,39 @@
+{
+  "description": "Native Chat Completions with cached prompt tokens.",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1/chat/completions"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "cmpl-e5cc70bb28c444948073e77776eb30ef",
+          "object": "chat.completion",
+          "created": 1767000000,
+          "model": "mistral-small-latest",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "Hello from Mistral.",
+                "tool_calls": null
+              },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 1200,
+            "completion_tokens": 9,
+            "total_tokens": 1209,
+            "prompt_tokens_details": {
+              "cached_tokens": 1024
+            }
+          }
+        }
+      }
+    }
+  ]
+}

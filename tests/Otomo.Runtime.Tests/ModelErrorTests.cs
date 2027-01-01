@@ -25,6 +25,7 @@ public sealed class ModelErrorTests
     [Theory]
     [InlineData(ModelCallErrorKind.RateLimited)]
     [InlineData(ModelCallErrorKind.Unavailable)]
+    [InlineData(ModelCallErrorKind.QuotaExceeded)]
     public async Task A_rate_limited_or_unavailable_model_falls_back_to_the_next_one(ModelCallErrorKind kind)
     {
         await using var f = new RuntimeFixture();
@@ -61,6 +62,20 @@ public sealed class ModelErrorTests
         finished.Status.ShouldBe(RunStatus.Failed);
         finished.ErrorCode.ShouldBe("provider_unavailable");
         f.Projected<NotificationRequested>().Single().Kind.ShouldBe(NotificationKind.RunFailed);
+    }
+
+    [Fact]
+    public async Task A_used_up_budget_without_fallback_fails_the_run_as_not_retryable()
+    {
+        await using var f = new RuntimeFixture();
+        f.Models.Script(RuntimeFixture.Primary, Turns.Error(ModelCallErrorKind.QuotaExceeded));
+        var (thread, run) = await StartAsync(f);
+
+        (await f.WaitForEndAsync(run)).Status.ShouldBe(DurableTaskStatus.Completed);
+        var error = (await f.EntriesAsync(thread)).OfType(EntryTypes.Error).Single().Payload<ErrorPayload>();
+        error.Code.ShouldBe("provider_quota_exceeded");
+        error.Retryable.ShouldBeFalse();
+        f.Projected<RunFinished>().Single().ErrorCode.ShouldBe("provider_quota_exceeded");
     }
 
     [Fact]

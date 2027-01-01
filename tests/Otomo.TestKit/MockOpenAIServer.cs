@@ -77,7 +77,15 @@ public sealed class MockOpenAIServer : IAsyncDisposable
         v1.MapGet("/models", () => Results.Json(new
         {
             @object = "list",
-            data = state.Models.Select(id => new { id, @object = "model", created = 1765400000, owned_by = "mock" }),
+            // capabilities as Mistral's /v1/models has them (spec 33 §6.3); other kinds ignore the field
+            data = state.Models.Select(id => new
+            {
+                id,
+                @object = "model",
+                created = 1765400000,
+                owned_by = "mock",
+                capabilities = new { completion_chat = !id.Contains("embed", StringComparison.Ordinal), function_calling = true, embedding = id.Contains("embed", StringComparison.Ordinal) },
+            }),
         }));
         v1.MapPost("/chat/completions", async (HttpContext http) =>
         {

@@ -1,0 +1,35 @@
+{
+  "description": "finish_reason error.",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1/chat/completions"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "cmpl-e5cc70bb28c444948073e77776eb30ef",
+          "object": "chat.completion",
+          "created": 1767000000,
+          "model": "mistral-small-latest",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": ""
+              },
+              "finish_reason": "error"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 10,
+            "completion_tokens": 0,
+            "total_tokens": 10
+          }
+        }
+      }
+    }
+  ]
+}

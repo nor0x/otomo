@@ -1,0 +1,22 @@
+{
+  "description": "402 code 2308: out of credits.",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1/chat/completions"
+      },
+      "response": {
+        "status": 402,
+        "body": {
+          "object": "error",
+          "message": "Out of credits",
+          "type": "payment_required",
+          "param": null,
+          "code": "2308",
+          "raw_status_code": 402
+        }
+      }
+    }
+  ]
+}

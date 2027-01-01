@@ -2,8 +2,11 @@ using Otomo.Core;
 
 namespace Otomo.Providers;
 
-/// <summary>Why a model call failed (spec 04 §6.2, §6.3). The runtime picks compaction, a fallback model or failure from it.</summary>
-public enum ModelCallErrorKind { RateLimited, Unavailable, AuthFailed, ContextTooLong, InvalidRequest, ContentFiltered, Unknown }
+/// <summary>
+/// Why a model call failed (spec 04 §6.2, §6.3). The runtime picks compaction, a fallback model or failure from it.
+/// <see cref="QuotaExceeded"/>: the budget or credits behind the key are used up (HTTP 402, spec 33 §6.4); not retried.
+/// </summary>
+public enum ModelCallErrorKind { RateLimited, Unavailable, AuthFailed, ContextTooLong, InvalidRequest, ContentFiltered, Unknown, QuotaExceeded }
 
 /// <summary>A failed model call, after retries. Messages never contain the API key or the request content.</summary>
 public sealed class ModelCallException : OtomoException
@@ -41,6 +44,7 @@ public sealed class ModelCallException : OtomoException
         ModelCallErrorKind.ContextTooLong => "model_context_too_long",
         ModelCallErrorKind.InvalidRequest => "model_invalid_request",
         ModelCallErrorKind.ContentFiltered => "model_content_filtered",
+        ModelCallErrorKind.QuotaExceeded => "model_quota_exceeded",
         _ => "model_call_failed",
     };
 

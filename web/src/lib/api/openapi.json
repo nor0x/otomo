@@ -24599,7 +24599,8 @@
           "OpenRouter",
           "OpenAICompatible",
           "Ollama",
-          "Fake"
+          "Fake",
+          "Mistral"
         ]
       },
       "ProviderTestRequest": {

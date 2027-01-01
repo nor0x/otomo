@@ -1,0 +1,22 @@
+{
+  "description": "402 code 2303: the plan's API allowance is used up.",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1/chat/completions"
+      },
+      "response": {
+        "status": 402,
+        "body": {
+          "object": "error",
+          "message": "API budget exhausted",
+          "type": "payment_required",
+          "param": null,
+          "code": "2303",
+          "raw_status_code": 402
+        }
+      }
+    }
+  ]
+}

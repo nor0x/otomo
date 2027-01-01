@@ -1,5 +1,6 @@
 using System.ClientModel;
 using System.Net.Sockets;
+using System.Text.RegularExpressions;
 using Anthropic.Exceptions;
 using Otomo.Providers.Http;
 
@@ -11,13 +12,18 @@ namespace Otomo.Providers.Adapters;
 /// plain HTTP calls <see cref="ProviderHttpException"/>. The error body captured by <see cref="ResponseCaptureHandler"/>
 /// fills in what an exception does not carry.
 /// </summary>
-public static class ModelErrorClassifier
+public static partial class ModelErrorClassifier
 {
+    /// <summary>Mistral's numeric error codes (spec 33 §6.4): <c>"code": "3059"</c> or <c>"code": 3059</c>.</summary>
+    [GeneratedRegex("\"code\"\\s*:\\s*\"?(\\d{4})\"?", RegexOptions.CultureInvariant)]
+    private static partial Regex MistralCode();
+
     /// <summary>Provider error codes and messages that mean the prompt does not fit the model's context window.</summary>
     private static readonly string[] ContextTooLongMarkers =
     [
         "context_length_exceeded",      // OpenAI, OpenRouter, vLLM, LiteLLM
         "prompt is too long",           // Anthropic
+        "prompt_too_long",              // Mistral (code 3059)
         "maximum context length",       // OpenAI-compatible servers
         "context window",
         "context length",
@@ -50,7 +56,8 @@ public static class ModelErrorClassifier
         var text = string.Join('\n', TextsOf(exception, capture)).ToLowerInvariant();
         var providerMessage = ProviderMessageOf(exception);
 
-        var kind = Kind(exception, status, text);
+        var code = MistralCode().Match(text) is { Success: true } m ? m.Groups[1].Value : null;
+        var kind = code == "3059" ? ModelCallErrorKind.ContextTooLong : Kind(exception, status, text);
         var message = kind switch
         {
             ModelCallErrorKind.RateLimited => $"{provider} rate limit reached",
@@ -59,6 +66,7 @@ public static class ModelErrorClassifier
             ModelCallErrorKind.ContextTooLong => $"The conversation is too long for the model's context window",
             ModelCallErrorKind.ContentFiltered => $"{provider} blocked the request or response by its content policy",
             ModelCallErrorKind.InvalidRequest => $"{provider} rejected the request",
+            ModelCallErrorKind.QuotaExceeded => QuotaMessage(provider, code),
             _ => $"The call to {provider} failed",
         };
         if (status is not null)
@@ -80,6 +88,8 @@ public static class ModelErrorClassifier
         }
         switch (status)
         {
+            case 402:
+                return ModelCallErrorKind.QuotaExceeded;
             case 401 or 403:
                 return ModelCallErrorKind.AuthFailed;
             case 429:
@@ -99,6 +109,16 @@ public static class ModelErrorClassifier
         }
         return IsNetworkFailure(exception) ? ModelCallErrorKind.Unavailable : ModelCallErrorKind.Unknown;
     }
+
+    /// <summary>Which budget ran out, without the raw body; the organization's billing settings decide what happens next.</summary>
+    private static string QuotaMessage(string provider, string? code) => code switch
+    {
+        "2303" => $"The {provider} organization's monthly API allowance is used up; its billing settings decide whether usage continues",
+        "2304" => $"The {provider} plan's Vibe allowance is used up; its billing settings decide whether usage continues",
+        "2308" => $"The {provider} organization is out of credits",
+        "2314" => $"The {provider} plan includes no API usage; enable pay-as-you-go or use another key",
+        _ => $"{provider} reports that the budget or credits behind the key are used up",
+    };
 
     /// <summary>Timeouts, connection resets and refused connections (the caller handles its own cancellation first).</summary>
     public static bool IsNetworkFailure(Exception exception)

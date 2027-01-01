@@ -1,0 +1,17 @@
+{
+  "description": "401 on discovery.",
+  "exchanges": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/v1/models"
+      },
+      "response": {
+        "status": 401,
+        "body": {
+          "detail": "Invalid API Key"
+        }
+      }
+    }
+  ]
+}

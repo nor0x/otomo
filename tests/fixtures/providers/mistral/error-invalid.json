@@ -1,0 +1,33 @@
+{
+  "description": "422 validation error with Mistral's detail list.",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1/chat/completions"
+      },
+      "response": {
+        "status": 422,
+        "body": {
+          "object": "error",
+          "message": {
+            "detail": [
+              {
+                "type": "extra_forbidden",
+                "loc": [
+                  "body",
+                  "foo"
+                ],
+                "msg": "Extra inputs are not permitted",
+                "input": "bar"
+              }
+            ]
+          },
+          "type": "invalid_request_error",
+          "param": null,
+          "code": null
+        }
+      }
+    }
+  ]
+}

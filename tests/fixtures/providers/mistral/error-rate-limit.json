@@ -1,0 +1,25 @@
+{
+  "description": "429 code 1300 with Retry-After.",
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/v1/chat/completions"
+      },
+      "response": {
+        "status": 429,
+        "body": {
+          "object": "error",
+          "message": "Rate limit exceeded",
+          "type": "rate_limited",
+          "param": null,
+          "code": "1300",
+          "raw_status_code": 429
+        },
+        "headers": {
+          "retry-after": "3"
+        }
+      }
+    }
+  ]
+}
